@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<title>Shqyrtimi i konkurrencës · VV Anëtari Platform Kosovë</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Çfarë u adoptua, çfarë u refuzua dhe pse">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F3F5F9">
+<link rel="icon" href="../assets/vv-symbol-reference.png" type="image/png">
+<link rel="stylesheet" href="../vendor/fonts.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<a class="skip" href="#doc">Kalo te përmbajtja</a>
+<header class="dochead">
+  <a class="back" href="../index.html">&#8592; Paketa e dorëzimit</a>
+  <p class="kicker">Çfarë u adoptua, çfarë u refuzua dhe pse</p>
+  <h1 class="doctitle">Shqyrtimi i konkurrencës</h1>
+  <p class="actions"><a href="../source/competitor-review.md" download>Shkarko burimin (.md)</a></p>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Përmbajtja"><ul>
+<li class="lvl1"><a href="#competitor-review-civic-participation-and-party-membership-tools">Competitor review — civic participation and party membership tools</a></li>
+<li class="lvl2"><a href="#tools-reviewed">Tools reviewed</a></li>
+<li class="lvl2"><a href="#patterns-adopted">Patterns adopted</a></li>
+<li class="lvl2"><a href="#patterns-rejected-with-the-rule-they-break">Patterns rejected, with the rule they break</a></li>
+<li class="lvl2"><a href="#where-vv-goes-further-than-the-field">Where VV goes further than the field</a></li>
+<li class="lvl2"><a href="#sources">Sources</a></li>
+</ul>
+</nav>
+  <main class="doc" id="doc">
+<h1 id="competitor-review-civic-participation-and-party-membership-tools">Competitor review — civic participation and party membership tools</h1>
+<p>Reviewed 17 September 2026 from public product pages and reviews. Purpose: decide which patterns the VV platform adopts, which it deliberately rejects, and where it goes further. Each adoption is tied to a screen ID in the mobile prototype or the web admin portal.</p>
+<h2 id="tools-reviewed">Tools reviewed</h2>
+<div class="tablewrap"><table><thead><tr>
+<th>Tool</th>
+<th>Type</th>
+<th>Where it is strong</th>
+<th>Where it falls short for VV</th>
+</tr></thead><tbody>
+<tr>
+<td>Decidim (decidim.org)</td>
+<td>Open-source participatory democracy platform (councils, coops, unions)</td>
+<td>Participatory <em>processes</em> with phases; meetings with registration and attendee limits; surveys with downloadable results; proposals with a creation wizard; transparency and traceability as design goals</td>
+<td>Built around public participation, not secret member ballots with frozen eligibility; heavyweight for a party&#39;s Centre/Point hierarchy; comments and public proposals are the default posture</td>
+</tr>
+<tr>
+<td>Consul Democracy</td>
+<td>Open-source, municipal</td>
+<td>Four fixed models: proposals/petitions, participatory budgets, consultations and voting, commented legislation</td>
+<td>Same public-first posture; no membership application review, no organisational scope model</td>
+</tr>
+<tr>
+<td>Loomio</td>
+<td>Group decision-making (used by parties: NYC DSA 13k members, WA Greens)</td>
+<td>Decisions kept with their reasoning as a searchable record; decision deadlines with automatic reminders; self-hosting for data sovereignty; clause-by-clause policy writing</td>
+<td>Forum-shaped: discussion threads, visible positions, pie-chart feedback — the opposite of a secret ballot; no application/membership review</td>
+</tr>
+<tr>
+<td>NationBuilder</td>
+<td>Supporter CRM for campaigns and parties</td>
+<td>Unified people database with permission sets; membership statuses (active/expired) as filters; activity history; email + SMS with scheduling</td>
+<td>Reviewers report a clunky, menu-buried interface; membership tool rated poorly; the model is fundraising-led (bronze → silver upgrades) which VV forbids</td>
+</tr>
+<tr>
+<td>Raklet</td>
+<td>Membership software with white-label apps</td>
+<td>Branded iOS/Android apps, push and in-app messages, RSVP, digital card scanning and check-in</td>
+<td>Sells memberships and premium newsletters — tiered membership is the product; digital card contradicts the &quot;no credential pass&quot; rule</td>
+</tr>
+<tr>
+<td>Party-specific apps (e.g. the Ukrainian &quot;Varta&quot; app, Romania&#39;s AUR app)</td>
+<td>Native member apps</td>
+<td>Internal votes on party issues with results; online meetings; notifications; profile with fee payment</td>
+<td>Like/dislike voting with visible results; gamified donation tiers (Standard / Silver / Gold with perks); supporter &quot;teams&quot; and captains — every one of these is ruled out by the VV wording rules</td>
+</tr>
+</tbody></table></div>
+<h2 id="patterns-adopted">Patterns adopted</h2>
+<div class="tablewrap"><table><thead><tr>
+<th>Pattern</th>
+<th>Seen in</th>
+<th>Applied where</th>
+</tr></thead><tbody>
+<tr>
+<td>Deadline + automatic reminder on every open decision</td>
+<td>Loomio</td>
+<td>M26 shows server-time deadline; admin <code>Konsultimet</code> schedules a reminder broadcast that goes through the normal A08 preview/publish path</td>
+</tr>
+<tr>
+<td>Decision record kept with its reasoning</td>
+<td>Loomio, Decidim</td>
+<td>Admin <code>Auditimi</code> (audit log) stores actor, role, scope, before/after and reason on every transition; M17 shows the <em>public</em> part of that reason</td>
+</tr>
+<tr>
+<td>Meetings with capacity and attendee limits</td>
+<td>Decidim</td>
+<td>M21/M22 capacity and waitlist; admin <code>Ngjarjet</code> sets capacity and audience path</td>
+</tr>
+<tr>
+<td>Phased processes with a visible current phase</td>
+<td>Decidim</td>
+<td>Admin <code>Konsultimet</code> shows scheduled → open → closed → audited → released as a phase strip; each phase is a distinct server state</td>
+</tr>
+<tr>
+<td>Permission sets per staff user</td>
+<td>NationBuilder</td>
+<td>Admin <code>Organizimi &amp; rolet</code>: role &#215; unit scope matrix, stable unit IDs, fail-closed on empty assignment</td>
+</tr>
+<tr>
+<td>Status-driven filters (active, pending, expired)</td>
+<td>NationBuilder</td>
+<td>Admin <code>Aplikimet &amp; an&#235;tar&#235;t</code> filters are server-side statuses, never client-only</td>
+</tr>
+<tr>
+<td>Recipient count computed before send</td>
+<td>NationBuilder, Raklet</td>
+<td>A08 and admin <code>Komunikimi</code>: fresh server count and explicit national-scope confirmation</td>
+</tr>
+<tr>
+<td>Self-hosting / data sovereignty</td>
+<td>Loomio</td>
+<td>Called out as a deployment requirement in the README: political membership data stays under the organisation&#39;s control</td>
+</tr>
+<tr>
+<td>Guided demo of the product</td>
+<td>Decidim online demo</td>
+<td><code>VV Mobile v2</code> gains a scripted &quot;Demo e udh&#235;zuar&quot; walkthrough with narration</td>
+</tr>
+</tbody></table></div>
+<h2 id="patterns-rejected-with-the-rule-they-break">Patterns rejected, with the rule they break</h2>
+<div class="tablewrap"><table><thead><tr>
+<th>Pattern</th>
+<th>Seen in</th>
+<th>Rule</th>
+</tr></thead><tbody>
+<tr>
+<td>Donation tiers with perks (Standard / Silver / Gold)</td>
+<td>AUR app, NationBuilder memberships, Raklet</td>
+<td>Equal rights at every amount including zero; no tiers, badges or ranking (M12, M38)</td>
+</tr>
+<tr>
+<td>Like/dislike voting with live results</td>
+<td>Varta, AUR</td>
+<td>Ballot is secret; results are released only after independent audit by a different identity (M28–M31, A10)</td>
+</tr>
+<tr>
+<td>Visible member positions / pie charts during a decision</td>
+<td>Loomio</td>
+<td>No popularity nudges; equal option treatment (M28)</td>
+</tr>
+<tr>
+<td>Supporter teams, captains, referral leaderboards</td>
+<td>AUR</td>
+<td>No ranking, no reward for recruitment</td>
+</tr>
+<tr>
+<td>Digital member card with scan/check-in</td>
+<td>Raklet</td>
+<td>The profile card is not a credential; no QR or wallet pass (M18)</td>
+</tr>
+<tr>
+<td>Public proposal feed with comments</td>
+<td>Decidim, Consul</td>
+<td>Ideas are private submissions; publication requires separate consent (M33)</td>
+</tr>
+<tr>
+<td>Activity feed of who joined/unsubscribed</td>
+<td>NationBuilder</td>
+<td>Attendance and participation are private; no social feed (M20, M23)</td>
+</tr>
+<tr>
+<td>Engagement scoring / &quot;most influential supporters&quot;</td>
+<td>NationBuilder</td>
+<td>No engagement ranking of members anywhere, including the CMS reader (M46)</td>
+</tr>
+<tr>
+<td>Bulk personal-data export from mobile</td>
+<td>NationBuilder mobile</td>
+<td>Mass export is a dedicated web workflow with a controlled entry and audit record (A14, admin <code>Eksporti</code>)</td>
+</tr>
+</tbody></table></div>
+<h2 id="where-vv-goes-further-than-the-field">Where VV goes further than the field</h2>
+<ul>
+<li><strong>Application review as a first-class workflow.</strong> None of the tools reviewed model &quot;account ≠ application ≠ membership&quot; as three states with human review, public reason and audit. The admin portal&#39;s review queue and decision record are the differentiator.</li>
+<li><strong>Frozen eligibility snapshot per consultation.</strong> Decidim and Loomio check eligibility at vote time; VV freezes it at creation and still requires active membership when casting (M27, admin <code>Konsultimet</code>).</li>
+<li><strong>Separation of duties in results release.</strong> The creator of a consultation cannot release its result. The admin portal enforces this in the UI and the audit log records both identities.</li>
+<li><strong>Sensitive-by-default data posture.</strong> Privacy centre, request tracking, and protected-cache clearing are built into the member app rather than left to policy pages.</li>
+</ul>
+<h2 id="sources">Sources</h2>
+<ul>
+<li>decidim.org/features, decidim.org/blog/2019-01-14-consul-comparison</li>
+<li>loomio.com, loomio.com/progressive-movements, github.com/loomio/loomio</li>
+<li>nationbuilder.com/feature_guide, capterra.com/p/130934/NationBuilder, softwareadvice.com/nonprofit/nationbuilder-profile</li>
+<li>raklet.com/political-party-software</li>
+<li>political.party/harnessing-digital-innovation-political-parties-app-advantage (AUR case study)</li>
+<li>apps.apple.com — Варта України member app listing</li>
+</ul>
+
+  </main>
+</div>
+<footer class="docfoot">
+  Të dhënat, emrat, referencat dhe shumat janë fiktive (QA). Logoja është vendmbajtëse derisa të merret masteri i autorizuar.
+  Stringjet shqipe nuk janë ende të miratuara.
+</footer>
+</body>
+</html>

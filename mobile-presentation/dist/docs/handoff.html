@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<title>Dokumenti burimor i kërkesave · VV Anëtari Platform Kosovë</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Autoritar · web baseline v27 · kontrollet QA të 13 shtatorit 2026">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F3F5F9">
+<link rel="icon" href="../assets/vv-symbol-reference.png" type="image/png">
+<link rel="stylesheet" href="../vendor/fonts.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<a class="skip" href="#doc">Kalo te përmbajtja</a>
+<header class="dochead">
+  <a class="back" href="../index.html">&#8592; Paketa e dorëzimit</a>
+  <p class="kicker">Autoritar · web baseline v27 · kontrollet QA të 13 shtatorit 2026</p>
+  <h1 class="doctitle">Dokumenti burimor i kërkesave</h1>
+  <p class="actions"><a href="../source/VV_Mobile_App_Design_Handoff.md" download>Shkarko burimin (.md)</a></p>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Përmbajtja"><ul>
+<li class="lvl1"><a href="#vv-mobile-application-design-handoff">VV Mobile Application Design Handoff</a></li>
+<li class="lvl2"><a href="#current-delivery-status">Current delivery status</a></li>
+<li class="lvl2"><a href="#how-to-use-this-handoff">How to use this handoff</a></li>
+<li class="lvl1"><a href="#01-product-scope-and-reading-guide">01 Product scope and reading guide</a></li>
+<li class="lvl2"><a href="#design-intent">Design intent</a></li>
+<li class="lvl2"><a href="#hard-constraints-carried-into-mobile">Hard constraints carried into mobile</a></li>
+<li class="lvl1"><a href="#02-users-roles-and-access">02 Users roles and access</a></li>
+<li class="lvl2"><a href="#account-states-to-design">Account states to design</a></li>
+<li class="lvl1"><a href="#03-organizational-structure-and-targeting">03 Organizational structure and targeting</a></li>
+<li class="lvl2"><a href="#the-implemented-tree">The implemented tree</a></li>
+<li class="lvl2"><a href="#selection-experience">Selection experience</a></li>
+<li class="lvl2"><a href="#targeting-rules">Targeting rules</a></li>
+<li class="lvl1"><a href="#04-proposed-mobile-navigation">04 Proposed mobile navigation</a></li>
+<li class="lvl2"><a href="#member-navigation">Member navigation</a></li>
+<li class="lvl2"><a href="#entry-and-staff-navigation">Entry and staff navigation</a></li>
+<li class="lvl1"><a href="#05-access-registration-and-recovery-screens">05 Access registration and recovery screens</a></li>
+<li class="lvl2"><a href="#current-behavior-to-preserve">Current behavior to preserve</a></li>
+<li class="lvl1"><a href="#06-six-step-enrollment-specification">06 Six step enrollment specification</a></li>
+<li class="lvl2"><a href="#field-contract-for-the-design">Field contract for the design</a></li>
+<li class="lvl1"><a href="#07-enrollment-states-and-review-lifecycle">07 Enrollment states and review lifecycle</a></li>
+<li class="lvl2"><a href="#application-state-model">Application state model</a></li>
+<li class="lvl2"><a href="#save-and-interruption-behavior">Save and interruption behavior</a></li>
+<li class="lvl2"><a href="#prototype-scenarios">Prototype scenarios</a></li>
+<li class="lvl1"><a href="#08-member-home-profile-and-organization">08 Member home profile and organization</a></li>
+<li class="lvl2"><a href="#home-screen-m16">Home screen M16</a></li>
+<li class="lvl2"><a href="#profile-and-membership-card">Profile and membership card</a></li>
+<li class="lvl1"><a href="#09-events-meetings-and-attendance">09 Events meetings and attendance</a></li>
+<li class="lvl2"><a href="#connected-attendance-behavior">Connected attendance behavior</a></li>
+<li class="lvl1"><a href="#10-notifications-and-published-content">10 Notifications and published content</a></li>
+<li class="lvl2"><a href="#inbox-screens">Inbox screens</a></li>
+<li class="lvl2"><a href="#native-push-proposal">Native push proposal</a></li>
+<li class="lvl2"><a href="#cms-reader-behavior">CMS reader behavior</a></li>
+<li class="lvl1"><a href="#11-consultations-and-voting">11 Consultations and voting</a></li>
+<li class="lvl2"><a href="#rules-to-preserve">Rules to preserve</a></li>
+<li class="lvl1"><a href="#12-ideas-and-volunteering">12 Ideas and volunteering</a></li>
+<li class="lvl2"><a href="#ideas-screens-m33-and-m34">Ideas screens M33 and M34</a></li>
+<li class="lvl2"><a href="#volunteering-screens-m35-and-m36">Volunteering screens M35 and M36</a></li>
+<li class="lvl2"><a href="#required-prototype-states">Required prototype states</a></li>
+<li class="lvl1"><a href="#13-voluntary-contributions">13 Voluntary contributions</a></li>
+<li class="lvl2"><a href="#nonnegotiable-presentation">Nonnegotiable presentation</a></li>
+<li class="lvl2"><a href="#proposed-real-payment-experience">Proposed real payment experience</a></li>
+<li class="lvl1"><a href="#14-privacy-account-control-and-support">14 Privacy account control and support</a></li>
+<li class="lvl1"><a href="#15-staff-mobile-workspace-coverage">15 Staff mobile workspace coverage</a></li>
+<li class="lvl1"><a href="#16-connected-staff-journeys">16 Connected staff journeys</a></li>
+<li class="lvl2"><a href="#review-an-application">Review an application</a></li>
+<li class="lvl2"><a href="#publish-a-meeting-and-notification">Publish a meeting and notification</a></li>
+<li class="lvl2"><a href="#publish-content">Publish content</a></li>
+<li class="lvl2"><a href="#manage-a-consultation">Manage a consultation</a></li>
+<li class="lvl1"><a href="#17-visual-system-and-component-requirements">17 Visual system and component requirements</a></li>
+<li class="lvl2"><a href="#brand-and-typography">Brand and typography</a></li>
+<li class="lvl1"><a href="#18-conceptual-home-and-enrollment-layouts">18 Conceptual home and enrollment layouts</a></li>
+<li class="lvl2"><a href="#layout-notes">Layout notes</a></li>
+<li class="lvl1"><a href="#19-conceptual-event-and-ballot-layouts">19 Conceptual event and ballot layouts</a></li>
+<li class="lvl2"><a href="#interaction-notes">Interaction notes</a></li>
+<li class="lvl1"><a href="#20-native-capabilities-and-offline-policy">20 Native capabilities and offline policy</a></li>
+<li class="lvl2"><a href="#recommended-offline-rules">Recommended offline rules</a></li>
+<li class="lvl1"><a href="#21-backend-handoff-and-data-contracts">21 Backend handoff and data contracts</a></li>
+<li class="lvl1"><a href="#22-states-accessibility-and-albanian-wording">22 States accessibility and Albanian wording</a></li>
+<li class="lvl1"><a href="#23-required-design-deliverables-and-acceptance">23 Required design deliverables and acceptance</a></li>
+<li class="lvl2"><a href="#design-team-package">Design team package</a></li>
+<li class="lvl2"><a href="#acceptance-scenarios">Acceptance scenarios</a></li>
+<li class="lvl1"><a href="#24-decisions-dependencies-and-launch-gates">24 Decisions dependencies and launch gates</a></li>
+<li class="lvl2"><a href="#recommended-delivery-sequence">Recommended delivery sequence</a></li>
+<li class="lvl1"><a href="#25-reference-package-and-traceability">25 Reference package and traceability</a></li>
+<li class="lvl2"><a href="#current-web-references">Current web references</a></li>
+<li class="lvl2"><a href="#source-files-for-engineering">Source files for engineering</a></li>
+<li class="lvl1"><a href="#26-platform-guidance-and-source-boundaries">26 Platform guidance and source boundaries</a></li>
+<li class="lvl2"><a href="#external-guidance-checked-for-this-handoff">External guidance checked for this handoff</a></li>
+<li class="lvl2"><a href="#how-the-team-should-use-this-document">How the team should use this document</a></li>
+</ul>
+</nav>
+  <main class="doc" id="doc">
+<h1 id="vv-mobile-application-design-handoff">VV Mobile Application Design Handoff</h1>
+<p>An&#235;tari Platform Kosov&#235;</p>
+<p>Prepared for the product design and mobile engineering team</p>
+<p>13 September 2026 &#183; Handoff version 1 &#183; Web baseline v27</p>
+<p>We want a thoughtful mobile application for membership, local organization and participation. Use the existing platform as the functional baseline. Translate its workflows into a native phone experience while preserving the application history, permissions, consent choices and separation between member and staff access.</p>
+<p>The design should make five tasks easy: apply, understand the application status, find the relevant local meeting, read a notification and participate in an eligible consultation. Staff need a focused way to review cases and coordinate their assigned organizational area. A compressed copy of the desktop dashboard is not the intended result.</p>
+<h2 id="current-delivery-status">Current delivery status</h2>
+<p>The web QA platform is deployed at <a href="https://mediumseagreen-ferret-808197.hostingersite.com/">https://mediumseagreen-ferret-808197.hostingersite.com/</a> and exposes member and administrator portals. Its v27 activity pack includes 72 fictional application profiles, 48 fictional members, 16 events and meetings, six polls, 12 CMS items and eight in-portal communications. These are additions, not totals or real adoption figures.</p>
+<p>On 13 September, live checks passed for registration, member and admin access, member-to-admin denial, logout revocation and the added event, poll and CMS records. Earlier local regression and workflow checks support the baseline. This is not a native-app test, a full production audit or formal party approval.</p>
+<h2 id="how-to-use-this-handoff">How to use this handoff</h2>
+<p>“Current” describes inspected v27 behavior. “Preserve” identifies a requirement carried from this project. “Proposed” means a native design recommendation requiring product review. “Launch gate” means a dependency that must be resolved before real use. Screen identifiers are design references, not existing app routes.</p>
+<p>The output requested from the team is a complete, connected iOS and Android design specification and prototype, with a component library, interaction states, responsive rules and engineering annotations. No mobile application has been built or approved by this handoff.</p>
+<h1 id="01-product-scope-and-reading-guide">01 Product scope and reading guide</h1>
+<h2 id="design-intent">Design intent</h2>
+<p>The interface should feel credible, readable and deliberate. Make the next action visible and make its outcome understandable. The user should never have to guess whether a form saved, whether they became a member or whether a vote was accepted. Retain useful familiarity with the current cream, dark-ink and red identity without freezing the web layout.</p>
+<p>The member application is the primary native product. Proposed scope for staff is a protected mobile workspace for focused tasks, with full administration still available on the web. Whether staff use a separate binary or a role-gated area is an open product and security decision. Do not silently remove staff requirements or ship all desktop operations on a phone.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Read this section</th>
+<th>Purpose</th>
+</tr></thead><tbody>
+<tr>
+<td>02 to 04</td>
+<td>Roles, organization and proposed navigation</td>
+</tr>
+<tr>
+<td>05 to 08</td>
+<td>Access, six-step enrollment, status and member home</td>
+</tr>
+<tr>
+<td>09 to 14</td>
+<td>Events, notifications, voting, engagement, contributions and privacy</td>
+</tr>
+<tr>
+<td>15 to 16</td>
+<td>Staff coverage and connected review workflows</td>
+</tr>
+<tr>
+<td>17 to 19</td>
+<td>Design system and conceptual phone layouts</td>
+</tr>
+<tr>
+<td>20 to 22</td>
+<td>Native behavior, engineering boundary and Albanian wording</td>
+</tr>
+<tr>
+<td>23 to 26</td>
+<td>Required deliverables, acceptance, decisions and references</td>
+</tr>
+</tbody></table></div>
+<h2 id="hard-constraints-carried-into-mobile">Hard constraints carried into mobile</h2>
+<ul>
+<li>Account creation, application submission and membership approval are different events. Do not congratulate an applicant on becoming a member before approval.</li>
+<li>Contribution amounts of €5, €12 and €20 are voluntary. Zero contribution must remain an equal, visible choice. Never use membership tiers or paid privileges.</li>
+<li>Organizational assignment determines relevant records and communications. UI filters do not grant permission.</li>
+<li>The logo must remain visible, correctly proportioned and consistent across entry, application and portal screens. Obtain approved master assets before official distribution.</li>
+<li>Every step must be complete and rewarding through useful feedback, not pressure, fabricated activity or decorative success.</li>
+<li>Public QA remains fictional. An attractive mobile design does not authorize real political or personal data collection.</li>
+</ul>
+<h1 id="02-users-roles-and-access">02 Users roles and access</h1>
+<p>Treat organizational office, account identity and software permission as separate concepts. A person may hold a party office without automatically receiving a matching app role. The actual authority matrix requires party approval.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Identity or role</th>
+<th>Current baseline</th>
+<th>Mobile design implication</th>
+</tr></thead><tbody>
+<tr>
+<td>Visitor</td>
+<td>Public information and public QA events</td>
+<td>Read without exposing private member records; clear sign-in and application entry</td>
+</tr>
+<tr>
+<td>Registered applicant</td>
+<td>Own application, history, preferences and permitted public event actions</td>
+<td>Home emphasizes status and next step; membership-only actions explain eligibility</td>
+</tr>
+<tr>
+<td>Active member</td>
+<td>Eligible events, ideas, volunteering, member content and polls</td>
+<td>Show capabilities returned by the server, not inferred from a local badge</td>
+</tr>
+<tr>
+<td>Coordinator</td>
+<td>Applications, activation, member registry, events, communication, polls and CMS within assigned centres or explicit national scope</td>
+<td>Persistent scope label; member identity is not a staff credential</td>
+</tr>
+<tr>
+<td>Finance</td>
+<td>Financial records and authorized exports</td>
+<td>No membership decisions or private suggestion access</td>
+</tr>
+<tr>
+<td>Privacy</td>
+<td>Privacy cases and related audit</td>
+<td>No financial operations or membership decisions</td>
+</tr>
+<tr>
+<td>Auditor</td>
+<td>Broad read access and eligible release of closed after-audit poll results</td>
+<td>Read-only controls; creator cannot approve their own result release</td>
+</tr>
+</tbody></table></div>
+<h2 id="account-states-to-design">Account states to design</h2>
+<p>Visitor; signed-in applicant without a submission; pending review; additional information requested; approved active member; suspended or inactive member; session expired; access revoked; staff with one role; staff with multiple assigned roles; invalid staff configuration.</p>
+<p>Current Hostinger QA uses one server-provisioned administrator identity. It does not implement independently provisioned accounts for every director, neighbourhood or city. Four implemented permission roles are not a complete national staff identity system.</p>
+<p>Proposed staff access must use individual accounts, reviewed geographic assignments, strong authentication and auditable actions. Do not distribute a shared administrator password to the design team or external testers. Request approved least-privilege access through the project owner.</p>
+<h1 id="03-organizational-structure-and-targeting">03 Organizational structure and targeting</h1>
+<h2 id="the-implemented-tree">The implemented tree</h2>
+<p>National organization contains Centres, and Centres contain Points. The current QA catalogue has eight Centres and three illustrative Points per Centre. A member selects a municipality and Point during enrollment. Stable unit identifiers, not translated labels, must drive storage and authorization.</p>
+<p>Layout reference TREE: National organization &gt; Qendra Prishtin&#235; &gt; Pika Dardani. This is an example path; server permissions control access.</p>
+<p>The current Centres are Prishtin&#235;, Prizren, Gjilan, Ferizaj, Pej&#235;, Gjakov&#235;, Mitrovic&#235; and Fush&#235; Kosov&#235;. This is not a complete or verified official registry. Diaspora organization, transfers, multiple affiliations and office-holder assignments require approved requirements and data.</p>
+<h2 id="selection-experience">Selection experience</h2>
+<p>Proposed screen M09 uses searchable selection in sequence: municipality or Centre, then Point. Do not require geolocation. Reset or flag an incompatible Point when the Centre changes; never silently keep a Point from another Centre. Show the final full path before submission. Provide an honest “not listed” review path only after the backend supports it.</p>
+<p>Current web defaults select Prishtin&#235; and a Point. Proposed native behavior should ask for an explicit choice rather than silently assigning a person. This is a deliberate change for product review, not an existing rule.</p>
+<h2 id="targeting-rules">Targeting rules</h2>
+<p>Public events and public CMS items require a national public audience in the current API. Private Centre or Point content appears only to eligible users within its scope. Coordinators cannot publish into another Centre simply by changing a client value.</p>
+<p>In staff composers, always show the target path, audience type and visibility together. Recipient counts must come from a fresh server calculation. A national action needs an explicit national assignment; an invalid or empty assignment must fail closed. Do not add inferred-belief, persuasion, vulnerability or behavioural profiling filters.</p>
+<h1 id="04-proposed-mobile-navigation">04 Proposed mobile navigation</h1>
+<h2 id="member-navigation">Member navigation</h2>
+<p>Use five persistent destinations: Kreu, Ngjarje, Njoftime, Pjes&#235;marrja and Profili. Keep the current eight web modules reachable. “Pjes&#235;marrja” groups consultations, ideas and volunteering; voluntary contributions remain available from Profile and contextual home links. This grouping is proposed and must be usability-tested.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Destination</th>
+<th>Screens and content</th>
+<th>Entry behavior</th>
+</tr></thead><tbody>
+<tr>
+<td>Kreu</td>
+<td>M16 Home, M17 Application timeline, relevant CMS updates</td>
+<td>Applicant sees status first; active member sees upcoming work</td>
+</tr>
+<tr>
+<td>Ngjarje</td>
+<td>M20 Event list, M21 Event detail, M22 RSVP result</td>
+<td>Retain filters and scroll position when returning</td>
+</tr>
+<tr>
+<td>Njoftime</td>
+<td>M23 Inbox, M24 Notification detail</td>
+<td>Badges use actual unread count; links recheck access</td>
+</tr>
+<tr>
+<td>Pjes&#235;marrja</td>
+<td>M25 Participation hub, M26 to M32 Polls, M33 to M36 Ideas and volunteering</td>
+<td>Restricted actions explain the actual missing condition</td>
+</tr>
+<tr>
+<td>Profili</td>
+<td>M18 Profile, M19 Organization, M37 to M39 Contributions, M40 to M45 Privacy and account controls</td>
+<td>No public member directory or default public profile</td>
+</tr>
+</tbody></table></div>
+<h2 id="entry-and-staff-navigation">Entry and staff navigation</h2>
+<p>Entry screens M01 to M07 cover welcome, sign-in, registration, recovery proposals, activation and session recovery. Enrollment uses M08 to M15 as a contained flow, with its own Back and Close behavior. Staff screens A01 to A14 are a separate, clearly identified workspace.</p>
+<p>Native tab switches should preserve each tab’s navigation stack. Opening a push or external link should preserve the intended destination through authentication, then revalidate its availability. Do not take a person to the wrong account’s content after a sign-in switch.</p>
+<p>Do not copy the website’s marketing sections into the member home. Keep public explanatory content available through welcome and help. Do not make an eight-item scrolling bottom bar or hide the main action behind a desktop hamburger by default.</p>
+<h1 id="05-access-registration-and-recovery-screens">05 Access registration and recovery screens</h1>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Required behavior and states</th>
+</tr></thead><tbody>
+<tr>
+<td>M01</td>
+<td>Welcome</td>
+<td>Clear Apply and Sign in actions; environment disclosure; no compulsory carousel</td>
+</tr>
+<tr>
+<td>M02</td>
+<td>Member sign in</td>
+<td>Email and password; show or hide password; pending, invalid credentials, rate limit, network failure</td>
+</tr>
+<tr>
+<td>M03</td>
+<td>Create account</td>
+<td>Name, email, password and required terms confirmation; duplicate-account path; no auto-submission of membership</td>
+</tr>
+<tr>
+<td>M04</td>
+<td>Verify email</td>
+<td>Proposed production capability; pending, expired link, resend restriction and wrong account</td>
+</tr>
+<tr>
+<td>M05</td>
+<td>Recover access</td>
+<td>Proposed production capability; neutral confirmation, expired reset and support escalation</td>
+</tr>
+<tr>
+<td>M06</td>
+<td>Activate existing membership</td>
+<td>Current human-review request using membership reference and account context; pending, mismatch, already linked and declined</td>
+</tr>
+<tr>
+<td>M07</td>
+<td>Session recovery</td>
+<td>Explain expiration; reauthenticate and return safely without submitting a pending action</td>
+</tr>
+</tbody></table></div>
+<h2 id="current-behavior-to-preserve">Current behavior to preserve</h2>
+<p>Hostinger supports application-owned email/password registration and member login, with server-side sessions and throttling. Sites uses a different ChatGPT identity adapter. Do not make ChatGPT sign-in a universal native requirement. The team must select and review a production identity architecture.</p>
+<p>QA uses fictional example-domain emails. Email ownership verification, self-service password recovery, production MFA and individual staff onboarding are not complete native-ready services. Show these as required design work with backend dependencies, not as delivered screens.</p>
+<p>Allow password-manager filling, appropriate keyboards and accessible password visibility. Never disable paste into passwords or OTP fields. Do not put a password in an application payload, analytics event or draft. Distinguish OS biometric device unlock from server authentication and membership verification.</p>
+<p>Registration success means “account created.” The next action resumes enrollment or the originally requested destination. Closing the account form should not submit an application. Switching identity must clear or isolate local drafts before another person sees them.</p>
+<h1 id="06-six-step-enrollment-specification">06 Six step enrollment specification</h1>
+<p>Preserve the six-step sequence. Keep one clear primary action near the thumb area, visible above the keyboard. Progress describes the application form, not completion of membership approval.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID and step</th>
+<th>Content</th>
+<th>Validation and interaction</th>
+</tr></thead><tbody>
+<tr>
+<td>M08 Llogaria</td>
+<td>Signed-in account and terms</td>
+<td>Confirm identity; separate account terms from later declarations; offer safe account switch</td>
+</tr>
+<tr>
+<td>M09 T&#235; dh&#235;nat</td>
+<td>Name, birth date, organization and contact details</td>
+<td>Inline field errors; calendar-valid, non-future birth date; Point must belong to Centre</td>
+</tr>
+<tr>
+<td>M10 Deklarata</td>
+<td>Separate declaration, political-data QA consent and code confirmation</td>
+<td>Unchecked by default; readable full text; no bundled consent or celebratory pressure</td>
+</tr>
+<tr>
+<td>M11 Komunikimi</td>
+<td>In-portal information plus separate external-channel choices</td>
+<td>Email, SMS, phone and push independent; external options initially off</td>
+</tr>
+<tr>
+<td>M12 Kontributi</td>
+<td>None, €5, €12, €20 or another amount; cadence</td>
+<td>Zero has equal prominence; no payment collected in QA; amount validation</td>
+</tr>
+<tr>
+<td>M13 Rishikimi</td>
+<td>Account, applicant, Centre and Point, consents, communication and amount</td>
+<td>Edit individual sections without losing other answers; explicit final submission</td>
+</tr>
+<tr>
+<td>M14 Saved result</td>
+<td>Server-created reference and next action</td>
+<td>Only show saved after server acknowledgement; existing submission is not a new success</td>
+</tr>
+<tr>
+<td>M15 Resume or leave</td>
+<td>Local progress and safe exit</td>
+<td>Explain what is saved and where; never claim cross-device draft sync in v27</td>
+</tr>
+</tbody></table></div>
+<h2 id="field-contract-for-the-design">Field contract for the design</h2>
+<p>Current profile fields include first and last name, birth date, municipality, Centre ID, Point ID, address, country, phone, language and optional QA identifier. Identity email comes from the signed-in account. A password is not part of the application submission. The current flow stores a masked test identifier, not a verified national ID.</p>
+<p>Production field necessity, age eligibility, identity checks and legal wording require approval. Do not add document scans, camera capture, location collection or a real personal number because they appear typical of an enrollment form. Address and phone input need an approved necessity rule before real-data launch.</p>
+<h1 id="07-enrollment-states-and-review-lifecycle">07 Enrollment states and review lifecycle</h1>
+<h2 id="application-state-model">Application state model</h2>
+<p>Current review states include submitted, local review, additional information requested, approved and declined. Suspended, inactive, withdrawn and archived states also appear in the wider membership lifecycle. Preserve backend state identifiers; normalize their Albanian labels in the design rather than inventing transitions.</p>
+<p>Layout reference FLOW: Submitted &gt; Local review &gt; Approved &gt; Active status. Local review may also request additional information or decline the application. Transitions require server validation.</p>
+<p>New account creation does not grant active-member capabilities. An approved application can establish a membership record; the server determines active membership and poll eligibility separately. The “additional information” case must clearly show the request and supported response route. Do not assume unrestricted inline editing or automatic resubmission exists.</p>
+<h2 id="save-and-interruption-behavior">Save and interruption behavior</h2>
+<p>The current web draft is account-scoped browser session storage. Passwords and consent confirmations are not retained as reusable approval. Reopened consent steps require confirmation again. There is no proven cross-device application draft service.</p>
+<p>Proposed native drafts require encrypted account-bound storage and a reviewed retention policy. If server draft sync is selected, specify version conflicts, signed-out handling, deletion and last-saved time. A failed save must never be represented by a green checkmark.</p>
+<p>When final submission times out, check for an existing application/reference before offering another submission. Keep “checking whether your application was saved” separate from failure. The server already prevents duplicate application creation in the QA flow; the native client must use that outcome.</p>
+<h2 id="prototype-scenarios">Prototype scenarios</h2>
+<ul>
+<li>Resume after closing the app during step two; switch accounts and prove isolation.</li>
+<li>Reject impossible and future birth dates without clearing valid answers.</li>
+<li>Return from final review to change Point; retain unrelated fields and revalidate.</li>
+<li>Submit once, lose connectivity, reconnect and recover the same reference.</li>
+<li>Display a public review reason without exposing internal staff notes.</li>
+</ul>
+<h1 id="08-member-home-profile-and-organization">08 Member home profile and organization</h1>
+<h2 id="home-screen-m16">Home screen M16</h2>
+<p>For an applicant, place current status, reference and required next action above activity content. For an active member, show their organization, next relevant meeting, unread messages and eligible open consultations. Use actual server data; do not fill an empty account with fictional personal actions.</p>
+<p>Proposed order: greeting and account context; primary next action; upcoming registered or eligible event; recent unread message; consultation shortcut; published member guidance. Limit simultaneous primary buttons. Do not imply urgency without a real deadline.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Required content</th>
+</tr></thead><tbody>
+<tr>
+<td>M17</td>
+<td>Application timeline</td>
+<td>Reference, current status, dated public history, reason and available next action</td>
+</tr>
+<tr>
+<td>M18</td>
+<td>Profile</td>
+<td>Name and account details with approved edit/request options; status text; no default public exposure</td>
+</tr>
+<tr>
+<td>M19</td>
+<td>My organization</td>
+<td>National, Centre and Point path; provisional QA marker where applicable; support route for errors</td>
+</tr>
+</tbody></table></div>
+<h2 id="profile-and-membership-card">Profile and membership card</h2>
+<p>A card may summarize identity and organization, but the current card artwork is not a certified membership credential. Do not invent a scannable QR access pass, Apple Wallet pass, verified badge or official membership entitlement. Such features need an issuer, verification service, revocation and abuse requirements first.</p>
+<p>Organization changes should be treated as reviewed transfer requests unless an approved policy allows direct changes. Design submitted, under-review, approved and declined outcomes as proposals. A transfer must trigger server-side recalculation of relevant content; it must not rewrite old votes or audit history.</p>
+<p>Provide empty, partially completed, pending-review and inactive versions of Home. Hide sensitive content in app-switcher previews as a proposed native privacy safeguard. If one module fails, retain the other successfully loaded sections and offer a local retry.</p>
+<h1 id="09-events-meetings-and-attendance">09 Events meetings and attendance</h1>
+<p>Meetings are represented as events in v27, not a separate meeting-management product. Event records contain title, description, location text, date/time, visibility, capacity, target unit and publication state. Attendance is private.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Design requirements</th>
+</tr></thead><tbody>
+<tr>
+<td>M20</td>
+<td>Event list</td>
+<td>Upcoming and own registrations; text search and useful filters; distinguish no events from no matches</td>
+</tr>
+<tr>
+<td>M21</td>
+<td>Event detail</td>
+<td>Full title, date/time, time zone, location, organizer scope, audience, capacity and description</td>
+</tr>
+<tr>
+<td>M22</td>
+<td>RSVP outcome</td>
+<td>Going, waitlist, cancelled, expired registration and error; persistent state after reload</td>
+</tr>
+</tbody></table></div>
+<h2 id="connected-attendance-behavior">Connected attendance behavior</h2>
+<p>Current RSVP requests are server-backed. When capacity is reached, the request can enter a waitlist. Cancelling releases the registration and supports the queue workflow. Do not show “confirmed” for a waitlisted member or rely on a stale displayed capacity.</p>
+<p>Use one action whose label follows the current state. Disable duplicate submission while pending; restore interaction after an error. If the response is lost, reload the stored RSVP before retrying. Event details remain available when registration has closed.</p>
+<p>Proposed additions are calendar export, external map opening and explicit schedule-change notices. Calendar access should be requested only when the user chooses that action; manual organization selection needs no location permission. Display event-local time with a time-zone label, and consider the member’s local time when different. Current web time display follows the browser and should not be copied without a time-zone contract.</p>
+<p>Do not assume room booking, video conferencing, live streaming, QR check-in, attendance certificates, recording or minutes approval are implemented. CMS can hold fictional meeting notes, but this is not an integrated minutes workflow.</p>
+<p>Test full events, concurrent last-seat requests, cancellation, offline action attempts, changed schedules, inaccessible content and very long Albanian place names.</p>
+<h1 id="10-notifications-and-published-content">10 Notifications and published content</h1>
+<h2 id="inbox-screens">Inbox screens</h2>
+<p>M23 lists actual notifications with title, preview, date, unread state and organizational context. M24 opens a notification and its permitted destination. Empty and failed-to-load states must differ. Proposed grouping by date is useful; do not create a social feed or public reactions without approval.</p>
+<p>Current in-app campaigns create persistent notification records. External email, SMS and push settings are preferences or simulations, not delivery integrations. Design “preference saved,” “scheduled,” “sent,” “delivered” and “read” as distinct states, and expose only those backed by evidence.</p>
+<h2 id="native-push-proposal">Native push proposal</h2>
+<p>Ask for OS permission after explaining a concrete benefit, such as updates to an existing registration. Refusal must not prevent use of the inbox. Separate the app’s channel preference from the operating system’s permission. Include allowed, denied, disabled in app, provider unavailable and token-expired states.</p>
+<p>Default lock-screen wording should be generic, such as “Ke nj&#235; njoftim t&#235; ri.” Do not expose membership, application decisions, poll participation or a private meeting title on a locked device. Opening a notification reauthenticates where necessary, rechecks access and handles revoked or deleted content.</p>
+<h2 id="cms-reader-behavior">CMS reader behavior</h2>
+<p>Published member content is selected by audience and version. The member reads the published version, not a newer unpublished draft. Provide readable article typography, revision date, optional attachments only when supported, safe external links and an unavailable-content state.</p>
+<p>Preserve Centre and Point boundaries on list, detail, search and deep-link access. A cached article may become inaccessible after a role or organization change. Proposed caching must clear or lock protected content when authorization is revoked.</p>
+<p>Proposed analytics should measure technical delivery and task completion only after privacy approval. Do not record notification bodies, political preferences or inferred persuasion profiles.</p>
+<h1 id="11-consultations-and-voting">11 Consultations and voting</h1>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Essential behavior</th>
+</tr></thead><tbody>
+<tr>
+<td>M25</td>
+<td>Participation hub</td>
+<td>Clear routes to consultations, ideas and volunteering</td>
+</tr>
+<tr>
+<td>M26</td>
+<td>Consultation list</td>
+<td>Eligible polls, open or closed status, deadline and participation status</td>
+</tr>
+<tr>
+<td>M27</td>
+<td>Rules and eligibility</td>
+<td>Audience, ballot mode, result-release rule, closing time and eligibility explanation</td>
+</tr>
+<tr>
+<td>M28</td>
+<td>Ballot</td>
+<td>One option including abstention where configured; equal treatment of alternatives</td>
+</tr>
+<tr>
+<td>M29</td>
+<td>Confirmation</td>
+<td>Explain irreversibility; Back preserves choice; final action is explicit</td>
+</tr>
+<tr>
+<td>M30</td>
+<td>Receipt</td>
+<td>Server-confirmed participation reference; no selected option on a secret-ballot receipt</td>
+</tr>
+<tr>
+<td>M31</td>
+<td>Results</td>
+<td>Hidden, pending independent audit, released or unavailable states</td>
+</tr>
+<tr>
+<td>M32</td>
+<td>Eligibility or conflict</td>
+<td>Inactive membership, not in snapshot, closed poll or already voted; supported next step</td>
+</tr>
+</tbody></table></div>
+<h2 id="rules-to-preserve">Rules to preserve</h2>
+<p>The current system freezes eligible accounts when a poll is created. Later approvals do not automatically add voters. A snapshotted account still needs active membership when casting. The server atomically consumes eligibility and rejects duplicate votes.</p>
+<p>For secret ballots, participation and the selected option are separated in storage and audit. This is an implementation property, not a certification of election secrecy or resistance to all correlation attacks. Do not log selected options, store them in analytics, or put them in notifications.</p>
+<p>Current result modes are after close and after audit. After-audit release requires a different authorized identity from the creator. Switching roles within Hostinger’s single QA admin account does not make a second person. Do not simulate successful independent approval in that account.</p>
+<p>Draft is not closed. Scheduled, open, closed, voted and released are distinct concepts. If submission times out, check participation before retrying. Never queue or automatically submit a ballot offline. Do not add recommendations, popularity nudges, confetti tied to an option or unequal option styling. Statutory elections need separate governance and independent review.</p>
+<h1 id="12-ideas-and-volunteering">12 Ideas and volunteering</h1>
+<h2 id="ideas-screens-m33-and-m34">Ideas screens M33 and M34</h2>
+<p>M33 lists the member’s own submissions with category, title, status and update date. M34 supports composition, review, submission and later status. Current suggestions are private; public anonymized publication requires separate consent and a supported workflow.</p>
+<p>Show submitted, in review and answered states without inventing a substantive answer. A status label is not proof that a reply body exists. Do not convert ideas into a public discussion board, direct-message system or popularity ranking.</p>
+<p>Preserve typed text on validation failure. Offer a clear confirmation before abandoning an unsaved composition. Proposed attachment support requires file limits, scanning, retention, access rules and a backend service; it is not an implied part of the existing text form.</p>
+<h2 id="volunteering-screens-m35-and-m36">Volunteering screens M35 and M36</h2>
+<p>M35 lists available QA opportunities and their relevant location or type. M36 shows the opportunity and the member’s recorded interest. “Interest saved” is different from acceptance, a shift assignment or confirmed attendance.</p>
+<p>Active membership is required for the current idea and volunteering write paths. An applicant should see why the action is unavailable and a link to application status, not an enabled form that fails only at the end.</p>
+<h2 id="required-prototype-states">Required prototype states</h2>
+<ul>
+<li>No opportunities, no own submissions and filtered results with no matches.</li>
+<li>Eligible and ineligible users using the same destination.</li>
+<li>Server rejects an action after membership status changes.</li>
+<li>Save fails, retry succeeds and the list shows exactly one stored item.</li>
+<li>A long private suggestion remains readable without exposing it in a notification preview.</li>
+</ul>
+<p>A staff moderation view must show only records within its permitted scope. Proposed replies, assignment, escalation and publication review should be marked as new capabilities where absent. Keep participation optional and avoid pressure to volunteer or publish personal opinions.</p>
+<h1 id="13-voluntary-contributions">13 Voluntary contributions</h1>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Current and proposed distinction</th>
+</tr></thead><tbody>
+<tr>
+<td>M37</td>
+<td>Contribution history</td>
+<td>Current simulated transactions and annual total; mark simulations clearly</td>
+</tr>
+<tr>
+<td>M38</td>
+<td>Choose contribution</td>
+<td>None, €5, €12, €20, custom amount and cadence; equal membership rights</td>
+</tr>
+<tr>
+<td>M39</td>
+<td>Confirmation or receipt</td>
+<td>Current simulation result; proposed real provider confirmation requires integration</td>
+</tr>
+</tbody></table></div>
+<h2 id="nonnegotiable-presentation">Nonnegotiable presentation</h2>
+<p>No bronze, silver or gold tiers, preferential access, upgraded membership badges or ranking by contribution. A person contributing nothing retains equal membership rights. Do not preselect a paid option to improve conversion. Contribution cancellation and membership withdrawal are separate actions.</p>
+<p>The web QA flow records simulations; it does not charge a card, transfer money, settle funds, issue a fiscal receipt or operate recurring billing. The €2,000 value in QA is a configured test limit, not verified legal guidance. Do not repeat it in the native app as law.</p>
+<h2 id="proposed-real-payment-experience">Proposed real payment experience</h2>
+<p>Before designing a production payment sheet, obtain approved rules on contributor eligibility, accounting classification, limits, payment provider, recurring authorization, refunds and cancellation. The payment and app-store approach requires specialist review; this document does not select an in-app purchase or external payment policy.</p>
+<p>If enabled, design amount review, provider handoff, authentication, processing, confirmed receipt, failed payment, unknown outcome, cancellation and reconciliation-pending states. Never store card details in the app or infer success from returning from the provider. Server-confirmed payment state governs the result.</p>
+<p>A native share/download action must use an explicit user choice. It should warn when a document contains private information and should not automatically save sensitive receipts to shared photo storage. QA receipt and CSV browser-download completion remains an open baseline verification item; native file opening and sharing need separate device tests.</p>
+<h1 id="14-privacy-account-control-and-support">14 Privacy account control and support</h1>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Required experience</th>
+</tr></thead><tbody>
+<tr>
+<td>M40</td>
+<td>Privacy centre</td>
+<td>Preferences, notices, request history and account controls</td>
+</tr>
+<tr>
+<td>M41</td>
+<td>Request composition</td>
+<td>Type, required description for corrections, purpose and what happens next</td>
+</tr>
+<tr>
+<td>M42</td>
+<td>Review and submit</td>
+<td>Read back the request; explicit confirmation; no immediate change claim</td>
+</tr>
+<tr>
+<td>M43</td>
+<td>Request tracking</td>
+<td>Reference, open or in-progress status, outcome and supported contact path</td>
+</tr>
+<tr>
+<td>M44</td>
+<td>Account deletion</td>
+<td>Proposed production request and confirmation flow; separate from membership withdrawal</td>
+</tr>
+<tr>
+<td>M45</td>
+<td>Security and support</td>
+<td>Proposed devices, recovery and MFA controls; current logout and truthful availability</td>
+</tr>
+</tbody></table></div>
+<p>The current correction workflow stores a description and exposes it to authorized privacy staff. It is not automatic profile editing, legal erasure fulfillment or a complete account-deletion service. Explain whether a request was recorded, assigned, completed or restricted; these are different outcomes.</p>
+<p>Proposed account deletion must distinguish login removal, membership withdrawal, data deletion and retention obligations. Security and privacy owners must approve the policy and any exceptions. Apple requires an in-app deletion path for apps that create accounts; Google Play also requires an applicable external deletion request path. Check current store rules at submission [S1, S2].</p>
+<p>Design support without asking for passwords, authentication codes, full identity numbers or payment credentials. Use an approved contact destination; do not invent a mailbox or response-time promise. A QA privacy request is not a replacement for a production support service.</p>
+<p>Treat political membership data as sensitive. Proposed safeguards include account-bound encrypted local storage, generic lock-screen notifications, protected app-switcher previews, explicit exports and clearing protected caches at logout. Staff MFA and recovery must be operational, not decorative toggles. The known historical session-secret exposure remains an unresolved launch risk; no secret is included in this handoff.</p>
+<h1 id="15-staff-mobile-workspace-coverage">15 Staff mobile workspace coverage</h1>
+<p>These screens preserve the breadth of administration while keeping phone tasks focused. Full spreadsheets, bulk operations and complex analysis can remain on the web. This is a proposed division of work, subject to approval.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Phone task and restriction</th>
+</tr></thead><tbody>
+<tr>
+<td>A01</td>
+<td>Staff home</td>
+<td>Assigned scope, queue counts and latest relevant actions</td>
+</tr>
+<tr>
+<td>A02</td>
+<td>Application queue</td>
+<td>Server-side status and reference-prefix search; paginated list</td>
+</tr>
+<tr>
+<td>A03</td>
+<td>Application review</td>
+<td>Detail, public reason, permitted decision and confirmation</td>
+</tr>
+<tr>
+<td>A04</td>
+<td>Member lookup</td>
+<td>Minimal relevant fields; status and organizational path</td>
+</tr>
+<tr>
+<td>A05</td>
+<td>Activation review</td>
+<td>Human review, mismatch, linked or declined outcome</td>
+</tr>
+<tr>
+<td>A06</td>
+<td>Organization</td>
+<td>Read hierarchy and assigned scope; not arbitrary role editing</td>
+</tr>
+<tr>
+<td>A07</td>
+<td>Event management</td>
+<td>Compose or review supported event fields and audience</td>
+</tr>
+<tr>
+<td>A08</td>
+<td>Communication composer</td>
+<td>In-app message, target, preview and explicit publish action</td>
+</tr>
+<tr>
+<td>A09</td>
+<td>Consultation management</td>
+<td>Question, options, audience, result rule and current open behavior</td>
+</tr>
+<tr>
+<td>A10</td>
+<td>Result audit</td>
+<td>Read counts only as allowed; independent release where supported</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>Ideas moderation</td>
+<td>Scoped private submissions and supported status changes</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>CMS</td>
+<td>Draft, preview, publication and immutable version context</td>
+</tr>
+<tr>
+<td>A13</td>
+<td>Privacy cases</td>
+<td>Description, deadline/status and permitted transitions</td>
+</tr>
+<tr>
+<td>A14</td>
+<td>Finance and audit</td>
+<td>Role-specific read views and controlled export entry</td>
+</tr>
+</tbody></table></div>
+<p>Keep a persistent “working as” role and geographic scope. Switching among already assigned roles is not permission creation. If the role changes, clear previous protected data before loading the new scope. Permission denial must remove stale content, not merely hide a button.</p>
+<p>No public tester may select an admin role during sign-up. Individually provisioned staff identities and their assignment lifecycle are production work. Bulk imports, capacity plans, finance reconciliation, security configuration and mass export need dedicated web workflows unless explicitly brought into mobile scope.</p>
+<h1 id="16-connected-staff-journeys">16 Connected staff journeys</h1>
+<h2 id="review-an-application">Review an application</h2>
+<p>A01 queue count opens A02 with the same scope. A02 opens A03 without losing filters. A03 shows the current stored status and only permitted transitions. Staff enter a meaningful public reason, review the consequence and confirm. The server validates authority and transition, saves history and updates the applicant’s visible status. On conflict, reload the current record rather than overwriting another reviewer.</p>
+<p>The mobile prototype must show a second reviewer changing the case, a revoked assignment, an invalid decision and a network timeout. Do not display an “approved” toast before the persisted response. Never automatically approve real membership through an AI or UI shortcut.</p>
+<h2 id="publish-a-meeting-and-notification">Publish a meeting and notification</h2>
+<p>A07 captures title, description, date/time, location, capacity, visibility and organizational target. Preview shows the audience path. Publication makes the event available to the intended member view. A08 is a separate communication step; creating an event is not evidence that a message was sent.</p>
+<p>The current in-app campaign path persists notifications. External channels must show unavailable or simulated behavior until integrated. A proposed audience preview should show counts without listing unnecessary personal details. A national broadcast requires explicit scope and consequence confirmation.</p>
+<h2 id="publish-content">Publish content</h2>
+<p>A12 creates a draft with language, public/member surface and target. Preview uses the intended phone typography. Publish points readers to the published immutable version. Later draft editing must not leak to members. Demonstrate Centre-level and national versions with denied cross-scope publication.</p>
+<h2 id="manage-a-consultation">Manage a consultation</h2>
+<p>Current poll creation opens the poll and freezes its audience. Do not label this action “save draft” or assume a pre-opening approval stage already exists. A richer draft, preview, schedule and approval flow is proposed backend work. After close, an independent authorized auditor may release after-audit results; the creator’s identity must remain visible to that decision logic without exposing secret ballot choices.</p>
+<h1 id="17-visual-system-and-component-requirements">17 Visual system and component requirements</h1>
+<h2 id="brand-and-typography">Brand and typography</h2>
+<p>Use the current palette as a starting reference, not an approved brand manual: ink #11110F, paper #F4F1EA, white #FFFFFF, concept red #D92831, line #D9D4CA and muted #67645D. Other web styles override some values; the native library must consolidate tokens and validate contrast. The existing logo file is public/vv-logo.png. Obtain authorized vector and app-icon masters before release.</p>
+<p>Proposed native typography uses platform-friendly text styles with Albanian glyph coverage. Body text should begin around 16 to 17 logical units and scale with accessibility settings. Do not reproduce oversized landing-page headings inside forms or use all-caps microcopy as essential instructions.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Component family</th>
+<th>Required variants</th>
+</tr></thead><tbody>
+<tr>
+<td>Navigation</td>
+<td>Tab, pushed detail, back, close, protected destination, deep-link recovery</td>
+</tr>
+<tr>
+<td>Inputs</td>
+<td>Empty, focused, filled, disabled, error, helper text, long value, autofill</td>
+</tr>
+<tr>
+<td>Selection</td>
+<td>Single option, multi-choice consent, searchable Centre/Point, date, amount</td>
+</tr>
+<tr>
+<td>Actions</td>
+<td>Primary, secondary, destructive, pending, disabled, success and retry</td>
+</tr>
+<tr>
+<td>Records</td>
+<td>Event, notification, application, poll, CMS article, privacy case</td>
+</tr>
+<tr>
+<td>Feedback</td>
+<td>Inline validation, persistent success, offline banner, permission explanation</td>
+</tr>
+<tr>
+<td>Overlays</td>
+<td>Confirmation sheet, filter sheet, unsaved-work dialog, full-screen flow</td>
+</tr>
+</tbody></table></div>
+<p>Use an 8-unit spacing rhythm with 4-unit adjustments as a proposal. Target at least 48 by 48 logical units for important controls; Android recommends 48dp touch targets [S3]. Respect platform conventions rather than copying web pixels. Provide visible focus and descriptive accessibility labels; do not rely on color alone.</p>
+<p>Transitions should explain continuity. A brief step-completed indication can be rewarding without delaying progress. Honor reduced motion and text scaling. Do not animate consent acceptance, contribution amount or vote selection in ways that pressure a decision. Dark mode is a design decision requiring a complete token and asset pass, not automatic color inversion.</p>
+<h1 id="18-conceptual-home-and-enrollment-layouts">18 Conceptual home and enrollment layouts</h1>
+<p>These low-fidelity layouts illustrate information priority, not final artwork or approved pixels. All sample identity and activity content is fictional. The design team should explore visual treatments without changing the workflow contracts.</p>
+<p>Layout reference WIREFRAMES_HOME: Home shows the greeting, application status and reference, Centre and Point, upcoming QA meeting and inbox, followed by a status action and tab navigation. Enrollment shows Back and Close, step 2 of 6, identity fields, Centre and Point selection and a Continue action.</p>
+<h2 id="layout-notes">Layout notes</h2>
+<p>Home keeps the relevant next action above optional content. Applicant and active-member variants use the same shell but different priorities. An empty account must not receive an invented notification badge.</p>
+<p>Enrollment keeps progress and a meaningful heading visible, but does not use the desktop side rail. Field labels remain outside inputs, errors sit beside their fields and the primary action moves above the keyboard. Back preserves answers. Close opens a clear save-or-leave explanation.</p>
+<p>A preview of the selected Centre and Point can make the step feel rewarding. It must not look like an issued official membership card. User-entered names should wrap naturally, and every bottom control must remain reachable with large text and screen-reader navigation.</p>
+<h1 id="19-conceptual-event-and-ballot-layouts">19 Conceptual event and ballot layouts</h1>
+<p>These proposals use the existing event and consultation data. They do not add maps, live video, QR attendance, recommendations or new voting rules.</p>
+<p>Layout reference WIREFRAMES_ACTIONS: Event detail shows title, time and place, audience, stored RSVP state and the applicable registration action. Ballot shows rules, one neutral question, equal-weight options including abstention, and a Continue to confirmation action. Casting happens only in the later confirmation step.</p>
+<h2 id="interaction-notes">Interaction notes</h2>
+<p>The event action reflects the stored state: register, waitlisted or cancel registration. Detail content includes actual audience, capacity and location. Avoid claiming a free place based only on a cached count. A waiting-list result must be visibly different from confirmed attendance.</p>
+<p>The ballot presents equal-weight choices and the result rule before confirmation. The first action advances to review; it does not cast the vote. The final confirmation explains that the submitted vote cannot be changed. Back is available before casting. After success, replace the action with the participation receipt.</p>
+<p>An interrupted submission must resolve through the server’s participation state. Never show a second editable ballot after a successful cast merely because the animation or acknowledgement was lost. Secret-ballot choices must not appear in screenshots used for support, logs or notification previews.</p>
+<h1 id="20-native-capabilities-and-offline-policy">20 Native capabilities and offline policy</h1>
+<p>The app needs native navigation, secure lifecycle handling and accessible controls. A WebView wrapper alone does not resolve authentication, permissions, offline state or store readiness. React Native is a reasonable candidate because the current product uses React and TypeScript, but framework selection is an engineering decision, not a requirement established by this handoff.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Capability</th>
+<th>Proposed behavior</th>
+<th>Dependency</th>
+</tr></thead><tbody>
+<tr>
+<td>Authentication</td>
+<td>System-approved login flow and secure token/session storage</td>
+<td>Reviewed native identity contract; web cookies are not automatically a mobile API</td>
+</tr>
+<tr>
+<td>Push</td>
+<td>Generic preview and authorized deep link; user can decline</td>
+<td>APNs/FCM or approved provider, consent and token lifecycle</td>
+</tr>
+<tr>
+<td>Biometrics</td>
+<td>Optional device unlock of an existing session</td>
+<td>Keychain/Keystore design; never a substitute for server membership checks</td>
+</tr>
+<tr>
+<td>Calendar and maps</td>
+<td>User-initiated add/open action</td>
+<td>Event time-zone and location contract; minimal permissions</td>
+</tr>
+<tr>
+<td>Files</td>
+<td>User-initiated native share/open with privacy warning</td>
+<td>Authorized download, retention and device verification</td>
+</tr>
+<tr>
+<td>App lifecycle</td>
+<td>Recover after interruption, expired session and process termination</td>
+<td>Persisted navigation and account-bound draft policy</td>
+</tr>
+</tbody></table></div>
+<h2 id="recommended-offline-rules">Recommended offline rules</h2>
+<p>Public help can be cached with a last-updated date. Protected content caching needs explicit privacy approval, expiry and revocation handling. The initial default should be no offline staff registry or bulk personal-data cache.</p>
+<p>Show cached data as cached. Draft editing may be local if protected and clearly labelled. Do not queue votes, membership decisions, payments, publications or outbound communications for automatic submission. Reconnect, reload authority/current state and ask for a new confirmation when consequences may have changed.</p>
+<p>Network errors must preserve user-entered text without falsely marking an action complete. Design airplane mode, slow connection, process kill, background return, clock drift and sign-out on another device. Server time controls deadlines and eligibility; the phone clock is not authoritative.</p>
+<h1 id="21-backend-handoff-and-data-contracts">21 Backend handoff and data contracts</h1>
+<p>The existing platform is Vinext, React and TypeScript. Hostinger runs a managed Node application with persistent SQLite outside the replaceable checkout; Sites uses Cloudflare D1. The environments have separate authentication adapters and data. Do not assume the two domains share accounts or databases.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Current contract</th>
+<th>Use in v27</th>
+<th>Native requirement</th>
+</tr></thead><tbody>
+<tr>
+<td>/api/hostinger-auth</td>
+<td>Registration, login and logout with server sessions</td>
+<td>Review native authentication and recovery; never copy secrets into the app</td>
+</tr>
+<tr>
+<td>/api/demo?scope=member</td>
+<td>Own account, history, notifications, events, preferences and related state</td>
+<td>Typed, versioned response with field minimization and capability flags</td>
+</tr>
+<tr>
+<td>scope=voting</td>
+<td>Eligible polls, options, participation and permitted results</td>
+<td>Explicit deadlines, ballot mode, eligibility and uncertainty handling</td>
+</tr>
+<tr>
+<td>scope=admin</td>
+<td>Role-scoped bounded lists and counters</td>
+<td>Keep cursor pagination, scoped search and conflict behavior</td>
+</tr>
+<tr>
+<td>scope=cms and scope=activation</td>
+<td>Content management and activation records</td>
+<td>Preserve audience/version and human-review contracts</td>
+</tr>
+<tr>
+<td>POST /api/demo</td>
+<td>Named actions for connected QA workflows</td>
+<td>Do not adopt an unversioned demo endpoint as a production mobile API</td>
+</tr>
+</tbody></table></div>
+<p>Core identifiers include user, application, membership, organization unit, event, RSVP, poll, option, eligibility record, receipt, notification, content/version and privacy request. Preserve stable identifiers across clients. A label or displayed Centre name is not an authorization key.</p>
+<p>Specify 401 session expiry, 403 denial, 409 conflict or duplicate state, 422 validation and 429 rate limiting. The actual QA payloads may not yet expose all desired machine-readable error details; improving that contract is engineering work. No secret values, access tokens or private records belong in Figma annotations.</p>
+<p>Before native implementation, define a versioned API specification, capability matrix, server timestamps, pagination envelopes, idempotency rules, conflict versions, upload/download authorization and retention behavior. The 400,000-record and 50,000-ballot-session figures remain unverified engineering targets. Do not load the full registry onto a phone or claim that current hosting is capacity-certified.</p>
+<h1 id="22-states-accessibility-and-albanian-wording">22 States accessibility and Albanian wording</h1>
+<p>Every screen needs realistic loading, empty, partial-data, success, validation, denied, expired-session, offline and server-failure states where applicable. A stale or failed response must not overwrite a confirmed local draft or a newer server state.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Situation</th>
+<th>Suggested Albanian wording</th>
+<th>Required meaning</th>
+</tr></thead><tbody>
+<tr>
+<td>Application saved</td>
+<td>Aplikimi u ruajt. Referenca jote &#235;sht&#235;…</td>
+<td>Saved request, not official membership</td>
+</tr>
+<tr>
+<td>Draft stored locally</td>
+<td>Drafti u ruajt n&#235; k&#235;t&#235; pajisje.</td>
+<td>Not cross-device sync; use only if true</td>
+</tr>
+<tr>
+<td>Unknown submission</td>
+<td>Po kontrollojm&#235; n&#235;se k&#235;rkesa u ruajt.</td>
+<td>No automatic duplicate submission</td>
+</tr>
+<tr>
+<td>Waitlist</td>
+<td>Je n&#235; list&#235;n e pritjes.</td>
+<td>Not confirmed attendance</td>
+</tr>
+<tr>
+<td>Ineligible poll</td>
+<td>Nuk ke t&#235; drejt&#235; pjes&#235;marrjeje n&#235; k&#235;t&#235; konsultim.</td>
+<td>Show approved reason and status route</td>
+</tr>
+<tr>
+<td>Vote saved</td>
+<td>Vota u regjistrua. Ruaje referenc&#235;n e pjes&#235;marrjes.</td>
+<td>No disclosure of the secret selection</td>
+</tr>
+<tr>
+<td>Contribution</td>
+<td>Kontribut vullnetar. T&#235; drejtat mbeten t&#235; nj&#235;jta.</td>
+<td>No tier or privilege</td>
+</tr>
+<tr>
+<td>Expired session</td>
+<td>Seanca p&#235;rfundoi. Hyr p&#235;rs&#235;ri p&#235;r t&#235; vazhduar.</td>
+<td>Preserve safe destination, not authorization</td>
+</tr>
+</tbody></table></div>
+<p>These strings are proposed content for review. The current product is Albanian-first. Additional app languages require a complete translation scope, including errors, accessibility labels, dates, notifications and store listings. A language preference field does not prove a translated interface exists.</p>
+<p>Use real Albanian diacritics and consistent Qendra, Pika, Aplikimi and Kontribut vullnetar terminology. Format date/time explicitly and avoid ambiguous numeric dates. Label long identifiers and allow safe copying without exposing them by default in previews.</p>
+<p>Design and test with VoiceOver and TalkBack, large text, reduced motion, high contrast, screen magnification and switch/keyboard access where relevant. Apple’s guidance emphasizes adapting to user accessibility settings [S4]. Announce field errors and saved outcomes. Keep focus in modal flows and return it meaningfully after dismissal. No essential state may depend on red versus green alone.</p>
+<h1 id="23-required-design-deliverables-and-acceptance">23 Required design deliverables and acceptance</h1>
+<h2 id="design-team-package">Design team package</h2>
+<p>Deliver an editable Figma file or the team’s agreed equivalent, organized into foundations, components, member flows, staff flows, states, prototypes and handoff notes. Use the M and A screen IDs in frame names. Include component variants, layout constraints, token definitions, icon sources and export-ready approved assets.</p>
+<p>Provide connected prototypes for new enrollment, returning applicant, active member RSVP, waitlist cancellation, consultation voting, privacy correction and scoped staff review. Use fictional content from the QA pack. Include a compact change log separating preserved behavior, proposed improvements and unresolved dependencies.</p>
+<p>Target iOS and Android phone frames, including a small 360-wide Android reference and a 390-wide reference. Also test larger text and smaller effective content widths; existing 320px web tests do not certify native behavior. Produce platform-specific navigation and keyboard annotations instead of treating frames as interchangeable screenshots.</p>
+<h2 id="acceptance-scenarios">Acceptance scenarios</h2>
+<div class="tablewrap"><table><thead><tr>
+<th>Scenario</th>
+<th>Pass condition</th>
+</tr></thead><tbody>
+<tr>
+<td>New applicant</td>
+<td>Six steps, valid data, explicit review, one stored reference and clear status</td>
+</tr>
+<tr>
+<td>Resume and account switch</td>
+<td>Correct account-owned draft; no leaked fields; required consent reconfirmed</td>
+</tr>
+<tr>
+<td>Scoped staff</td>
+<td>Denied cross-centre access on list, detail, action and deep link</td>
+</tr>
+<tr>
+<td>RSVP</td>
+<td>Confirmed/waitlist/cancelled states survive reload; no duplicate registration</td>
+</tr>
+<tr>
+<td>Ballot conflict</td>
+<td>One participation record; secret choice hidden; unknown outcome reconciled</td>
+</tr>
+<tr>
+<td>CMS and notification</td>
+<td>Only authorized published content appears; drafts and private targets do not leak</td>
+</tr>
+<tr>
+<td>Privacy request</td>
+<td>Description reviewed, stored and visible only to authorized parties</td>
+</tr>
+<tr>
+<td>Native interruption</td>
+<td>Back, keyboard, offline, process kill and expired session have intentional outcomes</td>
+</tr>
+<tr>
+<td>Accessibility</td>
+<td>Readable scaled text, meaningful focus, labelled controls and usable touch targets</td>
+</tr>
+</tbody></table></div>
+<p>Review in this order: workflow correctness, role/data safety, content accuracy, navigation and accessibility, visual refinement, then engineering readiness. Product approval of a visual direction is not proof that a backend integration or native build works.</p>
+<h1 id="24-decisions-dependencies-and-launch-gates">24 Decisions dependencies and launch gates</h1>
+<div class="tablewrap"><table><thead><tr>
+<th>Decision</th>
+<th>Proposed owner</th>
+<th>Required resolution</th>
+</tr></thead><tbody>
+<tr>
+<td>Native scope</td>
+<td>Product owner with design lead</td>
+<td>Member app first; confirm staff workspace scope and app packaging</td>
+</tr>
+<tr>
+<td>Identity and recovery</td>
+<td>Engineering and security</td>
+<td>Individual accounts, verification, MFA, device/session revocation and recovery</td>
+</tr>
+<tr>
+<td>Party organization</td>
+<td>Authorized party operations</td>
+<td>Official Centre/Point registry, office-to-role mapping, transfers and diaspora</td>
+</tr>
+<tr>
+<td>Membership policy</td>
+<td>Party and privacy/legal owners</td>
+<td>Required fields, age/eligibility, review, decline, appeal and withdrawal</td>
+</tr>
+<tr>
+<td>Brand and content</td>
+<td>Authorized brand owner</td>
+<td>Name/logo permission, icon assets, final wording and languages</td>
+</tr>
+<tr>
+<td>Payments and messaging</td>
+<td>Finance, privacy and engineering</td>
+<td>Provider approval, consent, settlement/cancellation and delivery evidence</td>
+</tr>
+<tr>
+<td>Voting governance</td>
+<td>Authorized governance and security owners</td>
+<td>Eligibility rules, independent review, secrecy model and disputes</td>
+</tr>
+<tr>
+<td>Data operations</td>
+<td>Engineering and privacy</td>
+<td>Retention, encryption, backups, restore, monitoring and capacity testing</td>
+</tr>
+</tbody></table></div>
+<h2 id="recommended-delivery-sequence">Recommended delivery sequence</h2>
+<p>First, approve flows and role boundaries using fictional prototypes. Next, validate the native authentication/API approach with a thin working slice. Then implement enrollment and status end to end, followed by events/inbox, participation, privacy and selected staff workflows. Enable external providers only after their contracts and operational checks pass.</p>
+<p>App-store preparation requires the authorized publishing organization, appropriate developer accounts, privacy policy, data disclosures, account deletion paths, support contact, age/content declarations, permission explanations and working review access. Recheck current Apple and Google rules before submission [S1, S2, S5]. Do not use QA records as real promotional engagement or screenshots implying official endorsement.</p>
+<p>Existing release evidence does not close production security or governance gates. Known outstanding items include historical session-secret exposure, incomplete real-provider and identity services, individual staff provisioning, native file handling, independent voting review, off-site restore and national-scale load validation. Secret rotation was previously deferred by the owner; this handoff does not authorize changing it or disclose its value.</p>
+<p>No new mobile technology, provider, policy, release date or budget is approved here. Design can proceed with explicit assumptions; consequential decisions above must be signed off before implementation depends on them.</p>
+<h1 id="25-reference-package-and-traceability">25 Reference package and traceability</h1>
+<h2 id="current-web-references">Current web references</h2>
+<p>Website: <a href="https://mediumseagreen-ferret-808197.hostingersite.com/">https://mediumseagreen-ferret-808197.hostingersite.com/</a></p>
+<p>Member access: <a href="https://mediumseagreen-ferret-808197.hostingersite.com/login">https://mediumseagreen-ferret-808197.hostingersite.com/login</a></p>
+<p>Staff access: <a href="https://mediumseagreen-ferret-808197.hostingersite.com/login?mode=admin">https://mediumseagreen-ferret-808197.hostingersite.com/login?mode=admin</a></p>
+<p>Release marker: <a href="https://mediumseagreen-ferret-808197.hostingersite.com/release.json">https://mediumseagreen-ferret-808197.hostingersite.com/release.json</a></p>
+<p>Alternative Sites QA: <a href="https://anetari-platform-kosove.ariongj.chatgpt.site/">https://anetari-platform-kosove.ariongj.chatgpt.site/</a></p>
+<p>Baseline source commit: 2806fa494e7fee731048c87f405c30616784441a. Hostinger deployment branch commit begins d6a7474b. The latter wraps the source archive; it is not a different product baseline. Release dates and QA findings in this handoff are point-in-time evidence from 13 September 2026.</p>
+<h2 id="source-files-for-engineering">Source files for engineering</h2>
+<p>Use VV-FULL-PROJECT-v27-2026-09-13.zip, provided separately by the project owner. SHA-256: 2ca8c0cbeb40527089ab610baf7b8b7e73484a329aa85933154020482b3480a1. Do not include PRIVATE_ACCESS, live databases, secrets or real user exports in the design-team package.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Reference</th>
+<th>What it governs</th>
+</tr></thead><tbody>
+<tr>
+<td>ApplicationWizard.tsx and lib/birth-date.ts</td>
+<td>Six steps, field checks, account-scoped draft and submission</td>
+</tr>
+<tr>
+<td>PortalClient.tsx and MemberEvents.tsx</td>
+<td>Member modules, eligibility and event interactions</td>
+</tr>
+<tr>
+<td>AdminClient.tsx, VotingAdmin.tsx, CmsAdmin.tsx</td>
+<td>Staff navigation, roles, poll rules and publishing</td>
+</tr>
+<tr>
+<td>app/api/demo/route.ts and app/chatgpt-auth.ts</td>
+<td>Server actions, access checks and identity boundary</td>
+</tr>
+<tr>
+<td>lib/organization.ts and lib/qa-activity.mjs</td>
+<td>Illustrative tree and connected fictional activity</td>
+</tr>
+<tr>
+<td>docs/QA_RELEASE_V25.md through QA_ACTIVITY_V27.md</td>
+<td>Changes, evidence and unresolved QA limits</td>
+</tr>
+</tbody></table></div>
+<h1 id="26-platform-guidance-and-source-boundaries">26 Platform guidance and source boundaries</h1>
+<p>The references below inform proposed native behavior. They do not certify the existing web platform or the future application. Engineering should check the current platform rules again when implementation and store submission begin.</p>
+<h2 id="external-guidance-checked-for-this-handoff">External guidance checked for this handoff</h2>
+<p>[S1] Apple account deletion: <a href="https://developer.apple.com/support/offering-account-deletion-in-your-app">https://developer.apple.com/support/offering-account-deletion-in-your-app</a></p>
+<p>[S2] Google Play account deletion: <a href="https://support.google.com/googleplay/android-developer/answer/13327111?hl=en">https://support.google.com/googleplay/android-developer/answer/13327111?hl=en</a></p>
+<p>[S3] Android accessibility and touch targets: <a href="https://developer.android.com/guide/topics/ui/accessibility/views/apps-views">https://developer.android.com/guide/topics/ui/accessibility/views/apps-views</a></p>
+<p>[S4] Apple accessibility guidance: <a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">https://developer.apple.com/design/human-interface-guidelines/accessibility</a></p>
+<p>[S5] Apple review guidelines: <a href="https://developer.apple.com/app-store/review/guidelines/">https://developer.apple.com/app-store/review/guidelines/</a></p>
+<p>These sources support platform guidance, not party authorization or legal compliance. The project owner must provide the approved current party documents and brand masters.</p>
+<h2 id="how-the-team-should-use-this-document">How the team should use this document</h2>
+<p>Treat the Current items as a web baseline to inspect, Preserve items as product constraints, Proposed items as design recommendations, and Launch gates as unresolved dependencies. Record the decision owner and approval before replacing an assumption with a production requirement.</p>
+<p>Use the screen IDs to connect design frames, prototype paths, engineering tickets and QA evidence. Review this document together with the live fictional-data environment and the v27 source package; never copy private access files into a shared design workspace.</p>
+
+  </main>
+</div>
+<footer class="docfoot">
+  Të dhënat, emrat, referencat dhe shumat janë fiktive (QA). Logoja është vendmbajtëse derisa të merret masteri i autorizuar.
+  Stringjet shqipe nuk janë ende të miratuara.
+</footer>
+</body>
+</html>

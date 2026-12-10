@@ -1,0 +1,31 @@
+{
+  "date": "2026-10-04",
+  "url": "https://portalm.itdks.tech/",
+  "version": 3,
+  "commit": "aabccdb9dd6aeaa5dfc95b6c25f96f274b5a331a",
+  "deployment": "succeeded",
+  "automated_checks": 316,
+  "live_verified": [
+    "invalid login rejected",
+    "seed member login",
+    "new fictional signup",
+    "verification simulation",
+    "application VV-APL-D963A936 saved and retained after reload",
+    "staff s-01 login",
+    "new application approved",
+    "privacy section denied to reviewer",
+    "new user login displays active membership",
+    "active membership persists after reload",
+    "390px mobile profile no overflow or broken images",
+    "no console errors",
+    "presenter account guide accessible"
+  ],
+  "artifact_sha256": "f320e405eea97bfbc4c7b32e63599407cfe52b6117be6d392f523088045122f1",
+  "artifact_files": 42,
+  "artifact_key_files_match_source": true,
+  "limitations": [
+    "Browser-local fictional demo; no server authentication or cross-device sync",
+    "No real email, SMS, payments, biometrics or two-factor integration",
+    "In-app export preview and copy verified; external-browser save-to-disk unverified"
+  ]
+}

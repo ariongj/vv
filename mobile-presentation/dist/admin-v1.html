@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Portali administrativ · VV Anëtari Platform Kosovë</title>
+<meta name="description" content="I njëjti portal me stilin origjinal të dorëzimit, role të kufizuara dhe regjistër auditimi.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F3F5F9">
+<link rel="icon" href="assets/vv-symbol-reference.png" type="image/png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+/* Serve React from this bundle instead of unpkg.com, so the prototypes render
+   with no network access. support.js reads window.__resources in cdnScriptFor()
+   and drops the SRI attribute when a local path is supplied. */
+window.__resources = {
+  "https://unpkg.com/react@18.3.1/umd/react.production.min.js": "vendor/react-18.3.1.production.min.js",
+  "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js": "vendor/react-dom-18.3.1.production.min.js"
+};
+</script>
+<script id="vv-offline-data" type="application/json">{
+  "_note": "Fictional QA dataset shared by the mobile prototype, the web admin portal and the leadership deck. No real persons, references or amounts. Kosovo place names are used for organisational units only.",
+  "organisation": {
+    "national": { "id": "U-000", "name": "Kombëtare" },
+    "centres": [
+      { "id": "U-010", "name": "Qendra Prishtinë", "points": [
+        { "id": "U-011", "name": "Pika Dardani", "members": 412, "pending": 9 },
+        { "id": "U-012", "name": "Pika Ulpianë", "members": 358, "pending": 6 },
+        { "id": "U-013", "name": "Pika Bregu i Diellit", "members": 291, "pending": 4 },
+        { "id": "U-014", "name": "Pika Lakrishtë", "members": 187, "pending": 2 }
+      ] },
+      { "id": "U-020", "name": "Qendra Prizren", "points": [
+        { "id": "U-021", "name": "Pika Qendër", "members": 276, "pending": 5 },
+        { "id": "U-022", "name": "Pika Ortakoll", "members": 164, "pending": 3 }
+      ] },
+      { "id": "U-030", "name": "Qendra Pejë", "points": [
+        { "id": "U-031", "name": "Pika Kapeshnicë", "members": 143, "pending": 2 },
+        { "id": "U-032", "name": "Pika Fidanishte", "members": 98, "pending": 1 }
+      ] },
+      { "id": "U-040", "name": "Qendra Gjilan", "points": [
+        { "id": "U-041", "name": "Pika Dardania", "members": 201, "pending": 3 },
+        { "id": "U-042", "name": "Pika Zabeli", "members": 122, "pending": 2 }
+      ] },
+      { "id": "U-050", "name": "Qendra Mitrovicë", "points": [
+        { "id": "U-051", "name": "Pika Qendër", "members": 156, "pending": 4 }
+      ] }
+    ]
+  },
+  "staff": [
+    { "id": "S-01", "name": "Blerta Krasniqi", "role": "Sekretare organizative", "scope": "U-010", "roles": ["review", "events", "comms"] },
+    { "id": "S-02", "name": "Driton Berisha", "role": "Shqyrtues", "scope": "U-011", "roles": ["review"] },
+    { "id": "S-03", "name": "Vjosa Hoxha", "role": "Auditore e rezultateve", "scope": "U-000", "roles": ["audit"] },
+    { "id": "S-04", "name": "Fatos Gashi", "role": "Redaktor CMS", "scope": "U-010", "roles": ["cms"] },
+    { "id": "S-05", "name": "Liridona Shala", "role": "Sekretare organizative", "scope": "U-020", "roles": ["review", "events", "comms", "polls"] },
+    { "id": "S-06", "name": "Arben Morina", "role": "Administrator i organizimit", "scope": "U-000", "roles": ["org"] },
+    { "id": "S-07", "name": "Njomza Rexhepi", "role": "Përgjegjëse e privatësisë", "scope": "U-000", "roles": ["privacy"] },
+    { "id": "S-08", "name": "Valon Kastrati", "role": "Financa", "scope": "U-000", "roles": ["finance"] }
+  ],
+  "privacyRequests": [
+    { "id": "VV-PRV-208", "type": "Qasje", "member": "VV-M-11207", "unit": "U-012", "status": "recorded", "opened": "2026-09-15T08:31:00Z", "deadline": "2026-10-15", "description": "Kopje e të gjitha të dhënave personale që ruhen për llogarinë time." },
+    { "id": "VV-PRV-207", "type": "Korrigjim", "member": "VV-M-10442", "unit": "U-011", "status": "assigned", "opened": "2026-09-11T14:02:00Z", "deadline": "2026-10-11", "assignee": "S-07", "description": "Data e lindjes është regjistruar gabim: 1991 në vend të 1990." },
+    { "id": "VV-PRV-206", "type": "Kundërshtim", "member": "VV-M-09318", "unit": "U-021", "status": "assigned", "opened": "2026-09-08T10:45:00Z", "deadline": "2026-10-08", "assignee": "S-07", "description": "Nuk dua të kontaktohem me SMS për ngjarje." },
+    { "id": "VV-PRV-204", "type": "Fshirje", "member": "VV-M-08871", "unit": "U-013", "status": "restricted", "opened": "2026-09-02T09:10:00Z", "deadline": "2026-10-02", "closed": "2026-09-10T11:00:00Z", "assignee": "S-07", "description": "Fshirje e plotë e llogarisë dhe e të dhënave.", "outcome": "Llogaria u mbyll dhe të dhënat e profilit u fshinë. Regjistrimet e pjesëmarrjes në votime ruhen anonimisht sipas rregullores së brendshme; anëtari u njoftua për afatin e ruajtjes." },
+    { "id": "VV-PRV-201", "type": "Kundërshtim", "member": "VV-M-07555", "unit": "U-011", "status": "completed", "opened": "2026-08-20T16:20:00Z", "deadline": "2026-09-19", "closed": "2026-09-01T09:42:00Z", "assignee": "S-07", "description": "Kundërshtim ndaj kanaleve të jashtme.", "outcome": "Email, SMS dhe telefoni u çaktivizuan; njoftimet mbeten vetëm brenda aplikacionit." }
+  ],
+  "finance": {
+    "ytdSimulated": 18420,
+    "contributors": 950,
+    "zeroShare": 61,
+    "byCadence": [["Pa kontribut", 1458], ["Mujor", 640], ["Vjetor", 214], ["Njëherësh", 96]],
+    "byCentre": [["Prishtinë", 9120], ["Prizren", 3610], ["Gjilan", 2380], ["Pejë", 1990], ["Mitrovicë", 1320]],
+    "recent": [
+      { "id": "T-9931", "when": "2026-09-16T07:12:00Z", "member": "VV-M-11002", "unit": "U-011", "amount": 12, "cadence": "Mujor" },
+      { "id": "T-9930", "when": "2026-09-15T18:40:00Z", "member": "VV-M-10871", "unit": "U-021", "amount": 5, "cadence": "Mujor" },
+      { "id": "T-9929", "when": "2026-09-15T12:05:00Z", "member": "VV-M-09644", "unit": "U-012", "amount": 50, "cadence": "Njëherësh" },
+      { "id": "T-9928", "when": "2026-09-14T09:22:00Z", "member": "VV-M-10120", "unit": "U-041", "amount": 20, "cadence": "Mujor" },
+      { "id": "T-9927", "when": "2026-09-13T20:15:00Z", "member": "VV-M-08402", "unit": "U-031", "amount": 60, "cadence": "Vjetor" }
+    ],
+    "exports": [
+      { "id": "X-14", "when": "2026-09-10T10:05:00Z", "by": "S-08", "dataset": "Kontributet sipas qendrës · T3 2026", "reason": "Raport tremujor për bordin financiar", "recipient": "Bordi financiar" }
+    ]
+  },
+  "applications": [
+    { "ref": "VV-APL-24815", "name": "Arta Kelmendi", "unit": "U-011", "status": "pending", "submitted": "2026-09-14T10:12:00Z", "days": 3 },
+    { "ref": "VV-APL-24811", "name": "Besnik Rama", "unit": "U-012", "status": "pending", "submitted": "2026-09-13T16:40:00Z", "days": 4 },
+    { "ref": "VV-APL-24808", "name": "Dafina Zeqiri", "unit": "U-011", "status": "info", "submitted": "2026-09-12T09:05:00Z", "days": 5, "reason": "Pika e zgjedhur nuk përputhet me adresën e deklaruar." },
+    { "ref": "VV-APL-24802", "name": "Egzon Bytyqi", "unit": "U-013", "status": "pending", "submitted": "2026-09-11T14:22:00Z", "days": 6 },
+    { "ref": "VV-APL-24797", "name": "Fjolla Musliu", "unit": "U-014", "status": "approved", "submitted": "2026-09-10T11:30:00Z", "decided": "2026-09-15T08:44:00Z", "by": "S-02" },
+    { "ref": "VV-APL-24790", "name": "Granit Sylejmani", "unit": "U-012", "status": "declined", "submitted": "2026-09-09T13:15:00Z", "decided": "2026-09-14T15:02:00Z", "by": "S-01", "reason": "Anëtarësim aktiv ekzistues në një qendër tjetër; kërkohet transferim, jo aplikim i ri." },
+    { "ref": "VV-APL-24786", "name": "Hana Berisha", "unit": "U-011", "status": "pending", "submitted": "2026-09-08T17:50:00Z", "days": 9 },
+    { "ref": "VV-APL-24780", "name": "Ilir Krasniqi", "unit": "U-013", "status": "approved", "submitted": "2026-09-07T10:00:00Z", "decided": "2026-09-12T09:31:00Z", "by": "S-02" }
+  ],
+  "events": [
+    { "id": "E-301", "title": "Takim i Pikës Dardani", "date": "2026-09-18T18:00:00+02:00", "place": "Salla e Pikës, Dardania", "unit": "U-011", "capacity": 60, "going": 47, "waitlist": 3, "status": "published" },
+    { "id": "E-302", "title": "Kuvendi i Qendrës Prishtinë", "date": "2026-09-26T11:00:00+02:00", "place": "Qendra Prishtinë", "unit": "U-010", "capacity": 250, "going": 183, "waitlist": 0, "status": "published" },
+    { "id": "E-303", "title": "Fushatë informuese, lagjja Dardania", "date": "2026-10-03T10:00:00+02:00", "place": "Sheshi Dardania", "unit": "U-011", "capacity": 40, "going": 22, "waitlist": 0, "status": "published" },
+    { "id": "E-304", "title": "Trajnim për shqyrtuesit", "date": "2026-10-09T17:00:00+02:00", "place": "Online", "unit": "U-000", "capacity": 80, "going": 0, "waitlist": 0, "status": "draft" }
+  ],
+  "polls": [
+    { "id": "P-118", "title": "Prioritetet e lagjes për 2027", "unit": "U-011", "phase": "released", "opened": "2026-09-01", "closed": "2026-09-08", "eligible": 412, "cast": 268, "creator": "S-01", "auditor": "S-03", "released": "2026-09-09" },
+    { "id": "P-121", "title": "Kalendari i kuvendeve 2027", "unit": "U-010", "phase": "open", "opened": "2026-09-12", "closes": "2026-09-22T20:00:00+02:00", "eligible": 1248, "cast": 611, "creator": "S-01" },
+    { "id": "P-122", "title": "Emri i fushatës vjeshtore", "unit": "U-020", "phase": "closed", "opened": "2026-09-05", "closed": "2026-09-15", "eligible": 440, "cast": 302, "creator": "S-05", "auditPending": true },
+    { "id": "P-123", "title": "Orari i takimeve të pikës", "unit": "U-012", "phase": "scheduled", "opens": "2026-09-20T09:00:00+02:00", "eligible": 358, "cast": 0, "creator": "S-01" }
+  ],
+  "articles": [
+    { "id": "C-88", "title": "Takimet e hapura të shtatorit në Qendrën Prishtinë", "kind": "Njoftim", "scope": "U-010", "version": 3, "published": "2026-09-12T10:24:00+02:00", "state": "published", "author": "S-04", "draft": true },
+    { "id": "C-87", "title": "Rezultati i konsultimit për prioritetet e lagjes", "kind": "Vendim", "scope": "U-011", "version": 1, "published": "2026-09-09T16:05:00+02:00", "state": "published", "author": "S-01" },
+    { "id": "C-86", "title": "Si funksionon aktivizimi i anëtarësimit ekzistues", "kind": "Njoftim", "scope": "U-000", "version": 2, "published": "2026-09-04T09:12:00+02:00", "state": "published", "author": "S-04" },
+    { "id": "C-89", "title": "Udhëzues për kuvendin e 26 shtatorit", "kind": "Udhëzues", "scope": "U-010", "version": 0, "state": "draft", "author": "S-04" }
+  ],
+  "broadcasts": [
+    { "id": "B-51", "title": "Kujtesë: konsultimi mbyllet më 22 shtator", "scope": "U-010", "recipients": 1248, "state": "scheduled", "when": "2026-09-21T18:00:00+02:00" },
+    { "id": "B-50", "title": "Rendi i ditës · Takimi i Pikës Dardani", "scope": "U-011", "recipients": 412, "state": "sent", "when": "2026-09-16T09:00:00+02:00", "delivered": 398, "read": 241 },
+    { "id": "B-49", "title": "Rezultati i konsultimit u lëshua", "scope": "U-011", "recipients": 412, "state": "sent", "when": "2026-09-09T16:10:00+02:00", "delivered": 405, "read": 322 }
+  ],
+  "audit": [
+    { "t": "2026-09-16T09:00:04Z", "actor": "S-01", "action": "broadcast.publish", "object": "B-50", "scope": "U-011", "detail": "Publikuar për 412 marrës; numri llogaritur në demonstrim 08:59:58" },
+    { "t": "2026-09-15T08:44:12Z", "actor": "S-02", "action": "application.approve", "object": "VV-APL-24797", "scope": "U-014", "detail": "pending → approved; arsye publike: —" },
+    { "t": "2026-09-14T15:02:41Z", "actor": "S-01", "action": "application.decline", "object": "VV-APL-24790", "scope": "U-012", "detail": "pending → declined; arsye publike e regjistruar" },
+    { "t": "2026-09-11T14:30:19Z", "actor": "S-07", "action": "privacy.assign", "object": "VV-PRV-207", "scope": "U-011", "detail": "recorded → assigned; afati 2026-10-11" },
+    { "t": "2026-09-10T11:00:52Z", "actor": "S-07", "action": "privacy.restrict", "object": "VV-PRV-204", "scope": "U-013", "detail": "assigned → restricted; arsyeja e ruajtjes u regjistrua dhe iu komunikua anëtarit" },
+    { "t": "2026-09-10T10:05:33Z", "actor": "S-08", "action": "finance.export", "object": "X-14", "scope": "U-000", "detail": "Eksport i kontrolluar: Kontributet sipas qendrës · T3 2026; marrësi Bordi financiar; arsyeja e regjistruar" },
+    { "t": "2026-09-09T08:12:40Z", "actor": "S-01", "action": "finance.export", "object": "kontributet", "scope": "U-010", "detail": "REFUZUAR në demonstrim: roli nuk ka aftësinë 'finance'" },
+    { "t": "2026-09-12T10:24:00Z", "actor": "S-04", "action": "cms.publish", "object": "C-88", "scope": "U-010", "detail": "Versioni 3 u botua; versioni 2 mbetet i pandryshueshëm" },
+    { "t": "2026-09-12T09:31:07Z", "actor": "S-02", "action": "application.approve", "object": "VV-APL-24780", "scope": "U-013", "detail": "pending → approved" },
+    { "t": "2026-09-12T08:15:22Z", "actor": "S-01", "action": "poll.open", "object": "P-121", "scope": "U-010", "detail": "Audienca u ngri: 1248 të drejtë" },
+    { "t": "2026-09-09T16:05:30Z", "actor": "S-03", "action": "poll.release", "object": "P-118", "scope": "U-011", "detail": "Lëshim i pavarur; krijuesi S-01 ≠ lëshuesi S-03" },
+    { "t": "2026-09-09T14:50:11Z", "actor": "S-01", "action": "poll.release", "object": "P-118", "scope": "U-011", "detail": "REFUZUAR në demonstrim: krijuesi nuk mund të lëshojë rezultatin e vet" },
+    { "t": "2026-09-08T20:00:00Z", "actor": "system", "action": "poll.close", "object": "P-118", "scope": "U-011", "detail": "Mbyllur sipas fazës së skenarit demo" },
+    { "t": "2026-09-05T11:20:45Z", "actor": "S-06", "action": "org.assign", "object": "S-02", "scope": "U-011", "detail": "Roli 'review' u caktua për njësinë U-011" }
+  ],
+  "reports": {
+    "membersByCentre": [["Prishtinë", 1248], ["Prizren", 440], ["Gjilan", 323], ["Mitrovicë", 156], ["Pejë", 241]],
+    "applicationsLast8Weeks": [14, 19, 11, 23, 17, 26, 21, 24],
+    "decisionsLast8Weeks": { "approved": [11, 15, 9, 18, 14, 20, 17, 19], "declined": [2, 1, 1, 3, 2, 2, 1, 2], "info": [1, 3, 1, 2, 1, 4, 3, 3] },
+    "medianReviewDays": 4.2,
+    "pollTurnout": [["P-118", 65], ["P-122", 69], ["P-121", 49]]
+  }
+}
+</script>
+<script>
+/* The portal fetches demo-data.json and swallows the failure, so anything that
+   stops that one request leaves it rendering empty with no visible error -
+   opening the file straight from disk (file:// forbids the fetch), or a host
+   that serves the JSON as something else.
+
+   Fall back to the copy carried in the page above whenever the request does
+   not come back OK. When it does, nothing changes: the real file is used. */
+(function () {
+  var el = document.getElementById('vv-offline-data');
+  if (!el || !window.fetch || !window.Response) return;
+
+  var payload  = el.textContent;
+  var original = window.fetch;
+  var inline   = function () {
+    return new Response(payload, {
+      status: 200, headers: { 'Content-Type': 'application/json' }
+    });
+  };
+
+  window.fetch = function (input) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.indexOf('demo-data.json') === -1) return original.apply(this, arguments);
+    try {
+      return original.apply(this, arguments).then(
+        function (r) { return (r && r.ok) ? r : inline(); },
+        inline
+      );
+    } catch (e) {
+      return Promise.resolve(inline());
+    }
+  };
+})();
+</script>
+<script src="demo-seed.js"></script><script src="demo-runtime.js"></script><link rel="stylesheet" href="demo-runtime.css"><script src="./support.js"></script>
+</head>
+<body>
+<div id="vv-pkg-bar">
+  <a href="index.html"><span aria-hidden="true">&#8592;</span>&nbsp;Paketa e dorëzimit</a>
+  <span id="vv-pkg-bar-name">Portali administrativ</span>
+</div>
+<style>
+  #vv-pkg-bar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    box-sizing: border-box; height: 36px; padding: 0 14px;
+    background: #EDF0F6; border-bottom: 1px solid #D7DCE6;
+    font: 500 12px/1 ui-sans-serif, system-ui, sans-serif; color: #666D7E;
+  }
+  #vv-pkg-bar a {
+    display: inline-flex; align-items: center;
+    min-height: 28px; padding: 0 8px; margin-left: -8px;
+    color: #3B4457; text-decoration: none; border-radius: 6px;
+  }
+  #vv-pkg-bar a:hover { color: #D92831; }
+  #vv-pkg-bar a:focus-visible { outline: 2px solid #D92831; outline-offset: 2px; }
+  #vv-pkg-bar #vv-pkg-bar-name { color: #666D7E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media print { #vv-pkg-bar { display: none; } }
+
+  /* The prototypes carry no width breakpoints at all, and each one is a fixed
+     composition that silently hides its own content when the window is narrower
+     than the composition needs - the mobile boards wrap their three columns into
+     one tall stack, and the admin portal paints its last table columns under the
+     opaque detail panel with no scrollbar to reach them.
+
+     So hold each page open to the width it actually needs and let the page
+     scroll sideways instead. The value is measured per page, not shared:
+     the mobile boards need 258 + 460 + 296 = 1014, the admin portal needs
+     236 + 1 + 762 + 440 = 1439 for its widest screen (W07 Komunikimi).
+
+     Real phones stay below the query and keep the stacked reflow, which is the
+     more usable of the two at that size. */
+  @media (min-width: 640px) {
+    body { min-width: 1450px; }
+  }
+</style>
+<x-dc><sc-if value="{{ demoAuthenticated }}">
+<helmet>
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="_ds/modernist-788d5760-4d01-4db8-81f2-61e7ac72ac4c/styles.css">
+<script src="_ds/modernist-788d5760-4d01-4db8-81f2-61e7ac72ac4c/_ds_bundle.js"></script>
+<style>
+  :root {
+    --ink: #11110F; --paper: #F4F1EA; --white: #FFFFFF; --red: #D92831; --rule: #D9D4CA; --muted: #67645D; --field: #8E8A82;
+    --color-bg: #F4F1EA; --color-surface: #FFFFFF; --color-text: #11110F; --color-accent: #D92831; --color-divider: #11110F;
+    --color-accent-100: #FBEAEB; --color-accent-200: #F5CFD2; --color-accent-700: #A61C24; --color-accent-800: #7A141A;
+    --color-neutral-200: #F4F1EA; --color-neutral-300: #D9D4CA; --color-neutral-700: #4A4842;
+  }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-body); }
+  a { color: var(--color-accent-700); } a:hover { color: var(--red); }
+  .btn, .input, .tag, .card, .dialog { border-radius: 0; }
+  button { color: inherit; font: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  input.input, textarea.input, select.input { color: var(--ink); background: var(--white); border-color: var(--field); }
+  .vvnav { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer; padding: 11px 18px; font-size: 14px; border-left: 3px solid transparent; }
+  .vvnav:hover { background: var(--white); }
+  .vvtr { display: grid; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--rule); width: 100%; text-align: left; border-left: 0; border-right: 0; border-top: 0; background: transparent; cursor: pointer; font-size: 14px; }
+  .vvtr:hover { background: var(--white); }
+  .vvth { display: grid; gap: 14px; padding: 8px 16px; border-bottom: 2px solid var(--ink); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-family: var(--font-heading); font-weight: 700; }
+  .vvk { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-family: var(--font-heading); font-weight: 700; }
+  .vvchip { border: 1px solid var(--rule); background: var(--white); padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  .vvchip[data-on="1"] { background: var(--ink); color: var(--white); border-color: var(--ink); }
+</style>
+</helmet>
+
+<div class="demo-admin-layout" style="min-height: 100vh; display: grid; grid-template-columns: 236px minmax(0, 1fr); background: var(--paper); color: var(--ink); font-family: var(--font-body);">
+
+  <aside style="border-right: 2px solid var(--ink); display: flex; flex-direction: column; background: var(--paper); position: sticky; top: 0; height: 100vh;">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 18px 18px 16px; border-bottom: 2px solid var(--ink);">
+      <img src="assets/vv-symbol-reference.png" alt="Lëvizja VETËVENDOSJE!" style="display: block; width: 36px; height: 33.75px;">
+      <div style="line-height: 1.2;"><div style="font-family: var(--font-heading); font-weight: 700; font-size: 14px;">Anëtari</div><div style="font-size: 12px; color: var(--muted);">Portali i administrimit</div></div>
+    </div>
+    <nav style="padding: 10px 0; display: flex; flex-direction: column;">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="8">
+        <button class="vvnav" onClick="{{ n.go }}" style="background: {{ n.bg }}; border-left-color: {{ n.bar }}; font-weight: {{ n.w }};">
+          <span style="flex: 1;">{{ n.label }}</span>
+          <sc-if value="{{ n.count }}"><span style="font-family: var(--font-heading); font-weight: 700; font-size: 12px; min-width: 22px; text-align: center; padding: 2px 6px; background: var(--red); color: var(--white);">{{ n.count }}</span></sc-if>
+        </button>
+      </sc-for>
+    </nav>
+    <div style="margin-top: auto; border-top: 2px solid var(--ink); padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 8px;">
+      <div class="vvk">Duke punuar si</div>
+      <select class="input" onChange="{{ pickStaff }}" value="{{ staffId }}" style="min-height: 40px; font-size: 13px; width: 100%;">
+        <sc-for list="{{ staffOpts }}" as="o" hint-placeholder-count="6"><option value="{{ o.id }}">{{ o.label }}</option></sc-for>
+      </select>
+      <div style="font-size: 13px; line-height: 1.45;"><strong>{{ me.role }}</strong><br><span style="color: var(--muted);">Fusha: {{ me.scopeName }}</span></div>
+      <div style="font-size: 11px; line-height: 1.5; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 8px;">Fusha dhe roli vijnë nga seanca lokale demo. Filtrat e ndërfaqes nuk japin leje. Të gjitha të dhënat janë QA fiktive.</div>
+    </div>
+  </aside>
+
+  <main class="demo-admin-main" style="min-width: 0; display: flex; flex-direction: column;">
+    <header style="display: flex; align-items: baseline; gap: 18px; padding: 22px 32px 16px; border-bottom: 2px solid var(--ink);">
+      <h1 style="margin: 0; font-family: var(--font-heading); font-weight: 700; font-size: 26px; line-height: 1.1;">{{ title }}</h1>
+      <div style="font-size: 13px; color: var(--muted);">{{ subtitle }}</div>
+      <div style="margin-left: auto; display: flex; gap: 8px; align-items: center;">
+        <sc-if value="{{ toast }}"><div style="font-size: 13px; padding: 7px 12px; border: 1px solid var(--ink); background: var(--white);">{{ toast }}</div></sc-if>
+        <span class="tag tag-outline" style="font-size: 11px;">Mjedis QA · simulim</span>
+      </div>
+    </header>
+
+    <sc-if value="{{ at.paneli }}" hint-placeholder-val="{{ true }}">
+      <section data-screen-label="W01 Paneli" style="padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 32px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border-top: 2px solid var(--ink); border-left: 2px solid var(--ink);">
+          <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+            <div style="padding: 18px 20px 20px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); background: var(--white);">
+              <div class="vvk">{{ k.label }}</div>
+              <div style="font-family: var(--font-heading); font-weight: 700; font-size: 40px; line-height: 1; margin-top: 12px;">{{ k.value }}</div>
+              <div style="font-size: 13px; color: var(--muted); margin-top: 8px; line-height: 1.4;">{{ k.note }}</div>
+            </div>
+          </sc-for>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px;">
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 8px;"><div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px;">Aplikime të dërguara</div><div style="font-size: 12px; color: var(--muted);">8 javët e fundit · javore</div></div>
+            <div style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; align-items: end; height: 170px; padding-top: 18px;">
+              <sc-for list="{{ weeks }}" as="w" hint-placeholder-count="8">
+                <div style="display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: 100%; justify-content: flex-end;">
+                  <div style="font-size: 12px; text-align: left; font-family: var(--font-heading); font-weight: 700;">{{ w.n }}</div>
+                  <div style="height: {{ w.h }}%; background: var(--ink);"></div>
+                  <div style="font-size: 11px; color: var(--muted);">{{ w.label }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 8px;"><div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px;">Anëtarë sipas qendrës</div><div style="font-size: 12px; color: var(--muted);">aktivë</div></div>
+            <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 16px;">
+              <sc-for list="{{ centresBar }}" as="c" hint-placeholder-count="5">
+                <div style="display: grid; grid-template-columns: 90px 1fr 52px; gap: 12px; align-items: center; font-size: 13px;">
+                  <div>{{ c.name }}</div>
+                  <div style="height: 14px; background: var(--rule);"><div style="height: 100%; width: {{ c.w }}%; background: var(--red);"></div></div>
+                  <div style="font-family: var(--font-heading); font-weight: 700; text-align: right;">{{ c.n }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 8px;"><div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px;">Veprimet e fundit në fushën tënde</div><button onClick="{{ goAudit }}" style="border: 0; background: transparent; cursor: pointer; font-size: 13px; text-decoration: underline;">Auditimi i plotë</button></div>
+          <sc-for list="{{ auditTop }}" as="a" hint-placeholder-count="5">
+            <div style="display: grid; grid-template-columns: 150px 170px 1fr; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 13px;">
+              <div style="color: var(--muted);">{{ a.when }}</div>
+              <div style="font-family: var(--font-heading); font-weight: 700;">{{ a.action }}</div>
+              <div>{{ a.who }} · {{ a.object }} — <span style="color: var(--muted);">{{ a.detail }}</span></div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.aplikimet }}">
+      <section data-screen-label="W02 Aplikimet" style="display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0;">
+        <div style="padding: 22px 0 48px 32px; border-right: 2px solid var(--ink);">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-right: 24px;">
+            <sc-for list="{{ appFilters }}" as="f" hint-placeholder-count="5"><button class="vvchip" data-on="{{ f.on }}" onClick="{{ f.go }}">{{ f.label }}</button></sc-for>
+            <input class="input" placeholder="Kërko sipas prefiksit të referencës, p.sh. VV-APL-248" onChange="{{ setQ }}" value="{{ q }}" style="min-height: 38px; font-size: 13px; margin-left: auto; width: 320px;">
+          </div>
+          <div style="font-size: 12px; color: var(--muted); padding: 10px 0 14px;">Statuset dhe kërkimi kryhen në demonstrim · {{ appCount }} rekorde në fushën tënde · faqe 1 nga 1</div>
+          <div class="vvth" style="grid-template-columns: 130px 1fr 170px 120px 70px;"><div>Referenca</div><div>Aplikanti</div><div>Njësia</div><div>Statusi</div><div>Ditë</div></div>
+          <sc-for list="{{ apps }}" as="a" hint-placeholder-count="6">
+            <button class="vvtr" onClick="{{ a.go }}" style="grid-template-columns: 130px 1fr 170px 120px 70px; background: {{ a.bg }};">
+              <div style="font-family: var(--font-heading); font-weight: 700;">{{ a.ref }}</div>
+              <div>{{ a.name }}</div>
+              <div style="color: var(--muted);">{{ a.unitName }}</div>
+              <div><span style="display: inline-block; padding: 3px 8px; font-size: 12px; border: 1px solid {{ a.bd }}; background: {{ a.sbg }}; color: {{ a.sfg }};">{{ a.statusLabel }}</span></div>
+              <div style="color: var(--muted);">{{ a.days }}</div>
+            </button>
+          </sc-for>
+          <sc-if value="{{ noApps }}"><div style="padding: 28px 16px; font-size: 14px; color: var(--muted);">Asnjë rekord për këtë filtër në fushën tënde. Lista bosh nuk është gabim ngarkimi.</div></sc-if>
+
+          <div style="margin-top: 40px; border-top: 2px solid var(--ink); padding-top: 14px; padding-right: 24px; display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: start;">
+            <div><div style="font-family: var(--font-heading); font-weight: 700; font-size: 15px;">Importi masiv dhe eksporti</div><div style="font-size: 13px; color: var(--muted); line-height: 1.5; margin-top: 4px;">Rrjedhë e dedikuar me regjistrim auditimi. Kërkon rolin e financës ose të administrimit kombëtar; nga celulari nuk ofrohet. Çdo eksport shënon arsyen dhe marrësin.</div></div>
+            <button class="btn btn-secondary" onClick="{{ goFinanca }}" disabled="{{ noFinance }}" style="min-height: 40px; font-size: 13px;">{{ exportEntryLabel }}</button>
+          </div>
+        </div>
+
+        <div style="padding: 22px 28px 48px; background: var(--white);">
+          <sc-if value="{{ noSel }}"><div style="font-size: 14px; color: var(--muted); line-height: 1.5;">Zgjidh një rast nga lista. Hapja e rastit nuk humb filtrat.</div></sc-if>
+          <sc-if value="{{ sel }}">
+            <div style="display: flex; flex-direction: column; gap: 18px;">
+              <div><div class="vvk">{{ sel.ref }}</div><div style="font-family: var(--font-heading); font-weight: 700; font-size: 22px; margin-top: 4px;">{{ sel.name }}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px;">{{ sel.path }}</div></div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 12px 0;">
+                <div><div class="vvk">Statusi</div><div style="margin-top: 4px; font-weight: 700;">{{ sel.statusLabel }}</div></div>
+                <div><div class="vvk">Dërguar</div><div style="margin-top: 4px;">{{ sel.submitted }}</div></div>
+                <div><div class="vvk">Deklaratat</div><div style="margin-top: 4px;">3 nga 3 të pranuara veçmas</div></div>
+                <div><div class="vvk">Kontributi</div><div style="margin-top: 4px;">Pa kontribut · të drejta të njëjta</div></div>
+              </div>
+              <sc-if value="{{ sel.reason }}"><div style="font-size: 13px; line-height: 1.5;"><div class="vvk">Arsyeja publike e regjistruar</div><div style="margin-top: 4px;">{{ sel.reason }}</div></div></sc-if>
+              <sc-if value="{{ sel.open }}">
+                <div class="field"><label style="font-size: 12px; color: var(--muted);">Arsyeja publike (e sheh aplikanti)</label><textarea class="input" rows="3" onChange="{{ setReason }}" value="{{ reason }}" placeholder="E detyrueshme për refuzim dhe kërkesë informacioni. Pa shënime të brendshme." style="font-size: 14px; resize: vertical;"></textarea></div>
+                <sc-if value="{{ canDecide }}">
+                  <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <button class="btn btn-primary" onClick="{{ decideApprove }}" style="min-height: 44px; font-size: 14px;">Mirato anëtarësimin</button>
+                    <button class="btn btn-secondary" onClick="{{ decideInfo }}" disabled="{{ needReason }}" style="min-height: 44px; font-size: 14px;">Kërko informacion</button>
+                    <button class="btn btn-secondary" onClick="{{ decideDecline }}" disabled="{{ needReason }}" style="min-height: 44px; font-size: 14px;">Refuzo</button>
+                    <div style="font-size: 12px; color: var(--muted); line-height: 1.5;">Vendimi hyn në fuqi vetëm pas përgjigjes së ruajtur në demonstrim. Në konflikt me një shqyrtues tjetër, rekordi ringarkohet, nuk mbishkruhet.</div>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ cantDecide }}"><div style="border: 1px solid var(--ink); padding: 12px; font-size: 13px; line-height: 1.5;">Roli yt nuk ka leje vendimi për njësinë {{ sel.unitName }}. Përmbajtja e mbrojtur nuk ruhet lokalisht.</div></sc-if>
+              </sc-if>
+              <sc-if value="{{ sel.closed }}"><div style="font-size: 13px; color: var(--muted); line-height: 1.5;">Vendim i regjistruar më {{ sel.decided }} nga {{ sel.byName }}. Vendimet janë të auditueshme dhe nuk fshihen.</div></sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.organizimi }}">
+      <section data-screen-label="W03 Organizimi" style="padding: 24px 32px 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px;">
+        <div>
+          <div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px; border-bottom: 2px solid var(--ink); padding-bottom: 8px;">Hierarkia</div>
+          <div style="padding: 12px 0; font-size: 14px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--rule);"><span style="font-weight: 700;">Kombëtare · U-000</span><span style="color: var(--muted);">{{ totalMembers }} anëtarë</span></div>
+          <sc-for list="{{ tree }}" as="c" hint-placeholder-count="5">
+            <div style="border-bottom: 1px solid var(--rule);">
+              <div style="display: flex; justify-content: space-between; padding: 12px 0 6px 18px; font-size: 14px;"><span style="font-weight: 700;">{{ c.name }} <span style="color: var(--muted); font-weight: 400; font-size: 12px;">{{ c.id }}</span></span><span style="color: var(--muted);">{{ c.members }} · {{ c.pending }} në pritje</span></div>
+              <sc-for list="{{ c.points }}" as="p" hint-placeholder-count="3">
+                <div style="display: flex; justify-content: space-between; padding: 5px 0 5px 40px; font-size: 13px;"><span>{{ p.name }} <span style="color: var(--muted); font-size: 12px;">{{ p.id }}</span></span><span style="color: var(--muted);">{{ p.members }} · {{ p.pending }}</span></div>
+              </sc-for>
+            </div>
+          </sc-for>
+          <div style="font-size: 12px; color: var(--muted); line-height: 1.5; padding-top: 12px;">Autorizimi bazohet në identifikuesin e njësisë (U-0xx), jo në emrin. Ndryshimi i emrit nuk ndryshon lejet. Transferimi i një anëtari nuk rishkruan votat dhe auditimin e vjetër.</div>
+        </div>
+        <div>
+          <div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px; border-bottom: 2px solid var(--ink); padding-bottom: 8px;">Rolet dhe fushat e stafit</div>
+          <div class="vvth" style="grid-template-columns: 1fr 150px 130px; padding-left: 0; padding-right: 0;"><div>Personi</div><div>Fusha</div><div>Aftësitë</div></div>
+          <sc-for list="{{ staffRows }}" as="s" hint-placeholder-count="6">
+            <div style="display: grid; grid-template-columns: 1fr 150px 130px; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 13px; align-items: center;">
+              <div><div style="font-weight: 700;">{{ s.name }}</div><div style="color: var(--muted);">{{ s.role }}</div></div>
+              <div>{{ s.scopeName }}</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 4px;"><sc-for list="{{ s.caps }}" as="c" hint-placeholder-count="2"><span style="font-size: 11px; padding: 2px 6px; border: 1px solid var(--rule);">{{ c }}</span></sc-for></div>
+            </div>
+          </sc-for>
+          <div style="margin-top: 22px; border: 1px solid var(--ink); padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="font-family: var(--font-heading); font-weight: 700; font-size: 15px;">Cakto një rol</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+              <select class="input" onChange="{{ setAsgPerson }}" value="{{ asg.person }}" style="min-height: 40px; font-size: 13px;"><option value="">Personi</option><sc-for list="{{ staffOpts }}" as="o"><option value="{{ o.id }}">{{ o.name }}</option></sc-for></select>
+              <select class="input" onChange="{{ setAsgCap }}" value="{{ asg.cap }}" style="min-height: 40px; font-size: 13px;"><option value="">Aftësia</option><option value="review">review</option><option value="events">events</option><option value="comms">comms</option><option value="polls">polls</option><option value="audit">audit</option><option value="cms">cms</option></select>
+              <select class="input" onChange="{{ setAsgUnit }}" value="{{ asg.unit }}" style="min-height: 40px; font-size: 13px;"><option value="">Njësia</option><sc-for list="{{ unitOpts }}" as="u"><option value="{{ u.id }}">{{ u.name }}</option></sc-for></select>
+            </div>
+            <div style="display: flex; gap: 12px; align-items: center;">
+              <button class="btn btn-primary" onClick="{{ assign }}" disabled="{{ asgInvalid }}" style="min-height: 40px; font-size: 13px;">Cakto rolin</button>
+              <div style="font-size: 12px; color: var(--muted); line-height: 1.5;">{{ asgNote }}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.ngjarjet }}">
+      <section data-screen-label="W04 Ngjarjet" style="display: grid; grid-template-columns: minmax(0, 1fr) 380px;">
+        <div style="padding: 22px 0 48px 32px; border-right: 2px solid var(--ink);">
+          <div class="vvth" style="grid-template-columns: 1fr 150px 160px 110px 100px;"><div>Ngjarja</div><div>Data</div><div>Audienca</div><div>Kapaciteti</div><div>Statusi</div></div>
+          <sc-for list="{{ events }}" as="e" hint-placeholder-count="4">
+            <button class="vvtr" onClick="{{ e.go }}" style="grid-template-columns: 1fr 150px 160px 110px 100px; background: {{ e.bg }};">
+              <div style="font-weight: 700;">{{ e.title }}</div><div>{{ e.date }}</div><div style="color: var(--muted);">{{ e.unitName }}</div><div>{{ e.going }} / {{ e.capacity }}</div><div>{{ e.statusLabel }}</div>
+            </button>
+          </sc-for>
+          <div style="font-size: 12px; color: var(--muted); padding: 14px 24px 0 0; line-height: 1.5;">Pjesëmarrja është private. Numrat janë totale, kurrë lista emrash për njësi jashtë fushës. Krijimi i një ngjarjeje nuk është dëshmi që u dërgua një mesazh.</div>
+        </div>
+        <div style="padding: 22px 28px 48px; background: var(--white);">
+          <sc-if value="{{ noSel }}"><div style="font-size: 14px; color: var(--muted);">Zgjidh një ngjarje.</div></sc-if>
+          <sc-if value="{{ sel }}">
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div><div class="vvk">{{ sel.id }} · {{ sel.statusLabel }}</div><div style="font-family: var(--font-heading); font-weight: 700; font-size: 22px; margin-top: 4px; line-height: 1.15;">{{ sel.title }}</div></div>
+              <div style="font-size: 13px; line-height: 1.6; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0;">
+                <div><span style="color: var(--muted);">Data</span> · {{ sel.dateFull }} (Europe/Prishtinë)</div>
+                <div><span style="color: var(--muted);">Vendi</span> · {{ sel.place }}</div>
+                <div><span style="color: var(--muted);">Kapaciteti</span> · {{ sel.capacity }} · {{ sel.going }} të regjistruar · {{ sel.waitlist }} në listë pritjeje</div>
+              </div>
+              <div><div class="vvk">Parapamja e audiencës para botimit</div><div style="font-size: 14px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--ink);">{{ sel.path }}</div></div>
+              <sc-if value="{{ sel.draft }}">
+                <button class="btn btn-primary" onClick="{{ publishEvent }}" disabled="{{ cantAct }}" style="min-height: 44px; font-size: 14px;">Boto ngjarjen</button>
+              </sc-if>
+              <sc-if value="{{ cantAct }}"><div style="font-size: 12px; color: var(--muted);">Jashtë fushës ose pa aftësinë 'events'.</div></sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.konsultimet }}">
+      <section data-screen-label="W05 Konsultimet" style="display: grid; grid-template-columns: minmax(0, 1fr) 400px;">
+        <div style="padding: 22px 0 48px 32px; border-right: 2px solid var(--ink);">
+          <div class="vvth" style="grid-template-columns: 1fr 150px 90px 110px 120px;"><div>Konsultimi</div><div>Audienca</div><div>Të drejtë</div><div>Kanë votuar</div><div>Faza</div></div>
+          <sc-for list="{{ polls }}" as="p" hint-placeholder-count="4">
+            <button class="vvtr" onClick="{{ p.go }}" style="grid-template-columns: 1fr 150px 90px 110px 120px; background: {{ p.bg }};">
+              <div style="font-weight: 700;">{{ p.title }}</div><div style="color: var(--muted);">{{ p.unitName }}</div><div>{{ p.eligible }}</div><div>{{ p.castLabel }}</div><div>{{ p.phaseLabel }}</div>
+            </button>
+          </sc-for>
+          <div style="font-size: 12px; color: var(--muted); padding: 14px 24px 0 0; line-height: 1.5;">Numri i votuesve shfaqet vetëm ku lejohet. Zgjedhjet individuale nuk ekzistojnë në asnjë pamje të stafit. Afatet kontrollohen nga koha e serverit.</div>
+        </div>
+        <div style="padding: 22px 28px 48px; background: var(--white);">
+          <sc-if value="{{ noSel }}"><div style="font-size: 14px; color: var(--muted);">Zgjidh një konsultim.</div></sc-if>
+          <sc-if value="{{ sel }}">
+            <div style="display: flex; flex-direction: column; gap: 18px;">
+              <div><div class="vvk">{{ sel.id }} · {{ sel.unitName }}</div><div style="font-family: var(--font-heading); font-weight: 700; font-size: 22px; margin-top: 4px; line-height: 1.15;">{{ sel.title }}</div></div>
+              <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;">
+                <sc-for list="{{ phases }}" as="ph" hint-placeholder-count="5"><div style="height: 6px; background: {{ ph.bg }};" title="{{ ph.label }}"></div></sc-for>
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);"><span>Planifikuar</span><span>Hapur</span><span>Mbyllur</span><span>Auditim</span><span>Lëshuar</span></div>
+              <div style="font-size: 13px; line-height: 1.6; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0;">
+                <div><span style="color: var(--muted);">Audienca e ngrirë</span> · {{ sel.eligible }} anëtarë në momentin e krijimit</div>
+                <div><span style="color: var(--muted);">Krijuesi</span> · {{ sel.creatorName }}</div>
+                <div><span style="color: var(--muted);">Lëshuesi</span> · {{ sel.auditorName }}</div>
+                <div><span style="color: var(--muted);">Koha</span> · {{ sel.timing }}</div>
+              </div>
+              <sc-if value="{{ sel.showRelease }}">
+                <button class="btn btn-primary" onClick="{{ releasePoll }}" disabled="{{ cantRelease }}" style="min-height: 44px; font-size: 14px;">Lësho rezultatin</button>
+                <div style="font-size: 12px; line-height: 1.5; color: var(--muted);">{{ releaseNote }}</div>
+              </sc-if>
+              <sc-if value="{{ sel.isOpen }}">
+                <button class="btn btn-secondary" onClick="{{ scheduleReminder }}" disabled="{{ cantAct }}" style="min-height: 44px; font-size: 14px;">Planifiko kujtesën e afatit</button>
+                <div style="font-size: 12px; line-height: 1.5; color: var(--muted);">Kujtesa krijon një mesazh të planifikuar te Komunikimi dhe kalon nëpër parapamje dhe botim të qartë. Nuk dërgohet direkt nga këtu.</div>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.cms }}">
+      <section data-screen-label="W06 CMS" style="display: grid; grid-template-columns: minmax(0, 1fr) 400px;">
+        <div style="padding: 22px 0 48px 32px; border-right: 2px solid var(--ink);">
+          <div class="vvth" style="grid-template-columns: 1fr 100px 160px 90px 130px;"><div>Artikulli</div><div>Lloji</div><div>Fusha e botimit</div><div>Versioni</div><div>Gjendja</div></div>
+          <sc-for list="{{ articles }}" as="c" hint-placeholder-count="4">
+            <button class="vvtr" onClick="{{ c.go }}" style="grid-template-columns: 1fr 100px 160px 90px 130px; background: {{ c.bg }};">
+              <div style="font-weight: 700;">{{ c.title }}</div><div>{{ c.kind }}</div><div style="color: var(--muted);">{{ c.unitName }}</div><div>{{ c.versionLabel }}</div><div>{{ c.stateLabel }}</div>
+            </button>
+          </sc-for>
+        </div>
+        <div style="padding: 22px 28px 48px; background: var(--white);">
+          <sc-if value="{{ noSel }}"><div style="font-size: 14px; color: var(--muted);">Zgjidh një artikull.</div></sc-if>
+          <sc-if value="{{ sel }}">
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div><div class="vvk">{{ sel.id }} · {{ sel.kind }}</div><div style="font-family: var(--font-heading); font-weight: 700; font-size: 22px; margin-top: 4px; line-height: 1.15;">{{ sel.title }}</div></div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--ink);">
+                <div style="padding: 12px; border-right: 1px solid var(--ink);"><div class="vvk">Anëtarët shohin</div><div style="font-size: 14px; margin-top: 6px; line-height: 1.4;">{{ sel.memberSees }}</div></div>
+                <div style="padding: 12px;"><div class="vvk">Drafti i redaksisë</div><div style="font-size: 14px; margin-top: 6px; line-height: 1.4;">{{ sel.draftState }}</div></div>
+              </div>
+              <div style="font-size: 13px; line-height: 1.5; color: var(--muted);">Konteksti i versionit është i pandryshueshëm: numri, data dhe fusha e botimit mbeten siç u botuan. Redaktimi i mëvonshëm i draftit nuk rrjedh te anëtarët.</div>
+              <button class="btn btn-primary" onClick="{{ publishArticle }}" disabled="{{ cantCms }}" style="min-height: 44px; font-size: 14px;">{{ sel.publishLabel }}</button>
+              <sc-if value="{{ cantCms }}"><div style="border: 1px solid var(--ink); padding: 12px; font-size: 13px; line-height: 1.5;">Botimi u refuzua: fusha {{ sel.unitName }} është jashtë fushës sate ose të mungon aftësia 'cms'. Refuzimi regjistrohet.</div></sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.komunikimi }}">
+      <section data-screen-label="W07 Komunikimi" style="display: grid; grid-template-columns: minmax(0, 1fr) 440px;">
+        <div style="padding: 22px 0 48px 32px; border-right: 2px solid var(--ink);">
+          <div class="vvth" style="grid-template-columns: 1fr 150px 90px 100px 100px 130px;"><div>Mesazhi</div><div>Fusha</div><div>Marrës</div><div>Dorëzuar</div><div>Lexuar</div><div>Gjendja</div></div>
+          <sc-for list="{{ broadcasts }}" as="b" hint-placeholder-count="4">
+            <div class="vvtr" style="grid-template-columns: 1fr 150px 90px 100px 100px 130px; cursor: default;">
+              <div style="font-weight: 700;">{{ b.title }}</div><div style="color: var(--muted);">{{ b.unitName }}</div><div>{{ b.recipients }}</div><div>{{ b.delivered }}</div><div>{{ b.read }}</div><div>{{ b.stateLabel }}</div>
+            </div>
+          </sc-for>
+          <div style="font-size: 12px; color: var(--muted); padding: 14px 24px 0 0; line-height: 1.5;">Ruajtur, planifikuar, dërguar, dorëzuar dhe lexuar janë gjendje të ndara. Numrat janë totale, jo lista personash.</div>
+        </div>
+        <div style="padding: 22px 28px 48px; background: var(--white); display: flex; flex-direction: column; gap: 14px;">
+          <div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px;">Mesazh i ri në aplikacion</div>
+          <div class="field"><label style="font-size: 12px; color: var(--muted);">Titulli</label><input class="input" onChange="{{ setBTitle }}" value="{{ b.title }}" style="min-height: 40px; font-size: 14px;"></div>
+          <div class="field"><label style="font-size: 12px; color: var(--muted);">Teksti</label><textarea class="input" rows="3" onChange="{{ setBBody }}" value="{{ b.body }}" style="font-size: 14px;"></textarea></div>
+          <div class="field"><label style="font-size: 12px; color: var(--muted);">Audienca</label><select class="input" onChange="{{ setBUnit }}" value="{{ b.unit }}" style="min-height: 40px; font-size: 14px;"><sc-for list="{{ unitOpts }}" as="u"><option value="{{ u.id }}">{{ u.name }}</option></sc-for></select></div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <button class="btn btn-secondary" onClick="{{ countRecipients }}" style="min-height: 40px; font-size: 13px;">Llogarit marrësit</button>
+            <div style="font-size: 13px;">{{ recipientLabel }}</div>
+          </div>
+          <sc-if value="{{ b.national }}">
+            <label class="radio" style="font-size: 13px; align-items: flex-start; gap: 10px;"><input type="checkbox" onChange="{{ toggleNatConfirm }}" checked="{{ b.natConfirm }}"><span>Konfirmoj transmetim kombëtar për të gjithë anëtarët ({{ b.count }}). Kjo nuk mund të tërhiqet pas botimit.</span></label>
+          </sc-if>
+          <div><div class="vvk">Parapamja</div><div style="border: 1px solid var(--ink); padding: 12px; margin-top: 6px; font-size: 14px; line-height: 1.45;"><div style="font-weight: 700;">{{ bPreviewTitle }}</div><div style="margin-top: 4px;">{{ bPreviewBody }}</div><div style="font-size: 12px; color: var(--muted); margin-top: 8px;">Ekrani i kyçur: "Ke një njoftim të ri."</div></div></div>
+          <button class="btn btn-primary" onClick="{{ publishBroadcast }}" disabled="{{ cantPublishB }}" style="min-height: 44px; font-size: 14px;">Boto mesazhin</button>
+          <div style="font-size: 12px; color: var(--muted); line-height: 1.5;">{{ bNote }}</div>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.auditimi }}">
+      <section data-screen-label="W08 Auditimi" style="padding: 22px 32px 48px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <sc-for list="{{ auditFilters }}" as="f" hint-placeholder-count="6"><button class="vvchip" data-on="{{ f.on }}" onClick="{{ f.go }}">{{ f.label }}</button></sc-for>
+          <div style="margin-left: auto; font-size: 12px; color: var(--muted);">{{ auditCount }} regjistrime · vetëm për fushën tënde · i pandryshueshëm</div>
+        </div>
+        <div class="vvth" style="grid-template-columns: 160px 170px 190px 130px 1fr; padding-left: 0; padding-right: 0; margin-top: 16px;"><div>Koha (UTC)</div><div>Aktori</div><div>Veprimi</div><div>Objekti</div><div>Detaje</div></div>
+        <sc-for list="{{ auditRows }}" as="a" hint-placeholder-count="8">
+          <div style="display: grid; grid-template-columns: 160px 170px 190px 130px 1fr; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 13px; align-items: start;">
+            <div style="color: var(--muted);">{{ a.when }}</div>
+            <div>{{ a.who }}</div>
+            <div style="font-family: var(--font-heading); font-weight: 700; color: {{ a.fg }};">{{ a.action }}</div>
+            <div>{{ a.object }}</div>
+            <div style="line-height: 1.45;">{{ a.detail }}</div>
+          </div>
+        </sc-for>
+        <div style="font-size: 12px; color: var(--muted); line-height: 1.5; padding-top: 14px;">Çdo kalim gjendjeje ruan aktorin, rolin, fushën, para/pas dhe arsyen. Refuzimet e serverit regjistrohen po ashtu. Zgjedhjet e votës sekrete nuk shfaqen kurrë.</div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.privatesia }}">
+      <section data-screen-label="W09 Rastet e privatësisë" style="display: grid; grid-template-columns: minmax(0, 1fr) 420px;">
+        <div style="padding: 22px 0 48px 32px; border-right: 2px solid var(--ink);">
+          <sc-if value="{{ noPrivacy }}">
+            <div style="border: 1px solid var(--ink); padding: 16px; margin-right: 24px; font-size: 14px; line-height: 1.5; max-width: 560px;"><div style="font-family: var(--font-heading); font-weight: 700;">Qasja u refuzua · 403</div><div style="margin-top: 6px;">Rastet e privatësisë shihen vetëm nga mbajtësit e rolit të privatësisë. Asnjë rekord nuk shfaqet për këtë rol dhe refuzimi u regjistrua në auditim.</div></div>
+          </sc-if>
+          <sc-if value="{{ hasPrivacy }}">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-right: 24px;">
+              <sc-for list="{{ prFilters }}" as="f" hint-placeholder-count="5"><button class="vvchip" data-on="{{ f.on }}" onClick="{{ f.go }}">{{ f.label }}</button></sc-for>
+              <div style="margin-left: auto; font-size: 12px; color: var(--muted);">{{ prCount }} raste · afat ilustrues i skenarit: 30 ditë</div>
+            </div>
+            <div class="vvth" style="grid-template-columns: 120px 120px 1fr 110px 120px; margin-top: 14px;"><div>Referenca</div><div>Lloji</div><div>Njësia</div><div>Afati</div><div>Statusi</div></div>
+            <sc-for list="{{ prs }}" as="r" hint-placeholder-count="5">
+              <button class="vvtr" onClick="{{ r.go }}" style="grid-template-columns: 120px 120px 1fr 110px 120px; background: {{ r.bg }};">
+                <div style="font-family: var(--font-heading); font-weight: 700;">{{ r.id }}</div><div>{{ r.type }}</div><div style="color: var(--muted);">{{ r.unitName }}</div><div style="color: {{ r.dlFg }};">{{ r.deadline }}</div><div style="font-weight: 700;">{{ r.statusLabel }}</div>
+              </button>
+            </sc-for>
+            <div style="font-size: 12px; color: var(--muted); padding: 14px 24px 0 0; line-height: 1.5;">Anëtari identifikohet me referencë, jo me emër. Ky rol nuk kryen asnjë veprim financiar dhe asnjë vendim anëtarësimi. Regjistruar, caktuar, përfunduar dhe kufizuar janë rezultate të ndara.</div>
+          </sc-if>
+        </div>
+        <div style="padding: 22px 28px 48px; background: var(--white);">
+          <sc-if value="{{ noSel }}"><div style="font-size: 14px; color: var(--muted);">Zgjidh një rast.</div></sc-if>
+          <sc-if value="{{ sel }}">
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div><div class="vvk">{{ sel.id }} · {{ sel.type }}</div><div style="font-family: var(--font-heading); font-weight: 700; font-size: 22px; margin-top: 4px; line-height: 1.15;">{{ sel.statusLabel }}</div><div style="font-size: 13px; color: var(--muted); margin-top: 2px;">Anëtari {{ sel.member }} · {{ sel.path }}</div></div>
+              <div style="font-size: 13px; line-height: 1.6; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 10px 0;">
+                <div><span style="color: var(--muted);">Hapur</span> · {{ sel.opened }}</div>
+                <div><span style="color: var(--muted);">Afati</span> · {{ sel.deadline }}</div>
+                <div><span style="color: var(--muted);">Përgjegjësi</span> · {{ sel.assigneeName }}</div>
+              </div>
+              <div><div class="vvk">Përshkrimi i anëtarit</div><div style="font-size: 14px; margin-top: 6px; line-height: 1.5;">{{ sel.description }}</div></div>
+              <sc-if value="{{ sel.outcome }}"><div><div class="vvk">Rezultati i komunikuar</div><div style="font-size: 14px; margin-top: 6px; line-height: 1.5; border: 1px solid var(--ink); padding: 10px 12px;">{{ sel.outcome }}</div><div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Mbyllur më {{ sel.closed }}. Rezultati është i pandryshueshëm.</div></div></sc-if>
+              <sc-if value="{{ sel.isRecorded }}">
+                <button class="btn btn-primary" onClick="{{ prAssign }}" style="min-height: 44px; font-size: 14px;">Cakto rastin te vetja</button>
+                <div style="font-size: 12px; color: var(--muted); line-height: 1.5;">Caktimi nuk ndryshon asgjë te profili i anëtarit. Anëtari e sheh statusin "në proces" te Ndjekja e kërkesës.</div>
+              </sc-if>
+              <sc-if value="{{ sel.isAssigned }}">
+                <div class="field"><label style="font-size: 12px; color: var(--muted);">Rezultati për anëtarin (e detyrueshme)</label><textarea class="input" rows="3" onChange="{{ setPrOutcome }}" value="{{ prOutcome }}" placeholder="Çfarë u bë dhe, nëse kufizohet, pse dhe deri kur ruhen të dhënat." style="font-size: 14px; resize: vertical;"></textarea></div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <button class="btn btn-primary" onClick="{{ prComplete }}" disabled="{{ prNeedOutcome }}" style="min-height: 44px; font-size: 14px;">Përfundo kërkesën</button>
+                  <button class="btn btn-secondary" onClick="{{ prRestrict }}" disabled="{{ prNeedOutcome }}" style="min-height: 44px; font-size: 14px;">Kufizo · ruajtje e detyruar</button>
+                  <div style="font-size: 12px; color: var(--muted); line-height: 1.5;">Korrigjimi kryhet nga rrjedha e të dhënave, jo duke redaktuar profilin këtu. Rezultati bëhet i dukshëm për anëtarin vetëm pas ruajtjes në demonstrim.</div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ at.financa }}">
+      <section data-screen-label="W10 Financa & auditimi" style="padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 32px;">
+        <sc-if value="{{ noFinance }}">
+          <div style="border: 1px solid var(--ink); padding: 16px; font-size: 14px; line-height: 1.5; max-width: 560px;"><div style="font-family: var(--font-heading); font-weight: 700;">Qasja u refuzua · 403</div><div style="margin-top: 6px;">Pamjet financiare dhe hyrja e eksportit kërkojnë rolin e financës. Asnjë shumë dhe asnjë transaksion nuk u ngarkua; refuzimi u regjistrua në auditim.</div></div>
+        </sc-if>
+        <sc-if value="{{ hasFinance }}">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border-top: 2px solid var(--ink); border-left: 2px solid var(--ink);">
+            <sc-for list="{{ finKpis }}" as="k" hint-placeholder-count="4">
+              <div style="padding: 18px 20px 20px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); background: var(--white);">
+                <div class="vvk">{{ k.label }}</div>
+                <div style="font-family: var(--font-heading); font-weight: 700; font-size: 40px; line-height: 1; margin-top: 12px;">{{ k.value }}</div>
+                <div style="font-size: 13px; color: var(--muted); margin-top: 8px; line-height: 1.4;">{{ k.note }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px;">
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 8px;"><div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px;">Kontribute sipas qendrës</div><div style="font-size: 12px; color: var(--muted);">€ · simuluar · 2026</div></div>
+              <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 16px;">
+                <sc-for list="{{ finCentres }}" as="c" hint-placeholder-count="5">
+                  <div style="display: grid; grid-template-columns: 90px 1fr 70px; gap: 12px; align-items: center; font-size: 13px;">
+                    <div>{{ c.name }}</div>
+                    <div style="height: 14px; background: var(--rule);"><div style="height: 100%; width: {{ c.w }}%; background: var(--ink);"></div></div>
+                    <div style="font-family: var(--font-heading); font-weight: 700; text-align: right;">{{ c.n }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 8px;"><div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px;">Anëtarë sipas ritmit</div><div style="font-size: 12px; color: var(--muted);">të drejta të njëjta në çdo rresht</div></div>
+              <sc-for list="{{ finCadence }}" as="c" hint-placeholder-count="4">
+                <div style="display: grid; grid-template-columns: 1fr 80px 60px; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 13px;"><div>{{ c.name }}</div><div style="font-family: var(--font-heading); font-weight: 700; text-align: right;">{{ c.n }}</div><div style="color: var(--muted); text-align: right;">{{ c.pct }}%</div></div>
+              </sc-for>
+              <div style="font-size: 12px; color: var(--muted); line-height: 1.5; padding-top: 10px;">Pa kontribut renditet i pari dhe me të njëjtën peshë. Nuk ka nivele, shenja apo privilegje.</div>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 40px;">
+            <div>
+              <div style="font-family: var(--font-heading); font-weight: 700; font-size: 17px; border-bottom: 2px solid var(--ink); padding-bottom: 8px;">Transaksionet e fundit · simulim QA</div>
+              <div class="vvth" style="grid-template-columns: 70px minmax(90px, 1fr) minmax(90px, 1fr) minmax(0, 1.4fr) 70px; padding-left: 0; padding-right: 0;"><div>Ref.</div><div>Koha (UTC)</div><div>Anëtari</div><div>Njësia</div><div>Shuma</div></div>
+              <sc-for list="{{ finRecent }}" as="t" hint-placeholder-count="5">
+                <div style="display: grid; grid-template-columns: 70px minmax(90px, 1fr) minmax(90px, 1fr) minmax(0, 1.4fr) 70px; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 13px; min-width: 0;"><div style="font-family: var(--font-heading); font-weight: 700;">{{ t.id }}</div><div style="color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ t.when }}</div><div style="overflow: hidden; text-overflow: ellipsis;">{{ t.member }}</div><div style="color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis;">{{ t.unitName }} · {{ t.cadence }}</div><div style="text-align: right; font-family: var(--font-heading); font-weight: 700;">{{ t.amount }}</div></div>
+              </sc-for>
+              <div style="font-size: 12px; color: var(--muted); line-height: 1.5; padding-top: 12px;">Asnjë kartë nuk ngarkohet dhe asnjë faturë fiskale nuk lëshohet në QA. Ky rol nuk merr vendime anëtarësimi dhe nuk sheh rastet e privatësisë.</div>
+            </div>
+            <div style="border: 1px solid var(--ink); padding: 16px; display: flex; flex-direction: column; gap: 12px; align-self: start;">
+              <div style="font-family: var(--font-heading); font-weight: 700; font-size: 15px;">Eksport i kontrolluar</div>
+              <div class="field"><label style="font-size: 12px; color: var(--muted);">Grupi i të dhënave</label><select class="input" onChange="{{ setXDataset }}" value="{{ x.dataset }}" style="min-height: 40px; font-size: 13px;"><option value="">Zgjidh</option><option value="Kontributet sipas qendrës · T3 2026">Kontributet sipas qendrës · T3 2026</option><option value="Transaksionet e simuluara · shtator 2026">Transaksionet e simuluara · shtator 2026</option><option value="Anëtarë sipas ritmit · pa referenca">Anëtarë sipas ritmit · pa referenca</option></select></div>
+              <div class="field"><label style="font-size: 12px; color: var(--muted);">Arsyeja (regjistrohet)</label><textarea class="input" rows="2" onChange="{{ setXReason }}" value="{{ x.reason }}" style="font-size: 13px; resize: vertical;"></textarea></div>
+              <div class="field"><label style="font-size: 12px; color: var(--muted);">Marrësi</label><input class="input" onChange="{{ setXRecipient }}" value="{{ x.recipient }}" placeholder="p.sh. Bordi financiar" style="min-height: 40px; font-size: 13px;"></div>
+              <button class="btn btn-primary" onClick="{{ requestExport }}" disabled="{{ xInvalid }}" style="min-height: 44px; font-size: 14px;">Kërko eksportin</button>
+              <div style="font-size: 12px; color: var(--muted); line-height: 1.5;">Shkarkohet një skedar JSON me grupin e zgjedhur të të dhënave fiktive. Skedari ruhet në pajisjen tënde; nuk ka lidhje publike ose dërgim jashtë aplikacionit.</div>
+              <div style="border-top: 1px solid var(--rule); padding-top: 10px;"><div class="vvk">Eksportet e fundit</div>
+                <sc-for list="{{ finExports }}" as="e" hint-placeholder-count="1"><div style="font-size: 12px; line-height: 1.5; padding-top: 6px;"><strong>{{ e.id }}</strong> · {{ e.when }} · {{ e.byName }}<br><span style="color: var(--muted);">{{ e.dataset }} → {{ e.recipient }}</span></div></sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+      </section>
+    </sc-if>
+  </main>
+
+  <sc-if value="{{ dlg }}">
+    <div class="dialog-backdrop" style="position: fixed; inset: 0; background: rgba(17,17,15,.45); display: flex; align-items: center; justify-content: center; z-index: 50;">
+      <div class="dialog" style="background: var(--white); border: 2px solid var(--ink); width: min(480px, 92vw); padding: 24px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="font-family: var(--font-heading); font-weight: 700; font-size: 20px; line-height: 1.15;">{{ dlg.title }}</div>
+        <div style="font-size: 14px; line-height: 1.5;">{{ dlg.body }}</div>
+        <sc-if value="{{ dlg.pending }}"><div style="font-size: 13px; color: var(--muted);">Në pritje të përgjigjes së serverit…</div></sc-if>
+        <sc-if value="{{ dlg.idle }}">
+          <div style="display: flex; gap: 10px;">
+            <button class="btn btn-primary" onClick="{{ dlgConfirm }}" style="min-height: 44px; font-size: 14px;">{{ dlg.ok }}</button>
+            <button class="btn btn-ghost" onClick="{{ dlgCancel }}" style="min-height: 44px; font-size: 14px;">Anulo</button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</sc-if><sc-if value="{{ !demoAuthenticated }}"><div class="demo-gate"><h1>Administrimi · demonstrim</h1><p>Hyr me një llogari të stafit për të provuar funksionet dhe kufijtë e rolit.</p><button onClick="{{ demoLogin }}">Hyr si staf demo</button></div></sc-if></x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1360,&quot;height&quot;:900}}">
+class OriginalComponent extends DCLogic {
+  state = { view: 'paneli', staffId: 'S-01', sel: null, appF: 'all', q: '', reason: '', toast: '', dlg: null, data: null,
+    asg: { person: '', cap: '', unit: '' }, b: { title: '', body: '', unit: 'U-010', count: null, national: false, natConfirm: false }, audF: 'all', prF: 'open', prOutcome: '', x: { dataset: '', reason: '', recipient: '' } };
+  NAV = [['paneli', 'Paneli'], ['aplikimet', 'Aplikimet & anëtarët'], ['organizimi', 'Organizimi & rolet'], ['ngjarjet', 'Ngjarjet'], ['konsultimet', 'Konsultimet & auditimi'], ['cms', 'CMS'], ['komunikimi', 'Komunikimi'], ['privatesia', 'Rastet e privatësisë'], ['financa', 'Financa & auditimi'], ['auditimi', 'Regjistri i auditimit']];
+  TITLES = { paneli: ['Paneli', 'Fusha jote · numërime fiktive të demonstrimit'], aplikimet: ['Aplikimet & anëtarët', 'Radha e shqyrtimit · statuse lokale të demonstrimit'], organizimi: ['Organizimi & rolet', 'Hierarkia, identifikues të qëndrueshëm, fusha të stafit'], ngjarjet: ['Ngjarjet', 'Kompozim, audiencë, kapacitet'], konsultimet: ['Konsultimet & auditimi i rezultatit', 'Fazat, audienca e ngrirë, lëshimi i pavarur'], cms: ['CMS', 'Draft, parapamje, botim, version i pandryshueshëm'], komunikimi: ['Komunikimi', 'Mesazhe në aplikacion me numërim të freskët'], privatesia: ['Rastet e privatësisë', 'Vetëm roli i privatësisë · kalime të lejuara · afate'], financa: ['Financa & auditimi', 'Pamje leximi për rolin · eksport i kontrolluar · simulim QA'], auditimi: ['Regjistri i auditimit', 'Kush, çfarë, ku, pse'] };
+  PR = { recorded: 'Regjistruar', assigned: 'Në proces', completed: 'Përfunduar', restricted: 'Kufizuar' };
+  STATUS = { pending: 'Në pritje', info: 'Kërkohet info', approved: 'Miratuar', declined: 'Refuzuar' };
+  PHASE = { scheduled: 'Planifikuar', open: 'Hapur', closed: 'Mbyllur', audited: 'Auditim', released: 'Lëshuar' };
+
+  componentDidMount() { fetch('demo-data.json').then(r => r.json()).then(data => { data.audit.sort((a, b) => b.t < a.t ? -1 : 1); this.setState({ data }); }).catch(() => {}); }
+
+  units() { const d = this.state.data; if (!d) return {}; const m = { 'U-000': 'Kombëtare' }; d.organisation.centres.forEach(c => { m[c.id] = c.name; c.points.forEach(p => m[p.id] = c.name + ' · ' + p.name); }); return m; }
+  unitName(id) { return this.units()[id] || id; }
+  path(id) { if (id === 'U-000') return 'Kombëtare'; const d = this.state.data; for (const c of d.organisation.centres) { if (c.id === id) return 'Kombëtare › ' + c.name; const p = c.points.find(p => p.id === id); if (p) return 'Kombëtare › ' + c.name + ' › ' + p.name; } return id; }
+  inScope(me, unit) { if (!me) return false; if (me.scope === 'U-000') return true; if (me.scope.endsWith('0')) return unit.slice(0, 4) === me.scope.slice(0, 4); return unit === me.scope; }
+  me() { const d = this.state.data; return d ? d.staff.find(s => s.id === this.state.staffId) : null; }
+  can(cap, unit) { const me = this.me(); return !!me && me.roles.includes(cap) && this.inScope(me, unit); }
+  fmt(iso) { const d = new Date(iso); const M = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj']; return d.getDate() + ' ' + M[d.getMonth()] + ' ' + d.getFullYear() + ', ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  fmtUTC(iso) { return iso.replace('T', ' ').slice(0, 16); }
+  toast(t) { this.setState({ toast: t }); clearTimeout(this._tt); this._tt = setTimeout(() => this.setState({ toast: '' }), 3200); }
+  log(action, object, scope, detail) { const d = this.state.data; d.audit.unshift({ t: new Date().toISOString().slice(0, 19) + 'Z', actor: this.state.staffId, action, object, scope, detail }); }
+  confirm(title, body, ok, fn) { this.setState({ dlg: { title, body, ok, idle: true, fn } }); }
+  runDlg() { const dlg = this.state.dlg; this.setState({ dlg: { ...dlg, idle: false, pending: true } }); setTimeout(() => { dlg.fn(); this.setState({ dlg: null, data: this.state.data }); }, 900); }
+
+  renderVals() {
+    const s = this.state, d = s.data, me = this.me(), U = this.units();
+    const at = {}; at[s.view] = true;
+    const go = (view) => () => { const m = this.me(), dd = this.state.data; if (dd && m && ((view === 'privatesia' && !m.roles.includes('privacy')) || (view === 'financa' && !m.roles.includes('finance')))) this.log(view + '.read', view, m.scope, 'REFUZUAR në demonstrim: roli nuk ka aftësinë \'' + (view === 'financa' ? 'finance' : 'privacy') + '\''); this.setState({ view, sel: null, reason: '', prOutcome: '' }); };
+    const base = { at, title: this.TITLES[s.view][0], subtitle: this.TITLES[s.view][1], toast: s.toast, staffId: s.staffId, goAudit: go('auditimi'),
+      pickStaff: (e) => this.setState({ staffId: e.target.value, sel: null }), dlg: s.dlg, dlgCancel: () => this.setState({ dlg: null }), dlgConfirm: () => this.runDlg(),
+      noSel: !s.sel, sel: null, me: { role: '…', scopeName: '…' }, nav: this.NAV.map(n => ({ label: n[1], go: go(n[0]), bg: s.view === n[0] ? 'var(--white)' : 'transparent', bar: s.view === n[0] ? 'var(--red)' : 'transparent', w: s.view === n[0] ? 700 : 400, count: null })) };
+    if (!d || !me) return base;
+    base.hasFinance = me.roles.includes('finance'); base.noFinance = !base.hasFinance; base.hasPrivacy = me.roles.includes('privacy'); base.noPrivacy = !base.hasPrivacy;
+    base.goFinanca = go('financa'); base.exportEntryLabel = base.hasFinance ? 'Hap eksportin e kontrolluar' : 'Hyrje e kontrolluar · s\'ke rol';
+    const openPr = d.privacyRequests.filter(r => r.status === 'recorded' || r.status === 'assigned').length;
+    if (base.hasPrivacy) base.nav[7].count = openPr || null;
+    const pendingInScope = d.applications.filter(a => (a.status === 'pending' || a.status === 'info') && this.inScope(me, a.unit));
+    base.nav[1].count = pendingInScope.length || null;
+    base.me = { role: me.role, scopeName: me.scope === 'U-000' ? 'Kombëtare' : U[me.scope] };
+    base.staffOpts = d.staff.map(x => ({ id: x.id, name: x.name, label: x.name + ' — ' + x.role }));
+    const unitList = [{ id: 'U-000', name: 'Kombëtare' }]; d.organisation.centres.forEach(c => { unitList.push({ id: c.id, name: c.name }); c.points.forEach(p => unitList.push({ id: p.id, name: c.name + ' · ' + p.name })); });
+    base.unitOpts = unitList;
+    const auditIn = d.audit.filter(a => this.inScope(me, a.scope) || a.actor === me.id);
+    const who = (id) => id === 'system' ? 'Sistemi' : ((d.staff.find(x => x.id === id) || {}).name || id);
+    const auditRow = (a) => ({ when: this.fmtUTC(a.t), who: who(a.actor), action: a.action, object: a.object, detail: a.detail, fg: a.detail.startsWith('REFUZUAR') ? 'var(--red)' : 'var(--ink)' });
+
+    if (s.view === 'paneli') {
+      const openPolls = d.polls.filter(p => p.phase === 'open' && this.inScope(me, p.unit)).length;
+      const sched = d.broadcasts.filter(b => b.state === 'scheduled' && this.inScope(me, b.scope)).length;
+      base.kpis = [
+        { label: 'Aplikime në pritje', value: pendingInScope.length, note: 'Në fushën tënde, statuse në demonstrim' },
+        { label: 'Ditë mediane shqyrtimi', value: d.reports.medianReviewDays, note: '8 javët e fundit, vendime të mbyllura' },
+        { label: 'Konsultime të hapura', value: openPolls, note: 'Afati sipas fazës së skenarit demo' },
+        { label: 'Mesazhe të planifikuara', value: sched, note: 'Kalojnë nëpër parapamje dhe botim' }];
+      const w = d.reports.applicationsLast8Weeks, mx = Math.max(...w);
+      base.weeks = w.map((n, i) => ({ n, h: Math.round(n / mx * 100), label: 'J' + (i + 30) }));
+      const mc = d.reports.membersByCentre, mm = Math.max(...mc.map(x => x[1]));
+      base.centresBar = mc.map(x => ({ name: x[0], n: x[1], w: Math.round(x[1] / mm * 100) }));
+      base.auditTop = auditIn.slice(0, 5).map(auditRow);
+    }
+
+    if (s.view === 'aplikimet') {
+      const F = [['all', 'Të gjitha'], ['pending', 'Në pritje'], ['info', 'Kërkohet info'], ['approved', 'Miratuar'], ['declined', 'Refuzuar']];
+      base.appFilters = F.map(f => ({ label: f[1], on: s.appF === f[0] ? '1' : '0', go: () => this.setState({ appF: f[0] }) }));
+      base.q = s.q; base.setQ = (e) => this.setState({ q: e.target.value });
+      const list = d.applications.filter(a => this.inScope(me, a.unit) && (s.appF === 'all' || a.status === s.appF) && (!s.q || a.ref.toUpperCase().startsWith(s.q.toUpperCase())));
+      const SB = { pending: ['var(--ink)', 'var(--white)', 'var(--ink)'], info: ['var(--ink)', 'var(--paper)', 'var(--ink)'], approved: ['var(--ink)', 'var(--ink)', 'var(--white)'], declined: ['var(--red)', 'var(--color-accent-100)', 'var(--color-accent-800)'] };
+      base.apps = list.map(a => ({ ref: a.ref, name: a.name, unitName: U[a.unit], statusLabel: this.STATUS[a.status], days: a.days != null ? a.days : '—', bd: SB[a.status][0], sbg: SB[a.status][1], sfg: SB[a.status][2], bg: s.sel === a.ref ? 'var(--white)' : 'transparent', go: () => this.setState({ sel: a.ref, reason: '' }) }));
+      base.appCount = list.length; base.noApps = list.length === 0;
+      const a = d.applications.find(x => x.ref === s.sel);
+      if (a) {
+        const open = a.status === 'pending' || a.status === 'info';
+        base.noSel = false;
+        base.sel = { ref: a.ref, name: a.name, path: this.path(a.unit), unitName: U[a.unit], statusLabel: this.STATUS[a.status], submitted: this.fmt(a.submitted), reason: a.reason || null, open, closed: !open, decided: a.decided ? this.fmt(a.decided) : '', byName: who(a.by) };
+        base.reason = s.reason; base.setReason = (e) => this.setState({ reason: e.target.value });
+        base.canDecide = this.can('review', a.unit); base.cantDecide = !base.canDecide; base.needReason = s.reason.trim().length < 8;
+        const decide = (status, label) => () => this.confirm(label + '?', 'Vendimi për ' + a.ref + ' regjistrohet me emrin tënd dhe arsyen publike. Aplikanti e sheh menjëherë pas ruajtjes në demonstrim.', label, () => {
+          a.status = status; a.decided = new Date().toISOString(); a.by = me.id; a.reason = s.reason.trim() || undefined; delete a.days;
+          this.log('application.' + (status === 'approved' ? 'approve' : status === 'declined' ? 'decline' : 'info'), a.ref, a.unit, 'pending → ' + status + (a.reason ? '; arsye publike e regjistruar' : ''));
+          this.toast('Ruajtur në demonstrim · ' + a.ref); this.setState({ reason: '' });
+        });
+        base.decideApprove = decide('approved', 'Mirato anëtarësimin'); base.decideInfo = decide('info', 'Kërko informacion'); base.decideDecline = decide('declined', 'Refuzo aplikimin');
+      }
+    }
+
+    if (s.view === 'organizimi') {
+      base.tree = d.organisation.centres.map(c => ({ id: c.id, name: c.name, members: c.points.reduce((n, p) => n + p.members, 0), pending: c.points.reduce((n, p) => n + p.pending, 0), points: c.points }));
+      base.totalMembers = base.tree.reduce((n, c) => n + c.members, 0);
+      base.staffRows = d.staff.map(x => ({ name: x.name, role: x.role, scopeName: x.scope === 'U-000' ? 'Kombëtare' : U[x.scope], caps: x.roles }));
+      const A = s.asg, setA = (k) => (e) => this.setState({ asg: { ...A, [k]: e.target.value } });
+      base.asg = A; base.setAsgPerson = setA('person'); base.setAsgCap = setA('cap'); base.setAsgUnit = setA('unit');
+      const isOrg = me.roles.includes('org');
+      base.asgInvalid = !isOrg || !A.person || !A.cap || !A.unit;
+      base.asgNote = !isOrg ? 'Vetëm roli i administrimit të organizimit cakton role. Roli yt lexon hierarkinë.' : (!A.person || !A.cap || !A.unit) ? 'Caktimi bosh ose i paplotë refuzohet (fail closed).' : 'Caktimi regjistrohet në auditim me identifikuesin e njësisë.';
+      base.assign = () => this.confirm('Cakto rolin?', who(A.person) + ' merr aftësinë "' + A.cap + '" për njësinë ' + A.unit + ' (' + (U[A.unit] || 'Kombëtare') + ').', 'Cakto', () => {
+        const p = d.staff.find(x => x.id === A.person); if (!p.roles.includes(A.cap)) p.roles.push(A.cap);
+        this.log('org.assign', A.person, A.unit, 'Roli \'' + A.cap + '\' u caktua për njësinë ' + A.unit); this.toast('Roli u caktua'); this.setState({ asg: { person: '', cap: '', unit: '' } });
+      });
+    }
+
+    if (s.view === 'ngjarjet') {
+      const EV = { published: 'Botuar', draft: 'Draft' };
+      const list = d.events.filter(e => this.inScope(me, e.unit) || e.unit === 'U-000');
+      base.events = list.map(e => ({ title: e.title, date: this.fmt(e.date), unitName: e.unit === 'U-000' ? 'Kombëtare' : U[e.unit], going: e.going, capacity: e.capacity, statusLabel: EV[e.status], bg: s.sel === e.id ? 'var(--white)' : 'transparent', go: () => this.setState({ sel: e.id }) }));
+      const e = d.events.find(x => x.id === s.sel);
+      if (e) { base.noSel = false; base.sel = { id: e.id, title: e.title, statusLabel: EV[e.status], dateFull: this.fmt(e.date), place: e.place, capacity: e.capacity, going: e.going, waitlist: e.waitlist, path: this.path(e.unit), draft: e.status === 'draft' };
+        base.cantAct = !this.can('events', e.unit);
+        base.publishEvent = () => this.confirm('Boto ngjarjen?', 'Ngjarja bëhet e dukshme për audiencën: ' + this.path(e.unit) + '. Botimi nuk dërgon asnjë mesazh; mesazhi krijohet veçmas te Komunikimi.', 'Boto', () => { e.status = 'published'; this.log('event.publish', e.id, e.unit, 'draft → published; audienca ' + e.unit); this.toast('Ngjarja u botua'); }); }
+    }
+
+    if (s.view === 'konsultimet') {
+      const list = d.polls.filter(p => this.inScope(me, p.unit) || me.roles.includes('audit'));
+      base.polls = list.map(p => ({ title: p.title, unitName: U[p.unit], eligible: p.eligible, castLabel: p.phase === 'scheduled' ? '—' : p.cast + ' (' + Math.round(p.cast / p.eligible * 100) + '%)', phaseLabel: this.PHASE[p.phase] + (p.auditPending ? ' · auditim' : ''), bg: s.sel === p.id ? 'var(--white)' : 'transparent', go: () => this.setState({ sel: p.id }) }));
+      const p = d.polls.find(x => x.id === s.sel);
+      if (p) {
+        const order = ['scheduled', 'open', 'closed', 'audited', 'released']; const idx = p.phase === 'closed' && p.auditPending ? 3 : order.indexOf(p.phase);
+        base.phases = order.map((k, i) => ({ label: this.PHASE[k], bg: i <= idx ? (i === idx ? 'var(--red)' : 'var(--ink)') : 'var(--rule)' }));
+        const isCreator = p.creator === me.id, isAud = me.roles.includes('audit');
+        base.noSel = false;
+        base.sel = { id: p.id, title: p.title, unitName: U[p.unit], eligible: p.eligible, creatorName: who(p.creator), auditorName: p.auditor ? who(p.auditor) : (p.phase === 'released' ? '—' : 'ende asnjë · duhet identitet tjetër nga krijuesi'),
+          timing: p.phase === 'scheduled' ? 'Hapet ' + this.fmt(p.opens) : p.phase === 'open' ? 'Hapur ' + p.opened + ' · mbyllet ' + this.fmt(p.closes) : 'Hapur ' + p.opened + ' · mbyllur ' + p.closed + (p.released ? ' · lëshuar ' + p.released : ''),
+          showRelease: p.phase === 'closed', isOpen: p.phase === 'open' };
+        base.cantRelease = !(isAud && !isCreator);
+        base.releaseNote = isCreator ? 'Ti e krijove këtë konsultim. Serveri refuzon lëshimin nga krijuesi; kërkohet një identitet tjetër me rol auditimi.' : !isAud ? 'Lëshimi kërkon rolin e auditimit. Roli yt lexon vetëm numrat e lejuar.' : 'Lëshimi regjistrohet me identitetin tënd si lëshues i pavarur. Zgjedhjet individuale nuk zbulohen.';
+        base.cantAct = !this.can('polls', p.unit) && !this.can('comms', p.unit);
+        base.releasePoll = () => this.confirm('Lësho rezultatin?', 'Rezultati i "' + p.title + '" bëhet i dukshëm për ' + p.eligible + ' anëtarët e audiencës së ngrirë. Veprimi është i pakthyeshëm dhe regjistrohet me krijuesin ' + who(p.creator) + ' ≠ lëshuesin ' + me.name + '.', 'Lësho', () => { p.phase = 'released'; p.auditPending = false; p.auditor = me.id; p.released = new Date().toISOString().slice(0, 10); this.log('poll.release', p.id, p.unit, 'Lëshim i pavarur; krijuesi ' + p.creator + ' ≠ lëshuesi ' + me.id); this.toast('Rezultati u lëshua'); });
+        base.scheduleReminder = () => this.confirm('Planifiko kujtesën?', 'Krijohet një mesazh i planifikuar për audiencën e ngrirë (' + p.eligible + ') një ditë para afatit. Do të kalojë nëpër parapamje dhe botim te Komunikimi.', 'Planifiko', () => { d.broadcasts.unshift({ id: 'B-' + (52 + d.broadcasts.length), title: 'Kujtesë: ' + p.title + ' mbyllet së shpejti', scope: p.unit, recipients: p.eligible, state: 'scheduled', when: p.closes }); this.log('broadcast.schedule', p.id, p.unit, 'Kujtesë afati e planifikuar për ' + p.eligible + ' marrës'); this.toast('Kujtesa u planifikua'); });
+      }
+    }
+
+    if (s.view === 'cms') {
+      const list = d.articles.filter(c => this.inScope(me, c.scope) || c.scope === 'U-000');
+      base.articles = list.map(c => ({ title: c.title, kind: c.kind, unitName: c.scope === 'U-000' ? 'Kombëtare' : U[c.scope], versionLabel: c.version ? 'v' + c.version : '—', stateLabel: c.state === 'published' ? (c.draft ? 'Botuar · draft i ri' : 'Botuar') : 'Draft', bg: s.sel === c.id ? 'var(--white)' : 'transparent', go: () => this.setState({ sel: c.id }) }));
+      const c = d.articles.find(x => x.id === s.sel);
+      if (c) { base.noSel = false; const pub = c.state === 'published';
+        base.sel = { id: c.id, kind: c.kind, title: c.title, unitName: c.scope === 'U-000' ? 'Kombëtare' : U[c.scope], memberSees: pub ? 'Versioni ' + c.version + ' · ' + this.fmt(c.published) + ' · ' + (c.scope === 'U-000' ? 'Kombëtare' : U[c.scope]) : 'Asgjë. Drafti nuk është i dukshëm.', draftState: c.draft || !pub ? 'Draft i paruajtur si version · ' + who(c.author) : 'Asnjë draft i hapur', publishLabel: pub ? 'Boto versionin ' + (c.version + 1) : 'Boto versionin 1' };
+        base.cantCms = !this.can('cms', c.scope) || (!c.draft && pub);
+        base.publishArticle = () => this.confirm('Boto versionin?', '"' + c.title + '" botohet si versioni ' + (c.version + 1) + ' për ' + this.path(c.scope) + '. Versioni i mëparshëm mbetet i pandryshueshëm.', 'Boto', () => { c.version += 1; c.state = 'published'; c.draft = false; c.published = new Date().toISOString(); this.log('cms.publish', c.id, c.scope, 'Versioni ' + c.version + ' u botua'); this.toast('Versioni u botua'); }); }
+    }
+
+    if (s.view === 'komunikimi') {
+      const BS = { scheduled: 'Planifikuar', sent: 'Dërguar' };
+      base.broadcasts = d.broadcasts.filter(b => this.inScope(me, b.scope)).map(b => ({ title: b.title, unitName: b.scope === 'U-000' ? 'Kombëtare' : U[b.scope], recipients: b.recipients, delivered: b.delivered != null ? b.delivered : '—', read: b.read != null ? b.read : '—', stateLabel: BS[b.state] + ' · ' + this.fmt(b.when) }));
+      const B = s.b, setB = (k, extra) => (e) => this.setState({ b: { ...B, [k]: e.target.value, count: null, natConfirm: false, ...(extra || {}) } });
+      base.b = B; base.setBTitle = setB('title'); base.setBBody = setB('body');
+      base.setBUnit = (e) => this.setState({ b: { ...B, unit: e.target.value, count: null, national: e.target.value === 'U-000', natConfirm: false } });
+      base.countRecipients = () => { let n = 0; if (B.unit === 'U-000') n = d.organisation.centres.reduce((a, c) => a + c.points.reduce((x, p) => x + p.members, 0), 0); else d.organisation.centres.forEach(c => { if (c.id === B.unit) n = c.points.reduce((x, p) => x + p.members, 0); c.points.forEach(p => { if (p.id === B.unit) n = p.members; }); }); this.setState({ b: { ...B, count: n, countedAt: new Date().toLocaleTimeString('sq-AL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) } }); };
+      base.recipientLabel = B.count == null ? 'Numri llogaritet në demonstrim para botimit.' : B.count + ' marrës · llogaritur ' + B.countedAt;
+      base.toggleNatConfirm = () => this.setState({ b: { ...B, natConfirm: !B.natConfirm } });
+      base.bPreviewTitle = B.title || 'Titulli i mesazhit'; base.bPreviewBody = B.body || 'Teksti shfaqet këtu ashtu siç e sheh anëtari.';
+      const scopeOk = this.can('comms', B.unit);
+      base.cantPublishB = !scopeOk || !B.title.trim() || !B.body.trim() || B.count == null || (B.national && !B.natConfirm);
+      base.bNote = !scopeOk ? 'Fusha e zgjedhur është jashtë fushës sate ose të mungon aftësia \'comms\'.' : B.count == null ? 'Llogarit marrësit para botimit; numri skadon nëse ndryshon audienca.' : B.national && !B.natConfirm ? 'Transmetimi kombëtar kërkon konfirmim të qartë.' : 'Botimi është veprim i qartë. Dorëzimi dhe leximi raportohen si totale.';
+      base.publishBroadcast = () => this.confirm('Boto mesazhin?', '"' + B.title + '" për ' + B.count + ' marrës në ' + this.path(B.unit) + '. Ekrani i kyçur tregon vetëm "Ke një njoftim të ri."', 'Boto', () => { d.broadcasts.unshift({ id: 'B-' + (52 + d.broadcasts.length), title: B.title, scope: B.unit, recipients: B.count, state: 'sent', when: new Date().toISOString(), delivered: 0, read: 0 }); this.log('broadcast.publish', B.title.slice(0, 24), B.unit, 'Publikuar për ' + B.count + ' marrës; numri llogaritur në demonstrim ' + B.countedAt); this.toast('Mesazhi u botua'); this.setState({ b: { title: '', body: '', unit: B.unit, count: null, national: B.unit === 'U-000', natConfirm: false } }); });
+    }
+
+    if (s.view === 'privatesia' && base.hasPrivacy) {
+      const F = [['open', 'Të hapura'], ['recorded', 'Regjistruar'], ['assigned', 'Në proces'], ['completed', 'Përfunduar'], ['restricted', 'Kufizuar'], ['all', 'Të gjitha']];
+      base.prFilters = F.map(f => ({ label: f[1], on: s.prF === f[0] ? '1' : '0', go: () => this.setState({ prF: f[0] }) }));
+      const list = d.privacyRequests.filter(r => s.prF === 'all' || (s.prF === 'open' ? (r.status === 'recorded' || r.status === 'assigned') : r.status === s.prF));
+      const today = '2026-09-17';
+      base.prs = list.map(r => ({ id: r.id, type: r.type, unitName: U[r.unit], deadline: r.deadline, dlFg: (r.status === 'recorded' || r.status === 'assigned') && r.deadline < '2026-09-24' ? 'var(--red)' : 'var(--ink)', statusLabel: this.PR[r.status], bg: s.sel === r.id ? 'var(--white)' : 'transparent', go: () => this.setState({ sel: r.id, prOutcome: '' }) }));
+      base.prCount = list.length;
+      const r = d.privacyRequests.find(x => x.id === s.sel);
+      if (r) {
+        base.noSel = false;
+        base.sel = { id: r.id, type: r.type, member: r.member, path: this.path(r.unit), statusLabel: this.PR[r.status], opened: this.fmt(r.opened), deadline: r.deadline, assigneeName: r.assignee ? who(r.assignee) : 'ende askush', description: r.description, outcome: r.outcome || null, closed: r.closed ? this.fmt(r.closed) : '', isRecorded: r.status === 'recorded', isAssigned: r.status === 'assigned' };
+        base.prOutcome = s.prOutcome; base.setPrOutcome = (e) => this.setState({ prOutcome: e.target.value }); base.prNeedOutcome = s.prOutcome.trim().length < 12;
+        base.prAssign = () => this.confirm('Cakto rastin?', r.id + ' kalon nga "Regjistruar" në "Në proces" me emrin tënd. Anëtari e sheh ndryshimin e statusit, jo emrin tënd.', 'Cakto', () => { r.status = 'assigned'; r.assignee = me.id; this.log('privacy.assign', r.id, r.unit, 'recorded → assigned; afati ' + r.deadline); this.toast('Rasti u caktua · ' + r.id); });
+        const close = (status, label) => () => this.confirm(label + '?', r.id + ' mbyllet si "' + this.PR[status] + '". Rezultati i shkruar i komunikohet anëtarit pas ruajtjes në demonstrim dhe nuk ndryshohet më.', label, () => { r.status = status; r.outcome = s.prOutcome.trim(); r.closed = new Date().toISOString(); this.log('privacy.' + (status === 'completed' ? 'complete' : 'restrict'), r.id, r.unit, 'assigned → ' + status + '; rezultati i regjistruar'); this.toast('Ruajtur në demonstrim · ' + r.id); this.setState({ prOutcome: '' }); });
+        base.prComplete = close('completed', 'Përfundo kërkesën'); base.prRestrict = close('restricted', 'Kufizo kërkesën');
+      }
+    }
+
+    if (s.view === 'financa' && base.hasFinance) {
+      const f = d.finance, eur = (n) => '€' + n.toLocaleString('de-DE');
+      base.finKpis = [
+        { label: 'Total i simuluar 2026', value: eur(f.ytdSimulated), note: 'Asnjë fond real nuk lëviz në QA' },
+        { label: 'Anëtarë me kontribut', value: f.contributors, note: 'Mujor, vjetor ose njëherësh' },
+        { label: 'Pa kontribut', value: f.zeroShare + '%', note: 'Të drejta të njëjta · nuk është metrikë e suksesit' },
+        { label: 'Eksporte këtë tremujor', value: f.exports.length, note: 'Çdo eksport me arsye dhe marrës' }];
+      const mx = Math.max(...f.byCentre.map(x => x[1]));
+      base.finCentres = f.byCentre.map(x => ({ name: x[0], n: eur(x[1]), w: Math.round(x[1] / mx * 100) }));
+      const tot = f.byCadence.reduce((a, x) => a + x[1], 0);
+      base.finCadence = f.byCadence.map(x => ({ name: x[0], n: x[1], pct: Math.round(x[1] / tot * 100) }));
+      base.finRecent = f.recent.map(t => ({ id: t.id, when: this.fmtUTC(t.when), member: t.member, unitName: U[t.unit], cadence: t.cadence, amount: eur(t.amount) }));
+      base.finExports = f.exports.map(e => ({ id: e.id, when: this.fmtUTC(e.when), byName: who(e.by), dataset: e.dataset, recipient: e.recipient }));
+      const X = s.x, setX = (k) => (e) => this.setState({ x: { ...X, [k]: e.target.value } });
+      base.x = X; base.setXDataset = setX('dataset'); base.setXReason = setX('reason'); base.setXRecipient = setX('recipient');
+      base.xInvalid = !X.dataset || X.reason.trim().length < 8 || !X.recipient.trim();
+      base.requestExport = () => this.confirm('Kërko eksportin?', '"' + X.dataset + '" për ' + X.recipient.trim() + '. Arsyeja regjistrohet në auditim me emrin tënd; skedari lokal përmban vetëm të dhëna fiktive.', 'Kërko', () => { const id = 'X-' + (14 + f.exports.length); f.exports.unshift({ id, when: new Date().toISOString(), by: me.id, dataset: X.dataset, reason: X.reason.trim(), recipient: X.recipient.trim() }); this.log('finance.export', id, 'U-000', 'Eksport i kontrolluar: ' + X.dataset + '; marrësi ' + X.recipient.trim() + '; arsyeja e regjistruar'); this.toast('Eksporti u kërkua · ' + id); this.setState({ x: { dataset: '', reason: '', recipient: '' } }); });
+    }
+
+    if (s.view === 'auditimi') {
+      const F = [['all', 'Të gjitha'], ['application', 'Aplikime'], ['poll', 'Konsultime'], ['broadcast', 'Komunikim'], ['cms', 'CMS'], ['org', 'Organizim'], ['event', 'Ngjarje'], ['privacy', 'Privatësi'], ['finance', 'Financa']];
+      base.auditFilters = F.map(f => ({ label: f[1], on: s.audF === f[0] ? '1' : '0', go: () => this.setState({ audF: f[0] }) }));
+      const rows = auditIn.filter(a => s.audF === 'all' || a.action.startsWith(s.audF));
+      base.auditRows = rows.map(auditRow); base.auditCount = rows.length;
+    }
+    return base;
+  }
+}
+
+class Component extends window.VVDemo.admin(OriginalComponent) {}
+</script>
+</body>
+</html>

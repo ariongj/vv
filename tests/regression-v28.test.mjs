@@ -1,0 +1,60 @@
+/* eslint-disable react/prop-types -- Test doubles receive the production component's typed props. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import ts from "typescript";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+const require = createRequire(import.meta.url);
+function load(file, stubs = {}, append = "") {
+  const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8") + append;
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const mod = { exports: {} };
+  new Function("require", "module", "exports", code)(id => Object.hasOwn(stubs, id) ? stubs[id] : id.startsWith(".") || id.startsWith("@/") ? {} : require(id), mod, mod.exports);
+  return mod.exports;
+}
+const deadline = load("lib/privacy-deadline.ts").privacyDeadline;
+test("privacy deadline is derived from due date, current time and terminal state", () => {
+  const now = Date.UTC(2026, 8, 13);
+  for (const status of ["open", "in_progress"]) assert.equal(deadline(status, Date.UTC(2026, 7, 28), now).label, "Me vonesë");
+  for (const status of ["completed", "restricted"]) assert.equal(deadline(status, 1, now).overdue, false);
+  assert.equal(deadline("open", now, now).overdue, false);
+  assert.equal(deadline("open", now - 1, now).overdue, true);
+  assert.equal(deadline("open", NaN, now).kind, "unknown");
+  assert.equal(deadline("open", 0, now).kind, "unknown");
+});
+test("CMS fallback is explicit and never invents translated content", () => {
+  const { localizedContent } = load("lib/content-language.ts");
+  const rows = [{id:"a",language:"sq"},{id:"b",language:"en"}];
+  assert.deepEqual(localizedContent(rows,"sr"),{items:[rows[0]],language:{requested:"sr",resolved:"sq",fallback:true}});
+  assert.deepEqual(localizedContent(rows,"English").items,[rows[1]]);
+  assert.equal(localizedContent(rows,"Shqip").language.fallback,false);
+  assert.equal(localizedContent([],"sr").items.length,0);
+});
+test("initial member shell never flashes a fallback identity or membership status", () => {
+  const { MemberPortal } = load("app/portal/PortalClient.tsx", {
+    "../components/useModuleNavigation": { useModuleNavigation: () => ["dashboard",()=>{}] },
+    "../components/ProductShell": { ProductShell: props => React.createElement("div",null,props.title,JSON.stringify(props.profile)) },
+  });
+  const html=renderToStaticMarkup(React.createElement(MemberPortal,{session:{displayName:"Do Not Flash",email:"test@example.com"},logoutHref:"/logout"}));
+  assert.ok(html.includes("Statusi po verifikohet"));
+  for(const forbidden of ["Do Not Flash","Arta","Pa aplikim","Anëtar testues"])assert.ok(!html.includes(forbidden),forbidden);
+});
+test("auditor sees review context and no poll creation inputs", () => {
+  const { VotingAdmin } = load("app/admin/VotingAdmin.tsx");
+  const html=renderToStaticMarkup(React.createElement(VotingAdmin,{actorRole:"auditor",onDone:()=>{}}));
+  assert.ok(html.includes("Kontrolli i votimeve"));
+  assert.ok(!html.includes("Pyetja e ballotës"));
+  assert.ok(!html.includes("Hap votimin QA"));
+});
+test("receipt text is truthful and retains reference amount and time", () => {
+  const { receiptText } = load("lib/contribution-receipt.ts");
+  const text=receiptText({transaction_reference:"QA-TEST",amount_cents:1200,status:"simulated",created_at:Date.UTC(2026,8,13)});
+  for(const value of ["QA-TEST","EUR 12.00","2026-09-13","nuk është faturë fiskale","Asnjë pagesë reale"])assert.ok(text.includes(value));
+});
+test("privacy rows label the actual overdue case and not just its process status", () => {
+  const { PrivacyAdmin } = load("app/admin/AdminClient.tsx",{"@/lib/privacy-deadline":{privacyDeadline:deadline}},"\nexport { PrivacyAdmin };\n");
+  const html=renderToStaticMarkup(React.createElement(PrivacyAdmin,{items:[{id:"case",reference_number:"QA-CASE",status:"in_progress",request_type:"correction",due_at:Date.UTC(2026,7,28)}],canAct:false,busy:"",onUpdate:()=>{}}));
+  assert.ok(html.includes("deadline-overdue"));assert.ok(html.includes("Me vonesë"));
+});

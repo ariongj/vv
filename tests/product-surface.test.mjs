@@ -1,0 +1,277 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("member, admin CRM, CMS, and legal routes exist", async () => {
+  const [portal, admin, content, legal, favicon] = await Promise.all([
+    read("app/portal/page.tsx"),
+    read("app/admin/AdminClient.tsx"),
+    read("lib/content.ts"),
+    read("app/legal/page.tsx"),
+    read("app/favicon.ico/route.ts"),
+  ]);
+  assert.match(portal, /PortalClient/);
+  assert.match(admin, /members|anëtar/i);
+  assert.match(admin, /cms/i);
+  assert.match(content, /applications|aplik/i);
+  assert.match(legal, /Privat|privacy/i);
+  assert.match(favicon, /vv-logo\.png/);
+  assert.match(favicon, /location:\s*"\/vv-logo\.png"/);
+  assert.doesNotMatch(favicon, /request\.url/);
+});
+
+test("mobile navigation, reduced motion, and visible focus states are defined", async () => {
+  const css = await read("app/app-ui.css");
+  const globals = await read("app/globals.css");
+  const mobile = await read("app/mobile.css");
+  const combined = `${css}\n${globals}\n${mobile}`;
+  assert.match(combined, /mobile-product-nav/);
+  assert.match(combined, /@media\s*\(max-width:/);
+  assert.match(combined, /prefers-reduced-motion/);
+  assert.match(combined, /focus-visible/);
+  assert.match(mobile, /min-height:\s*48px/);
+  assert.match(mobile, /font-size:\s*16px/);
+  const experience = await read("app/experience.css");
+  assert.match(experience, /\.password-field\{grid-template-columns:minmax\(0,1fr\) auto\}/);
+  assert.match(experience, /\.password-field input\{width:100%;min-width:0\}/);
+  assert.match(experience, /\.hostinger-auth-form\{grid-template-columns:minmax\(0,1fr\)\}/);
+});
+
+test("landing enrollment starts empty and carries only QA prefill into account creation", async () => {
+  const [home, heroForm, wizard] = await Promise.all([
+    read("app/page.tsx"),
+    read("app/components/HeroEnrollmentForm.tsx"),
+    read("app/apliko/ApplicationWizard.tsx"),
+  ]);
+  assert.match(home, /<HeroEnrollmentForm\s*\/>/);
+  assert.match(heroForm, /vv-enrollment-prefill-v2/);
+  assert.match(heroForm, /firstName: ""/);
+  assert.match(heroForm, /lastName: ""/);
+  assert.match(heroForm, /email: ""/);
+  assert.match(heroForm, /mode=register&return_to=%2Fapliko/);
+  assert.match(wizard, /vv-enrollment-prefill-v2/);
+  for (const field of ["firstName", "lastName", "municipality", "phone"]) {
+    assert.match(heroForm, new RegExp(field));
+    assert.match(wizard, new RegExp(`prefill\\.${field}`));
+  }
+  assert.match(heroForm, /email/);
+  assert.match(wizard, /email: session\.email/);
+});
+
+test("every visible demo action is backed by the application API", async () => {
+  const api = await read("app/api/demo/route.ts");
+  for (const action of [
+    "submit_application",
+    "activate_membership",
+    "review_application",
+    "submit_suggestion",
+    "rsvp",
+    "volunteer_interest",
+    "simulate_contribution",
+    "update_preferences",
+    "enable_mfa",
+    "mark_notifications_read",
+    "create_privacy_request",
+    "create_poll",
+    "vote",
+    "create_content_draft",
+    "create_content_version",
+    "publish_content",
+    "create_event",
+    "test_campaign",
+    "assign_suggestion",
+    "create_population_plan",
+    "update_privacy_request",
+    "generate_export",
+  ]) {
+    assert.match(api, new RegExp(action));
+  }
+});
+
+test("administrator writes are permission checked on both UI and API", async () => {
+  const [api, admin, voting, cms] = await Promise.all([
+    read("app/api/demo/route.ts"),
+    read("app/admin/AdminClient.tsx"),
+    read("app/admin/VotingAdmin.tsx"),
+    read("app/admin/CmsAdmin.tsx"),
+  ]);
+  assert.match(api, /adminPermissions/);
+  assert.match(api, /status:\s*403/);
+  assert.match(api, /review_application:\s*\["coordinator"\]/);
+  assert.match(api, /generate_export:\s*\["finance"\]/);
+  assert.match(admin, /auditor/);
+  assert.match(admin, /Vetëm lexim/);
+  assert.match(voting, /actorRole/);
+  assert.match(cms, /actorRole/);
+});
+
+test("member workflows rehydrate stored state and expose real controls", async () => {
+  const portal = await read("app/portal/PortalClient.tsx");
+  for (const record of ["rsvps", "suggestions", "contributions", "notifications", "volunteerInterests", "privacyRequests", "preferences"]) {
+    assert.match(portal, new RegExp(record));
+  }
+  assert.match(portal, /downloadText/);
+  assert.match(portal, /receipt/);
+  assert.match(portal, /mark_notifications_read/);
+});
+
+test("public QA accounts require example domains and forms do not expose seeded personal data", async () => {
+  const [hero, activation, authApi] = await Promise.all([
+    read("app/components/HeroEnrollmentForm.tsx"),
+    read("app/aktivizo/ActivationDemo.tsx"),
+    read("app/api/hostinger-auth/route.ts"),
+  ]);
+  assert.match(hero, /@\(demo\\\.\)\?example\\\.com/);
+  assert.match(authApi, /const QA_EMAIL/);
+  assert.match(authApi, /@example\.com/);
+  assert.match(activation, /useState\(""\)/);
+  assert.doesNotMatch(activation, /arta\.berisha/);
+});
+
+test("poll settings are submitted rather than decorative", async () => {
+  const voting = await read("app/admin/VotingAdmin.tsx");
+  for (const value of ["audience", "resultVisibility", "durationDays", "ballotType"]) {
+    assert.match(voting, new RegExp(value));
+  }
+});
+
+test("internal links use native document navigation and logout uses a revoking POST control", async () => {
+  const safeLink = await read("app/components/SafeLink.tsx");
+  assert.match(safeLink, /<a\s+\{\.\.\.props\}>\{children\}<\/a>/);
+  assert.doesNotMatch(safeLink, /from\s+["']next\/link["']/);
+
+  const safeLinkConsumers = await Promise.all([
+    read("app/page.tsx"),
+    read("app/apliko/ApplicationWizard.tsx"),
+    read("app/components/PublicInteractiveSections.tsx"),
+    read("app/components/SiteChrome.tsx"),
+    read("app/portal/PortalClient.tsx"),
+  ]);
+  for (const consumer of safeLinkConsumers) {
+    assert.doesNotMatch(consumer, /from\s+["']next\/link["']/);
+    assert.match(consumer, /SafeLink as Link/);
+  }
+  const [activation, shell, login, logout] = await Promise.all([
+    read("app/aktivizo/ActivationDemo.tsx"),
+    read("app/components/ProductShell.tsx"),
+    read("app/login/page.tsx"),
+    read("app/components/LogoutControl.tsx"),
+  ]);
+  assert.match(activation, /<a href="\/">Mbyll<\/a>/);
+  assert.match(shell, /LogoutControl className="sidebar-exit"/);
+  assert.match(login, /Kthehu në faqen kryesore/);
+  assert.match(logout, /method: "POST"/);
+  assert.match(logout, /action: "logout"/);
+  assert.match(logout, /clearEnrollmentStorage/);
+});
+
+test("application, member portal, and admin routes use server identity and authorization", async () => {
+  const [applyPage, portalPage, activationPage, adminPage, auth, api, login] = await Promise.all([
+    read("app/apliko/page.tsx"),
+    read("app/portal/page.tsx"),
+    read("app/aktivizo/page.tsx"),
+    read("app/admin/page.tsx"),
+    read("app/chatgpt-auth.ts"),
+    read("app/api/demo/route.ts"),
+    read("app/login/page.tsx"),
+  ]);
+  assert.match(applyPage, /requireChatGPTUser\("\/apliko"\)/);
+  assert.match(portalPage, /requireChatGPTUser\("\/portal"\)/);
+  assert.match(activationPage, /requireChatGPTUser\("\/aktivizo"\)/);
+  assert.match(adminPage, /getAdminAccess/);
+  assert.match(adminPage, /allowedRoles=\{access\.roles\}/);
+  assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
+  assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
+  assert.match(auth, /return \{ roles: \[\], centerIds: \[\] \}/);
+  assert.match(api, /getChatGPTUser/);
+  assert.match(api, /Kjo llogari nuk ka qasje administrative/);
+  assert.match(login, /isAdminUser\(user\) \? "\/admin" : "\/portal"/);
+  assert.match(login, /HostingerLoginForm/);
+  assert.match(login, /initialMode/);
+});
+
+test("public entry points open the correct enrollment, member, and admin journeys", async () => {
+  const [chrome, mobile, auth, login] = await Promise.all([
+    read("app/components/SiteChrome.tsx"),
+    read("app/components/PublicMobileNavigation.tsx"),
+    read("app/chatgpt-auth.ts"),
+    read("app/login/page.tsx"),
+    read("app/components/LogoutControl.tsx"),
+  ]);
+  assert.match(chrome, /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
+  assert.match(chrome, /href="\/login\?return_to=\/portal">Portali/);
+  assert.match(chrome, /href="\/login\?mode=admin&return_to=\/admin">Admin/);
+  assert.match(mobile, /Apliko \/ krijo llogari/);
+  assert.match(mobile, /Portali i anëtarit/);
+  assert.match(auth, /safeReturnTo\.startsWith\("\/apliko"\)/);
+  assert.match(auth, /safeReturnTo\.startsWith\("\/admin"\)/);
+  assert.match(login, /!user && !isHostingerRuntime\(\)/);
+  assert.match(login, /redirect\(chatGPTSignInPath\(sitesReturnTo\)\)/);
+});
+
+test("submitted application identity persists and status flows from CRM back to the member", async () => {
+  const [runtime, api, portal, admin] = await Promise.all([
+    read("lib/demo-db.ts"),
+    read("app/api/demo/route.ts"),
+    read("app/portal/PortalClient.tsx"),
+    read("app/admin/AdminClient.tsx"),
+  ]);
+  assert.match(runtime, /demo_application_profiles/);
+  assert.match(runtime, /demo_application_status_history/);
+  for (const field of ["firstName", "lastName", "birthDate", "municipality", "phone", "personalNumber"]) assert.match(api, new RegExp(field));
+  assert.match(api, /applicationHistory/);
+  assert.match(portal, /account\.reference_number/);
+  assert.match(portal, /application-tracker/);
+  assert.match(admin, /item\.first_name/);
+  assert.match(admin, /data\.members/);
+  assert.match(admin, /data\.audits/);
+  assert.match(admin, /BAZA E LIDHUR/);
+});
+
+test("admin member registry and audit screen use durable database records", async () => {
+  const [runtime, api, admin] = await Promise.all([
+    read("lib/demo-db.ts"),
+    read("app/api/demo/route.ts"),
+    read("app/admin/AdminClient.tsx"),
+  ]);
+  assert.match(runtime, /CREATE TABLE IF NOT EXISTS demo_members/);
+  assert.match(runtime, /idx_demo_members_status_updated/);
+  assert.match(api, /members: memberPageRows/);
+  assert.match(api, /memberPage:/);
+  assert.match(api, /INSERT INTO demo_members/);
+  assert.doesNotMatch(admin, /const rows = \[\["VV-DEMO-02481"/);
+  assert.match(admin, /function Members\(\{ rows, page, onLoad \}/);
+  assert.match(admin, /<AuditLog role=\{role\}/);
+  const audit = await read("app/admin/AuditLog.tsx");
+  assert.match(audit, /scope: "audit"/);
+  assert.match(audit, /cache: "no-store"/);
+  assert.match(audit, /Rifresko auditin/);
+});
+
+test("enrollment is a six-part visual journey with rewarding and mobile-specific states", async () => {
+  const [wizard, desktop, mobile] = await Promise.all([
+    read("app/apliko/ApplicationWizard.tsx"),
+    read("app/app-ui.css"),
+    read("app/mobile.css"),
+  ]);
+  for (const identity of ["Identiteti", "Qendra", "Besimi", "Lidhja", "Barazia", "Gati"]) {
+    assert.match(wizard, new RegExp(identity));
+  }
+  assert.match(wizard, /milestone-reward/);
+  assert.match(wizard, /role="status" aria-live="polite"/);
+  assert.match(wizard, /JourneyPreview/);
+  assert.match(desktop, /Enrollment journey v23/);
+  assert.match(desktop, /journey-preview-6/);
+  assert.match(desktop, /prefers-reduced-motion:reduce/);
+  assert.match(mobile, /intentional tablet and mobile composition/);
+  assert.match(mobile, /flow-progress-mobile ol/);
+});
+
+test("continuing cannot submit the wizard before explicit final review", async () => {
+  const wizard = await read("app/apliko/ApplicationWizard.tsx");
+  assert.match(wizard, /event\.preventDefault\(\); next\(\);/);
+  assert.match(wizard, /Dorëzo aplikimin/);
+  assert.match(wizard, /errorRef/);
+});

@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1787184329986,
+      "tag": "0000_mature_madripoor",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1787314585715,
+      "tag": "0001_yielding_skin",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1787315402321,
+      "tag": "0002_confused_warpath",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1789244325724,
+      "tag": "0003_exotic_angel",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "date": "2026-10-04",
+  "source": "vv-handoff-site-2026-09-20.zip / separate mobile-presentation Sites repo",
+  "scope": "Browser-local fictional demonstration; existing production unchanged",
+  "automated_checks": 316,
+  "browser_verified": [
+    "invalid login rejected",
+    "member login",
+    "sign-up creates account",
+    "verification simulation",
+    "application submission and reload",
+    "admin login gate",
+    "admin approval of newly created application",
+    "member login reflects approval",
+    "RSVP and cancellation after reload",
+    "single ballot submission and receipt",
+    "role switch login",
+    "privacy role denied and allowed",
+    "finance export exact selected dataset preview",
+    "export copy matches five selected records",
+    "61 mobile screens at 320px: no overflow or broken images",
+    "10 admin areas at 320/768/1440px: no overflow",
+    "no browser console errors in checked routes"
+  ],
+  "download_file_system_verification": "In-app browser download event timed out. Export generation and clipboard fallback verified; external browser save-to-disk not verified.",
+  "remaining": "Publish and live smoke checks pending",
+  "boundaries": [
+    "No real payments/email/SMS/identity verification",
+    "No production authentication or access boundary",
+    "State stays in browser localStorage",
+    "Original reference documents/screens preserved",
+    "Biometrics and 2FA are reference proposals"
+  ]
+}

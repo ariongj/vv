@@ -1,0 +1,1 @@
+CREATE INDEX `idx_applications_submitted` ON `membership_applications` (`submitted_at`,`id`);

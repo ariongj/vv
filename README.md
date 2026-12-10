@@ -1,0 +1,64 @@
+# Private Membership Platform Concept
+
+A responsive membership, CRM, CMS, civic participation, and leadership voting web application. It is an independent private concept and does not imply endorsement by any political organization.
+
+## Product areas
+
+- `/` — public information and onboarding
+- `/login` — one test entry hub for application, member portal, and authorized administration
+- `/apliko` — six-step membership application with granular consent
+- `/aktivizo` — fictional membership activation and human-review demo
+- `/portal` — member dashboard, civic timeline, events, ideas, volunteering, voluntary contributions, privacy, and voting
+- `/admin` — role-aware operations dashboard, CRM, application review, member management, communications, finance, CMS, privacy, audit, and poll creation
+- `/legal` — privacy, communications, contributions, terms, accessibility, and cookie information
+- `/api/demo` — D1-backed fictional demo actions and poll workflow
+
+## Test access
+
+Sites uses ChatGPT sign-in. Hostinger uses individual QA email/password accounts; create one at `/login?mode=register`, then sign in at `/login`. Hostinger administration has a separate `/login?mode=admin` entry and requires the server-provisioned administrator principal, not a publicly registered email. `QA_ADMIN_ROLE_ASSIGNMENTS` scopes authorized staff. When this setting is absent or empty, the reserved Hostinger admin retains its documented national QA access. When a nonempty assignment map is supplied, malformed maps, missing entries, invalid roles, or invalid centers deny access: there is no national fallback. Coordinators require catalogued center IDs or an explicit standalone `*`. Finance/privacy/auditor-only assignments may omit centers. `QA_ADMIN_EMAILS` grants no access. Verify the live assignment map before upgrading from v24. Never package credentials.
+
+Applications persist per account and appear in the scoped admin CRM. Human review creates status history and a portal notification. Existing-member activation is isolated per account. Roles selected in the browser never grant authority. Logout revokes the server-side Hostinger session; administrator password rotation invalidates previous admin sessions.
+
+Public Hostinger registration accepts fictional `@example.com` / `@demo.example.com` accounts only, with pre-hash registration limits (12 per client/hour, 80 globally/hour, 1,000 accounts total). This is a controlled QA limit, not a production registration system. Email ownership verification, password recovery, MFA, and multiple individually provisioned Hostinger staff accounts still require production implementation.
+
+## Large-population design
+
+The admin CRM is dimensioned around a 400,000-record engineering target without claiming that this is a verified voter or membership figure. It uses scoped API reads, indexed server-side prefix search, keyset pagination, maintained aggregates, capacity configuration, population snapshots, and durable dry-run operation plans. Real bulk imports and national ballot peaks remain blocked until the certification programme in `docs/SCALE_READINESS.md` is completed.
+
+## Guardrails
+
+- The landing page uses a local copy of the VV icon verified against the official website, while every public surface remains labelled as a private, non-official concept.
+- The public build is a QA environment. Use fictional names, addresses and telephone numbers. An optional identifier must start with `TEST-` or `VV-QA-`; it is masked. QA profiles persist in D1 on Sites or SQLite on Hostinger.
+- The €5, €12, and €20 choices are voluntary contributions. Contribution level never changes membership or voting rights.
+- The demo enforces a €2,000 annual individual QA ceiling and rejects anonymous contributions. This test rule is not a statement of current law; real contribution rules require approval.
+- Email, SMS, and telephone channels are opt-in and independently revocable.
+- Political affiliation is treated as sensitive personal data, with explicit consent, minimization, audit, export, correction, and deletion-request controls.
+- Payment, email, SMS, identity, and file-storage providers remain disabled until authorization and provider configuration are complete.
+
+## Local development
+
+Requirements: Node.js 22.13 or later and pnpm.
+
+```bash
+pnpm install
+pnpm run dev
+pnpm run typecheck
+pnpm run lint
+pnpm run build
+pnpm test
+```
+
+Use the registered project port **3002** (see `C:\Users\A\Documents\PROJECT_PORTS.md`). Never automatically take another project's port. `node scripts/preview-audit.mjs` runs an isolated local-only Hostinger preview after `pnpm run build:hostinger`; its fixture credentials must never become deployed environment values.
+
+`node scripts/audit-runtime.mjs` runs end-to-end workflow and authentication checks against disposable local SQLite databases on port 3002. Stop the owned preview first. It must not be pointed at the public deployment: concurrency/rate-limit cases are deliberately local-only.
+
+## Data and deployment
+
+The effective QA runtime migrates `demo_*` tables through `lib/demo-db.ts`; the separate Drizzle schema is a production design, not proof those controls are active. Sites uses D1 `DB`; Hostinger uses the Node SQLite adapter. `FILES` is declared but no real upload provider is active. QA profile fields are plaintext; a column name containing `encrypted` does not provide encryption. A public QA deployment may contain fictional data only. Real membership data remains blocked pending written authorization, appropriate security/privacy implementation and operational verification.
+
+See `docs/TECHNICAL_ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/DPIA_TEMPLATE.md`, and the operational guides for the production handover path.
+
+## Mobile demo and meeting presentation
+
+The independent [mobile and staff demo](mobile-presentation/README.md) runs from mobile-presentation/dist. The [Albanian PDF and editable PowerPoint](presentation/) cover both the platform and the mobile demo. Use fictional data for demonstrations.
+

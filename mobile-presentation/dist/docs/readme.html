@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<title>README i paketës · VV Anëtari Platform Kosovë</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Ekranet, redlinet, dy drejtimet vizuale, si ndërtohet">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F3F5F9">
+<link rel="icon" href="../assets/vv-symbol-reference.png" type="image/png">
+<link rel="stylesheet" href="../vendor/fonts.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<a class="skip" href="#doc">Kalo te përmbajtja</a>
+<header class="dochead">
+  <a class="back" href="../index.html">&#8592; Paketa e dorëzimit</a>
+  <p class="kicker">Ekranet, redlinet, dy drejtimet vizuale, si ndërtohet</p>
+  <h1 class="doctitle">README i paketës</h1>
+  <p class="actions"><a href="../source/README.md" download>Shkarko burimin (.md)</a></p>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Përmbajtja"><ul>
+<li class="lvl1"><a href="#handoff-vv-mobile-application-anëtari-platform-kosovë">Handoff: VV Mobile Application (An&#235;tari Platform Kosov&#235;)</a></li>
+<li class="lvl2"><a href="#overview">Overview</a></li>
+<li class="lvl2"><a href="#about-the-design-files">About the design files</a></li>
+<li class="lvl2"><a href="#additions-beyond-the-handoff-table">Additions beyond the handoff table</a></li>
+<li class="lvl2"><a href="#redline-rules">Redline rules</a></li>
+<li class="lvl2"><a href="#albanian-copy-sign-off-status">Albanian copy — sign-off status</a></li>
+<li class="lvl2"><a href="#fidelity">Fidelity</a></li>
+<li class="lvl2"><a href="#screens-and-views">Screens and views</a></li>
+<li class="lvl2"><a href="#interactions-and-behaviour">Interactions and behaviour</a></li>
+<li class="lvl2"><a href="#state-management">State management</a></li>
+<li class="lvl2"><a href="#design-tokens">Design tokens</a></li>
+<li class="lvl2"><a href="#assets-and-the-logo">Assets and the logo</a></li>
+<li class="lvl2"><a href="#web-admin-portal-proposed-17-september-2026">Web admin portal (proposed, 17 September 2026)</a></li>
+<li class="lvl2"><a href="#two-visual-directions">Two visual directions</a></li>
+<li class="lvl2"><a href="#building-this-as-a-web-presentation">Building this as a web presentation</a></li>
+<li class="lvl2"><a href="#files">Files</a></li>
+<li class="lvl2"><a href="#open-dependencies-before-release">Open dependencies before release</a></li>
+</ul>
+</nav>
+  <main class="doc" id="doc">
+<h1 id="handoff-vv-mobile-application-anëtari-platform-kosovë">Handoff: VV Mobile Application (An&#235;tari Platform Kosov&#235;)</h1>
+<h2 id="overview">Overview</h2>
+<p>Native mobile design for the VV member platform: account entry, a six-step membership application, member portal (home, application history, profile, organization), events and RSVP, notification inbox, participation (consultations, secret ballot, ideas, volunteering), voluntary contributions, a privacy centre, and a scoped staff workspace. 61 screens: <strong>M01–M47</strong> member, <strong>A01–A14</strong> staff.</p>
+<p>Source of truth for requirements: <code>VV_Mobile_App_Design_Handoff.md</code> (web baseline v27, QA deployment checks dated 13 September 2026). Every requirement in the tables below is taken from that document — where the two disagree, the document wins.</p>
+<h2 id="about-the-design-files">About the design files</h2>
+<p>The files in this bundle are <strong>design references created in HTML</strong> — prototypes showing intended look and behaviour. They are <strong>not production code to copy</strong>. The task is to recreate these designs in the target codebase&#39;s existing environment (SwiftUI, Jetpack Compose, React Native, Flutter…) using its established patterns, navigation stack and component library. If no mobile environment exists yet, choose the framework appropriate for the project and implement there.</p>
+<p>The prototypes are plain HTML/JS and open directly in a browser. Two files:</p>
+<ul>
+<li><code>VV Mobile.dc.html</code> — the review board: all 59 handoff-table screens, each with its required-behaviour notes, the seven-state matrix, iPhone 390pt / Android 360dp frames, and three account roles.</li>
+<li><code>VV Mobile v2.dc.html</code> — the connected prototype: the seven required user journeys as step-through flows, shared state across roles (a staff decision in A03 rewrites what the applicant sees), native overlay patterns (searchable unit picker, unsaved-work dialog, filter sheet, decision confirmation), and platform-specific chrome. It also carries three things the review board does not: a <strong>dark appearance</strong> (full token pass, no separate layout), the <strong>CMS reader screens M46–M47</strong>, and a <strong>Redlines overlay</strong> (gutters, safe areas, hit-area outlines and the measurement legend).</li>
+</ul>
+<h2 id="additions-beyond-the-handoff-table">Additions beyond the handoff table</h2>
+<p>Three items in <code>v2</code> are design proposals, not requirements read out of the source document. They are marked <strong>Proposed</strong> in the index and need the same sign-off as any other proposal.</p>
+<ul>
+<li><strong>M46 Lajme dhe njoftime / M47 Artikulli</strong> — the member-side reader for content published through the staff CMS (A12). The source document specifies the authoring side but no reading surface. The reader lists only the published version for the member&#39;s own scope, orders strictly by publication date, and shows immutable version context (publication number, date, publishing scope). No read counter, no engagement ranking, no algorithmic recommendation. Offline shows a labelled cached version and never presents it as current.</li>
+<li><strong>Dark appearance</strong> — a token swap only (<code>.vvdark</code> on the root). Every screen reads the same variables, so there is no second layout and no divergent state behaviour. Implementers should map these to the platform&#39;s own semantic colours rather than shipping a fixed palette.</li>
+<li><strong>Redlines overlay</strong> — a review aid, not part of the product.</li>
+</ul>
+<h2 id="redline-rules">Redline rules</h2>
+<div class="tablewrap"><table><thead><tr>
+<th>Rule</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Gutter</td>
+<td>20 px each side</td>
+</tr>
+<tr>
+<td>Block spacing</td>
+<td>24 px between blocks, 12–14 px within a block</td>
+</tr>
+<tr>
+<td>Touch target</td>
+<td>Minimum 48 &#215; 48 px for every control, including 20 px icons</td>
+</tr>
+<tr>
+<td>Type scale</td>
+<td>12 meta &#183; 13 helper &#183; 14 list &#183; 15–16 body &#183; 20–24 screen title</td>
+</tr>
+<tr>
+<td>Rules</td>
+<td>1 px row rule, 2 px section rule; no shadows between cards</td>
+</tr>
+<tr>
+<td>Radius</td>
+<td>12 px fields and buttons, 0 px tags and rules</td>
+</tr>
+<tr>
+<td>Contrast</td>
+<td>Body ≥ 4.5:1, titles ≥ 3:1, in both appearances</td>
+</tr>
+</tbody></table></div>
+<h2 id="albanian-copy-sign-off-status">Albanian copy — sign-off status</h2>
+<p><strong>The Albanian strings in these files are not signed off.</strong> They were written to match the behaviour each screen must express, and they follow the source document&#39;s wording rules, but no authorized owner has approved them. Treat them as specification of <em>meaning</em>, not as final product copy.</p>
+<p>Rules the strings were written against, which any replacement must also hold:</p>
+<ul>
+<li>Account creation is never described as membership approval.</li>
+<li>No response-time promise, no invented mailbox, no celebratory language on consent or submission.</li>
+<li>Nothing is described as confirmed before the server has persisted it.</li>
+<li>Contribution copy states equal rights at every amount, including zero; no tiers or ranking.</li>
+<li>Denial copy states that protected content was removed from the device, not merely hidden.</li>
+<li>QA and simulation states say so on the screen.</li>
+</ul>
+<p>Sign-off needed from: organizational secretariat (membership and participation wording), privacy owner (M40–M45), and finance owner (M37–M39).</p>
+<p>Screen IDs (M01, A03…) are <strong>design references, not app routes</strong>.</p>
+<h2 id="fidelity">Fidelity</h2>
+<p><strong>High fidelity for structure, states, wording, behaviour and surface treatment. Medium fidelity for brand identity only.</strong></p>
+<ul>
+<li>Layout, hierarchy, copy (approved Albanian strings), state coverage and interaction rules: implement as specified.</li>
+<li>Colour, type and the logo: the palette is a <strong>starting reference, not an approved brand manual</strong> (per &#167;17 of the source document). The logo in these files is a placeholder VV mark — obtain authorized vector and app-icon masters before release. Typography is intentionally the platform text styles, not a licensed brand face.</li>
+</ul>
+<h2 id="screens-and-views">Screens and views</h2>
+<p>Status column: <strong>Preserve</strong> = behaviour exists in web v27 and must be preserved; <strong>Current</strong> = current capability, mobile treatment defined here; <strong>Proposed</strong> = new design proposal, needs usability testing; <strong>Launch gate</strong> = design complete but blocked on a backend or policy dependency before release.</p>
+<h3 id="entry-and-sign-in">Entry and sign-in</h3>
+<p>Account creation, application and membership approval are three separate things and the UI must never merge them.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M01</td>
+<td>Mir&#235; se vjen</td>
+<td>Preserve</td>
+<td>Apply and Sign in carry equal weight; no compulsory carousel. Environment disclosure stays visible — QA profiles are fictional. Logo remains visible and correctly proportioned across entry, application and portal.</td>
+</tr>
+<tr>
+<td>M02</td>
+<td>Hyr n&#235; llogari</td>
+<td>Current</td>
+<td>Email and password with show/hide; allow password-manager fill and paste. States: pending, invalid credentials, rate limit, network failure. Never put a password in an application payload, draft or analytics event.</td>
+</tr>
+<tr>
+<td>M03</td>
+<td>Krijo llogari</td>
+<td>Preserve</td>
+<td>Registration success means &quot;account created&quot; — not membership. Required terms confirmation is separate from later declarations. Closing this form must not submit an application.</td>
+</tr>
+<tr>
+<td>M04</td>
+<td>Verifiko email-in</td>
+<td>Launch gate</td>
+<td>Proposed production capability; email ownership verification is not delivered. States: pending, expired link, resend restriction, wrong account. Show as design work with a backend dependency.</td>
+</tr>
+<tr>
+<td>M05</td>
+<td>Rikthe hyrjen</td>
+<td>Launch gate</td>
+<td>Neutral confirmation — never disclose whether an account exists. Self-service recovery is not a native-ready service yet. Support escalation uses an approved destination only.</td>
+</tr>
+<tr>
+<td>M06</td>
+<td>Aktivizo an&#235;tar&#235;simin</td>
+<td>Current</td>
+<td>Human-review request using membership reference and account context. States: pending, mismatch, already linked, declined. Member identity is never a staff credential.</td>
+</tr>
+<tr>
+<td>M07</td>
+<td>Riktheje seanc&#235;n</td>
+<td>Preserve</td>
+<td>Explain expiration; reauthenticate and return to the saved destination. A pending action must not be submitted on return. Expiry preserves destination, not authorization.</td>
+</tr>
+</tbody></table></div>
+<h3 id="six-step-application">Six-step application</h3>
+<p>Progress describes the form, not approval. The draft is device-scoped; consent is never retained as reusable approval.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M08</td>
+<td>Hapi 1 &#183; Llogaria</td>
+<td>Preserve</td>
+<td>Confirm identity; account terms separate from later declarations. Offer a safe account switch that clears local drafts first. Progress describes the form, not membership approval.</td>
+</tr>
+<tr>
+<td>M09</td>
+<td>Hapi 2 &#183; T&#235; dh&#235;nat</td>
+<td>Preserve</td>
+<td>Inline errors beside their field; calendar-valid, non-future birth date. Point must belong to the Centre; changing Centre resets the Point. No geolocation, document scan or real personal number.</td>
+</tr>
+<tr>
+<td>M10</td>
+<td>Hapi 3 &#183; Deklarata</td>
+<td>Preserve</td>
+<td>Unchecked by default; readable full text; no bundled consent. No celebratory pressure or animation on acceptance. Reopened consent steps require confirmation again.</td>
+</tr>
+<tr>
+<td>M11</td>
+<td>Hapi 4 &#183; Komunikimi</td>
+<td>Preserve</td>
+<td>In-portal information plus independent external-channel choices. Email, SMS, phone and push are separate and initially off. External channels are preferences, not delivery integrations.</td>
+</tr>
+<tr>
+<td>M12</td>
+<td>Hapi 5 &#183; Kontributi</td>
+<td>Preserve</td>
+<td>Zero has equal prominence; never preselect a paid option. No tiers, badges, ranking or paid privileges. No payment is collected in QA; amount validation only.</td>
+</tr>
+<tr>
+<td>M13</td>
+<td>Hapi 6 &#183; Rishikimi</td>
+<td>Preserve</td>
+<td>Edit one section without losing other answers. Read back account, applicant, Centre/Point, consents, channels, amount. Final submission is explicit and separate.</td>
+</tr>
+<tr>
+<td>M14</td>
+<td>Aplikimi u ruajt</td>
+<td>Preserve</td>
+<td>Show saved only after server acknowledgement — never a green check on failure. On timeout, check for an existing reference before offering another submission. An existing submission is not a new success.</td>
+</tr>
+<tr>
+<td>M15</td>
+<td>Ruaj ose largohu</td>
+<td>Current</td>
+<td>Explain exactly what is saved and where; device-scoped draft only. Never claim cross-device draft sync in v27. Consent confirmations are not retained as reusable approval.</td>
+</tr>
+</tbody></table></div>
+<h3 id="member-portal">Member portal</h3>
+<p>An empty account stays empty — never pad it with invented activity.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M16</td>
+<td>Kreu</td>
+<td>Preserve</td>
+<td>Applicant: status, reference and next action above activity content. Member: organization, next meeting, unread messages, open consultations. Never fill an empty account with fictional personal activity.</td>
+</tr>
+<tr>
+<td>M17</td>
+<td>Historiku i aplikimit</td>
+<td>Preserve</td>
+<td>Reference, current status, dated public history, reason, next action. Show the public review reason without internal staff notes. Preserve backend state identifiers; normalize Albanian labels.</td>
+</tr>
+<tr>
+<td>M18</td>
+<td>Profili</td>
+<td>Preserve</td>
+<td>Approved edit or request options only; no default public exposure. The card is not a certified membership credential. No QR pass, wallet pass or verified badge.</td>
+</tr>
+<tr>
+<td>M19</td>
+<td>Organizimi im</td>
+<td>Current</td>
+<td>National, Centre and Point path with a provisional QA marker. Organization changes are reviewed transfer requests. A transfer must not rewrite old votes or audit history.</td>
+</tr>
+</tbody></table></div>
+<h3 id="events-and-rsvp">Events and RSVP</h3>
+<p>Attendance is private. Registration outcomes survive reload.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M20</td>
+<td>Lista e ngjarjeve</td>
+<td>Preserve</td>
+<td>Upcoming plus own registrations; retain filters and scroll on return. Distinguish &quot;no events&quot; from &quot;no matches&quot;. Attendance is private.</td>
+</tr>
+<tr>
+<td>M21</td>
+<td>Detaji i ngjarjes</td>
+<td>Preserve</td>
+<td>Title, date/time with time zone, location, organizer scope, audience, capacity. Detail stays available after registration closes. Calendar and map open only on explicit user action.</td>
+</tr>
+<tr>
+<td>M22</td>
+<td>Rezultati i regjistrimit</td>
+<td>Preserve</td>
+<td>Going, waitlist, cancelled, expired and error survive reload. Waitlist must look clearly different from confirmed. Disable duplicate submission while pending; restore after error.</td>
+</tr>
+</tbody></table></div>
+<h3 id="notifications">Notifications</h3>
+<p>Lock-screen copy stays generic: &quot;Ke nj&#235; njoftim t&#235; ri.&quot;</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M23</td>
+<td>Njoftimet</td>
+<td>Preserve</td>
+<td>Badges use the actual unread count; empty differs from failed-to-load. Date grouping is useful; no social feed or public reactions. Preference saved, scheduled, sent, delivered and read are distinct.</td>
+</tr>
+<tr>
+<td>M24</td>
+<td>Njoftimi</td>
+<td>Preserve</td>
+<td>Opening rechecks access and handles revoked or deleted content. Lock-screen wording stays generic: &quot;Ke nj&#235; njoftim t&#235; ri.&quot; Never expose decisions, poll participation or private titles on a locked device.</td>
+</tr>
+</tbody></table></div>
+<h3 id="participation-consultations-and-ballot">Participation, consultations and ballot</h3>
+<p>Server time controls deadlines. Eligibility is frozen at poll creation. The ballot is secret.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M25</td>
+<td>Pjes&#235;marrja</td>
+<td>Proposed</td>
+<td>Groups consultations, ideas and volunteering; must be usability-tested. Restricted actions explain the actual missing condition. Capabilities come from the server, not a local badge.</td>
+</tr>
+<tr>
+<td>M26</td>
+<td>Konsultimet</td>
+<td>Preserve</td>
+<td>Eligible polls with open/closed status, deadline and participation state. Draft is not closed; scheduled, open, closed, voted, released are distinct. Server time controls deadlines, not the phone clock.</td>
+</tr>
+<tr>
+<td>M27</td>
+<td>Rregullat dhe e drejta</td>
+<td>Preserve</td>
+<td>Audience, ballot mode, result-release rule, closing time, eligibility reason. Eligibility is frozen when the poll is created. A snapshotted account still needs active membership when casting.</td>
+</tr>
+<tr>
+<td>M28</td>
+<td>Flet&#235;votimi</td>
+<td>Preserve</td>
+<td>Equal treatment of all options including abstention. This action advances to review; it does not cast the vote. No recommendations, popularity nudges or unequal option styling.</td>
+</tr>
+<tr>
+<td>M29</td>
+<td>Konfirmimi</td>
+<td>Preserve</td>
+<td>Explain irreversibility; Back preserves the choice. The final action is explicit and separate. Never queue or auto-submit a ballot offline.</td>
+</tr>
+<tr>
+<td>M30</td>
+<td>D&#235;ftesa e pjes&#235;marrjes</td>
+<td>Preserve</td>
+<td>Server-confirmed participation reference only. A secret-ballot receipt never shows the selected option. Replace the action with the receipt after success.</td>
+</tr>
+<tr>
+<td>M31</td>
+<td>Rezultatet</td>
+<td>Preserve</td>
+<td>Hidden, pending independent audit, released, unavailable. After-audit release requires a different authorized identity from the creator. Do not simulate independent approval inside one QA admin account.</td>
+</tr>
+<tr>
+<td>M32</td>
+<td>Kushtet e pjes&#235;marrjes</td>
+<td>Preserve</td>
+<td>Inactive membership, not in snapshot, closed poll, already voted. Give the supported next step, not a dead end. The server atomically consumes eligibility and rejects duplicates.</td>
+</tr>
+<tr>
+<td>M33</td>
+<td>Idet&#235; e mia</td>
+<td>Current</td>
+<td>Own submissions with category, title, status and update date. Suggestions are private; publication needs separate consent. A status label is not proof a reply body exists.</td>
+</tr>
+<tr>
+<td>M34</td>
+<td>Idea e re</td>
+<td>Current</td>
+<td>Preserve typed text on validation failure. Confirm before abandoning an unsaved composition. Attachments are not implied by the existing text form.</td>
+</tr>
+<tr>
+<td>M35</td>
+<td>Vullnetarizmi</td>
+<td>Current</td>
+<td>Available QA opportunities with relevant location or type. Active membership is required for write paths. An applicant sees why the action is unavailable, not a failing form.</td>
+</tr>
+<tr>
+<td>M36</td>
+<td>Mund&#235;sia</td>
+<td>Current</td>
+<td>&quot;Interest saved&quot; is not acceptance, assignment or confirmed attendance. Keep participation optional; no pressure to volunteer. The server rejects the action if membership status changed.</td>
+</tr>
+</tbody></table></div>
+<h3 id="voluntary-contributions">Voluntary contributions</h3>
+<p>Zero contribution carries equal weight. No tiers, badges, ranking or paid privileges — ever.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M37</td>
+<td>Historiku i kontributit</td>
+<td>Current</td>
+<td>Simulated transactions and annual total — mark simulations clearly. QA does not charge a card, settle funds or issue a fiscal receipt. The €2,000 QA value is a test limit, not legal guidance.</td>
+</tr>
+<tr>
+<td>M38</td>
+<td>Zgjidh kontributin</td>
+<td>Preserve</td>
+<td>None, €5, €12, €20, custom and cadence with equal membership rights. No bronze, silver or gold; no preferential access or ranking. Contribution cancellation is separate from membership withdrawal.</td>
+</tr>
+<tr>
+<td>M39</td>
+<td>D&#235;ftesa e kontributit</td>
+<td>Launch gate</td>
+<td>The current result is a simulation; real confirmation needs integration. Never infer success from returning from a provider. Share and download are explicit choices with a privacy warning.</td>
+</tr>
+</tbody></table></div>
+<h3 id="privacy-and-account-control">Privacy and account control</h3>
+<p>Political membership data is sensitive by default.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>M40</td>
+<td>Qendra e privat&#235;sis&#235;</td>
+<td>Current</td>
+<td>Preferences, notices, request history and account controls in one place. Political membership data is sensitive by default. Protected caches clear at logout.</td>
+</tr>
+<tr>
+<td>M41</td>
+<td>K&#235;rkes&#235; e re</td>
+<td>Current</td>
+<td>Type, required description for corrections, purpose and what happens next. The correction workflow stores a description; it is not profile editing. Never ask for passwords, codes or payment credentials.</td>
+</tr>
+<tr>
+<td>M42</td>
+<td>Rishiko dhe d&#235;rgo</td>
+<td>Current</td>
+<td>Read back the request; explicit confirmation. Make no immediate-change claim. Recorded, assigned, completed and restricted are different outcomes.</td>
+</tr>
+<tr>
+<td>M43</td>
+<td>Ndjekja e k&#235;rkes&#235;s</td>
+<td>Current</td>
+<td>Reference, open or in-progress status, outcome and contact path. Visible only to authorized parties. No invented mailbox or response-time promise.</td>
+</tr>
+<tr>
+<td>M44</td>
+<td>Fshirja e llogaris&#235;</td>
+<td>Launch gate</td>
+<td>Distinguish login removal, membership withdrawal, data deletion and retention. Apple requires an in-app deletion path; Play requires an external path. Security and privacy owners must approve the policy.</td>
+</tr>
+<tr>
+<td>M45</td>
+<td>Siguria dhe ndihma</td>
+<td>Proposed</td>
+<td>Devices, recovery and MFA controls are proposed, not decorative toggles. Current logout and truthful availability only. Support never asks for passwords, codes or identity numbers.</td>
+</tr>
+</tbody></table></div>
+<h3 id="staff-workspace">Staff workspace</h3>
+<p>Mobile is for scoped review. Full administration, bulk import and mass export stay on the web.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>ID</th>
+<th>Screen</th>
+<th>Status</th>
+<th>Required behaviour</th>
+</tr></thead><tbody>
+<tr>
+<td>A01</td>
+<td>Kreu i stafit</td>
+<td>Proposed</td>
+<td>Assigned scope, queue counts and latest relevant actions. Keep a persistent &quot;working as&quot; role and geographic scope. Full administration stays on the web.</td>
+</tr>
+<tr>
+<td>A02</td>
+<td>Radha e aplikimeve</td>
+<td>Current</td>
+<td>Server-side status and reference-prefix search; paginated list. Opening a case must not lose filters. UI filters do not grant permission.</td>
+</tr>
+<tr>
+<td>A03</td>
+<td>Shqyrtimi i aplikimit</td>
+<td>Current</td>
+<td>Detail, public reason, permitted decision and confirmation. On conflict, reload the record rather than overwriting another reviewer. No &quot;approved&quot; toast before the persisted response.</td>
+</tr>
+<tr>
+<td>A04</td>
+<td>K&#235;rkim an&#235;tari</td>
+<td>Current</td>
+<td>Minimal relevant fields; status and organizational path. No offline staff registry or bulk personal-data cache. Scope denial removes stale content, not just a button.</td>
+</tr>
+<tr>
+<td>A05</td>
+<td>Shqyrtim aktivizimi</td>
+<td>Current</td>
+<td>Human review with mismatch, linked or declined outcome. Membership reference is verified server-side. Decisions are auditable.</td>
+</tr>
+<tr>
+<td>A06</td>
+<td>Organizimi</td>
+<td>Current</td>
+<td>Read the hierarchy and assigned scope; not arbitrary role editing. Stable unit identifiers drive authorization, not labels. Invalid or empty assignment fails closed.</td>
+</tr>
+<tr>
+<td>A07</td>
+<td>Ngjarjet</td>
+<td>Current</td>
+<td>Compose or review supported event fields and audience. Preview shows the audience path before publication. Creating an event is not evidence a message was sent.</td>
+</tr>
+<tr>
+<td>A08</td>
+<td>Komunikimi</td>
+<td>Current</td>
+<td>In-app message, target, preview and explicit publish action. Recipient counts come from a fresh server calculation. A national broadcast needs explicit scope confirmation.</td>
+</tr>
+<tr>
+<td>A09</td>
+<td>Konsultimet</td>
+<td>Current</td>
+<td>Question, options, audience, result rule and current open behavior. Poll creation opens the poll and freezes its audience. Do not label this &quot;save draft&quot;.</td>
+</tr>
+<tr>
+<td>A10</td>
+<td>Auditimi i rezultatit</td>
+<td>Current</td>
+<td>Read counts only as allowed; independent release where supported. The creator cannot approve their own result release. Secret ballot choices are never exposed.</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>Moderimi i ideve</td>
+<td>Current</td>
+<td>Scoped private submissions and supported status changes. Replies, assignment and escalation are new capabilities where absent. Only records within permitted scope appear.</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>CMS</td>
+<td>Current</td>
+<td>Draft, preview, publication and immutable version context. Later draft editing must not leak to members. Demonstrate denied cross-scope publication.</td>
+</tr>
+<tr>
+<td>A13</td>
+<td>Rastet e privat&#235;sis&#235;</td>
+<td>Current</td>
+<td>Description, deadline or status and permitted transitions. Access is limited to privacy role holders. No financial operations from this role.</td>
+</tr>
+<tr>
+<td>A14</td>
+<td>Financa dhe auditimi</td>
+<td>Current</td>
+<td>Role-specific read views and controlled export entry. No membership decisions from this role. Mass export stays a dedicated web workflow.</td>
+</tr>
+</tbody></table></div>
+<h2 id="interactions-and-behaviour">Interactions and behaviour</h2>
+<h3 id="navigation">Navigation</h3>
+<ul>
+<li>Member: five-tab bar — Kreu, Ngjarje, Njoftime, Pjes&#235;marrja, Profili. Tab stays highlighted for every screen in its group.</li>
+<li>The application (M08–M15) is a <strong>full-screen flow</strong>: no tab bar, a close affordance that raises the unsaved-work dialog, and a six-segment step indicator.</li>
+<li>iOS: large title below the bar, chevron back. Android: inline 19px app-bar title, arrow back. Do not ship one chrome for both.</li>
+<li>Deep links and protected destinations re-check access on open (M24): handle revoked, deleted and out-of-scope content.</li>
+</ul>
+<h3 id="the-seven-states-every-screen-must-implement-all-that-apply">The seven states — every screen must implement all that apply</h3>
+<ol>
+<li><strong>Normal</strong> — server-confirmed content.</li>
+<li><strong>Loading</strong> — skeletons; nothing reads as confirmed until the server responds.</li>
+<li><strong>Empty</strong> — genuinely empty, visually distinct from failed-to-load; no badge, no invented rows.</li>
+<li><strong>Error</strong> — validation or server failure; typed input preserved, no action marked complete.</li>
+<li><strong>Offline</strong> — persistent banner, cached data labelled as cached. <strong>Never queue a vote, a decision or a payment.</strong></li>
+<li><strong>403 / out of scope</strong> — remove stale protected content from the device, not just the button.</li>
+<li><strong>401 session expiry</strong> — preserve destination, do not submit the pending action on return.</li>
+</ol>
+<h3 id="rules-that-are-easy-to-get-wrong">Rules that are easy to get wrong</h3>
+<ul>
+<li>Success is shown <strong>only after server acknowledgement</strong>. On timeout, check for an existing reference before offering a second submission (M14, M30, M39).</li>
+<li>Ballot: selecting advances to review; only the confirmation step casts. The receipt never shows the chosen option (M28–M30).</li>
+<li>Results release requires a <strong>different</strong> authorized identity from the poll creator (M31, A10) — do not simulate it in one account.</li>
+<li>Consents are unchecked by default, individually acceptable, and re-confirmed if the step is reopened (M10). Do not animate consent, contribution amount or vote selection.</li>
+<li>Point must belong to the Centre; changing Centre resets Point (M09).</li>
+<li>A transfer must not rewrite old votes or audit history (M19).</li>
+<li>Staff: UI filters never grant permission; the server validates authority and the transition (A02, A03). On a concurrent edit, reload the record rather than overwrite.</li>
+</ul>
+<h3 id="accessibility-and-motion">Accessibility and motion</h3>
+<ul>
+<li>Minimum touch target 48&#215;48 logical units; body text 16–17 units and must scale with OS text settings.</li>
+<li>Visible focus: 2px accent outline, 2px offset. Never rely on colour alone — pair every status colour with text or weight.</li>
+<li>Honour reduced motion. Transitions explain continuity; a brief step-completed indication is fine, pressure is not.</li>
+</ul>
+<h2 id="state-management">State management</h2>
+<p>Prototype v2 models one shared world; implement the equivalent server-driven state:</p>
+<div class="tablewrap"><table><thead><tr>
+<th>State</th>
+<th>Values</th>
+<th>Written by</th>
+<th>Read by</th>
+</tr></thead><tbody>
+<tr>
+<td><code>application.status</code></td>
+<td>none, pending, info, approved, declined</td>
+<td>M13 submit, A03 decision</td>
+<td>M16, M17, M21, M25, M32, M33, M37</td>
+</tr>
+<tr>
+<td><code>application.reference</code></td>
+<td>e.g. VV-APL-24815</td>
+<td>server on submit</td>
+<td>M14, M17, A02, A03</td>
+</tr>
+<tr>
+<td><code>membership.active</code></td>
+<td>boolean, derived from status</td>
+<td>server</td>
+<td>every write path and eligibility gate</td>
+</tr>
+<tr>
+<td><code>event.registration</code></td>
+<td>none, going, waitlist, cancelled</td>
+<td>M21</td>
+<td>M20, M21, M22</td>
+</tr>
+<tr>
+<td><code>poll.participation</code></td>
+<td>not voted, voted (+ reference)</td>
+<td>M29 confirm</td>
+<td>M26, M30, M31, M32</td>
+</tr>
+<tr>
+<td><code>privacy.request</code></td>
+<td>recorded, assigned, completed, restricted</td>
+<td>M42</td>
+<td>M40, M43, A13</td>
+</tr>
+<tr>
+<td><code>contribution</code></td>
+<td>amount + cadence</td>
+<td>M38</td>
+<td>M12, M37, M39</td>
+</tr>
+<tr>
+<td><code>staff.scope</code></td>
+<td>role + unit assignment</td>
+<td>server session</td>
+<td>every A screen</td>
+</tr>
+</tbody></table></div>
+<p>Two invariants the prototype enforces and the app must too: <strong>no screen may assert an application status different from <code>application.status</code></strong>, and <strong>no account-scoped list (own ideas, own contributions) may render rows unless <code>membership.active</code></strong>.</p>
+<p>Capability flags come from the server, never from a local badge. Protected caches clear at logout.</p>
+<h2 id="design-tokens">Design tokens</h2>
+<p>Two documents govern the surface: &#167;17 of the mobile handoff and <strong>VV Logo &amp; Design Guidelines (Design Kit v1, 15 September 2026)</strong>, which is the more specific and more recent. Where they differ, the kit wins. Both state the same caveat: these are <strong>proposals, not approved official brand standards</strong>.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Token</th>
+<th>Hex</th>
+<th>Use</th>
+</tr></thead><tbody>
+<tr>
+<td>ink</td>
+<td>#11110F</td>
+<td>Primary text</td>
+</tr>
+<tr>
+<td>paper</td>
+<td>#F4F1EA</td>
+<td>Page background</td>
+</tr>
+<tr>
+<td>surface</td>
+<td>#FFFFFF</td>
+<td>Working surface — cards, fields, tab bar</td>
+</tr>
+<tr>
+<td>action</td>
+<td>#D92831</td>
+<td>Main action and selected navigation <strong>only</strong> — not every label</td>
+</tr>
+<tr>
+<td>muted</td>
+<td>#67645D</td>
+<td>Secondary text, labels</td>
+</tr>
+<tr>
+<td>divider</td>
+<td>#D9D4CA</td>
+<td>Decorative separators — never the sole visible boundary of an input</td>
+</tr>
+<tr>
+<td>field border</td>
+<td>#8E8A82</td>
+<td>Visible field boundaries (3.88:1 on white)</td>
+</tr>
+</tbody></table></div>
+<p>Contrast pairs from the kit, valid for these solid colors only: white/action 4.89:1 &#183; ink/paper 16.76:1 &#183; muted/paper 5.23:1 &#183; field border/white 3.88:1 &#183; focus/white 5.55:1. Validate every native state and scaled-text case yourself.</p>
+<p><strong>Three reds exist and must be reconciled deliberately, not silently:</strong> the base stylesheet uses #D92831, landing styles use #D71920, and the source symbol contains #ED1C24. This build uses #D92831 as the app action token and leaves the source symbol&#39;s own color untouched.</p>
+<h3 id="typography-kit-04">Typography (kit &#167;04)</h3>
+<p>Platform system font, or a reviewed Geist build — the kit does not redistribute font binaries, so document the license before bundling. Full Albanian glyph coverage required (&#235;, &#231;), long Centre/Point labels must wrap, and system text scaling must work — no fixed-height text boxes.</p>
+<div class="tablewrap"><table><thead><tr>
+<th>Role</th>
+<th>Size / line</th>
+<th>Where</th>
+</tr></thead><tbody>
+<tr>
+<td>Display</td>
+<td>32 / 38</td>
+<td>Entry screens only (M01)</td>
+</tr>
+<tr>
+<td>Title</td>
+<td>24 / 30</td>
+<td>Screen titles in the header</td>
+</tr>
+<tr>
+<td>Section</td>
+<td>20 / 26</td>
+<td>Section and card headings</td>
+</tr>
+<tr>
+<td>Body</td>
+<td>16 / 24</td>
+<td>All running copy and field text</td>
+</tr>
+<tr>
+<td>Label / caption</td>
+<td>12–13</td>
+<td>Field labels, metadata, captions</td>
+</tr>
+</tbody></table></div>
+<p>Essential labels use <strong>sentence case</strong> — no uppercase micro-labels, and captions never carry essential instructions.</p>
+<h3 id="layout-kit-04">Layout (kit &#167;04)</h3>
+<ul>
+<li>4-unit base, 8-unit rhythm. Phone side padding <strong>20</strong>, card padding <strong>16</strong>, spacing between sections <strong>24</strong>.</li>
+<li>Card corners <strong>12</strong>. Bottom sheets 16 on the top corners.</li>
+<li>Buttons and fields at least <strong>52</strong> high; every touch target at least <strong>48</strong>.</li>
+<li>Safe areas and keyboard clearance are layout inputs, not afterthoughts.</li>
+</ul>
+<h3 id="header">Header</h3>
+<p>Light field: paper background, ink title at 24/30 (iOS large-title position; Android puts a 20/26 title inline in the bar row), 13px muted kicker, ink back and close controls at 48&#215;48, a 1px divider under the block. The six-segment application step indicator is ink for reached and #D9D4CA for unreached.</p>
+<p>The header is deliberately <strong>not</strong> a dark band: the mark may only sit on a plain white or light neutral field (kit &#167;02), and there is no approved reversed master.</p>
+<h3 id="components-kit-05">Components (kit &#167;05)</h3>
+<p>One primary action per task area, each with default, pressed, loading, disabled and retry variants; loading must prevent duplicate writes. Labels stay visible above fields, errors sit next to their field and preserve entered values, and the keyboard type follows the data. Cards are for a coherent record or action, not decoration. A saved checkmark requires server acknowledgement. Pending-review, approved, waitlisted, declined and unavailable must be visually distinct — red alone cannot explain an error and green alone cannot certify membership.</p>
+<p>Build these as variants with documented focus, touch area, text scaling, long content and destructive behaviour: button, text field, search/select, date input, consent checkbox, neutral radio choice, status chip, list row, card, tabs, progress, alert, confirmation sheet, empty and error state.</p>
+<p><strong>Never reward a sensitive decision.</strong> No confetti, popularity counts or preferential styling around consent, contributions or ballot choices. Zero contribution keeps equal visibility; all ballot options get equal treatment.</p>
+<p><strong>In-prototype spec notes:</strong> the grey requirement microcopy inside the phone is annotation, not UI. It is hidden by default and toggled by &quot;Sh&#235;nime n&#235; ekran&quot; on the review board — do not ship those strings as app copy.</p>
+<h2 id="assets-and-the-logo">Assets and the logo</h2>
+<p>Both prototypes now carry the real symbol: <code>assets/vv-symbol-reference.png</code>, <strong>extracted from the supplied Design Kit PDF</strong> (1024&#215;960, red on white). It is placed at the kit&#39;s rules — original aspect ratio, 40 units wide in the app header and 48 on the entry screen, clear space of 25% of the displayed width on every side, on the paper header field, with &quot;An&#235;tari Platform Kosov&#235;&quot; set as separate live text beside it. Earlier drafts used an invented red &quot;VV&quot; monogram square, which kit &#167;02 forbids twice; that is gone from both files.</p>
+<p><strong>This raster is a reference, not the production master.</strong> Before release, replace it with:</p>
+<ul>
+<li><code>vv-symbol-reference.svg</code> — the unchanged vector retrieved from Wikimedia Commons on 15 September 2026, credited to L&#235;vizja VET&#203;VENDOSJE!, CC BY-SA 4.0. It is named in the kit but was not delivered with it; request it from the kit owner. Keep the vector and its attribution together. Do not redraw the symbol from a screenshot and do not alter its geometry or color.</li>
+<li>A transparent PNG conversion of that vector (1024px wide) — a format conversion, not a separate approved variant. The PDF-extracted file shipped here is flattened onto white, so it must not be used on a colored ground.</li>
+<li><code>legacy-web-logo-reference-only.png</code> — the degraded 500&#215;500 web asset, for comparison only, never a production master. The old <code>public/favicon.svg</code> K mark must not enter the app.</li>
+</ul>
+<p>Placement rules: full original aspect ratio; clear space at least 25% of the displayed symbol width on every side; start at 40 units wide in a phone header and test at 32, 40 and 48. Plain white or light neutral field only — never on a similar red ground and never recolored white without an approved reversed master. Pair it with the platform name as <strong>separate live text</strong>, not as a new logo lockup. No stretch, crop, rotation, outline, bevel, shadow, opacity or animated geometry; never hide the mark after registration.</p>
+<p>Copyright licensing is not trademark permission or endorsement — confirm the authorized master and usage rights with the brand owner before public release.</p>
+<p><strong>The app icon is a separate deliverable</strong>: it needs a brand-approved composition, mask-safe area and platform export set. Neither the source symbol nor the legacy favicon is a certified icon master.</p>
+<p>Other assets: tab and utility icons are inline SVG on a 24&#215;24 grid (replace with the platform set or Lucide); no photography, illustration or bundled fonts. All names, references, amounts and activity in these files are fictional QA content.</p>
+<h2 id="web-admin-portal-proposed-17-september-2026">Web admin portal (proposed, 17 September 2026)</h2>
+<p><code>VV Admin Portal.dc.html</code> is the desktop counterpart to the scoped staff workspace: full administration that the source document keeps off mobile. Ten areas, all Albanian: <strong>Paneli</strong> (W01), <strong>Aplikimet &amp; an&#235;tar&#235;t</strong> (W02, whose import/export entry opens W10 only for finance role holders), <strong>Organizimi &amp; rolet</strong> (W03), <strong>Ngjarjet</strong> (W04), <strong>Konsultimet &amp; auditimi i rezultatit</strong> (W05), <strong>CMS</strong> (W06), <strong>Komunikimi</strong> (W07), <strong>Rastet e privat&#235;sis&#235;</strong> (W09, desktop counterpart of A13), <strong>Financa &amp; auditimi</strong> (W10, counterpart of A14), <strong>Regjistri i auditimit</strong> (W08).</p>
+<p>W09 and W10 are role-gated at the area level: without the <code>privacy</code> or <code>finance</code> capability the area renders a 403 block, loads no rows or amounts, and writes the refusal to the audit register (switch to Njomza Rexhepi or Valon Kastrati to see them). W09 identifies members by reference only, allows exactly the transitions recorded → assigned → completed | restricted, and requires a written outcome before closing. W10 is read-only apart from the controlled export request, which needs a dataset, a reason and a recipient and is logged as <code>finance.export</code>; zero contribution is listed first with equal weight, and no membership decision is reachable from that role.</p>
+<p>Rules the portal enforces in the UI and which the backend must enforce too: privacy and finance are separate roles with no overlap (no financial operation from privacy, no membership decision from finance); permission = role &#215; unit ID (never label), fail-closed on empty assignment; decisions require a public reason and server acknowledgement; the consultation creator cannot release its own result; recipient counts are computed fresh before publish and a national broadcast needs explicit confirmation; every transition (including server refusals) lands in the immutable audit register. Switch &quot;Duke punuar si&quot; in the sidebar to see scope denial behave per role.</p>
+<p>Data comes from <code>demo-data.json</code> — one fictional dataset shared by the portal, the mobile prototype&#39;s narrative and any deck. The <strong>Demo e udh&#235;zuar</strong> button in <code>VV Mobile v2</code> runs an 18-step scripted walkthrough that mutates the shared world (submit → staff decision → applicant view → ballot → dark appearance).</p>
+<p><code>competitor-review.md</code> records which patterns from Decidim, Consul, Loomio, NationBuilder, Raklet and party-specific apps were adopted, which were rejected and why, each tied to a screen ID.</p>
+<h2 id="two-visual-directions">Two visual directions</h2>
+<p>The same screens exist in two surface treatments. Structure, copy, states and behaviour are identical; only colour, type, radius and rules differ. Pick one before build.</p>
+<div class="tablewrap"><table><thead><tr>
+<th></th>
+<th>Original (<code>VV Mobile v2</code>, <code>VV Admin Portal</code>)</th>
+<th>Soft (<code>VV Mobile v3</code>, <code>VV Admin Portal v2</code>)</th>
+</tr></thead><tbody>
+<tr>
+<td>Ink / ground</td>
+<td>#11110F on #F4F1EA warm paper</td>
+<td>#141B2D on #F3F5F9 cool paper</td>
+</tr>
+<tr>
+<td>Type</td>
+<td>System UI stack</td>
+<td>Manrope headings &#183; IBM Plex Sans body</td>
+</tr>
+<tr>
+<td>Rules</td>
+<td>2 px section, 1 px row, no shadow</td>
+<td>1 px hairline, soft shadow on cards</td>
+</tr>
+<tr>
+<td>Radius</td>
+<td>12 px fields, 0 px cards and tags</td>
+<td>14 px fields, 16 px cards, pill tags</td>
+</tr>
+<tr>
+<td>Dark mode</td>
+<td>Warm charcoal</td>
+<td>Cool navy (#0F1420 / #171E2E)</td>
+</tr>
+</tbody></table></div>
+<p>Accent red #D92831 (dark #FF5C60) is unchanged in both. The redline rules table above describes the original; under the soft direction, section rules are 1 px and card radius is 16 px — every other value holds.</p>
+<h2 id="building-this-as-a-web-presentation">Building this as a web presentation</h2>
+<p>The bundle is static: no build step, no network calls except the Google Fonts link in the soft-styled files.</p>
+<ol>
+<li>Unzip and serve the folder over HTTP (<code>npx serve .</code>, <code>python3 -m http.server</code>, or any static host — Netlify, Vercel, GitHub Pages, S3). Opening the files from <code>file://</code> breaks <code>demo-data.json</code> loading in the admin portal because of browser fetch rules.</li>
+<li><code>index.html</code> redirects to <code>Start.dc.html</code>, the entry page that links every prototype and document.</li>
+<li>Keep the folder structure intact — <code>support.js</code>, <code>_ds/</code>, <code>assets/</code> and <code>demo-data.json</code> are referenced by relative path.</li>
+<li>For an offline copy (email, USB), any of the <code>.dc.html</code> files can be handed over on its own only together with <code>support.js</code>, <code>_ds/</code> and <code>assets/</code>.</li>
+</ol>
+<p>Demo credentials are not needed: role switching is a control inside each prototype.</p>
+<h2 id="files">Files</h2>
+<div class="tablewrap"><table><thead><tr>
+<th>File</th>
+<th>What it is</th>
+</tr></thead><tbody>
+<tr>
+<td><code>index.html</code> → <code>Start.dc.html</code></td>
+<td>Entry page for the bundle: opens every prototype and document; serve this at the site root</td>
+</tr>
+<tr>
+<td><code>VV Admin Portal.dc.html</code></td>
+<td>Web admin portal, 10 areas, role-scoped, shared demo data — original hard-ruled styling</td>
+</tr>
+<tr>
+<td><code>VV Admin Portal v2.dc.html</code></td>
+<td>Same portal, soft styling (see &quot;Two visual directions&quot;) — <strong>the version to present</strong></td>
+</tr>
+<tr>
+<td><code>demo-data.json</code></td>
+<td>Fictional QA dataset: organisation, staff, applications, events, polls, articles, broadcasts, privacy requests, finance (simulated), audit</td>
+</tr>
+<tr>
+<td><code>competitor-review.md</code></td>
+<td>Competitor review with adoption/rejection lists</td>
+</tr>
+<tr>
+<td><code>VV Mobile.dc.html</code></td>
+<td>59-screen review board with per-screen requirement notes and the state matrix</td>
+</tr>
+<tr>
+<td><code>VV Mobile v2.dc.html</code></td>
+<td>Connected prototype: 7 journeys, shared cross-role state, native overlays — original styling</td>
+</tr>
+<tr>
+<td><code>VV Mobile v3.dc.html</code></td>
+<td>Same prototype, soft styling, light and dark — <strong>the version to present</strong></td>
+</tr>
+<tr>
+<td><code>support.js</code></td>
+<td>Runtime the HTML files need to render (no product logic)</td>
+</tr>
+<tr>
+<td><code>screens.json</code></td>
+<td>The screen index (ID, title, status, required-behaviour notes) as data</td>
+</tr>
+<tr>
+<td><code>assets/vv-symbol-reference.png</code></td>
+<td>The symbol used by both prototypes, extracted from the kit PDF — reference, not master</td>
+</tr>
+<tr>
+<td><code>_ds/</code></td>
+<td>Stylesheet and bundle the prototypes link for base component classes</td>
+</tr>
+<tr>
+<td><code>VV_Mobile_App_Design_Handoff.md</code></td>
+<td>The original requirements document — authoritative</td>
+</tr>
+<tr>
+<td><code>VV_Logo_Design_Guidelines.pdf</code></td>
+<td>Design Kit v1 — logo provenance, placement, color, type, layout and component rules</td>
+</tr>
+<tr>
+<td><code>screens.json</code></td>
+<td>The 59 screens with status and required-behaviour notes, machine-readable</td>
+</tr>
+</tbody></table></div>
+<p>Open either HTML file directly in a browser. In the board, switch device, role and state from the top strip; in v2, pick a journey in the left rail and step through it.</p>
+<h2 id="open-dependencies-before-release">Open dependencies before release</h2>
+<ol>
+<li>Email verification and self-service recovery (M04, M05) — backend not delivered.</li>
+<li>Payment provider confirmation (M39) — current result is a simulation.</li>
+<li>Account deletion policy (M44) — Apple requires an in-app path, Play also an external one; needs security, privacy and legal sign-off.</li>
+<li>MFA, device list and account recovery (M45) — must be functional, not decorative.</li>
+<li><strong>Authorized logo master, usage permission and app-icon composition</strong> — the placeholder in these files blocks release; also final Albanian copy sign-off.</li>
+<li>Dark mode — a complete token and asset pass, not automatic inversion.</li>
+</ol>
+
+  </main>
+</div>
+<footer class="docfoot">
+  Të dhënat, emrat, referencat dhe shumat janë fiktive (QA). Logoja është vendmbajtëse derisa të merret masteri i autorizuar.
+  Stringjet shqipe nuk janë ende të miratuara.
+</footer>
+</body>
+</html>
