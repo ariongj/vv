@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { siteOrigin } from "./site-url";
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -7,6 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: ["/", "/legal"],
       disallow: ["/admin", "/apliko", "/aktivizo", "/login", "/portal", "/api/"],
     },
-    sitemap: "https://anetari-platform-kosove.ariongj.chatgpt.site/sitemap.xml",
+    sitemap: `${siteOrigin()}/sitemap.xml`,
   };
 }
