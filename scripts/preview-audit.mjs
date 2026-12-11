@@ -8,6 +8,11 @@ process.env.VV_QA_ADMIN_PASSWORD = "LocalOnly-2026!Qa";
 process.env.VV_SESSION_SECRET = randomBytes(48).toString("base64url");
 process.env.PUBLIC_APP_URL = "http://127.0.0.1:3002";
 process.env.VV_DATA_PATH = path.resolve(".data/audit-preview.sqlite");
-process.env.QA_ADMIN_ROLE_ASSIGNMENTS = JSON.stringify({ "admin@demo.example.com": { roles: ["coordinator", "finance", "privacy", "auditor"], centerIds: ["center-prishtina"] } });
+process.env.QA_ADMIN_ROLE_ASSIGNMENTS = JSON.stringify({
+  "admin@demo.example.com": {
+    roles: ["coordinator", "finance", "privacy", "auditor"],
+    centerIds: ["center-prishtina"],
+  },
+});
 const { startProdServer } = await import("vinext/server/prod-server");
 await startProdServer({ host: "127.0.0.1", port: 3002, outDir: path.resolve("dist") });

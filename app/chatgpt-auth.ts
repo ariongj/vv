@@ -27,8 +27,7 @@ const ADMIN_ROLES: AdminRole[] = ["coordinator", "finance", "privacy", "auditor"
 const USER_ID_HEADER = "oai-authenticated-user-id";
 const USER_EMAIL_HEADER = "oai-authenticated-user-email";
 const USER_FULL_NAME_HEADER = "oai-authenticated-user-full-name";
-const USER_FULL_NAME_ENCODING_HEADER =
-  "oai-authenticated-user-full-name-encoding";
+const USER_FULL_NAME_ENCODING_HEADER = "oai-authenticated-user-full-name-encoding";
 const PERCENT_ENCODED_UTF8 = "percent-encoded-utf-8";
 const SIGN_IN_PATH = "/signin-with-chatgpt";
 const SIGN_OUT_PATH = "/signout-with-chatgpt";
@@ -37,7 +36,11 @@ const HOSTINGER_LOGIN_PATH = "/login";
 const HOSTINGER_SESSION_COOKIE = "__Host-vv_session";
 const HOSTINGER_SESSION_SECONDS = 60 * 60 * 12;
 
-type HostingerSessionPayload = ChatGPTUser & { expiresAt: number; sessionId: string; credentialVersion?: string };
+type HostingerSessionPayload = ChatGPTUser & {
+  expiresAt: number;
+  sessionId: string;
+  credentialVersion?: string;
+};
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   if (isHostingerRuntime()) {
@@ -64,8 +67,7 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
 
   const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
   const fullName =
-    encodedFullName &&
-    requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
+    encodedFullName && requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
       ? safeDecodeURIComponent(encodedFullName)
       : null;
 
@@ -88,23 +90,42 @@ export function getAdminAccess(user: ChatGPTUser): AdminAccess {
   }
 
   const hostingerRuntime = isHostingerRuntime();
-  const assignmentPrincipalAllowed = !hostingerRuntime || (
-    user.userId === "hostinger-admin" && user.authMethod === "hostinger-admin"
-  );
+  const assignmentPrincipalAllowed =
+    !hostingerRuntime || (user.userId === "hostinger-admin" && user.authMethod === "hostinger-admin");
   const configuredAssignments = hostingerRuntime
     ? process.env.QA_ADMIN_ROLE_ASSIGNMENTS
     : (env as unknown as Record<string, unknown>).QA_ADMIN_ROLE_ASSIGNMENTS;
-  if (assignmentPrincipalAllowed && configuredAssignments !== undefined && configuredAssignments !== null && configuredAssignments !== "") {
+  if (
+    assignmentPrincipalAllowed &&
+    configuredAssignments !== undefined &&
+    configuredAssignments !== null &&
+    configuredAssignments !== ""
+  ) {
     try {
       if (typeof configuredAssignments !== "string") return { roles: [], centerIds: [] };
       const assignments = JSON.parse(configuredAssignments) as Record<string, unknown>;
-      if (!assignments || typeof assignments !== "object" || Array.isArray(assignments)) return { roles: [], centerIds: [] };
+      if (!assignments || typeof assignments !== "object" || Array.isArray(assignments))
+        return { roles: [], centerIds: [] };
       const raw = assignments[user.email.toLowerCase()];
       if (raw && typeof raw === "object" && !Array.isArray(raw)) {
         const record = raw as { roles?: unknown; centerIds?: unknown };
-        if (!Array.isArray(record.roles) || !record.roles.length || record.roles.some((role) => !ADMIN_ROLES.includes(role as AdminRole))) return { roles: [], centerIds: [] };
-        const rawCenters = record.centerIds === undefined && !record.roles.includes("coordinator") ? [] : record.centerIds;
-        if (!Array.isArray(rawCenters) || rawCenters.some((center) => typeof center !== "string" || (center !== "*" && !DEMO_CENTERS.some((item) => item.id === center)))) return { roles: [], centerIds: [] };
+        if (
+          !Array.isArray(record.roles) ||
+          !record.roles.length ||
+          record.roles.some((role) => !ADMIN_ROLES.includes(role as AdminRole))
+        )
+          return { roles: [], centerIds: [] };
+        const rawCenters =
+          record.centerIds === undefined && !record.roles.includes("coordinator") ? [] : record.centerIds;
+        if (
+          !Array.isArray(rawCenters) ||
+          rawCenters.some(
+            (center) =>
+              typeof center !== "string" ||
+              (center !== "*" && !DEMO_CENTERS.some((item) => item.id === center)),
+          )
+        )
+          return { roles: [], centerIds: [] };
         const centerIds = [...new Set(rawCenters as string[])];
         // A wildcard is an intentional national assignment, never a fallback
         // for an invalid local unit or a mixed national/local declaration.
@@ -136,9 +157,7 @@ export function getAdminAccess(user: ChatGPTUser): AdminAccess {
   return { roles: [], centerIds: [] };
 }
 
-export async function requireChatGPTUser(
-  returnTo: string,
-): Promise<ChatGPTUser> {
+export async function requireChatGPTUser(returnTo: string): Promise<ChatGPTUser> {
   const user = await getChatGPTUser();
   if (user) return user;
 
@@ -193,9 +212,7 @@ export function isReservedHostingerAdminEmail(email: string): boolean {
   }
 }
 
-export async function createHostingerSessionToken(
-  user: ChatGPTUser,
-): Promise<string> {
+export async function createHostingerSessionToken(user: ChatGPTUser): Promise<string> {
   if (user.authMethod !== "hostinger-member" && user.authMethod !== "hostinger-admin") {
     throw new Error("Hostinger sessions require an explicit Hostinger authentication method.");
   }
@@ -205,18 +222,17 @@ export async function createHostingerSessionToken(
     ...user,
     sessionId,
     expiresAt,
-    credentialVersion: user.authMethod === "hostinger-admin" ? await signHostingerValue(`admin-credential:${process.env.VV_QA_ADMIN_PASSWORD || ""}`) : undefined,
+    credentialVersion:
+      user.authMethod === "hostinger-admin"
+        ? await signHostingerValue(`admin-credential:${process.env.VV_QA_ADMIN_PASSWORD || ""}`)
+        : undefined,
   };
-  const encodedPayload = encodeBase64Url(
-    new TextEncoder().encode(JSON.stringify(payload)),
-  );
+  const encodedPayload = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
   const signature = await signHostingerValue(encodedPayload);
   return `${encodedPayload}.${signature}`;
 }
 
-async function verifyHostingerSessionToken(
-  token: string,
-): Promise<ChatGPTUser | null> {
+async function verifyHostingerSessionToken(token: string): Promise<ChatGPTUser | null> {
   const [encodedPayload, signature, extra] = token.split(".");
   if (!encodedPayload || !signature || extra) return null;
   if (!(await verifyHostingerValue(encodedPayload, signature))) return null;
@@ -236,14 +252,21 @@ async function verifyHostingerSessionToken(
     ) {
       return null;
     }
-    if (!(await authSessionIsActive(payload.sessionId, payload.userId, payload.authMethod, payload.expiresAt))) {
+    if (
+      !(await authSessionIsActive(payload.sessionId, payload.userId, payload.authMethod, payload.expiresAt))
+    ) {
       return null;
     }
-    if (payload.authMethod === "hostinger-admin" && (
-      payload.email !== (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase()
-      || !payload.credentialVersion
-      || !(await verifyHostingerValue(`admin-credential:${process.env.VV_QA_ADMIN_PASSWORD || ""}`, payload.credentialVersion))
-    )) return null;
+    if (
+      payload.authMethod === "hostinger-admin" &&
+      (payload.email !== (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase() ||
+        !payload.credentialVersion ||
+        !(await verifyHostingerValue(
+          `admin-credential:${process.env.VV_QA_ADMIN_PASSWORD || ""}`,
+          payload.credentialVersion,
+        )))
+    )
+      return null;
     return {
       userId: payload.userId,
       email: payload.email,
@@ -264,18 +287,11 @@ export async function revokeHostingerSessionToken(token: string): Promise<void> 
 
 async function signHostingerValue(value: string): Promise<string> {
   const key = await hostingerSigningKey();
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(value),
-  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return encodeBase64Url(new Uint8Array(signature));
 }
 
-async function verifyHostingerValue(
-  value: string,
-  signature: string,
-): Promise<boolean> {
+async function verifyHostingerValue(value: string, signature: string): Promise<boolean> {
   try {
     const key = await hostingerSigningKey();
     return crypto.subtle.verify(
@@ -306,18 +322,12 @@ async function hostingerSigningKey(): Promise<CryptoKey> {
 function encodeBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 function decodeBase64Url(value: string): Uint8Array {
   const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
-  const padded = normalized.padEnd(
-    normalized.length + ((4 - (normalized.length % 4)) % 4),
-    "=",
-  );
+  const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=");
   const binary = atob(padded);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }

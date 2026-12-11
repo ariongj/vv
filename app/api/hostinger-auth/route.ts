@@ -27,7 +27,10 @@ const LEGACY_QA_MEMBER_EMAIL = "member01@demo.example.com";
 
 export async function GET(request: NextRequest) {
   void request;
-  return NextResponse.json({ error: "Përdor kërkesë POST për të dalë nga llogaria." }, { status: 405, headers: { allow: "POST" } });
+  return NextResponse.json(
+    { error: "Përdor kërkesë POST për të dalë nga llogaria." },
+    { status: 405, headers: { allow: "POST" } },
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -66,25 +69,60 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "register") {
-    if (mode === "admin") return NextResponse.json({ error: "Llogaritë administrative caktohen vetëm nga serveri." }, { status: 403 });
-    if (!QA_EMAIL.test(email)) return NextResponse.json({ error: "Për QA përdor një adresë që mbaron me @example.com ose @demo.example.com." }, { status: 422 });
-    if (isReservedHostingerAdminEmail(email)) return NextResponse.json({ error: "Kjo adresë është e rezervuar për administratën." }, { status: 403 });
-    if (!DISPLAY_NAME.test(displayName)) return NextResponse.json({ error: "Shkruaj emrin e testuesit me 2–80 karaktere." }, { status: 422 });
-    if (!strongPassword(password)) return NextResponse.json({ error: "Fjalëkalimi duhet të ketë të paktën 12 karaktere, shkronjë të madhe, shkronjë të vogël, numër dhe simbol." }, { status: 422 });
+    if (mode === "admin")
+      return NextResponse.json(
+        { error: "Llogaritë administrative caktohen vetëm nga serveri." },
+        { status: 403 },
+      );
+    if (!QA_EMAIL.test(email))
+      return NextResponse.json(
+        { error: "Për QA përdor një adresë që mbaron me @example.com ose @demo.example.com." },
+        { status: 422 },
+      );
+    if (isReservedHostingerAdminEmail(email))
+      return NextResponse.json({ error: "Kjo adresë është e rezervuar për administratën." }, { status: 403 });
+    if (!DISPLAY_NAME.test(displayName))
+      return NextResponse.json({ error: "Shkruaj emrin e testuesit me 2–80 karaktere." }, { status: 422 });
+    if (!strongPassword(password))
+      return NextResponse.json(
+        {
+          error:
+            "Fjalëkalimi duhet të ketë të paktën 12 karaktere, shkronjë të madhe, shkronjë të vogël, numër dhe simbol.",
+        },
+        { status: 422 },
+      );
     try {
-      const account = await registerMemberAccount({ email, displayName, password, clientMarker: registrationClientMarker(request) });
+      const account = await registerMemberAccount({
+        email,
+        displayName,
+        password,
+        clientMarker: registrationClientMarker(request),
+      });
       await clearLoginFailures(email);
-      return sessionResponse({
-        userId: account.id,
-        displayName: account.displayName,
-        email: account.email,
-        fullName: account.displayName,
-        authMethod: "hostinger-member",
-      }, returnTo === "/login" ? "/apliko" : returnTo);
+      return sessionResponse(
+        {
+          userId: account.id,
+          displayName: account.displayName,
+          email: account.email,
+          fullName: account.displayName,
+          authMethod: "hostinger-member",
+        },
+        returnTo === "/login" ? "/apliko" : returnTo,
+      );
     } catch (error) {
       if (error instanceof AccountAuthError) {
-        const status = error.code === "account_exists" ? 409 : error.code === "registration_rate_limited" ? 429 : error.code === "registration_capacity" ? 503 : 422;
-        return NextResponse.json({ error: error.message }, { status, headers: status === 429 ? { "retry-after": "3600" } : undefined });
+        const status =
+          error.code === "account_exists"
+            ? 409
+            : error.code === "registration_rate_limited"
+              ? 429
+              : error.code === "registration_capacity"
+                ? 503
+                : 422;
+        return NextResponse.json(
+          { error: error.message },
+          { status, headers: status === 429 ? { "retry-after": "3600" } : undefined },
+        );
       }
       throw error;
     }
@@ -92,31 +130,49 @@ export async function POST(request: NextRequest) {
 
   const rate = await loginRateStatus(email);
   if (rate.blocked) {
-    return NextResponse.json({ error: "Shumë tentime hyrjeje. Provo përsëri pas pak minutash." }, { status: 429, headers: { "retry-after": String(rate.retryAfterSeconds) } });
+    return NextResponse.json(
+      { error: "Shumë tentime hyrjeje. Provo përsëri pas pak minutash." },
+      { status: 429, headers: { "retry-after": String(rate.retryAfterSeconds) } },
+    );
   }
 
   const adminEmail = (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase();
   if (mode === "admin") {
     const expectedPassword = process.env.VV_QA_ADMIN_PASSWORD;
-    if (!adminEmail || email !== adminEmail || !expectedPassword || !(await equalSecret(password, expectedPassword))) {
+    if (
+      !adminEmail ||
+      email !== adminEmail ||
+      !expectedPassword ||
+      !(await equalSecret(password, expectedPassword))
+    ) {
       await recordLoginFailure(email);
       return NextResponse.json({ error: "Emaili ose fjalëkalimi nuk është i saktë." }, { status: 401 });
     }
     await clearLoginFailures(email);
-    return sessionResponse({ userId: "hostinger-admin", displayName: "Administratori", email, fullName: "Administratori", authMethod: "hostinger-admin" }, "/admin");
+    return sessionResponse(
+      {
+        userId: "hostinger-admin",
+        displayName: "Administratori",
+        email,
+        fullName: "Administratori",
+        authMethod: "hostinger-admin",
+      },
+      "/admin",
+    );
   }
 
   let account: Awaited<ReturnType<typeof authenticateMemberAccount>> = null;
   try {
     account = await authenticateMemberAccount(email, password);
   } catch (error) {
-    if (error instanceof AccountAuthError) return NextResponse.json({ error: error.message }, { status: 423 });
+    if (error instanceof AccountAuthError)
+      return NextResponse.json({ error: error.message }, { status: 423 });
     throw error;
   }
 
   if (!account && email === LEGACY_QA_MEMBER_EMAIL && !(await memberAccountExists(email))) {
     const bootstrapPassword = process.env.VV_QA_MEMBER_PASSWORD;
-    if (bootstrapPassword && await equalSecret(password, bootstrapPassword)) {
+    if (bootstrapPassword && (await equalSecret(password, bootstrapPassword))) {
       account = await bootstrapMemberAccount({ email, displayName: "Anëtari QA", password });
     }
   }
@@ -126,7 +182,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Emaili ose fjalëkalimi nuk është i saktë." }, { status: 401 });
   }
   await clearLoginFailures(email);
-  return sessionResponse({ userId: account.id, displayName: account.displayName, email: account.email, fullName: account.displayName, authMethod: "hostinger-member" }, returnTo === "/login" ? "/portal" : returnTo);
+  return sessionResponse(
+    {
+      userId: account.id,
+      displayName: account.displayName,
+      email: account.email,
+      fullName: account.displayName,
+      authMethod: "hostinger-member",
+    },
+    returnTo === "/login" ? "/portal" : returnTo,
+  );
 }
 
 async function sessionResponse(user: ChatGPTUser, redirectTo: string) {
@@ -157,19 +222,29 @@ function expireSessionCookies(response: NextResponse) {
 function sameOriginRequest(request: NextRequest) {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
-  const expectedOrigin = process.env.PUBLIC_APP_URL ? new URL(process.env.PUBLIC_APP_URL).origin : request.nextUrl.origin;
+  const expectedOrigin = process.env.PUBLIC_APP_URL
+    ? new URL(process.env.PUBLIC_APP_URL).origin
+    : request.nextUrl.origin;
   return origin === expectedOrigin && (!fetchSite || fetchSite === "same-origin");
 }
 
 function registrationClientMarker(request: NextRequest) {
-  return request.headers.get("cf-connecting-ip")
-    || request.headers.get("x-real-ip")
-    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || "unknown-client";
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-real-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown-client"
+  );
 }
 
 function strongPassword(password: string) {
-  return password.length >= 12 && /[a-z]/u.test(password) && /[A-Z]/u.test(password) && /\d/u.test(password) && /[^A-Za-z0-9]/u.test(password);
+  return (
+    password.length >= 12 &&
+    /[a-z]/u.test(password) &&
+    /[A-Z]/u.test(password) &&
+    /\d/u.test(password) &&
+    /[^A-Za-z0-9]/u.test(password)
+  );
 }
 
 function safeReturnTo(value: string | null): string {
@@ -185,10 +260,7 @@ function safeReturnTo(value: string | null): string {
 }
 
 async function equalSecret(actual: string, expected: string): Promise<boolean> {
-  const [actualHash, expectedHash] = await Promise.all([
-    sha256Bytes(actual),
-    sha256Bytes(expected),
-  ]);
+  const [actualHash, expectedHash] = await Promise.all([sha256Bytes(actual), sha256Bytes(expected)]);
   let difference = actualHash.length ^ expectedHash.length;
   for (let index = 0; index < Math.max(actualHash.length, expectedHash.length); index += 1) {
     difference |= (actualHash[index] ?? 0) ^ (expectedHash[index] ?? 0);
@@ -197,7 +269,5 @@ async function equalSecret(actual: string, expected: string): Promise<boolean> {
 }
 
 async function sha256Bytes(value: string): Promise<Uint8Array> {
-  return new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-  );
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }

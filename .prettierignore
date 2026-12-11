@@ -1,0 +1,15 @@
+# Generated, vendored or binary content
+node_modules
+dist
+.next
+.vinext
+.wrangler
+.data
+pnpm-lock.yaml
+drizzle
+mobile-presentation
+presentation
+public
+next-env.d.ts
+cloudflare-env.d.ts
+*.md

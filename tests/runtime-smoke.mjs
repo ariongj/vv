@@ -30,7 +30,9 @@ async function get(query, expected, headers, label) {
   try {
     response = await fetch(`${api}?${new URLSearchParams(query)}`, { headers });
   } catch (error) {
-    assert.fail(`${label}: could not reach ${api}. Start the local app first. ${error instanceof Error ? error.message : String(error)}`);
+    assert.fail(
+      `${label}: could not reach ${api}. Start the local app first. ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   const data = await readJson(response, label);
   assert.equal(response.status, expected, `${label}: ${JSON.stringify(data)}`);
@@ -42,7 +44,9 @@ async function post(body, expected, headers, label = body.action) {
   try {
     response = await fetch(api, { method: "POST", headers, body: JSON.stringify(body) });
   } catch (error) {
-    assert.fail(`${label}: could not reach ${api}. Start the local app first. ${error instanceof Error ? error.message : String(error)}`);
+    assert.fail(
+      `${label}: could not reach ${api}. Start the local app first. ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   const data = await readJson(response, label);
   assert.equal(response.status, expected, `${label}: ${JSON.stringify(data)}`);
@@ -62,7 +66,17 @@ for (const role of ["coordinator", "finance", "privacy", "auditor"]) {
   assert.equal(state.access.role, role);
 }
 await get({ scope: "admin", adminRole: "coordinator" }, 403, memberHeaders, "member admin read denied");
-await post({ action: "create_event", actorRole: "coordinator", title: `Unauthorized ${tag}`, eventDate: Date.now() + 86_400_000 }, 403, memberHeaders, "member admin write denied");
+await post(
+  {
+    action: "create_event",
+    actorRole: "coordinator",
+    title: `Unauthorized ${tag}`,
+    eventDate: Date.now() + 86_400_000,
+  },
+  403,
+  memberHeaders,
+  "member admin write denied",
+);
 
 // All four consent decisions are independent. One missing decision blocks the
 // application; the complete payload creates the center-scoped record.
@@ -87,26 +101,75 @@ const applicationPayload = {
   contribution: 0,
   cadence: "one_time",
 };
-for (const birthDate of ["2099-01-01", "2026-02-30"]) await post({ ...applicationPayload, birthDate }, 422, memberHeaders, "QA-02 invalid birthdate rejected");
-const publicBefore = await get({scope:"public"}, 200, memberHeaders, "public event fixture");
+for (const birthDate of ["2099-01-01", "2026-02-30"])
+  await post({ ...applicationPayload, birthDate }, 422, memberHeaders, "QA-02 invalid birthdate rejected");
+const publicBefore = await get({ scope: "public" }, 200, memberHeaders, "public event fixture");
 const publicEvent = publicBefore.events.find((item) => item.event_date > Date.now());
 assert.ok(publicEvent, "public RSVP fixture must exist");
-await post({action:"rsvp",eventId:publicEvent.id,status:"going"},200,memberHeaders,"QA-04 applicant public RSVP");
-const repeatedRsvp = await post({action:"rsvp",eventId:publicEvent.id,status:"going"},200,memberHeaders,"QA-04 duplicate RSVP");
-assert.equal(repeatedRsvp.existing,true);
-const applicantState = await get({scope:"member"},200,memberHeaders,"QA-04 applicant RSVP persistence");
-assert.equal(applicantState.hasActiveMembership,false);
-assert.equal(applicantState.rsvps.filter((item)=>item.event_id===publicEvent.id).length,1);
-assert.equal(applicantState.rsvps.find((item)=>item.event_id===publicEvent.id).status,"going");
-await post({action:"submit_suggestion",title:"Applicant idea",description:"Blocked before active membership",category:"Organizim"},403,memberHeaders,"QA-06 inactive suggestion denied");
-await post({action:"volunteer_interest",opportunityId:"volunteer-welcome"},403,memberHeaders,"QA-06 inactive volunteer denied");
-await post({action:"create_privacy_request",requestType:"correction"},422,memberHeaders,"QA-05 empty correction denied");
+await post(
+  { action: "rsvp", eventId: publicEvent.id, status: "going" },
+  200,
+  memberHeaders,
+  "QA-04 applicant public RSVP",
+);
+const repeatedRsvp = await post(
+  { action: "rsvp", eventId: publicEvent.id, status: "going" },
+  200,
+  memberHeaders,
+  "QA-04 duplicate RSVP",
+);
+assert.equal(repeatedRsvp.existing, true);
+const applicantState = await get({ scope: "member" }, 200, memberHeaders, "QA-04 applicant RSVP persistence");
+assert.equal(applicantState.hasActiveMembership, false);
+assert.equal(applicantState.rsvps.filter((item) => item.event_id === publicEvent.id).length, 1);
+assert.equal(applicantState.rsvps.find((item) => item.event_id === publicEvent.id).status, "going");
+await post(
+  {
+    action: "submit_suggestion",
+    title: "Applicant idea",
+    description: "Blocked before active membership",
+    category: "Organizim",
+  },
+  403,
+  memberHeaders,
+  "QA-06 inactive suggestion denied",
+);
+await post(
+  { action: "volunteer_interest", opportunityId: "volunteer-welcome" },
+  403,
+  memberHeaders,
+  "QA-06 inactive volunteer denied",
+);
+await post(
+  { action: "create_privacy_request", requestType: "correction" },
+  422,
+  memberHeaders,
+  "QA-05 empty correction denied",
+);
 const correctionDetails = "Telefoni i testimit duhet te korrigjohet: TEST 044000000.";
-const correction = await post({action:"create_privacy_request",requestType:"correction",details:correctionDetails},201,memberHeaders,"QA-05 actionable correction");
-const privacyView = await get({scope:"admin",adminRole:"privacy"},200,adminHeaders,"QA-05 privacy staff details");
-assert.equal(privacyView.privacyRequests.find((item)=>item.id===correction.id).details,correctionDetails);
-const otherMember = await get({scope:"member"},200,{...memberHeaders,"oai-authenticated-user-id":"isolated-other-"+runId},"QA-05 other user isolation");
-assert.ok(!otherMember.privacyRequests.some((item)=>item.id===correction.id));
+const correction = await post(
+  { action: "create_privacy_request", requestType: "correction", details: correctionDetails },
+  201,
+  memberHeaders,
+  "QA-05 actionable correction",
+);
+const privacyView = await get(
+  { scope: "admin", adminRole: "privacy" },
+  200,
+  adminHeaders,
+  "QA-05 privacy staff details",
+);
+assert.equal(
+  privacyView.privacyRequests.find((item) => item.id === correction.id).details,
+  correctionDetails,
+);
+const otherMember = await get(
+  { scope: "member" },
+  200,
+  { ...memberHeaders, "oai-authenticated-user-id": "isolated-other-" + runId },
+  "QA-05 other user isolation",
+);
+assert.ok(!otherMember.privacyRequests.some((item) => item.id === correction.id));
 await post({ ...applicationPayload, codeAccepted: false }, 422, memberHeaders, "incomplete consent rejected");
 const application = await post(applicationPayload, 201, memberHeaders, "complete application accepted");
 assert.equal(application.status, "submitted");
@@ -116,13 +179,18 @@ let memberState = await get({ scope: "member" }, 200, memberHeaders, "submitted 
 assert.equal(memberState.account.reference_number, application.reference);
 assert.equal(memberState.account.status, "submitted");
 assert.deepEqual(memberState.preferences.channels, { email: true, sms: false, phone: false, push: false });
-await post({
-  action: "review_application",
-  actorRole: "coordinator",
-  applicationId: application.id,
-  status: "approved",
-  reason: "Aprovuar nga testi runtime end-to-end.",
-}, 200, adminHeaders, "coordinator approves application");
+await post(
+  {
+    action: "review_application",
+    actorRole: "coordinator",
+    applicationId: application.id,
+    status: "approved",
+    reason: "Aprovuar nga testi runtime end-to-end.",
+  },
+  200,
+  adminHeaders,
+  "coordinator approves application",
+);
 memberState = await get({ scope: "member" }, 200, memberHeaders, "approved member state");
 assert.equal(memberState.account.status, "approved");
 assert.equal(memberState.account.assigned_center_id, "center-prishtina");
@@ -131,23 +199,38 @@ assert.ok(memberState.applicationHistory.some((entry) => entry.to_status === "ap
 
 // Draft events stay hidden. Publishing exposes the members-only event to the
 // approved member and allows a persisted RSVP.
-const event = await post({
-  action: "create_event",
-  actorRole: "coordinator",
-  title: `Runtime event ${tag}`,
-  description: "Ngjarje për verifikimin runtime të publikimit dhe RSVP-së.",
-  location: "Prishtinë",
-  eventDate: Date.now() + 7 * 86_400_000,
-  visibility: "members",
-  targetUnitId: "point-prishtina-dardani",
-  capacity: 10,
-}, 201, adminHeaders, "create event draft");
+const event = await post(
+  {
+    action: "create_event",
+    actorRole: "coordinator",
+    title: `Runtime event ${tag}`,
+    description: "Ngjarje për verifikimin runtime të publikimit dhe RSVP-së.",
+    location: "Prishtinë",
+    eventDate: Date.now() + 7 * 86_400_000,
+    visibility: "members",
+    targetUnitId: "point-prishtina-dardani",
+    capacity: 10,
+  },
+  201,
+  adminHeaders,
+  "create event draft",
+);
 memberState = await get({ scope: "member" }, 200, memberHeaders, "draft event hidden");
 assert.ok(!memberState.events.some((item) => item.id === event.id));
-await post({ action: "publish_event", actorRole: "coordinator", eventId: event.id }, 200, adminHeaders, "publish event");
+await post(
+  { action: "publish_event", actorRole: "coordinator", eventId: event.id },
+  200,
+  adminHeaders,
+  "publish event",
+);
 memberState = await get({ scope: "member" }, 200, memberHeaders, "published event visible");
 assert.ok(memberState.events.some((item) => item.id === event.id));
-const rsvp = await post({ action: "rsvp", eventId: event.id, status: "going" }, 200, memberHeaders, "member RSVP");
+const rsvp = await post(
+  { action: "rsvp", eventId: event.id, status: "going" },
+  200,
+  memberHeaders,
+  "member RSVP",
+);
 assert.equal(rsvp.status, "going");
 memberState = await get({ scope: "member" }, 200, memberHeaders, "RSVP persisted");
 assert.ok(memberState.rsvps.some((item) => item.event_id === event.id && item.status === "going"));
@@ -155,27 +238,62 @@ assert.ok(memberState.rsvps.some((item) => item.event_id === event.id && item.st
 // In-portal communication is an actual persisted delivery scoped to the point.
 // External channels remain provider-free audience tests.
 const notificationTitle = `Runtime point notice ${tag}`;
-const portalCampaign = await post({ action: "test_campaign", actorRole: "coordinator", channel: "inapp", language: "sq", targetUnitId: "point-prishtina-dardani", title: notificationTitle, message: "Ky është njoftim i targetuar për Pikën QA." }, 201, adminHeaders, "deliver point notification");
+const portalCampaign = await post(
+  {
+    action: "test_campaign",
+    actorRole: "coordinator",
+    channel: "inapp",
+    language: "sq",
+    targetUnitId: "point-prishtina-dardani",
+    title: notificationTitle,
+    message: "Ky është njoftim i targetuar për Pikën QA.",
+  },
+  201,
+  adminHeaders,
+  "deliver point notification",
+);
 assert.equal(portalCampaign.status, "portal_delivered");
 assert.ok(portalCampaign.recipientCount >= 1);
 memberState = await get({ scope: "member" }, 200, memberHeaders, "targeted notification persisted");
-assert.ok(memberState.notifications.some((item) => item.title === notificationTitle && item.target_unit_id === "point-prishtina-dardani"));
-const externalCampaign = await post({ action: "test_campaign", actorRole: "coordinator", channel: "email", language: "sq", targetUnitId: "center-prishtina", title: `Runtime email test ${tag}`, message: "Ky është vetëm një test audience pa dërgim të jashtëm." }, 201, adminHeaders, "external campaign remains test only");
+assert.ok(
+  memberState.notifications.some(
+    (item) => item.title === notificationTitle && item.target_unit_id === "point-prishtina-dardani",
+  ),
+);
+const externalCampaign = await post(
+  {
+    action: "test_campaign",
+    actorRole: "coordinator",
+    channel: "email",
+    language: "sq",
+    targetUnitId: "center-prishtina",
+    title: `Runtime email test ${tag}`,
+    message: "Ky është vetëm një test audience pa dërgim të jashtëm.",
+  },
+  201,
+  adminHeaders,
+  "external campaign remains test only",
+);
 assert.equal(externalCampaign.status, "test_created");
 assert.equal(externalCampaign.deliveryPerformed, false);
 
 // The center snapshot must include the newly approved member. One secret ballot
 // succeeds, its receipt persists, and a duplicate is rejected.
-const poll = await post({
-  action: "create_poll",
-  actorRole: "coordinator",
-  title: `Runtime poll ${tag}`,
-  options: ["Po", "Jo"],
-  ballotType: "secret",
-  audience: "center",
-  resultVisibility: "after_close",
-  durationDays: 3,
-}, 201, adminHeaders, "create center poll");
+const poll = await post(
+  {
+    action: "create_poll",
+    actorRole: "coordinator",
+    title: `Runtime poll ${tag}`,
+    options: ["Po", "Jo"],
+    ballotType: "secret",
+    audience: "center",
+    resultVisibility: "after_close",
+    durationDays: 3,
+  },
+  201,
+  adminHeaders,
+  "create center poll",
+);
 assert.equal(poll.audience, "center");
 assert.ok(Number(poll.eligibilityCount) >= 1);
 assert.ok(Number(poll.eligibilityFrozenAt) > 0);
@@ -188,22 +306,85 @@ const lateHeaders = {
   "oai-authenticated-user-id": `runtime-late-${lateRunId}`,
   "oai-authenticated-user-email": `late-${lateRunId}@runtime.example.com`,
 };
-const lateApplication = await post({ ...applicationPayload, firstName: "Late", lastName: `Tester-${tag.slice(0, 6)}`, personalNumber: `TEST-LATE-${tag}` }, 201, lateHeaders, "late application accepted");
-await post({ action: "review_application", actorRole: "coordinator", applicationId: lateApplication.id, status: "approved", reason: "Aprovuar pas hapjes për kontrollin e snapshot-it." }, 200, adminHeaders, "late application approved");
-const lateVotingState = await get({ scope: "voting" }, 200, lateHeaders, "late member excluded from frozen electorate");
+const lateApplication = await post(
+  {
+    ...applicationPayload,
+    firstName: "Late",
+    lastName: `Tester-${tag.slice(0, 6)}`,
+    personalNumber: `TEST-LATE-${tag}`,
+  },
+  201,
+  lateHeaders,
+  "late application accepted",
+);
+await post(
+  {
+    action: "review_application",
+    actorRole: "coordinator",
+    applicationId: lateApplication.id,
+    status: "approved",
+    reason: "Aprovuar pas hapjes për kontrollin e snapshot-it.",
+  },
+  200,
+  adminHeaders,
+  "late application approved",
+);
+const lateVotingState = await get(
+  { scope: "voting" },
+  200,
+  lateHeaders,
+  "late member excluded from frozen electorate",
+);
 assert.ok(!lateVotingState.polls.some((item) => item.id === poll.id));
 let votingState = await get({ scope: "voting" }, 200, memberHeaders, "eligible voting state");
 const votingPoll = votingState.polls.find((item) => item.id === poll.id);
 const votingOption = votingState.pollOptions.find((item) => item.poll_id === poll.id);
 assert.ok(votingPoll, "approved center member should be eligible for the poll");
 assert.ok(votingOption, "eligible member should receive poll options");
-await post({ action: "review_application", actorRole: "coordinator", applicationId: application.id, status: "suspended", reason: "Pezullim QA për kontrollin e të drejtës së votës." }, 200, adminHeaders, "suspend eligible member");
-await post({ action: "vote", pollId: poll.id, optionId: votingOption.id }, 403, memberHeaders, "suspended member cannot cast frozen eligibility");
-await post({ action: "review_application", actorRole: "coordinator", applicationId: application.id, status: "approved", reason: "Riaktivizim QA i anëtarit të listës së ngrirë." }, 200, adminHeaders, "reactivate existing eligible member");
-const ballot = await post({ action: "vote", pollId: poll.id, optionId: votingOption.id }, 201, memberHeaders, "cast secret ballot");
+await post(
+  {
+    action: "review_application",
+    actorRole: "coordinator",
+    applicationId: application.id,
+    status: "suspended",
+    reason: "Pezullim QA për kontrollin e të drejtës së votës.",
+  },
+  200,
+  adminHeaders,
+  "suspend eligible member",
+);
+await post(
+  { action: "vote", pollId: poll.id, optionId: votingOption.id },
+  403,
+  memberHeaders,
+  "suspended member cannot cast frozen eligibility",
+);
+await post(
+  {
+    action: "review_application",
+    actorRole: "coordinator",
+    applicationId: application.id,
+    status: "approved",
+    reason: "Riaktivizim QA i anëtarit të listës së ngrirë.",
+  },
+  200,
+  adminHeaders,
+  "reactivate existing eligible member",
+);
+const ballot = await post(
+  { action: "vote", pollId: poll.id, optionId: votingOption.id },
+  201,
+  memberHeaders,
+  "cast secret ballot",
+);
 assert.equal(ballot.secretBallot, true);
 assert.match(ballot.receipt, /^RECEIPT-/);
-await post({ action: "vote", pollId: poll.id, optionId: votingOption.id }, 409, memberHeaders, "duplicate ballot rejected");
+await post(
+  { action: "vote", pollId: poll.id, optionId: votingOption.id },
+  409,
+  memberHeaders,
+  "duplicate ballot rejected",
+);
 votingState = await get({ scope: "voting" }, 200, memberHeaders, "voting receipt persisted");
 const votedPoll = votingState.polls.find((item) => item.id === poll.id);
 assert.equal(votedPoll.has_voted, 1);
@@ -211,65 +392,138 @@ assert.equal(votedPoll.receipt, ballot.receipt);
 assert.equal(votedPoll.results_available, 0);
 
 // Contributions are capped cumulatively per account and UTC calendar year.
-const contributionA = await post({ action: "simulate_contribution", amount: 12, cadence: "monthly" }, 201, memberHeaders, "first contribution");
-const contributionB = await post({ action: "simulate_contribution", amount: 1988, cadence: "one_time" }, 201, memberHeaders, "reach annual contribution cap");
-await post({ action: "simulate_contribution", amount: 1, cadence: "one_time" }, 409, memberHeaders, "annual contribution cap enforced");
+const contributionA = await post(
+  { action: "simulate_contribution", amount: 12, cadence: "monthly" },
+  201,
+  memberHeaders,
+  "first contribution",
+);
+const contributionB = await post(
+  { action: "simulate_contribution", amount: 1988, cadence: "one_time" },
+  201,
+  memberHeaders,
+  "reach annual contribution cap",
+);
+await post(
+  { action: "simulate_contribution", amount: 1, cadence: "one_time" },
+  409,
+  memberHeaders,
+  "annual contribution cap enforced",
+);
 memberState = await get({ scope: "member" }, 200, memberHeaders, "contribution total persisted");
 assert.equal(memberState.annualContributionTotalCents, 200_000);
 assert.ok(memberState.contributions.some((item) => item.id === contributionA.id));
 assert.ok(memberState.contributions.some((item) => item.id === contributionB.id));
-const privacyRequest = await post({ action: "create_privacy_request", requestType: "export" }, 201, memberHeaders, "create privacy request");
+const privacyRequest = await post(
+  { action: "create_privacy_request", requestType: "export" },
+  201,
+  memberHeaders,
+  "create privacy request",
+);
 await post({ action: "enable_mfa" }, 409, memberHeaders, "unconfigured MFA cannot claim protection");
 
 // CMS versions are immutable and geographically scoped. The local coordinator
 // can publish to Prishtina, but cannot push that content onto the national
 // public surface or another center.
 const cmsTitle = `Runtime CMS ${tag}`;
-const draft = await post({
-  action: "create_content_draft",
-  actorRole: "coordinator",
-  title: cmsTitle,
-  language: "sq",
-  surface: "public",
-  targetUnitId: "center-prishtina",
-  content: "Versioni i parë i përmbajtjes publike runtime.",
-}, 201, adminHeaders, "create CMS draft");
+const draft = await post(
+  {
+    action: "create_content_draft",
+    actorRole: "coordinator",
+    title: cmsTitle,
+    language: "sq",
+    surface: "public",
+    targetUnitId: "center-prishtina",
+    content: "Versioni i parë i përmbajtjes publike runtime.",
+  },
+  201,
+  adminHeaders,
+  "create CMS draft",
+);
 assert.equal(draft.item.version, 1);
-const cmsVersion = await post({
-  action: "create_content_version",
-  actorRole: "coordinator",
-  contentId: draft.item.id,
-  title: `${cmsTitle} v2`,
-  surface: "public",
-  content: "Versioni i dytë dhe i publikuar i përmbajtjes runtime.",
-}, 200, adminHeaders, "create CMS version");
+const cmsVersion = await post(
+  {
+    action: "create_content_version",
+    actorRole: "coordinator",
+    contentId: draft.item.id,
+    title: `${cmsTitle} v2`,
+    surface: "public",
+    content: "Versioni i dytë dhe i publikuar i përmbajtjes runtime.",
+  },
+  200,
+  adminHeaders,
+  "create CMS version",
+);
 assert.equal(cmsVersion.version, 2);
-await post({ action: "publish_content", actorRole: "coordinator", contentId: draft.item.id }, 200, adminHeaders, "publish CMS version");
+await post(
+  { action: "publish_content", actorRole: "coordinator", contentId: draft.item.id },
+  200,
+  adminHeaders,
+  "publish CMS version",
+);
 const publicState = await get({ scope: "public" }, 200, undefined, "public CMS read");
 const publishedContent = publicState.content.find((item) => item.id === draft.item.id);
 assert.equal(publishedContent, undefined, "center content must not leak onto the national public surface");
-memberState = await get({ scope: "member" }, 200, memberHeaders, "center CMS content visible to matching member");
+memberState = await get(
+  { scope: "member" },
+  200,
+  memberHeaders,
+  "center CMS content visible to matching member",
+);
 const memberContent = memberState.content.find((item) => item.id === draft.item.id);
 assert.ok(memberContent, "published center content should be visible to the matching member");
 assert.equal(memberContent.title, `${cmsTitle} v2`);
-await post({ action: "create_content_draft", actorRole: "coordinator", title: `Cross-center ${tag}`, language: "sq", surface: "member", targetUnitId: "center-prizren", content: "Ky draft duhet të refuzohet jashtë fushës së koordinatorit." }, 403, adminHeaders, "cross-center CMS creation denied");
+await post(
+  {
+    action: "create_content_draft",
+    actorRole: "coordinator",
+    title: `Cross-center ${tag}`,
+    language: "sq",
+    surface: "member",
+    targetUnitId: "center-prizren",
+    content: "Ky draft duhet të refuzohet jashtë fushës së koordinatorit.",
+  },
+  403,
+  adminHeaders,
+  "cross-center CMS creation denied",
+);
 
 // Run projection assertions after creating data so empty arrays demonstrate
 // role separation rather than an empty database.
-const coordinator = await get({ scope: "admin", adminRole: "coordinator", limit: "100", memberLimit: "100" }, 200, adminHeaders, "coordinator projection");
-assert.deepEqual(coordinator.access, { role: "coordinator", scope: "centers", centerIds: ["center-prishtina"] });
+const coordinator = await get(
+  { scope: "admin", adminRole: "coordinator", limit: "100", memberLimit: "100" },
+  200,
+  adminHeaders,
+  "coordinator projection",
+);
+assert.deepEqual(coordinator.access, {
+  role: "coordinator",
+  scope: "centers",
+  centerIds: ["center-prishtina"],
+});
 assert.ok(coordinator.applications.some((item) => item.id === application.id));
-  assert.ok(coordinator.members.some((item) => item.application_id === application.id && item.status === "active"));
+assert.ok(
+  coordinator.members.some((item) => item.application_id === application.id && item.status === "active"),
+);
 assert.ok(coordinator.applications.every((item) => item.assigned_center_id === "center-prishtina"));
-  assert.ok(coordinator.members.every((item) => item.local_center_id === "center-prishtina"));
-  assert.ok(coordinator.organizationUnits.some((item) => item.id === "point-prishtina-dardani"));
+assert.ok(coordinator.members.every((item) => item.local_center_id === "center-prishtina"));
+assert.ok(coordinator.organizationUnits.some((item) => item.id === "point-prishtina-dardani"));
 assert.ok(coordinator.adminEvents.some((item) => item.id === event.id && item.status === "published"));
 assertEmpty(coordinator.contributions, "coordinator contributions");
 assertEmpty(coordinator.privacyRequests, "coordinator privacy requests");
 assert.equal(coordinator.financeSummary, null);
 
 const finance = await get({ scope: "admin", adminRole: "finance" }, 200, adminHeaders, "finance projection");
-for (const [label, value] of [["applications", finance.applications], ["members", finance.members], ["suggestions", finance.suggestions], ["privacy requests", finance.privacyRequests], ["events", finance.adminEvents], ["data operations", finance.dataOperations], ["activation requests", finance.activationRequests]]) assertEmpty(value, `finance ${label}`);
+for (const [label, value] of [
+  ["applications", finance.applications],
+  ["members", finance.members],
+  ["suggestions", finance.suggestions],
+  ["privacy requests", finance.privacyRequests],
+  ["events", finance.adminEvents],
+  ["data operations", finance.dataOperations],
+  ["activation requests", finance.activationRequests],
+])
+  assertEmpty(value, `finance ${label}`);
 assert.equal(finance.capacity, null);
 assert.equal(finance.population, null);
 assert.ok(finance.financeSummary && Number(finance.financeSummary.amount_cents) >= 200_000);
@@ -277,65 +531,168 @@ assert.ok(finance.contributions.some((item) => item.id === contributionA.id));
 assert.ok(finance.contributions.some((item) => item.id === contributionB.id));
 
 const privacy = await get({ scope: "admin", adminRole: "privacy" }, 200, adminHeaders, "privacy projection");
-for (const [label, value] of [["applications", privacy.applications], ["members", privacy.members], ["suggestions", privacy.suggestions], ["contributions", privacy.contributions], ["events", privacy.adminEvents], ["data operations", privacy.dataOperations], ["activation requests", privacy.activationRequests]]) assertEmpty(value, `privacy ${label}`);
+for (const [label, value] of [
+  ["applications", privacy.applications],
+  ["members", privacy.members],
+  ["suggestions", privacy.suggestions],
+  ["contributions", privacy.contributions],
+  ["events", privacy.adminEvents],
+  ["data operations", privacy.dataOperations],
+  ["activation requests", privacy.activationRequests],
+])
+  assertEmpty(value, `privacy ${label}`);
 assert.equal(privacy.capacity, null);
 assert.equal(privacy.population, null);
 assert.equal(privacy.financeSummary, null);
 assert.ok(privacy.privacyRequests.some((item) => item.id === privacyRequest.id));
 
-const auditor = await get({ scope: "admin", adminRole: "auditor", limit: "100", memberLimit: "100" }, 200, adminHeaders, "auditor projection");
+const auditor = await get(
+  { scope: "admin", adminRole: "auditor", limit: "100", memberLimit: "100" },
+  200,
+  adminHeaders,
+  "auditor projection",
+);
 assert.deepEqual(auditor.access, { role: "auditor", scope: "national", centerIds: [] });
 assert.ok(auditor.applications.some((item) => item.id === application.id));
 assert.ok(auditor.members.some((item) => item.application_id === application.id));
 assert.ok(auditor.contributions.some((item) => item.id === contributionA.id));
 assert.ok(auditor.privacyRequests.some((item) => item.id === privacyRequest.id));
-assert.ok(auditor.audits.some((item) => item.action === "application.reviewed" && item.target_id === application.id));
+assert.ok(
+  auditor.audits.some((item) => item.action === "application.reviewed" && item.target_id === application.id),
+);
 
-const cmsState = await get({ scope: "cms", adminRole: "coordinator" }, 200, adminHeaders, "coordinator CMS read");
-assert.ok(cmsState.contentItems.every((item) => item.target_unit_id === "center-prishtina" || item.target_unit_id.startsWith("point-prishtina-")));
+const cmsState = await get(
+  { scope: "cms", adminRole: "coordinator" },
+  200,
+  adminHeaders,
+  "coordinator CMS read",
+);
+assert.ok(
+  cmsState.contentItems.every(
+    (item) =>
+      item.target_unit_id === "center-prishtina" || item.target_unit_id.startsWith("point-prishtina-"),
+  ),
+);
 await get({ scope: "cms", adminRole: "finance" }, 403, adminHeaders, "finance CMS read denied");
-await get({ scope: "voting", view: "admin", adminRole: "coordinator" }, 200, adminHeaders, "coordinator voting read");
-await get({ scope: "voting", view: "admin", adminRole: "finance" }, 403, adminHeaders, "finance voting read denied");
+await get(
+  { scope: "voting", view: "admin", adminRole: "coordinator" },
+  200,
+  adminHeaders,
+  "coordinator voting read",
+);
+await get(
+  { scope: "voting", view: "admin", adminRole: "finance" },
+  403,
+  adminHeaders,
+  "finance voting read denied",
+);
 
-console.log(JSON.stringify({
-  ok: true,
-  base,
-  application: application.reference,
-  event: event.id,
-  poll: poll.id,
-  receipt: ballot.receipt,
-  cms: draft.item.id,
-  annualContributionTotalCents: memberState.annualContributionTotalCents,
-  privacyRequest: privacyRequest.reference,
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      ok: true,
+      base,
+      application: application.reference,
+      event: event.id,
+      poll: poll.id,
+      receipt: ballot.receipt,
+      cms: draft.item.id,
+      annualContributionTotalCents: memberState.annualContributionTotalCents,
+      privacyRequest: privacyRequest.reference,
+    },
+    null,
+    2,
+  ),
+);
 // QA-08 the export is bound to the exact downloaded bytes, not just a generic audit event.
-const auditedExport = await post({action:"generate_export",adminRole:"finance",exportType:"accounting"},200,adminHeaders,"QA-08 audited export");
-assert.equal(auditedExport.sha256,createHash("sha256").update("\uFEFF"+auditedExport.content).digest("hex"));
-const financeAudit = await get({scope:"admin",adminRole:"finance"},200,adminHeaders,"QA-08 export audit linkage");
-const linkedAudit = financeAudit.audits.find((item)=>item.target_id===auditedExport.exportId);
+const auditedExport = await post(
+  { action: "generate_export", adminRole: "finance", exportType: "accounting" },
+  200,
+  adminHeaders,
+  "QA-08 audited export",
+);
+assert.equal(
+  auditedExport.sha256,
+  createHash("sha256")
+    .update("\uFEFF" + auditedExport.content)
+    .digest("hex"),
+);
+const financeAudit = await get(
+  { scope: "admin", adminRole: "finance" },
+  200,
+  adminHeaders,
+  "QA-08 export audit linkage",
+);
+const linkedAudit = financeAudit.audits.find((item) => item.target_id === auditedExport.exportId);
 assert.ok(linkedAudit);
-assert.equal(JSON.parse(linkedAudit.safe_metadata_json).filename,auditedExport.filename);
-assert.equal(JSON.parse(linkedAudit.safe_metadata_json).sha256,auditedExport.sha256);
-console.log(JSON.stringify({auditFollowup:true,applicantRsvp:true,correctionDetails:true,negativeEligibility:true,exportHash:true}));
+assert.equal(JSON.parse(linkedAudit.safe_metadata_json).filename, auditedExport.filename);
+assert.equal(JSON.parse(linkedAudit.safe_metadata_json).sha256, auditedExport.sha256);
+console.log(
+  JSON.stringify({
+    auditFollowup: true,
+    applicantRsvp: true,
+    correctionDetails: true,
+    negativeEligibility: true,
+    exportHash: true,
+  }),
+);
 
 // Regression report 2026-09-13: protected document, explicit language fallback,
 // current audit entries and application entry guard, using isolated fixture data.
-const receiptDownload = await fetch(`${base}/api/contribution-receipt?id=${contributionA.id}`,{headers:memberHeaders});
-assert.equal(receiptDownload.status,200);
-assert.match(receiptDownload.headers.get("content-disposition"),/^attachment;/);
-assert.match(await receiptDownload.text(),/Asnjë pagesë reale nuk u krye/);
-assert.equal((await fetch(`${base}/api/contribution-receipt?id=${contributionA.id}`,{headers:adminHeaders})).status,404,"another account cannot download member receipt");
-const receiptPage=await fetch(`${base}/portal/receipt?id=${contributionA.id}`,{headers:memberHeaders});
-assert.equal(receiptPage.status,200);assert.match(await receiptPage.text(),/Regjistri i kontributit/);
-const applyPage=await fetch(`${base}/apliko`,{headers:memberHeaders});
-assert.match(await applyPage.text(),/Hap aplikimin ekzistues/);
-await get({scope:"audit",adminRole:"auditor"},403,memberHeaders,"member audit access denied");
-const auditFresh=await get({scope:"audit",adminRole:"finance",query:auditedExport.exportId},200,adminHeaders,"fresh export audit");
-assert.equal(auditFresh.scope,"own");assert.ok(auditFresh.entries.some(item=>item.target_id===auditedExport.exportId));
-const allAudit=await get({scope:"audit",adminRole:"auditor"},200,adminHeaders,"auditor global log");
-assert.equal(allAudit.scope,"all");assert.ok(allAudit.entries.length<=50);
-if(allAudit.nextCursor){const next=await get({scope:"audit",adminRole:"auditor",cursor:allAudit.nextCursor},200,adminHeaders,"audit cursor page");assert.ok(next.entries.every(item=>!allAudit.entries.some(old=>old.id===item.id)));}
-const fallback=await get({scope:"public",language:"sr"},200,{},"public controlled language fallback");
-assert.equal(fallback.contentLanguage.resolved,"sq");assert.equal(fallback.contentLanguage.fallback,true);
-assert.ok(fallback.content.every(item=>item.language==="sq"));
-console.log(JSON.stringify({regressionV28:true,receiptOwnership:true,receiptAttachment:true,receiptPage:true,applicationGuard:true,auditFreshness:true,languageFallback:true}));
+const receiptDownload = await fetch(`${base}/api/contribution-receipt?id=${contributionA.id}`, {
+  headers: memberHeaders,
+});
+assert.equal(receiptDownload.status, 200);
+assert.match(receiptDownload.headers.get("content-disposition"), /^attachment;/);
+assert.match(await receiptDownload.text(), /Asnjë pagesë reale nuk u krye/);
+assert.equal(
+  (await fetch(`${base}/api/contribution-receipt?id=${contributionA.id}`, { headers: adminHeaders })).status,
+  404,
+  "another account cannot download member receipt",
+);
+const receiptPage = await fetch(`${base}/portal/receipt?id=${contributionA.id}`, { headers: memberHeaders });
+assert.equal(receiptPage.status, 200);
+assert.match(await receiptPage.text(), /Regjistri i kontributit/);
+const applyPage = await fetch(`${base}/apliko`, { headers: memberHeaders });
+assert.match(await applyPage.text(), /Hap aplikimin ekzistues/);
+await get({ scope: "audit", adminRole: "auditor" }, 403, memberHeaders, "member audit access denied");
+const auditFresh = await get(
+  { scope: "audit", adminRole: "finance", query: auditedExport.exportId },
+  200,
+  adminHeaders,
+  "fresh export audit",
+);
+assert.equal(auditFresh.scope, "own");
+assert.ok(auditFresh.entries.some((item) => item.target_id === auditedExport.exportId));
+const allAudit = await get({ scope: "audit", adminRole: "auditor" }, 200, adminHeaders, "auditor global log");
+assert.equal(allAudit.scope, "all");
+assert.ok(allAudit.entries.length <= 50);
+if (allAudit.nextCursor) {
+  const next = await get(
+    { scope: "audit", adminRole: "auditor", cursor: allAudit.nextCursor },
+    200,
+    adminHeaders,
+    "audit cursor page",
+  );
+  assert.ok(next.entries.every((item) => !allAudit.entries.some((old) => old.id === item.id)));
+}
+const fallback = await get(
+  { scope: "public", language: "sr" },
+  200,
+  {},
+  "public controlled language fallback",
+);
+assert.equal(fallback.contentLanguage.resolved, "sq");
+assert.equal(fallback.contentLanguage.fallback, true);
+assert.ok(fallback.content.every((item) => item.language === "sq"));
+console.log(
+  JSON.stringify({
+    regressionV28: true,
+    receiptOwnership: true,
+    receiptAttachment: true,
+    receiptPage: true,
+    applicationGuard: true,
+    auditFreshness: true,
+    languageFallback: true,
+  }),
+);

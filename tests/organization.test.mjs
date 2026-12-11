@@ -6,11 +6,16 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("organizational hierarchy scopes enrollment, events, and portal notifications", async () => {
   const [organization, runtime, api, application, admin, portal, shell] = await Promise.all([
-    read("lib/organization.ts"), read("lib/demo-db.ts"), read("app/api/demo/route.ts"),
-    read("app/apliko/ApplicationWizard.tsx"), read("app/admin/AdminClient.tsx"),
-    read("app/portal/PortalClient.tsx"), read("app/components/ProductShell.tsx"),
+    read("lib/organization.ts"),
+    read("lib/demo-db.ts"),
+    read("app/api/demo/route.ts"),
+    read("app/apliko/ApplicationWizard.tsx"),
+    read("app/admin/AdminClient.tsx"),
+    read("app/portal/PortalClient.tsx"),
+    read("app/components/ProductShell.tsx"),
   ]);
-  for (const level of ["national", "center", "point"]) assert.match(organization, new RegExp(`type: "${level}"`));
+  for (const level of ["national", "center", "point"])
+    assert.match(organization, new RegExp(`type: "${level}"`));
   assert.match(runtime, /demo_organization_units/);
   assert.match(runtime, /assigned_point_id/);
   assert.match(runtime, /local_point_id/);

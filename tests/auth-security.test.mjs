@@ -63,7 +63,10 @@ test("registration and login abuse controls execute atomically before expensive 
   assert.match(auth, /MAX_REGISTRATIONS_PER_CLIENT/);
   assert.match(auth, /MAX_REGISTRATIONS_GLOBAL/);
   assert.match(auth, /MAX_QA_ACCOUNTS/);
-  assert.ok(auth.indexOf("reserveRegistrationCapacity(input.clientMarker") < auth.indexOf("derivePasswordHash(input.password"));
+  assert.ok(
+    auth.indexOf("reserveRegistrationCapacity(input.clientMarker") <
+      auth.indexOf("derivePasswordHash(input.password"),
+  );
   assert.match(auth, /ON CONFLICT\(auth_key\) DO UPDATE SET[\s\S]*demo_auth_rate_limits\.attempts \+ 1/);
 });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { compact } from "./support/source.mjs";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -34,9 +35,9 @@ test("mobile navigation, reduced motion, and visible focus states are defined", 
   assert.match(mobile, /min-height:\s*48px/);
   assert.match(mobile, /font-size:\s*16px/);
   const experience = await read("app/experience.css");
-  assert.match(experience, /\.password-field\{grid-template-columns:minmax\(0,1fr\) auto\}/);
-  assert.match(experience, /\.password-field input\{width:100%;min-width:0\}/);
-  assert.match(experience, /\.hostinger-auth-form\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(compact(experience), /\.password-field\{grid-template-columns:minmax\(0,1fr\)auto;?\}/);
+  assert.match(compact(experience), /\.password-fieldinput\{width:100%;min-width:0;?\}/);
+  assert.match(compact(experience), /\.hostinger-auth-form\{grid-template-columns:minmax\(0,1fr\);?\}/);
 });
 
 test("landing enrollment starts empty and carries only QA prefill into account creation", async () => {
@@ -109,7 +110,15 @@ test("administrator writes are permission checked on both UI and API", async () 
 
 test("member workflows rehydrate stored state and expose real controls", async () => {
   const portal = await read("app/portal/PortalClient.tsx");
-  for (const record of ["rsvps", "suggestions", "contributions", "notifications", "volunteerInterests", "privacyRequests", "preferences"]) {
+  for (const record of [
+    "rsvps",
+    "suggestions",
+    "contributions",
+    "notifications",
+    "volunteerInterests",
+    "privacyRequests",
+    "preferences",
+  ]) {
     assert.match(portal, new RegExp(record));
   }
   assert.match(portal, /downloadText/);
@@ -200,9 +209,9 @@ test("public entry points open the correct enrollment, member, and admin journey
     read("app/login/page.tsx"),
     read("app/components/LogoutControl.tsx"),
   ]);
-  assert.match(chrome, /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
-  assert.match(chrome, /href="\/login\?return_to=\/portal">Portali/);
-  assert.match(chrome, /href="\/login\?mode=admin&return_to=\/admin">Admin/);
+  assert.match(compact(chrome), /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
+  assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Portali/);
+  assert.match(compact(chrome), /href="\/login\?mode=admin&return_to=\/admin">Admin/);
   assert.match(mobile, /Apliko \/ krijo llogari/);
   assert.match(mobile, /Portali i anëtarit/);
   assert.match(auth, /safeReturnTo\.startsWith\("\/apliko"\)/);
@@ -220,7 +229,8 @@ test("submitted application identity persists and status flows from CRM back to 
   ]);
   assert.match(runtime, /demo_application_profiles/);
   assert.match(runtime, /demo_application_status_history/);
-  for (const field of ["firstName", "lastName", "birthDate", "municipality", "phone", "personalNumber"]) assert.match(api, new RegExp(field));
+  for (const field of ["firstName", "lastName", "birthDate", "municipality", "phone", "personalNumber"])
+    assert.match(api, new RegExp(field));
   assert.match(api, /applicationHistory/);
   assert.match(portal, /account\.reference_number/);
   assert.match(portal, /application-tracker/);
@@ -242,7 +252,7 @@ test("admin member registry and audit screen use durable database records", asyn
   assert.match(api, /memberPage:/);
   assert.match(api, /INSERT INTO demo_members/);
   assert.doesNotMatch(admin, /const rows = \[\["VV-DEMO-02481"/);
-  assert.match(admin, /function Members\(\{ rows, page, onLoad \}/);
+  assert.match(compact(admin), /functionMembers\(\{rows,page,onLoad,?\}/);
   assert.match(admin, /<AuditLog role=\{role\}/);
   const audit = await read("app/admin/AuditLog.tsx");
   assert.match(audit, /scope: "audit"/);
@@ -264,14 +274,14 @@ test("enrollment is a six-part visual journey with rewarding and mobile-specific
   assert.match(wizard, /JourneyPreview/);
   assert.match(desktop, /Enrollment journey v23/);
   assert.match(desktop, /journey-preview-6/);
-  assert.match(desktop, /prefers-reduced-motion:reduce/);
+  assert.match(compact(desktop), /prefers-reduced-motion:reduce/);
   assert.match(mobile, /intentional tablet and mobile composition/);
   assert.match(mobile, /flow-progress-mobile ol/);
 });
 
 test("continuing cannot submit the wizard before explicit final review", async () => {
   const wizard = await read("app/apliko/ApplicationWizard.tsx");
-  assert.match(wizard, /event\.preventDefault\(\); next\(\);/);
+  assert.match(compact(wizard), /event\.preventDefault\(\);next\(\);/);
   assert.match(wizard, /Dorëzo aplikimin/);
   assert.match(wizard, /errorRef/);
 });

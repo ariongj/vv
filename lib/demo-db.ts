@@ -23,13 +23,15 @@ let demoInitialization: Promise<Awaited<ReturnType<typeof initializeDemoTables>>
 
 export function ensureDemoTables() {
   if (!demoInitialization) {
-    demoInitialization = initializeDemoTables().then(async (db) => {
-      await seedQaActivity(db, DEMO_CENTERS);
-      return db;
-    }).catch((error) => {
-      demoInitialization = null;
-      throw error;
-    });
+    demoInitialization = initializeDemoTables()
+      .then(async (db) => {
+        await seedQaActivity(db, DEMO_CENTERS);
+        return db;
+      })
+      .catch((error) => {
+        demoInitialization = null;
+        throw error;
+      });
   }
   return demoInitialization;
 }
@@ -207,39 +209,101 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
       expires_at INTEGER NOT NULL, revoked_at INTEGER, created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     )`),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_applications_status_submitted ON demo_membership_applications(status, submitted_at DESC, id DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_applications_submitted ON demo_membership_applications(submitted_at DESC, id DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_applications_center_status_submitted ON demo_membership_applications(assigned_center_id, status, submitted_at DESC)"),
-    db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_application_profiles_auth_user ON demo_application_profiles(auth_user_id)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_application_history_application_created ON demo_application_status_history(application_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_status_updated ON demo_members(status, updated_at DESC, id DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_center_status_updated ON demo_members(local_center_id, status, updated_at DESC, id DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_updated ON demo_members(updated_at DESC, id DESC)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_applications_status_submitted ON demo_membership_applications(status, submitted_at DESC, id DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_applications_submitted ON demo_membership_applications(submitted_at DESC, id DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_applications_center_status_submitted ON demo_membership_applications(assigned_center_id, status, submitted_at DESC)",
+    ),
+    db.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_application_profiles_auth_user ON demo_application_profiles(auth_user_id)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_application_history_application_created ON demo_application_status_history(application_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_status_updated ON demo_members(status, updated_at DESC, id DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_center_status_updated ON demo_members(local_center_id, status, updated_at DESC, id DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_updated ON demo_members(updated_at DESC, id DESC)",
+    ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_number ON demo_members(membership_number)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_first_name ON demo_members(first_name COLLATE NOCASE)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_last_name ON demo_members(last_name COLLATE NOCASE)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_activations_created ON demo_activation_requests(created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_account_links_user ON demo_member_account_links(user_id, status)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_suggestions_user_created ON demo_suggestions(user_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_suggestions_status_updated ON demo_suggestions(status, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_suggestions_center_updated ON demo_suggestions(local_center_id, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_rsvps_user_updated ON demo_rsvps(user_id, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_rsvps_event_status_created ON demo_rsvps(event_id, status, created_at, id)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_contributions_user_created ON demo_contributions(user_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_polls_status_window ON demo_polls(status, opens_at, closes_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_poll_options_poll_position ON demo_poll_options(poll_id, position)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_poll_votes_poll_option ON demo_poll_votes(poll_id, option_id)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_content_status_updated ON demo_content_items(status, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_notifications_user_read_created ON demo_notifications(user_id, read_at, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_privacy_status_due ON demo_privacy_requests(status, due_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_data_operations_status_updated ON demo_data_operations(status, updated_at DESC)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_first_name ON demo_members(first_name COLLATE NOCASE)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_last_name ON demo_members(last_name COLLATE NOCASE)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_activations_created ON demo_activation_requests(created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_account_links_user ON demo_member_account_links(user_id, status)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_suggestions_user_created ON demo_suggestions(user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_suggestions_status_updated ON demo_suggestions(status, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_suggestions_center_updated ON demo_suggestions(local_center_id, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_rsvps_user_updated ON demo_rsvps(user_id, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_rsvps_event_status_created ON demo_rsvps(event_id, status, created_at, id)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_contributions_user_created ON demo_contributions(user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_polls_status_window ON demo_polls(status, opens_at, closes_at)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_poll_options_poll_position ON demo_poll_options(poll_id, position)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_poll_votes_poll_option ON demo_poll_votes(poll_id, option_id)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_content_status_updated ON demo_content_items(status, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_notifications_user_read_created ON demo_notifications(user_id, read_at, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_privacy_status_due ON demo_privacy_requests(status, due_at)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_data_operations_status_updated ON demo_data_operations(status, updated_at DESC)",
+    ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_audit_created ON demo_audit_logs(created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_audit_target_created ON demo_audit_logs(target_type, target_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_audit_actor_created ON demo_audit_logs(actor_user_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_status_created ON demo_auth_accounts(status, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_created ON demo_auth_accounts(created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_rate_limits_updated ON demo_auth_rate_limits(updated_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_user_expires ON demo_auth_sessions(user_id, expires_at DESC)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_audit_target_created ON demo_audit_logs(target_type, target_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_audit_actor_created ON demo_audit_logs(actor_user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_status_created ON demo_auth_accounts(status, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_created ON demo_auth_accounts(created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_rate_limits_updated ON demo_auth_rate_limits(updated_at)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_user_expires ON demo_auth_sessions(user_id, expires_at DESC)",
+    ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_expires ON demo_auth_sessions(expires_at)"),
     db.prepare("PRAGMA optimize"),
   ]);
@@ -252,88 +316,181 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
   // moment when the seed ran. Matches the runtime migration for existing rows.
   const seedEventTime = Math.floor((now + 23 * 86400000) / 86400000) * 86400000 + 57_600_000;
   await db.batch([
-    ...DEMO_ORGANIZATION_UNITS.map((unit) => db.prepare(`INSERT OR IGNORE INTO demo_organization_units
+    ...DEMO_ORGANIZATION_UNITS.map((unit) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO demo_organization_units
       (id, parent_id, unit_type, name, municipality, demo_only, status, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
-      .bind(unit.id, unit.parentId, unit.type, unit.name, unit.municipality, unit.demoOnly ? 1 : 0, unit.order, now, now)),
-    db.prepare(`INSERT OR IGNORE INTO demo_membership_applications
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+        )
+        .bind(
+          unit.id,
+          unit.parentId,
+          unit.type,
+          unit.name,
+          unit.municipality,
+          unit.demoOnly ? 1 : 0,
+          unit.order,
+          now,
+          now,
+        ),
+    ),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_membership_applications
       (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
-      VALUES ('seed-app-1', 'VV-QA-2026-A81F', 'submitted', 'center-prishtina', 'point-prishtina-dardani', '{"municipality":"Prishtinë","demoOnly":true}', ?, ?, ?)`)
+      VALUES ('seed-app-1', 'VV-QA-2026-A81F', 'submitted', 'center-prishtina', 'point-prishtina-dardani', '{"municipality":"Prishtinë","demoOnly":true}', ?, ?, ?)`,
+      )
       .bind(now - 5400000, now - 5400000, now - 5400000),
-    db.prepare(`INSERT OR IGNORE INTO demo_membership_applications
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_membership_applications
       (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
-      VALUES ('seed-app-2', 'VV-QA-2026-B17C', 'local_review', 'center-prishtina', 'point-prishtina-kodra-e-trimave', '{"municipality":"Prishtinë","demoOnly":true}', ?, ?, ?)`)
+      VALUES ('seed-app-2', 'VV-QA-2026-B17C', 'local_review', 'center-prishtina', 'point-prishtina-kodra-e-trimave', '{"municipality":"Prishtinë","demoOnly":true}', ?, ?, ?)`,
+      )
       .bind(now - 86400000, now - 86400000, now - 86400000),
-    db.prepare(`INSERT OR IGNORE INTO demo_membership_applications
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_membership_applications
       (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
-      VALUES ('seed-app-3', 'VV-QA-2026-C02D', 'additional_information_requested', 'center-fushe-kosove', 'point-fushe-kosove-bresje', '{"municipality":"Fushë Kosovë","demoOnly":true}', ?, ?, ?)`)
+      VALUES ('seed-app-3', 'VV-QA-2026-C02D', 'additional_information_requested', 'center-fushe-kosove', 'point-fushe-kosove-bresje', '{"municipality":"Fushë Kosovë","demoOnly":true}', ?, ?, ?)`,
+      )
       .bind(now - 172800000, now - 172800000, now - 172800000),
-    db.prepare(`INSERT OR IGNORE INTO demo_members
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_members
       (id, application_id, membership_number, first_name, last_name, local_center_id, local_point_id, activation_email, status, joined_at, updated_at)
-      VALUES ('member-seed-1', NULL, 'VV-QA-02481', 'Arta', 'Berisha', 'center-prishtina', 'point-prishtina-dardani', 'arta.berisha@demo.example.com', 'active', ?, ?)`)
+      VALUES ('member-seed-1', NULL, 'VV-QA-02481', 'Arta', 'Berisha', 'center-prishtina', 'point-prishtina-dardani', 'arta.berisha@demo.example.com', 'active', ?, ?)`,
+      )
       .bind(now - 15552000000, now - 86400000),
-    db.prepare(`INSERT OR IGNORE INTO demo_members
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_members
       (id, application_id, membership_number, first_name, last_name, local_center_id, local_point_id, activation_email, status, joined_at, updated_at)
-      VALUES ('member-seed-2', NULL, 'VV-QA-01730', 'Besnik', 'Rexha', 'center-prishtina', 'point-prishtina-kodra-e-trimave', 'besnik.rexha@demo.example.com', 'active', ?, ?)`)
+      VALUES ('member-seed-2', NULL, 'VV-QA-01730', 'Besnik', 'Rexha', 'center-prishtina', 'point-prishtina-kodra-e-trimave', 'besnik.rexha@demo.example.com', 'active', ?, ?)`,
+      )
       .bind(now - 31104000000, now - 172800000),
-    db.prepare(`INSERT OR IGNORE INTO demo_members
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_members
       (id, application_id, membership_number, first_name, last_name, local_center_id, local_point_id, activation_email, status, joined_at, updated_at)
-      VALUES ('member-seed-3', NULL, 'VV-QA-00914', 'Lira', 'Dervishi', 'center-prishtina', 'point-prishtina-hajvali', 'lira.dervishi@demo.example.com', 'suspended', ?, ?)`)
+      VALUES ('member-seed-3', NULL, 'VV-QA-00914', 'Lira', 'Dervishi', 'center-prishtina', 'point-prishtina-hajvali', 'lira.dervishi@demo.example.com', 'suspended', ?, ?)`,
+      )
       .bind(now - 46656000000, now - 259200000),
-    db.prepare(`INSERT OR IGNORE INTO demo_polls (id, title, description, audience_rule_json, ballot_type, result_visibility, allow_abstain, status, opens_at, closes_at, creator_user_id, created_at, updated_at)
-      VALUES ('poll-civic-priority', 'Cili prioritet duhet të trajtohet në konsultimin e radhës?', 'Votim QA për të provuar një konsultim të brendshëm. Nuk është zgjedhje statutore.', '{"audience":"center","centerId":"center-prishtina"}', 'secret', 'after_close', 1, 'open', ?, ?, 'seed-admin', ?, ?)`)
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_polls (id, title, description, audience_rule_json, ballot_type, result_visibility, allow_abstain, status, opens_at, closes_at, creator_user_id, created_at, updated_at)
+      VALUES ('poll-civic-priority', 'Cili prioritet duhet të trajtohet në konsultimin e radhës?', 'Votim QA për të provuar një konsultim të brendshëm. Nuk është zgjedhje statutore.', '{"audience":"center","centerId":"center-prishtina"}', 'secret', 'after_close', 1, 'open', ?, ?, 'seed-admin', ?, ?)`,
+      )
       .bind(now - 86400000, now + 604800000, now, now),
-    db.prepare("INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-1', 'poll-civic-priority', 'Qasshmëria në ngjarje', 1)"),
-    db.prepare("INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-2', 'poll-civic-priority', 'Konsultimet digjitale', 2)"),
-    db.prepare("INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-3', 'poll-civic-priority', 'Aktivitetet e qendrave lokale', 3)"),
-    db.prepare("INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-4', 'poll-civic-priority', 'Abstenoj', 4)"),
-    db.prepare("INSERT OR IGNORE INTO demo_poll_eligibility (id, poll_id, user_id, eligible_at) VALUES ('eligibility-demo-member', 'poll-civic-priority', ?, ?)").bind(DEMO_USER_ID, now),
-    db.prepare("INSERT OR IGNORE INTO demo_content_items (id, title, language, status, version, created_at, updated_at) VALUES ('content-membership-page', 'Faqja e anëtarësimit', 'sq', 'published', 3, ?, ?)").bind(now, now),
-    db.prepare("INSERT OR IGNORE INTO demo_content_items (id, title, language, status, version, created_at, updated_at) VALUES ('content-privacy-notice', 'Njoftimi i privatësisë', 'sq', 'draft', 2, ?, ?)").bind(now, now),
-    db.prepare("INSERT OR IGNORE INTO demo_content_items (id, title, language, status, version, created_at, updated_at) VALUES ('content-contribution-faq', 'FAQ — kontributet vullnetare', 'sq', 'draft', 1, ?, ?)").bind(now, now),
-    db.prepare(`INSERT OR IGNORE INTO demo_suggestions
-      (id, user_id, local_center_id, category, title, body_encrypted, status, private_submission, anonymized_publication_consent, created_at, updated_at)
-      VALUES ('suggestion-demo-1', ?, 'center-prishtina', 'Shërbime lokale', 'Orar i unifikuar për konsultimet lokale', '[DEMO CONTENT REDACTED]', 'in_review', 1, 0, ?, ?)`)
-      .bind(DEMO_USER_ID, now - 172800000, now - 86400000),
-    db.prepare(`INSERT OR IGNORE INTO demo_suggestions
-      (id, user_id, local_center_id, category, title, body_encrypted, status, private_submission, anonymized_publication_consent, created_at, updated_at)
-      VALUES ('suggestion-demo-2', ?, 'center-prishtina', 'Ngjarje', 'Qasje më e mirë për persona me aftësi të kufizuara', '[DEMO CONTENT REDACTED]', 'answered', 0, 1, ?, ?)`)
-      .bind(DEMO_USER_ID, now - 1209600000, now - 1036800000),
-    db.prepare(`INSERT OR IGNORE INTO demo_contributions
-      (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
-      VALUES ('contribution-demo-1', ?, 'QA-2026-0081', 'QA-NO-PAYMENT', 1200, 'EUR', 'recurring', 'voluntary_contribution', 'simulated', 1, NULL, ?, ?)`)
-      .bind(DEMO_USER_ID, now - 1296000000, now - 1296000000),
-    db.prepare(`INSERT OR IGNORE INTO demo_contributions
-      (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
-      VALUES ('contribution-demo-2', ?, 'QA-2026-0069', 'QA-NO-PAYMENT', 1200, 'EUR', 'recurring', 'voluntary_contribution', 'simulated', 1, NULL, ?, ?)`)
-      .bind(DEMO_USER_ID, now - 3888000000, now - 3888000000),
-    db.prepare(`INSERT OR IGNORE INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at)
-      VALUES (?, '{"email":true,"sms":false,"phone":false,"push":true}', 0, ?, ?)`)
-      .bind(DEMO_USER_ID, now, now),
-    db.prepare(`INSERT OR IGNORE INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
-      VALUES ('notification-center-meeting', ?, 'Qendra', 'Takimi mujor i anëtarëve', 'Rendi i ditës është publikuar në hapësirën e ngjarjes.', 'center-prishtina', ?, NULL)`)
+    db.prepare(
+      "INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-1', 'poll-civic-priority', 'Qasshmëria në ngjarje', 1)",
+    ),
+    db.prepare(
+      "INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-2', 'poll-civic-priority', 'Konsultimet digjitale', 2)",
+    ),
+    db.prepare(
+      "INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-3', 'poll-civic-priority', 'Aktivitetet e qendrave lokale', 3)",
+    ),
+    db.prepare(
+      "INSERT OR IGNORE INTO demo_poll_options (id, poll_id, label, position) VALUES ('poll-option-4', 'poll-civic-priority', 'Abstenoj', 4)",
+    ),
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO demo_poll_eligibility (id, poll_id, user_id, eligible_at) VALUES ('eligibility-demo-member', 'poll-civic-priority', ?, ?)",
+      )
       .bind(DEMO_USER_ID, now),
-    db.prepare(`INSERT OR IGNORE INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
-      VALUES ('notification-privacy-sms', ?, 'Privatësi', 'Pëlqimi yt për SMS mbetet i çaktivizuar', 'Asnjë mesazh SMS politik nuk do të dërgohet pa aktivizimin tënd.', 'national', ?, ?)`)
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO demo_content_items (id, title, language, status, version, created_at, updated_at) VALUES ('content-membership-page', 'Faqja e anëtarësimit', 'sq', 'published', 3, ?, ?)",
+      )
+      .bind(now, now),
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO demo_content_items (id, title, language, status, version, created_at, updated_at) VALUES ('content-privacy-notice', 'Njoftimi i privatësisë', 'sq', 'draft', 2, ?, ?)",
+      )
+      .bind(now, now),
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO demo_content_items (id, title, language, status, version, created_at, updated_at) VALUES ('content-contribution-faq', 'FAQ — kontributet vullnetare', 'sq', 'draft', 1, ?, ?)",
+      )
+      .bind(now, now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_suggestions
+      (id, user_id, local_center_id, category, title, body_encrypted, status, private_submission, anonymized_publication_consent, created_at, updated_at)
+      VALUES ('suggestion-demo-1', ?, 'center-prishtina', 'Shërbime lokale', 'Orar i unifikuar për konsultimet lokale', '[DEMO CONTENT REDACTED]', 'in_review', 1, 0, ?, ?)`,
+      )
+      .bind(DEMO_USER_ID, now - 172800000, now - 86400000),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_suggestions
+      (id, user_id, local_center_id, category, title, body_encrypted, status, private_submission, anonymized_publication_consent, created_at, updated_at)
+      VALUES ('suggestion-demo-2', ?, 'center-prishtina', 'Ngjarje', 'Qasje më e mirë për persona me aftësi të kufizuara', '[DEMO CONTENT REDACTED]', 'answered', 0, 1, ?, ?)`,
+      )
+      .bind(DEMO_USER_ID, now - 1209600000, now - 1036800000),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_contributions
+      (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
+      VALUES ('contribution-demo-1', ?, 'QA-2026-0081', 'QA-NO-PAYMENT', 1200, 'EUR', 'recurring', 'voluntary_contribution', 'simulated', 1, NULL, ?, ?)`,
+      )
+      .bind(DEMO_USER_ID, now - 1296000000, now - 1296000000),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_contributions
+      (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
+      VALUES ('contribution-demo-2', ?, 'QA-2026-0069', 'QA-NO-PAYMENT', 1200, 'EUR', 'recurring', 'voluntary_contribution', 'simulated', 1, NULL, ?, ?)`,
+      )
+      .bind(DEMO_USER_ID, now - 3888000000, now - 3888000000),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at)
+      VALUES (?, '{"email":true,"sms":false,"phone":false,"push":true}', 0, ?, ?)`,
+      )
+      .bind(DEMO_USER_ID, now, now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
+      VALUES ('notification-center-meeting', ?, 'Qendra', 'Takimi mujor i anëtarëve', 'Rendi i ditës është publikuar në hapësirën e ngjarjes.', 'center-prishtina', ?, NULL)`,
+      )
+      .bind(DEMO_USER_ID, now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
+      VALUES ('notification-privacy-sms', ?, 'Privatësi', 'Pëlqimi yt për SMS mbetet i çaktivizuar', 'Asnjë mesazh SMS politik nuk do të dërgohet pa aktivizimin tënd.', 'national', ?, ?)`,
+      )
       .bind(DEMO_USER_ID, now - 86400000, now - 43200000),
-    db.prepare(`INSERT OR IGNORE INTO demo_admin_events (id, title, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at)
-      VALUES ('event-admin-forum', 'Forum i hapur me qytetarë', ?, 'public', 100, 'national', 'published', ?, ?)`)
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_admin_events (id, title, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at)
+      VALUES ('event-admin-forum', 'Forum i hapur me qytetarë', ?, 'public', 100, 'national', 'published', ?, ?)`,
+      )
       .bind(seedEventTime, now, now),
-    db.prepare(`INSERT OR IGNORE INTO demo_privacy_requests
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_privacy_requests
       (id, reference_number, user_id, request_type, status, owner_role, due_at, created_at, updated_at)
-      VALUES ('privacy-demo-1', 'PRIV-QA-2026-0814', ?, 'export', 'open', 'privacy', ?, ?, ?)`)
+      VALUES ('privacy-demo-1', 'PRIV-QA-2026-0814', ?, 'export', 'open', 'privacy', ?, ?, ?)`,
+      )
       .bind(DEMO_USER_ID, now + 86400000, now - 3600000, now - 3600000),
-    db.prepare(`INSERT OR IGNORE INTO demo_capacity_configuration
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_capacity_configuration
       (id, target_population, import_batch_size, peak_ballot_sessions, design_status, assumptions_json, created_at, updated_at)
       VALUES ('capacity-national', 400000, 5000, 50000, 'engineering_target',
-      '{"verifiedPopulation":false,"purpose":"capacity_planning","keysetPagination":true,"eligibilitySnapshots":true}', ?, ?)`)
+      '{"verifiedPopulation":false,"purpose":"capacity_planning","keysetPagination":true,"eligibilitySnapshots":true}', ?, ?)`,
+      )
       .bind(now, now),
-    db.prepare(`INSERT OR IGNORE INTO demo_population_counters
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_population_counters
       (id, application_total, application_pending, demo_member_total, last_event_at, updated_at)
       VALUES ('population-national',
       (SELECT COUNT(*) FROM demo_membership_applications),
       (SELECT COUNT(*) FROM demo_membership_applications WHERE status IN ('submitted', 'local_review', 'under_local_review', 'additional_information_requested')),
-      3, ?, ?)`)
+      3, ?, ?)`,
+      )
       .bind(now, now),
   ]);
   await renewDemoMigrationLease(db, migrationOwner);
@@ -360,11 +517,15 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
       FROM demo_membership_applications a
       LEFT JOIN demo_application_profiles p ON p.application_id = a.id
       WHERE a.status = 'approved'`),
-    db.prepare(`UPDATE demo_population_counters SET
+    db
+      .prepare(
+        `UPDATE demo_population_counters SET
       application_total = (SELECT COUNT(*) FROM demo_membership_applications),
       application_pending = (SELECT COUNT(*) FROM demo_membership_applications WHERE status IN ('submitted', 'local_review', 'under_local_review', 'additional_information_requested')),
       demo_member_total = (SELECT COUNT(*) FROM demo_members WHERE status != 'inactive'),
-      updated_at = ? WHERE id = 'population-national'`).bind(now),
+      updated_at = ? WHERE id = 'population-national'`,
+      )
+      .bind(now),
     db.prepare(`INSERT OR IGNORE INTO demo_content_versions
       (id, content_id, version, title, language, surface, body, status, created_at)
       SELECT 'legacy-version-' || id || '-' || version, id, version, title, language, surface,
@@ -381,24 +542,35 @@ async function enterDemoMigrationGate(db: typeof env.DB, ownerToken: string): Pr
       id TEXT PRIMARY KEY, version INTEGER NOT NULL, status TEXT NOT NULL,
       owner_token TEXT, lease_expires_at INTEGER, updated_at INTEGER NOT NULL
     )`),
-    db.prepare(`INSERT OR IGNORE INTO demo_schema_state
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_schema_state
       (id, version, status, owner_token, lease_expires_at, updated_at)
-      VALUES (?, 0, 'ready', NULL, NULL, ?)`)
+      VALUES (?, 0, 'ready', NULL, NULL, ?)`,
+      )
       .bind(DEMO_SCHEMA_STATE_ID, now),
   ]);
 
   for (let poll = 0; poll < DEMO_MIGRATION_MAX_POLLS; poll += 1) {
-    const state = await db.prepare(`SELECT version, status, owner_token, lease_expires_at
-      FROM demo_schema_state WHERE id = ?`).bind(DEMO_SCHEMA_STATE_ID).first<DemoSchemaState>();
+    const state = await db
+      .prepare(
+        `SELECT version, status, owner_token, lease_expires_at
+      FROM demo_schema_state WHERE id = ?`,
+      )
+      .bind(DEMO_SCHEMA_STATE_ID)
+      .first<DemoSchemaState>();
     if (state && state.version >= DEMO_SCHEMA_VERSION) return "ready";
 
     const checkedAt = Date.now();
     const leaseExpired = !state?.lease_expires_at || state.lease_expires_at <= checkedAt;
     if (!state || state.status !== "migrating" || leaseExpired) {
-      const claim = await db.prepare(`UPDATE demo_schema_state SET
+      const claim = await db
+        .prepare(
+          `UPDATE demo_schema_state SET
           status = 'migrating', owner_token = ?, lease_expires_at = ?, updated_at = ?
         WHERE id = ? AND version < ?
-          AND (status != 'migrating' OR lease_expires_at IS NULL OR lease_expires_at <= ?)`)
+          AND (status != 'migrating' OR lease_expires_at IS NULL OR lease_expires_at <= ?)`,
+        )
         .bind(
           ownerToken,
           checkedAt + DEMO_MIGRATION_LEASE_MS,
@@ -406,7 +578,8 @@ async function enterDemoMigrationGate(db: typeof env.DB, ownerToken: string): Pr
           DEMO_SCHEMA_STATE_ID,
           DEMO_SCHEMA_VERSION,
           checkedAt,
-        ).run();
+        )
+        .run();
       if (claim.meta.changes) return "owner";
     }
 
@@ -418,13 +591,19 @@ async function enterDemoMigrationGate(db: typeof env.DB, ownerToken: string): Pr
 
 async function renewDemoMigrationLease(db: typeof env.DB, ownerToken: string) {
   const now = Date.now();
-  const renewal = await db.prepare(`UPDATE demo_schema_state SET lease_expires_at = ?, updated_at = ?
-    WHERE id = ? AND version < ? AND status = 'migrating' AND owner_token = ?`)
-    .bind(now + DEMO_MIGRATION_LEASE_MS, now, DEMO_SCHEMA_STATE_ID, DEMO_SCHEMA_VERSION, ownerToken).run();
+  const renewal = await db
+    .prepare(
+      `UPDATE demo_schema_state SET lease_expires_at = ?, updated_at = ?
+    WHERE id = ? AND version < ? AND status = 'migrating' AND owner_token = ?`,
+    )
+    .bind(now + DEMO_MIGRATION_LEASE_MS, now, DEMO_SCHEMA_STATE_ID, DEMO_SCHEMA_VERSION, ownerToken)
+    .run();
   if (renewal.meta.changes) return;
 
-  const state = await db.prepare("SELECT version FROM demo_schema_state WHERE id = ?")
-    .bind(DEMO_SCHEMA_STATE_ID).first<{ version: number }>();
+  const state = await db
+    .prepare("SELECT version FROM demo_schema_state WHERE id = ?")
+    .bind(DEMO_SCHEMA_STATE_ID)
+    .first<{ version: number }>();
   if (!state || state.version < DEMO_SCHEMA_VERSION) {
     throw new Error("Demo database migration ownership was lost before completion.");
   }
@@ -432,14 +611,20 @@ async function renewDemoMigrationLease(db: typeof env.DB, ownerToken: string) {
 
 async function completeDemoMigration(db: typeof env.DB, ownerToken: string) {
   const now = Date.now();
-  const completion = await db.prepare(`UPDATE demo_schema_state SET
+  const completion = await db
+    .prepare(
+      `UPDATE demo_schema_state SET
       version = ?, status = 'ready', owner_token = NULL, lease_expires_at = NULL, updated_at = ?
-    WHERE id = ? AND version < ? AND status = 'migrating' AND owner_token = ?`)
-    .bind(DEMO_SCHEMA_VERSION, now, DEMO_SCHEMA_STATE_ID, DEMO_SCHEMA_VERSION, ownerToken).run();
+    WHERE id = ? AND version < ? AND status = 'migrating' AND owner_token = ?`,
+    )
+    .bind(DEMO_SCHEMA_VERSION, now, DEMO_SCHEMA_STATE_ID, DEMO_SCHEMA_VERSION, ownerToken)
+    .run();
   if (completion.meta.changes) return;
 
-  const state = await db.prepare("SELECT version FROM demo_schema_state WHERE id = ?")
-    .bind(DEMO_SCHEMA_STATE_ID).first<{ version: number }>();
+  const state = await db
+    .prepare("SELECT version FROM demo_schema_state WHERE id = ?")
+    .bind(DEMO_SCHEMA_STATE_ID)
+    .first<{ version: number }>();
   if (!state || state.version < DEMO_SCHEMA_VERSION) {
     throw new Error("Demo database migration could not be marked complete.");
   }
@@ -447,10 +632,14 @@ async function completeDemoMigration(db: typeof env.DB, ownerToken: string) {
 
 async function releaseFailedDemoMigration(db: typeof env.DB, ownerToken: string) {
   try {
-    await db.prepare(`UPDATE demo_schema_state SET
+    await db
+      .prepare(
+        `UPDATE demo_schema_state SET
         status = 'ready', owner_token = NULL, lease_expires_at = NULL, updated_at = ?
-      WHERE id = ? AND version < ? AND owner_token = ?`)
-      .bind(Date.now(), DEMO_SCHEMA_STATE_ID, DEMO_SCHEMA_VERSION, ownerToken).run();
+      WHERE id = ? AND version < ? AND owner_token = ?`,
+      )
+      .bind(Date.now(), DEMO_SCHEMA_STATE_ID, DEMO_SCHEMA_VERSION, ownerToken)
+      .run();
   } catch {
     // Preserve the original migration failure. A stale lease can be reclaimed safely.
   }
@@ -483,36 +672,89 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
     }
   };
 
-  await addMissingColumns("demo_membership_applications", { decision_token: "TEXT", assigned_point_id: "TEXT" });
+  await addMissingColumns("demo_membership_applications", {
+    decision_token: "TEXT",
+    assigned_point_id: "TEXT",
+  });
   await addMissingColumns("demo_members", { activation_email: "TEXT", local_point_id: "TEXT" });
-  await addMissingColumns("demo_activation_requests", { user_id: "TEXT", claim_email: "TEXT", review_reason: "TEXT", review_token: "TEXT" });
+  await addMissingColumns("demo_activation_requests", {
+    user_id: "TEXT",
+    claim_email: "TEXT",
+    review_reason: "TEXT",
+    review_token: "TEXT",
+  });
   await addMissingColumns("demo_polls", { results_released_at: "INTEGER", creator_user_id: "TEXT" });
   await addMissingColumns("demo_poll_eligibility", { consumption_token: "TEXT" });
   await addMissingColumns("demo_poll_votes", { voter_user_id: "TEXT" });
-  await addMissingColumns("demo_content_items", { surface: "TEXT NOT NULL DEFAULT 'resources'", body: "TEXT NOT NULL DEFAULT ''", target_unit_id: "TEXT NOT NULL DEFAULT 'national'" });
+  await addMissingColumns("demo_content_items", {
+    surface: "TEXT NOT NULL DEFAULT 'resources'",
+    body: "TEXT NOT NULL DEFAULT ''",
+    target_unit_id: "TEXT NOT NULL DEFAULT 'national'",
+  });
   await addMissingColumns("demo_content_versions", { target_unit_id: "TEXT NOT NULL DEFAULT 'national'" });
   await addMissingColumns("demo_notifications", { target_unit_id: "TEXT" });
-  await addMissingColumns("demo_admin_events", { description: "TEXT NOT NULL DEFAULT ''", location: "TEXT NOT NULL DEFAULT 'Prishtinë'", target_unit_id: "TEXT NOT NULL DEFAULT 'national'" });
-  await addMissingColumns("demo_campaign_tests", { body: "TEXT NOT NULL DEFAULT ''", target_unit_id: "TEXT NOT NULL DEFAULT 'national'" });
+  await addMissingColumns("demo_admin_events", {
+    description: "TEXT NOT NULL DEFAULT ''",
+    location: "TEXT NOT NULL DEFAULT 'Prishtinë'",
+    target_unit_id: "TEXT NOT NULL DEFAULT 'national'",
+  });
+  await addMissingColumns("demo_campaign_tests", {
+    body: "TEXT NOT NULL DEFAULT ''",
+    target_unit_id: "TEXT NOT NULL DEFAULT 'national'",
+  });
   const migrationTime = Date.now();
   await db.batch([
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_activations_user_created ON demo_activation_requests(user_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_poll_eligibility_user_poll ON demo_poll_eligibility(user_id, poll_id)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_events_status_visibility_date ON demo_admin_events(status, visibility, event_date)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_content_surface_status_updated ON demo_content_items(surface, status, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_content_target_status_updated ON demo_content_items(target_unit_id, status, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_center_status_updated ON demo_members(local_center_id, status, updated_at DESC, id DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_members_point_status_updated ON demo_members(local_point_id, status, updated_at DESC, id DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_applications_point_status_submitted ON demo_membership_applications(assigned_point_id, status, submitted_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_events_target_status_date ON demo_admin_events(target_unit_id, status, event_date)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_org_parent_order ON demo_organization_units(parent_id, sort_order)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_suggestions_center_updated ON demo_suggestions(local_center_id, updated_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_rsvps_event_status_created ON demo_rsvps(event_id, status, created_at, id)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_audit_actor_created ON demo_audit_logs(actor_user_id, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_status_created ON demo_auth_accounts(status, created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_created ON demo_auth_accounts(created_at DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_rate_limits_updated ON demo_auth_rate_limits(updated_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_user_expires ON demo_auth_sessions(user_id, expires_at DESC)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_activations_user_created ON demo_activation_requests(user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_poll_eligibility_user_poll ON demo_poll_eligibility(user_id, poll_id)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_events_status_visibility_date ON demo_admin_events(status, visibility, event_date)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_content_surface_status_updated ON demo_content_items(surface, status, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_content_target_status_updated ON demo_content_items(target_unit_id, status, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_center_status_updated ON demo_members(local_center_id, status, updated_at DESC, id DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_members_point_status_updated ON demo_members(local_point_id, status, updated_at DESC, id DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_applications_point_status_submitted ON demo_membership_applications(assigned_point_id, status, submitted_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_events_target_status_date ON demo_admin_events(target_unit_id, status, event_date)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_org_parent_order ON demo_organization_units(parent_id, sort_order)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_suggestions_center_updated ON demo_suggestions(local_center_id, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_rsvps_event_status_created ON demo_rsvps(event_id, status, created_at, id)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_audit_actor_created ON demo_audit_logs(actor_user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_status_created ON demo_auth_accounts(status, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_accounts_created ON demo_auth_accounts(created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_rate_limits_updated ON demo_auth_rate_limits(updated_at)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_user_expires ON demo_auth_sessions(user_id, expires_at DESC)",
+    ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_expires ON demo_auth_sessions(expires_at)"),
     db.prepare(`UPDATE demo_content_versions SET target_unit_id = COALESCE(
       (SELECT target_unit_id FROM demo_content_items i WHERE i.id = demo_content_versions.content_id),
@@ -530,34 +772,69 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
     // A missing legacy creator cannot satisfy the two-person release rule. Archive
     // and close the poll, then use a non-login sentinel so an auditor must still
     // explicitly release its results; no results are silently published.
-    db.prepare(`UPDATE demo_polls SET
+    db
+      .prepare(
+        `UPDATE demo_polls SET
         status = 'archived',
         closes_at = CASE WHEN closes_at > ? THEN ? ELSE closes_at END,
         creator_user_id = 'legacy-unattributed-' || id,
         updated_at = ?
       WHERE id != 'poll-civic-priority' AND result_visibility = 'after_audit'
-        AND results_released_at IS NULL AND creator_user_id IS NULL`)
+        AND results_released_at IS NULL AND creator_user_id IS NULL`,
+      )
       .bind(migrationTime, migrationTime, migrationTime),
-    db.prepare("UPDATE demo_members SET activation_email = 'arta.berisha@demo.example.com' WHERE id = 'member-seed-1' AND activation_email IS NULL"),
-    db.prepare("UPDATE demo_members SET activation_email = 'besnik.rexha@demo.example.com' WHERE id = 'member-seed-2' AND activation_email IS NULL"),
-    db.prepare("UPDATE demo_members SET activation_email = 'lira.dervishi@demo.example.com' WHERE id = 'member-seed-3' AND activation_email IS NULL"),
-    db.prepare(`UPDATE demo_polls SET audience_rule_json = '{"audience":"center","centerId":"center-prishtina"}', creator_user_id = COALESCE(creator_user_id, 'seed-admin') WHERE id = 'poll-civic-priority'`),
-    db.prepare("UPDATE demo_membership_applications SET reference_number = replace(reference_number, 'VV-DEMO-', 'VV-QA-') WHERE reference_number LIKE 'VV-DEMO-%'"),
-    db.prepare("UPDATE demo_members SET membership_number = replace(membership_number, 'VV-DEMO-', 'VV-QA-') WHERE membership_number LIKE 'VV-DEMO-%'"),
-    db.prepare("UPDATE demo_activation_requests SET reference_number = replace(reference_number, 'ACT-DEMO-', 'ACT-QA-') WHERE reference_number LIKE 'ACT-DEMO-%'"),
-    db.prepare("UPDATE demo_privacy_requests SET reference_number = replace(reference_number, 'PRIV-DEMO-', 'PRIV-QA-') WHERE reference_number LIKE 'PRIV-DEMO-%'"),
-    db.prepare("UPDATE demo_polls SET description = 'Votim QA për të provuar një konsultim të brendshëm. Nuk është zgjedhje statutore.' WHERE id = 'poll-civic-priority'"),
-    db.prepare("UPDATE demo_contributions SET transaction_reference = replace(transaction_reference, 'DEMO-', 'QA-'), provider_reference = CASE WHEN provider_reference = 'DEMO-NO-PAYMENT' THEN 'QA-NO-PAYMENT' ELSE provider_reference END WHERE transaction_reference LIKE 'DEMO-%' OR provider_reference = 'DEMO-NO-PAYMENT'"),
+    db.prepare(
+      "UPDATE demo_members SET activation_email = 'arta.berisha@demo.example.com' WHERE id = 'member-seed-1' AND activation_email IS NULL",
+    ),
+    db.prepare(
+      "UPDATE demo_members SET activation_email = 'besnik.rexha@demo.example.com' WHERE id = 'member-seed-2' AND activation_email IS NULL",
+    ),
+    db.prepare(
+      "UPDATE demo_members SET activation_email = 'lira.dervishi@demo.example.com' WHERE id = 'member-seed-3' AND activation_email IS NULL",
+    ),
+    db.prepare(
+      `UPDATE demo_polls SET audience_rule_json = '{"audience":"center","centerId":"center-prishtina"}', creator_user_id = COALESCE(creator_user_id, 'seed-admin') WHERE id = 'poll-civic-priority'`,
+    ),
+    db.prepare(
+      "UPDATE demo_membership_applications SET reference_number = replace(reference_number, 'VV-DEMO-', 'VV-QA-') WHERE reference_number LIKE 'VV-DEMO-%'",
+    ),
+    db.prepare(
+      "UPDATE demo_members SET membership_number = replace(membership_number, 'VV-DEMO-', 'VV-QA-') WHERE membership_number LIKE 'VV-DEMO-%'",
+    ),
+    db.prepare(
+      "UPDATE demo_activation_requests SET reference_number = replace(reference_number, 'ACT-DEMO-', 'ACT-QA-') WHERE reference_number LIKE 'ACT-DEMO-%'",
+    ),
+    db.prepare(
+      "UPDATE demo_privacy_requests SET reference_number = replace(reference_number, 'PRIV-DEMO-', 'PRIV-QA-') WHERE reference_number LIKE 'PRIV-DEMO-%'",
+    ),
+    db.prepare(
+      "UPDATE demo_polls SET description = 'Votim QA për të provuar një konsultim të brendshëm. Nuk është zgjedhje statutore.' WHERE id = 'poll-civic-priority'",
+    ),
+    db.prepare(
+      "UPDATE demo_contributions SET transaction_reference = replace(transaction_reference, 'DEMO-', 'QA-'), provider_reference = CASE WHEN provider_reference = 'DEMO-NO-PAYMENT' THEN 'QA-NO-PAYMENT' ELSE provider_reference END WHERE transaction_reference LIKE 'DEMO-%' OR provider_reference = 'DEMO-NO-PAYMENT'",
+    ),
     // The seeded public forum inherited the wall-clock moment when the seed ran.
     // Re-anchor it to 16:00 UTC (18:00 in Kosovo during summer time) on its day;
     // idempotent, and only touches the known seed record.
-    db.prepare("UPDATE demo_admin_events SET event_date = (event_date / 86400000) * 86400000 + 57600000 WHERE id = 'event-admin-forum' AND event_date % 86400000 != 57600000"),
+    db.prepare(
+      "UPDATE demo_admin_events SET event_date = (event_date / 86400000) * 86400000 + 57600000 WHERE id = 'event-admin-forum' AND event_date % 86400000 != 57600000",
+    ),
   ]);
 }
 
-export async function audit(action: string, targetType: string, targetId: string, metadata: Record<string, unknown> = {}, actorUserId = DEMO_USER_ID) {
+export async function audit(
+  action: string,
+  targetType: string,
+  targetId: string,
+  metadata: Record<string, unknown> = {},
+  actorUserId = DEMO_USER_ID,
+) {
   const db = await ensureDemoTables();
-  await db.prepare(`INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .bind(safeId("audit"), actorUserId, action, targetType, targetId, JSON.stringify(metadata), Date.now()).run();
+  await db
+    .prepare(
+      `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(safeId("audit"), actorUserId, action, targetType, targetId, JSON.stringify(metadata), Date.now())
+    .run();
 }

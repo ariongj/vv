@@ -76,10 +76,7 @@ test("the public QA boundary is explicit while the verified VV icon renders as a
 });
 
 test("fictional runtime records are isolated from the production domain schema", async () => {
-  const [runtime, api] = await Promise.all([
-    read("lib/demo-db.ts"),
-    read("app/api/demo/route.ts"),
-  ]);
+  const [runtime, api] = await Promise.all([read("lib/demo-db.ts"), read("app/api/demo/route.ts")]);
   for (const table of [
     "demo_membership_applications",
     "demo_consent_records",

@@ -132,8 +132,8 @@
   .hero h1 {
     margin: 20px 0 18px;
     font-size: clamp(43px, 12.5vw, 50px);
-    line-height: .96;
-    letter-spacing: -.055em;
+    line-height: 0.96;
+    letter-spacing: -0.055em;
   }
 
   .hero-lead {
@@ -310,7 +310,7 @@
   .login-intro h1 {
     margin: 12px 0 16px;
     font-size: 42px;
-    line-height: .98;
+    line-height: 0.98;
   }
 
   .login-intro > p {
@@ -1187,7 +1187,7 @@
     color: var(--muted);
     font-size: 9px;
     font-weight: 850;
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
   }
 
   .applications-table > article > span:nth-child(2)::before {
@@ -1630,7 +1630,7 @@
     color: var(--concept-red);
     font-size: 8px;
     font-weight: 850;
-    letter-spacing: .11em;
+    letter-spacing: 0.11em;
     text-transform: uppercase;
   }
 
@@ -1692,8 +1692,8 @@
   .flow-page[class*="flow-step-"] .flow-title h1 {
     margin: 10px 0 13px;
     font-size: clamp(36px, 11vw, 48px);
-    line-height: .96;
-    letter-spacing: -.055em;
+    line-height: 0.96;
+    letter-spacing: -0.055em;
   }
 
   .flow-page[class*="flow-step-"] .flow-title > p {
@@ -1894,7 +1894,7 @@
     bottom: 0;
     z-index: 20;
     display: grid;
-    grid-template-columns: auto minmax(0,1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 8px;
     margin: 0;
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));

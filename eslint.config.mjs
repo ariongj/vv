@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "PRIVATE_ACCESS/**",
+    // Vendored static demo bundle: minified third-party code, not project source.
+    "mobile-presentation/**",
     "VV-FULL-PROJECT-*/**",
     "hostinger-entry.cjs",
     "next-env.d.ts",

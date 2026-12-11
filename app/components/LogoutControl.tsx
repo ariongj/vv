@@ -2,12 +2,23 @@
 
 import { MouseEvent, ReactNode, useState } from "react";
 
-export function LogoutControl({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+export function LogoutControl({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className?: string;
+  children: ReactNode;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function logout(event: MouseEvent<HTMLAnchorElement>) {
-    if (!href.startsWith("/api/hostinger-auth")) { clearEnrollmentStorage(); return; }
+    if (!href.startsWith("/api/hostinger-auth")) {
+      clearEnrollmentStorage();
+      return;
+    }
     event.preventDefault();
     if (pending) return;
     setPending(true);
@@ -20,7 +31,7 @@ export function LogoutControl({ href, className, children }: { href: string; cla
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "logout", returnTo }),
       });
-      const payload = await response.json() as { redirectTo?: string; error?: string };
+      const payload = (await response.json()) as { redirectTo?: string; error?: string };
       if (!response.ok || !payload.redirectTo) throw new Error(payload.error || "Dalja nuk përfundoi.");
       clearEnrollmentStorage();
       window.location.assign(payload.redirectTo);
@@ -30,10 +41,18 @@ export function LogoutControl({ href, className, children }: { href: string; cla
     }
   }
 
-  return <>
-    <a className={className} href={href} onClick={logout} aria-busy={pending}>{pending ? "Duke dalë…" : children}</a>
-    {error ? <span className="logout-error" role="alert">{error}</span> : null}
-  </>;
+  return (
+    <>
+      <a className={className} href={href} onClick={logout} aria-busy={pending}>
+        {pending ? "Duke dalë…" : children}
+      </a>
+      {error ? (
+        <span className="logout-error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </>
+  );
 }
 
 function clearEnrollmentStorage() {

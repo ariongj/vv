@@ -9,8 +9,16 @@ test("production schema has capacity, snapshot, bulk-operation, and query-path i
     read("db/schema.ts"),
     read("drizzle/0001_yielding_skin.sql"),
   ]);
-  for (const name of ["capacityConfigurations", "populationSnapshots", "bulkDataOperations"]) assert.match(schema, new RegExp(name));
-  for (const index of ["idx_applications_status_submitted", "idx_applications_submitted", "idx_poll_eligibility_poll_consumed", "idx_bulk_data_operations_status_updated", "idx_audit_logs_created"]) assert.match(`${schema}\n${migration}`, new RegExp(index));
+  for (const name of ["capacityConfigurations", "populationSnapshots", "bulkDataOperations"])
+    assert.match(schema, new RegExp(name));
+  for (const index of [
+    "idx_applications_status_submitted",
+    "idx_applications_submitted",
+    "idx_poll_eligibility_poll_consumed",
+    "idx_bulk_data_operations_status_updated",
+    "idx_audit_logs_created",
+  ])
+    assert.match(`${schema}\n${migration}`, new RegExp(index));
   assert.doesNotMatch(migration, /idx_population_snapshots_latest/);
 });
 
@@ -24,11 +32,9 @@ test("fictional runtime creates optimized indexes and durable 400K planning reco
 });
 
 test("admin reads are scoped, bounded, and keyset paginated", async () => {
-  const [api, admin] = await Promise.all([
-    read("app/api/demo/route.ts"),
-    read("app/admin/AdminClient.tsx"),
-  ]);
-  for (const scope of ["activation", "voting", "cms", "admin", "member"]) assert.match(api, new RegExp(`scope === ["']${scope}["']|scope !== ["']${scope}["']`));
+  const [api, admin] = await Promise.all([read("app/api/demo/route.ts"), read("app/admin/AdminClient.tsx")]);
+  for (const scope of ["activation", "voting", "cms", "admin", "member"])
+    assert.match(api, new RegExp(`scope === ["']${scope}["']|scope !== ["']${scope}["']`));
   assert.match(api, /ORDER BY a\.submitted_at DESC, a\.id DESC LIMIT \?/);
   assert.match(api, /submitted_at < \?.*id < \?/s);
   assert.match(api, /reference_number GLOB \?/);
