@@ -97,6 +97,21 @@ test("the Node entry cannot fall into the identity-header runtime by omission", 
   assert.match(entry, /!identityHeadersTrusted && name\.startsWith\(IDENTITY_HEADER_PREFIX\)/);
 });
 
+test("the local preview runs the deployed entry on loopback with throwaway secrets", async () => {
+  const [preview, entry, manifest] = await Promise.all([
+    read("scripts/preview-audit.mjs"),
+    read("hostinger-entry.mjs"),
+    read("package.json"),
+  ]);
+  assert.match(preview, /process\.env\.HOST = "127\.0\.0\.1"/);
+  assert.match(preview, /process\.env\.VV_TRUSTED_PROXY_HOPS = "0"/);
+  assert.match(preview, /VV_SESSION_SECRET = randomBytes\(48\)/);
+  assert.match(preview, /import\("\.\.\/hostinger-entry\.mjs"\)/);
+  assert.doesNotMatch(preview, /startProdServer/);
+  assert.match(entry, /publicServer\.listen\(port, listenAddress/);
+  assert.equal(JSON.parse(manifest).scripts.start, "node hostinger-entry.mjs");
+});
+
 test("the request proxy issues a nonce policy and refuses cross-site writes", async () => {
   const proxy = await read("proxy.ts");
   const scriptPolicy = proxy.match(/`script-src[^`]*`/)?.[0] || "";

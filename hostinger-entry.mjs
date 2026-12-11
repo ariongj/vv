@@ -17,6 +17,8 @@ if (process.env.VV_HOSTINGER_RUNTIME !== "0") process.env.VV_HOSTINGER_RUNTIME =
 const identityHeadersTrusted = process.env.VV_HOSTINGER_RUNTIME === "0";
 
 const port = Number.parseInt(process.env.PORT || "3000", 10);
+// Hosting needs every interface; a local preview narrows this to loopback.
+const listenAddress = process.env.HOST || "0.0.0.0";
 const trustedProxyHops = readTrustedProxyHops(process.env.VV_TRUSTED_PROXY_HOPS);
 const publicUrlIsHttps = (process.env.PUBLIC_APP_URL || "").startsWith("https://");
 
@@ -85,7 +87,7 @@ const publicServer = createServer((incomingRequest, outgoingResponse) => {
   incomingRequest.pipe(proxyRequest);
 });
 
-publicServer.listen(port, "0.0.0.0", async () => {
+publicServer.listen(port, listenAddress, async () => {
   try {
     for (const problem of configurationProblems())
       console.warn(`[hostinger-proxy] configuration: ${problem}`);

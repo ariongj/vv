@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22.13.0 <25"
+    "node": ">=22.18.0 <25"
   },
   "packageManager": "pnpm@11.19.0",
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
     "build:hostinger": "node scripts/build-hostinger.mjs",
-    "start": "vinext start",
+    "start": "node hostinger-entry.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:runtime": "node tests/runtime-smoke.mjs",
     "test:hostinger-auth": "node tests/hostinger-auth-runtime.mjs",
