@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const directory = await mkdtemp(path.join(tmpdir(), "vv-runtime-audit-"));
-const base = "http://localhost:3002";
+// The registered project port is the default; AUDIT_PORT lets isolated runs coexist.
+const port = String(Number.parseInt(process.env.AUDIT_PORT || "3002", 10));
+const base = `http://localhost:${port}`;
 const credentials = {
   VV_QA_ADMIN_EMAIL: "admin@demo.example.com",
   VV_QA_ADMIN_PASSWORD: randomBytes(24).toString("base64url"),
@@ -25,7 +27,7 @@ async function run(mode, test) {
     NODE_ENV: "production",
     VV_HOSTINGER_RUNTIME: mode ? "1" : "0",
     VV_DATA_PATH: path.join(directory, mode ? "hostinger.sqlite" : "workflow.sqlite"),
-    PORT: "3002",
+    PORT: port,
     PUBLIC_APP_URL: base,
   };
   let logs = "";
