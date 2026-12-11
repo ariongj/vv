@@ -46,7 +46,7 @@ h1 { max-width:850px; margin:24px 0 22px; font-size:clamp(48px,6.1vw,94px); line
 .application-card.muted { opacity:.58; }
 .step-status { padding:5px 8px; background:var(--soft-red); color:var(--concept-red); font-size:9px; text-transform:uppercase; letter-spacing:.08em; font-weight:800; }
 .hero-enrollment-form { display:block; }
-.hero-form-heading { display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:14px; align-items:start; margin-bottom:18px; }
+.hero-form-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:start; margin-bottom:18px; }
 .hero-form-heading strong { font-size:15px; }
 .hero-form-heading p { margin:5px 0 0; color:var(--muted); font-size:11px; line-height:1.45; }
 .hero-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px 12px; }

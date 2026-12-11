@@ -16,7 +16,7 @@ export function GuestDonationPreview({ accountHref }: { accountHref: string }) {
     setError(""); setReview(cents);
   }
   return <div className="guest-donation">
-    <ol className="donation-steps" aria-label="Hapat e provës"><li aria-current={review === null ? "step" : undefined}><b>1</b> Shuma</li><li aria-current={review !== null ? "step" : undefined}><b>2</b> Përmbledhja</li></ol>
+    <ol className="donation-steps" aria-label="Hapat e provës"><li aria-current={review === null ? "step" : undefined}>Shuma</li><li aria-current={review !== null ? "step" : undefined}>Përmbledhja</li></ol>
     {review === null ? <form onSubmit={submit} noValidate>
       <h2>Vazhdo si mysafir.</h2><p>Nuk të duhet llogari për të parë përmbledhjen. Kjo provë nuk ruan apo dërgon të dhëna.</p>
       <fieldset className="donation-amounts"><legend>Zgjidh shumën për provë</legend>{[5,12,20].map(value => <button key={value} type="button" aria-pressed={amount === String(value)} onClick={() => {setAmount(String(value));setError("");}}>€{value}</button>)}</fieldset>

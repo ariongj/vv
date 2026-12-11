@@ -45,12 +45,12 @@ Leadership roles can define a question, alternatives, audience, opening/closing 
 
 ## Production gates
 
-1. Written authorization for name, logo, brand kit and real membership processing.
-2. Approved statute, eligibility rules, application fields and human-review procedure.
-3. DPIA, processing register, lawful-basis matrix, retention schedule, DPO/privacy contact and approved notices.
-4. Identity architecture and authorization matrix approved by security and privacy owners.
-5. Kosovo bank/payment-provider confirmation for political-entity onboarding, recurring tokenization, 3DS/SCA, refunds, reconciliation and reporting.
-6. Approved email, SMS and push processors with data-processing agreements and transfer review.
-7. Threat model, security tests, recovery test, incident exercises and independent penetration test.
-8. Official brand assets and written approval of the final user interface.
-9. Complete the 400K synthetic-data, proposed ballot-peak, checkpoint/resume, backup/restore and observability certification programme.
+- Written authorization for name, logo, brand kit and real membership processing.
+- Approved statute, eligibility rules, application fields and human-review procedure.
+- DPIA, processing register, lawful-basis matrix, retention schedule, DPO/privacy contact and approved notices.
+- Identity architecture and authorization matrix approved by security and privacy owners.
+- Kosovo bank/payment-provider confirmation for political-entity onboarding, recurring tokenization, 3DS/SCA, refunds, reconciliation and reporting.
+- Approved email, SMS and push processors with data-processing agreements and transfer review.
+- Threat model, security tests, recovery test, incident exercises and independent penetration test.
+- Official brand assets and written approval of the final user interface.
+- Complete the 400K synthetic-data, proposed ballot-peak, checkpoint/resume, backup/restore and observability certification programme.

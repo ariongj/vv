@@ -180,7 +180,7 @@
   }
 
   .hero-form-heading {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 9px;
   }
 

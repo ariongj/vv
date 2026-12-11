@@ -8,10 +8,10 @@ export const publicContent = {
       { label: "Pyetje", href: "/#pyetje" },
     ],
     steps: [
-      ["01", "Krijo llogarinë personale", "Hap një llogari personale ose hyr me llogarinë që ke. Të dhënat e para kalojnë në aplikim."],
-      ["02", "Plotëso aplikimin", "Zgjidh Qendrën dhe Pikën, plotëso të dhënat dhe kontrollo deklaratat para dorëzimit."],
-      ["03", "Shqyrtim nga qendra", "Ekipi i caktuar shqyrton kërkesën. Përgjigjen dhe kërkesat për sqarim i gjen në portal."],
-      ["04", "Hyr në portal", "Ndiq ecurinë e aplikimit, njoftimet dhe takimet. Pjesëmarrja varet nga statusi dhe e drejta për secilin aktivitet."],
+      ["Krijo llogarinë personale", "Hap një llogari personale ose hyr me llogarinë që ke. Të dhënat e para kalojnë në aplikim."],
+      ["Plotëso aplikimin", "Zgjidh Qendrën dhe Pikën, plotëso të dhënat dhe kontrollo deklaratat para dorëzimit."],
+      ["Shqyrtim nga qendra", "Ekipi i caktuar shqyrton kërkesën. Përgjigjen dhe kërkesat për sqarim i gjen në portal."],
+      ["Hyr në portal", "Ndiq ecurinë e aplikimit, njoftimet dhe takimet. Pjesëmarrja varet nga statusi dhe e drejta për secilin aktivitet."],
     ],
     capabilities: [
       ["Njoftime", "Lexo njoftimet e ekipit dhe përgjigjet që lidhen me llogarinë tënde."],

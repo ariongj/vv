@@ -56,10 +56,9 @@ export function HeroEnrollmentForm() {
         <span>Fillo aplikimin</span>
         <span className="secure-pill">Llogari personale</span>
       </div>
-      <div className="progress-row"><span>Hapi 1 · Krijo llogarinë</span><strong>01 / 06</strong></div>
+      <div className="progress-row"><span>Krijo llogarinë</span></div>
       <div className="progress-track"><span /></div>
       <div className="hero-form-heading">
-        <span className="step-number">01</span>
         <div><strong>Të dhënat e para të aplikimit</strong><p>Plotësoji një herë. I gjen në aplikim pasi të krijosh llogarinë ose të hysh.</p></div>
         <span className="step-status">HAPI I PARË</span>
       </div>
