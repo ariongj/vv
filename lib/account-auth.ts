@@ -1,9 +1,22 @@
 import { audit, ensureDemoTables, safeId } from "./demo-db";
 
-const PASSWORD_ITERATIONS = 310_000;
+// PBKDF2-HMAC-SHA256 work factor. Older hashes keep verifying with the count
+// stored beside them and are upgraded the next time their owner signs in.
+const PASSWORD_ITERATIONS = 600_000;
+const MIN_PASSWORD_ITERATIONS = 210_000;
+// Derived for unknown or inactive accounts so a wrong address takes as long to
+// refuse as a wrong password.
+const TIMING_DECOY_SALT = "dGltaW5nLWRlY295LXNhbHQtdjE";
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_BLOCK_MS = 20 * 60 * 1000;
+// One client guessing one account.
 const MAX_LOGIN_ATTEMPTS = 7;
+// Many clients guessing one account.
+const MAX_LOGIN_ATTEMPTS_PER_ACCOUNT = 30;
+// One client guessing many accounts.
+const MAX_LOGIN_ATTEMPTS_PER_CLIENT = 40;
+const RATE_LIMIT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const UNKNOWN_CLIENT = "unknown-client";
 const REGISTRATION_WINDOW_MS = 60 * 60 * 1000;
 const MAX_REGISTRATIONS_PER_CLIENT = 12;
 const MAX_REGISTRATIONS_GLOBAL = 80;
@@ -37,10 +50,11 @@ export async function registerMemberAccount(input: {
 }): Promise<MemberAuthAccount> {
   const db = await ensureDemoTables();
   const email = input.email.trim().toLowerCase();
+  // Reserved first so that probing for existing addresses is throttled too.
+  await reserveRegistrationCapacity(input.clientMarker ?? "server-bootstrap");
   const existing = await findAccount(email);
   if (existing)
     throw new AccountAuthError("account_exists", "Kjo llogari ekziston. Përdor hyrjen për të vazhduar.");
-  await reserveRegistrationCapacity(input.clientMarker ?? "server-bootstrap");
 
   const now = Date.now();
   const id = safeId("account");
@@ -88,7 +102,10 @@ export async function authenticateMemberAccount(
   password: string,
 ): Promise<MemberAuthAccount | null> {
   const account = await findAccount(email);
-  if (!account || account.account_role !== "member" || account.status !== "active") return null;
+  if (!account || account.account_role !== "member" || account.status !== "active") {
+    await derivePasswordHash(password, TIMING_DECOY_SALT, PASSWORD_ITERATIONS);
+    return null;
+  }
   if (account.locked_until && account.locked_until > Date.now()) {
     throw new AccountAuthError(
       "account_locked",
@@ -101,13 +118,29 @@ export async function authenticateMemberAccount(
     account.password_salt,
     account.password_iterations,
   );
-  if (!valid) return null;
+  if (!valid) {
+    // A hash stored with the earlier work factor must not answer faster.
+    const shortfall = PASSWORD_ITERATIONS - account.password_iterations;
+    if (shortfall > 0) await derivePasswordHash(password, TIMING_DECOY_SALT, shortfall);
+    return null;
+  }
   const db = await ensureDemoTables();
+  const now = Date.now();
+  if (account.password_iterations < PASSWORD_ITERATIONS) {
+    const salt = randomBase64Url(18);
+    const hash = await derivePasswordHash(password, salt, PASSWORD_ITERATIONS);
+    await db
+      .prepare(
+        "UPDATE demo_auth_accounts SET password_hash = ?, password_salt = ?, password_iterations = ?, updated_at = ? WHERE id = ? AND password_hash = ?",
+      )
+      .bind(hash, salt, PASSWORD_ITERATIONS, now, account.id, account.password_hash)
+      .run();
+  }
   await db
     .prepare(
       "UPDATE demo_auth_accounts SET failed_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ? WHERE id = ?",
     )
-    .bind(Date.now(), Date.now(), account.id)
+    .bind(now, now, account.id)
     .run();
   return { id: account.id, email: account.email, displayName: account.display_name, status: account.status };
 }
@@ -134,53 +167,89 @@ export async function memberAccountExists(email: string) {
 
 export async function loginRateStatus(
   email: string,
+  clientMarker?: string,
 ): Promise<{ blocked: boolean; retryAfterSeconds: number }> {
   const db = await ensureDemoTables();
-  const key = await authKey("login", email);
-  const row = await db
-    .prepare(
-      "SELECT attempts, window_started_at, blocked_until FROM demo_auth_rate_limits WHERE auth_key = ?",
-    )
-    .bind(key)
-    .first<{ attempts: number; window_started_at: number; blocked_until: number | null }>();
   const now = Date.now();
-  if (!row?.blocked_until || row.blocked_until <= now) return { blocked: false, retryAfterSeconds: 0 };
-  return { blocked: true, retryAfterSeconds: Math.max(1, Math.ceil((row.blocked_until - now) / 1000)) };
+  let blockedUntil = 0;
+  for (const throttle of await loginThrottles(email, clientMarker)) {
+    const row = await db
+      .prepare("SELECT blocked_until FROM demo_auth_rate_limits WHERE auth_key = ?")
+      .bind(throttle.key)
+      .first<{ blocked_until: number | null }>();
+    if (row?.blocked_until && row.blocked_until > now)
+      blockedUntil = Math.max(blockedUntil, row.blocked_until);
+  }
+  if (!blockedUntil) return { blocked: false, retryAfterSeconds: 0 };
+  return { blocked: true, retryAfterSeconds: Math.max(1, Math.ceil((blockedUntil - now) / 1000)) };
 }
 
-export async function recordLoginFailure(email: string) {
+export async function recordLoginFailure(email: string, clientMarker?: string) {
   const db = await ensureDemoTables();
-  const key = await authKey("login", email);
   const now = Date.now();
-  await db
-    .prepare(
-      `INSERT INTO demo_auth_rate_limits (auth_key, attempts, window_started_at, blocked_until, updated_at)
+  const throttles = await loginThrottles(email, clientMarker);
+  await db.batch(
+    throttles.map((throttle) =>
+      db
+        .prepare(
+          `INSERT INTO demo_auth_rate_limits (auth_key, attempts, window_started_at, blocked_until, updated_at)
     VALUES (?, 1, ?, NULL, ?)
     ON CONFLICT(auth_key) DO UPDATE SET
       attempts = CASE WHEN demo_auth_rate_limits.window_started_at >= ? THEN demo_auth_rate_limits.attempts + 1 ELSE 1 END,
       window_started_at = CASE WHEN demo_auth_rate_limits.window_started_at >= ? THEN demo_auth_rate_limits.window_started_at ELSE excluded.window_started_at END,
       blocked_until = CASE WHEN demo_auth_rate_limits.window_started_at >= ? AND demo_auth_rate_limits.attempts + 1 >= ? THEN ? ELSE NULL END,
       updated_at = excluded.updated_at`,
-    )
-    .bind(
-      key,
-      now,
-      now,
-      now - LOGIN_WINDOW_MS,
-      now - LOGIN_WINDOW_MS,
-      now - LOGIN_WINDOW_MS,
-      MAX_LOGIN_ATTEMPTS,
-      now + LOGIN_BLOCK_MS,
-    )
-    .run();
+        )
+        .bind(
+          throttle.key,
+          now,
+          now,
+          now - LOGIN_WINDOW_MS,
+          now - LOGIN_WINDOW_MS,
+          now - LOGIN_WINDOW_MS,
+          throttle.limit,
+          now + LOGIN_BLOCK_MS,
+        ),
+    ),
+  );
 }
 
-export async function clearLoginFailures(email: string) {
+// A successful sign-in forgives the account's own counters. The per-client
+// counter stays, otherwise signing in to one owned account would reset the
+// budget for guessing every other one.
+export async function clearLoginFailures(email: string, clientMarker?: string) {
   const db = await ensureDemoTables();
-  await db
-    .prepare("DELETE FROM demo_auth_rate_limits WHERE auth_key = ?")
-    .bind(await authKey("login", email))
-    .run();
+  const throttles = (await loginThrottles(email, clientMarker)).filter((throttle) => throttle.forgiven);
+  await db.batch(
+    throttles.map((throttle) =>
+      db.prepare("DELETE FROM demo_auth_rate_limits WHERE auth_key = ?").bind(throttle.key),
+    ),
+  );
+}
+
+async function loginThrottles(email: string, clientMarker?: string) {
+  const client = clientMarker?.trim() || UNKNOWN_CLIENT;
+  const throttles = [
+    {
+      key: await authKey("login", `${email}\n${client}`),
+      limit: MAX_LOGIN_ATTEMPTS,
+      forgiven: true,
+    },
+    {
+      key: await authKey("login-account", email),
+      limit: MAX_LOGIN_ATTEMPTS_PER_ACCOUNT,
+      forgiven: true,
+    },
+  ];
+  // Without a trustworthy address every visitor would share this counter.
+  if (client !== UNKNOWN_CLIENT) {
+    throttles.push({
+      key: await authKey("login-client", client),
+      limit: MAX_LOGIN_ATTEMPTS_PER_CLIENT,
+      forgiven: false,
+    });
+  }
+  return throttles;
 }
 
 export async function createAuthSession(userId: string, authMethod: string, expiresAt: number) {
@@ -193,6 +262,7 @@ export async function createAuthSession(userId: string, authMethod: string, expi
         "DELETE FROM demo_auth_sessions WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at <= ?)",
       )
       .bind(now, now - 7 * 86400000),
+    db.prepare("DELETE FROM demo_auth_rate_limits WHERE updated_at < ?").bind(now - RATE_LIMIT_RETENTION_MS),
     db
       .prepare(
         `INSERT INTO demo_auth_sessions
@@ -280,7 +350,8 @@ async function verifyPassword(
   salt: string,
   iterations: number,
 ): Promise<boolean> {
-  if (!Number.isInteger(iterations) || iterations < 210_000 || iterations > 1_000_000) return false;
+  if (!Number.isInteger(iterations) || iterations < MIN_PASSWORD_ITERATIONS || iterations > 1_000_000)
+    return false;
   const actual = decodeBase64Url(await derivePasswordHash(password, salt, iterations));
   const wanted = decodeBase64Url(expected);
   let difference = actual.length ^ wanted.length;
