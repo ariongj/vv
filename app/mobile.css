@@ -559,86 +559,8 @@
   }
 
   /* Member and admin products */
-  .product-header {
-    padding: 20px 16px 15px;
-  }
-
-  .product-breadcrumb {
-    font-size: 10px;
-  }
-
-  .product-header h1 {
-    margin: 8px 0 7px;
-    font-size: 34px;
-    line-height: 1.02;
-  }
-
-  .product-header p {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .mobile-module-picker {
-    margin-top: 14px;
-  }
-
-  .mobile-module-picker select {
-    min-height: 52px;
-    padding: 0 14px;
-    background: var(--surface);
-    font-size: 16px;
-  }
-
-  .product-content {
-    padding: 14px 12px calc(104px + env(safe-area-inset-bottom));
-  }
-
   .dashboard-stack {
     gap: 14px;
-  }
-
-  .mobile-product-nav {
-    height: calc(74px + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .mobile-product-nav button {
-    min-width: 0;
-    min-height: 64px;
-    border-top: 3px solid transparent;
-  }
-
-  .mobile-product-nav button.active {
-    border-top-color: var(--concept-red);
-    background: var(--paper);
-  }
-
-  .mobile-product-nav span {
-    font-size: 9px;
-  }
-
-  .mobile-product-nav b {
-    max-width: 64px;
-    overflow: hidden;
-    font-size: 10px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .mobile-product-nav i {
-    top: 5px;
-    width: 18px;
-    height: 18px;
-    font-size: 9px;
-  }
-
-  .toast {
-    right: 12px;
-    left: 12px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
-    padding: 15px 16px;
-    font-size: 13px;
-    line-height: 1.4;
   }
 
   .member-status-strip {
@@ -1510,18 +1432,13 @@
     font-size: 35px;
   }
 
-  .flow-title h1,
-  .product-header h1 {
+  .flow-title h1 {
     font-size: 34px;
   }
 
   .flow-actions .button {
     padding-inline: 14px;
     font-size: 13px;
-  }
-
-  .product-content {
-    padding-inline: 10px;
   }
 
   .member-status-strip .status-led {

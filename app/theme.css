@@ -24,9 +24,34 @@
   --warning-surface: #f4eac9;
   --warning-line: #d9ad61;
   --shadow: 0 1px 2px rgba(20, 27, 45, 0.05), 0 6px 20px -12px rgba(20, 27, 45, 0.18);
+  --shadow-overlay: 0 2px 6px rgba(20, 27, 45, 0.08), 0 24px 48px -16px rgba(20, 27, 45, 0.38);
   --workspace-surface: var(--surface);
   --workspace-line: var(--line);
   --workspace-muted: var(--muted);
+
+  /* Type scale. No text in the interface is set smaller than --text-2xs. */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+
+  /* Shape, focus and the shared layout metrics of the product shell. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+  --focus: var(--concept-red);
+  --shell-sidebar: 256px;
+  --shell-topbar: 60px;
+  --shell-bar: 64px;
+  --layer-topbar: 30;
+  --layer-bar: 40;
+  --layer-toast: 50;
+  --layer-overlay: 80;
+  --layer-skip: 200;
 }
 
 body {
@@ -39,7 +64,8 @@ h4,
 h5,
 h6,
 .wordmark strong,
-.sidebar-brand strong {
+.sidebar-brand strong,
+.topbar-brand strong {
   font-family: var(--font-heading), Manrope, Arial, sans-serif;
 }
 button,
@@ -75,8 +101,7 @@ textarea {
   color: var(--concept-red);
 }
 .button,
-.flow-sidebar li.active span,
-.product-sidebar nav button i {
+.flow-sidebar li.active span {
   color: var(--on-accent);
 }
 .button.button-white {
@@ -96,7 +121,6 @@ textarea {
 .concept-ribbon,
 .trust-strip,
 .legal-summary,
-.product-sidebar,
 .public-footer,
 .ballot-trust,
 .ballot-confirm,
@@ -105,16 +129,12 @@ textarea {
 }
 .trust-strip p,
 .legal-summary p,
-.product-sidebar nav button,
-.sidebar-brand > span small,
 .ballot-trust p,
 .ballot-confirm > p,
 .poll-integrity p {
   color: var(--inverse-muted);
 }
-.trust-strip strong,
-.product-sidebar nav button.active,
-.product-sidebar nav button:hover {
+.trust-strip strong {
   color: var(--inverse-ink);
 }
 .trust-strip span,

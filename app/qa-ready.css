@@ -1,58 +1,3 @@
-.product-search {
-  position: relative;
-  z-index: 12;
-  margin: 0;
-  padding: 18px 4vw;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.product-search label {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 9px;
-  font-weight: 850;
-  letter-spacing: 0.08em;
-}
-.product-search input {
-  width: 100%;
-  max-width: 720px;
-  min-height: 46px;
-  border: 1px solid var(--line);
-  padding: 0 14px;
-  font-size: 13px;
-}
-.product-search > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 12px;
-}
-.product-search > div button {
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  padding: 10px 12px;
-  cursor: pointer;
-}
-.product-search > div button span {
-  color: var(--concept-red);
-  font-size: 9px;
-}
-.product-search > .text-link {
-  margin-top: 12px;
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-.header-avatar {
-  border: 0 !important;
-  padding: 0 !important;
-  min-height: 40px !important;
-}
 .role-scope > strong {
   padding: 6px 9px;
   background: var(--inverse-raised);
@@ -1018,15 +963,6 @@ button:disabled {
   .access-denied > div {
     align-items: stretch;
     flex-direction: column;
-  }
-  .product-search {
-    padding: 14px;
-  }
-  .product-search > div {
-    display: grid;
-  }
-  .product-search > div button {
-    justify-content: space-between;
   }
   .ideas-table {
     overflow-x: auto;

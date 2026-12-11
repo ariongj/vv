@@ -19,7 +19,9 @@ html {
 }
 body {
   max-width: 100%;
-  overflow-x: hidden;
+  /* clip, not hidden: hidden would turn body into a scroll container and stop
+     every position: sticky element inside it from sticking to the viewport. */
+  overflow-x: clip;
   margin: 0;
   background: var(--paper);
   color: var(--ink);
