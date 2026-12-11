@@ -71,7 +71,7 @@
  },
  {
   "id": "M08",
-  "t": "Hapi 1 · Llogaria",
+  "t": "Llogaria",
   "k": "Preserve",
   "notes": [
    "Confirm identity; account terms separate from later declarations.",
@@ -81,7 +81,7 @@
  },
  {
   "id": "M09",
-  "t": "Hapi 2 · Të dhënat",
+  "t": "Të dhënat",
   "k": "Preserve",
   "notes": [
    "Inline errors beside their field; calendar-valid, non-future birth date.",
@@ -91,7 +91,7 @@
  },
  {
   "id": "M10",
-  "t": "Hapi 3 · Deklarata",
+  "t": "Deklarata",
   "k": "Preserve",
   "notes": [
    "Unchecked by default; readable full text; no bundled consent.",
@@ -101,7 +101,7 @@
  },
  {
   "id": "M11",
-  "t": "Hapi 4 · Komunikimi",
+  "t": "Komunikimi",
   "k": "Preserve",
   "notes": [
    "In-portal information plus independent external-channel choices.",
@@ -111,7 +111,7 @@
  },
  {
   "id": "M12",
-  "t": "Hapi 5 · Kontributi",
+  "t": "Kontributi",
   "k": "Preserve",
   "notes": [
    "Zero has equal prominence; never preselect a paid option.",
@@ -121,7 +121,7 @@
  },
  {
   "id": "M13",
-  "t": "Hapi 6 · Rishikimi",
+  "t": "Rishikimi",
   "k": "Preserve",
   "notes": [
    "Edit one section without losing other answers.",

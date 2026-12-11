@@ -125,17 +125,15 @@ window.__resources = {
 
     <div class="presentation-rail" style="flex: 0 0 auto; width: 258px; border-right: 2px solid var(--rule); padding: 14px 0 40px; background: var(--white);">
       <div style="display: flex; margin: 0 12px 12px; border: 1px solid var(--rule);">
-        <button onClick="{{ setFlowMode }}" style="flex: 1; font: inherit; font-size: 12px; padding: 8px 4px; cursor: pointer; border: 0; background: {{ flowModeBg }}; color: {{ flowModeFg }};">Rrjedhat · 8</button>
-        <button onClick="{{ setIndexMode }}" style="flex: 1; font: inherit; font-size: 12px; padding: 8px 4px; cursor: pointer; border: 0; border-left: 1px solid var(--rule); background: {{ indexModeBg }}; color: {{ indexModeFg }};">Ekranet · {{ screenCount }}</button>
+        <button onClick="{{ setFlowMode }}" style="flex: 1; font: inherit; font-size: 12px; padding: 8px 4px; cursor: pointer; border: 0; background: {{ flowModeBg }}; color: {{ flowModeFg }};">Rrjedhat</button>
+        <button onClick="{{ setIndexMode }}" style="flex: 1; font: inherit; font-size: 12px; padding: 8px 4px; cursor: pointer; border: 0; border-left: 1px solid var(--rule); background: {{ indexModeBg }}; color: {{ indexModeFg }};">Ekranet</button>
       </div>
 
       <sc-if value="{{ flowMode }}" hint-placeholder-val="{{ true }}">
         <sc-for list="{{ flows }}" as="f" hint-placeholder-count="7">
           <div style="border-top: 1px solid var(--rule);">
             <button onClick="{{ f.go }}" style="width: 100%; border: 0; background: {{ f.headBg }}; cursor: pointer; font: inherit; text-align: left; padding: 10px 12px; display: flex; gap: 9px; align-items: baseline; border-left: 3px solid {{ f.bar }};" style-hover="background: var(--paper);">
-              <span style="font-family: var(--font-heading); font-weight: 700; font-size: 11px; color: var(--muted); flex: none;">{{ f.n }}</span>
               <span style="font-family: var(--font-heading); font-weight: 700; font-size: 13px; line-height: 1.25; flex: 1; min-width: 0;">{{ f.label }}</span>
-              <span style="font-size: 11px; color: var(--muted); flex: none;">{{ f.count }}</span>
             </button>
             <sc-if value="{{ f.open }}">
               <div style="padding: 0 12px 10px;">
@@ -239,7 +237,7 @@ window.__resources = {
                     <span style="height: 4px; flex: 1; background: {{ b.bg }};"></span>
                   </sc-for>
                 </div>
-                <div style="font-size: 12px; margin-top: 7px; color: var(--muted);">Hapi {{ stepNo }} nga 6 · formulari i aplikimit, jo miratimi i anëtarësimit</div>
+                <div style="font-size: 12px; margin-top: 7px; color: var(--muted);">Formulari i aplikimit, jo miratimi i anëtarësimit</div>
               </sc-if>
             </div>
           </sc-if>
@@ -409,7 +407,7 @@ window.__resources = {
                         <div style="font-size: 13px; word-break: break-word; color: var(--muted);">{{ demoEmail }}</div>
                       </div>
                     </div>
-                    <p style="font-size: 16px; line-height: 1.5; margin: 0;">Aplikimi lidhet me këtë llogari. Kushtet e llogarisë janë pranuar më parë; deklaratat e anëtarësimit vijnë në hapin 3.</p>
+                    <p style="font-size: 16px; line-height: 1.5; margin: 0;">Aplikimi lidhet me këtë llogari. Kushtet e llogarisë janë pranuar më parë; deklaratat e anëtarësimit vijnë në hapin e deklaratave.</p>
                     <button onClick="{{ nextStep }}" class="btn btn-primary btn-block" style="min-height: 52px; font-size: 16px; padding-inline: 16px; margin: 0;">Vazhdo me këtë llogari</button>
                     <button onClick="{{ goM02 }}" class="btn btn-secondary btn-block" style="min-height: 48px; font-size: 15px; padding-inline: 14px; margin: 0; background: var(--white);">Ndrysho llogarinë</button>
                     <div data-note="" style="font-size: 12px; line-height: 1.5; color: var(--muted);">Ndryshimi i llogarisë fshin draftin lokal të kësaj pajisjeje para se të hyjë personi tjetër.</div>
@@ -1810,12 +1808,12 @@ class OriginalComponent extends DCLogic {
       ['M07', 'Riktheje seancën', 'Preserve', ['Explain expiration; reauthenticate and return to the saved destination.', 'A pending action must not be submitted on return.', 'Expiry preserves destination, not authorization.']]
     ]],
     ['Aplikimi · M08–M15', [
-      ['M08', 'Hapi 1 · Llogaria', 'Preserve', ['Confirm identity; account terms separate from later declarations.', 'Offer a safe account switch that clears local drafts first.', 'Progress describes the form, not membership approval.']],
-      ['M09', 'Hapi 2 · Të dhënat', 'Preserve', ['Inline errors beside their field; calendar-valid, non-future birth date.', 'Point must belong to the Centre; changing Centre resets the Point.', 'No geolocation, document scan or real personal number.']],
-      ['M10', 'Hapi 3 · Deklarata', 'Preserve', ['Unchecked by default; readable full text; no bundled consent.', 'No celebratory pressure or animation on acceptance.', 'Reopened consent steps require confirmation again.']],
-      ['M11', 'Hapi 4 · Komunikimi', 'Preserve', ['In-portal information plus independent external-channel choices.', 'Email, SMS, phone and push are separate and initially off.', 'External channels are preferences, not delivery integrations.']],
-      ['M12', 'Hapi 5 · Kontributi', 'Preserve', ['Zero has equal prominence; never preselect a paid option.', 'No tiers, badges, ranking or paid privileges.', 'No payment is collected in QA; amount validation only.']],
-      ['M13', 'Hapi 6 · Rishikimi', 'Preserve', ['Edit one section without losing other answers.', 'Read back account, applicant, Centre/Point, consents, channels, amount.', 'Final submission is explicit and separate.']],
+      ['M08', 'Llogaria', 'Preserve', ['Confirm identity; account terms separate from later declarations.', 'Offer a safe account switch that clears local drafts first.', 'Progress describes the form, not membership approval.']],
+      ['M09', 'Të dhënat', 'Preserve', ['Inline errors beside their field; calendar-valid, non-future birth date.', 'Point must belong to the Centre; changing Centre resets the Point.', 'No geolocation, document scan or real personal number.']],
+      ['M10', 'Deklarata', 'Preserve', ['Unchecked by default; readable full text; no bundled consent.', 'No celebratory pressure or animation on acceptance.', 'Reopened consent steps require confirmation again.']],
+      ['M11', 'Komunikimi', 'Preserve', ['In-portal information plus independent external-channel choices.', 'Email, SMS, phone and push are separate and initially off.', 'External channels are preferences, not delivery integrations.']],
+      ['M12', 'Kontributi', 'Preserve', ['Zero has equal prominence; never preselect a paid option.', 'No tiers, badges, ranking or paid privileges.', 'No payment is collected in QA; amount validation only.']],
+      ['M13', 'Rishikimi', 'Preserve', ['Edit one section without losing other answers.', 'Read back account, applicant, Centre/Point, consents, channels, amount.', 'Final submission is explicit and separate.']],
       ['M14', 'Aplikimi u ruajt', 'Preserve', ['Show saved only after server acknowledgement — never a green check on failure.', 'On timeout, check for an existing reference before offering another submission.', 'An existing submission is not a new success.']],
       ['M15', 'Ruaj ose largohu', 'Current', ['Explain exactly what is saved and where; device-scoped draft only.', 'Never claim cross-device draft sync in v27.', 'Consent confirmations are not retained as reusable approval.']]
     ]],
@@ -1964,7 +1962,7 @@ class OriginalComponent extends DCLogic {
       ['Llogaria', 'Arta Krasniqi · arta.k@example.org', 'M08'],
       ['Aplikanti', 'Arta Krasniqi · ' + (S('error') ? '14.03.2031' : '14.03.1996'), 'M09'],
       ['Njësia', 'Qendra Prishtinë › Pika Dardani', 'M09'],
-      ['Deklaratat', declCount + ' nga 3 të konfirmuara', 'M10'],
+      ['Deklaratat', (declCount === 3 ? 'Të gjitha të konfirmuara' : 'Ka deklarata të pakonfirmuara'), 'M10'],
       ['Komunikimi', chanOn.length ? 'Portal + ' + chanOn.join(', ') : 'Vetëm në portal', 'M11'],
       ['Kontributi', amtLabel, 'M12']
     ].map(r => ({ label: r[0], value: r[1], edit: () => this.go(r[2]) }));
@@ -2067,7 +2065,7 @@ class OriginalComponent extends DCLogic {
         : (inFlow ? ['M09', 'M10', 'M11', 'M12', 'M13'].indexOf(s.sc) >= 0 : ['M16', 'M18', 'M20', 'M23', 'M25'].indexOf(s.sc) < 0)),
       showClose: inFlow && s.sc !== 'M14' && s.sc !== 'M15',
       navKicker: staff ? 'Hapësira e stafit' : (inFlow ? 'Aplikimi për anëtarësim' : 'Anëtari Platform Kosovë'),
-      navTitle: navTitles[s.sc] || cur.t, showStep: !!this.STEPS[s.sc], stepNo: this.STEPS[s.sc] || 1,
+      navTitle: navTitles[s.sc] || cur.t, showStep: !!this.STEPS[s.sc],
       stepBars: [1, 2, 3, 4, 5, 6].map(i => ({ bg: i <= (this.STEPS[s.sc] || 0) ? '#11110F' : '#D9D4CA' })),
       showTabs: !inFlow && !inEntry && !staff,
       tabs: this.TABS.map(t => { const act = this.TABG[t[0]].indexOf(s.sc) >= 0; return { label: t[0], go: () => this.go(t[1]), icon: this.icon(t[0]),
@@ -2217,7 +2215,7 @@ class OriginalComponent extends DCLogic {
       flowModeBg: (s.mode || this.props.startMode) !== 'index' ? '#11110F' : 'transparent', flowModeFg: (s.mode || this.props.startMode) !== 'index' ? '#FFFFFF' : '#4A4842',
       indexModeBg: (s.mode || this.props.startMode) === 'index' ? '#11110F' : 'transparent', indexModeFg: (s.mode || this.props.startMode) === 'index' ? '#FFFFFF' : '#4A4842',
       flows: this.FLOWS.map((fl, i) => ({
-        n: String(i + 1).padStart(2, '0'), label: fl[0], count: fl[2].length + ' ekrane', open: s.flow === i,
+        label: fl[0], open: s.flow === i,
         headBg: s.flow === i ? '#F4F1EA' : 'transparent', bar: s.flow === i ? '#D92831' : 'transparent',
         go: () => this.setState({ flow: i, mode: 'flow', role: fl[1], sc: fl[2][0], sheet: '' }),
         steps: fl[2].map(id => ({ id, t: this.find(id).t,
@@ -2225,7 +2223,7 @@ class OriginalComponent extends DCLogic {
           dot: s.sc === id ? '#D92831' : '#D9D4CA', fg: s.sc === id ? '#11110F' : '#67645D' }))
       })),
       flowName: this.FLOWS[s.flow][0],
-      flowPos: flowIdx >= 0 ? 'Hapi ' + (flowIdx + 1) + ' nga ' + curFlow.length + ' · ' + s.sc : s.sc + ' · jashtë rrjedhës',
+      flowPos: flowIdx >= 0 ? s.sc + ' · ' + this.find(s.sc).t : s.sc + ' · jashtë rrjedhës',
       prevFg: flowIdx > 0 ? '#11110F' : '#BDB8AE', nextFg: flowIdx >= 0 && flowIdx < curFlow.length - 1 ? '#11110F' : '#BDB8AE',
       prevStep: () => { if (flowIdx > 0) this.go(curFlow[flowIdx - 1]); },
       nextStepFlow: () => { if (flowIdx >= 0 && flowIdx < curFlow.length - 1) this.go(curFlow[flowIdx + 1]); else this.go(curFlow[0]); },
@@ -2272,7 +2270,7 @@ class OriginalComponent extends DCLogic {
           tagBg: c[3] === 'Miratuar' ? '#11110F' : '#FFFFFF', tagFg: c[3] === 'Miratuar' ? '#FFFFFF' : '#4A4842', tagBd: c[3] === 'Miratuar' ? '#11110F' : '#D9D4CA' })),
       caseFacts: [{ label: 'Statusi', value: ({ info: 'Kërkuar informacion shtesë · i ruajtur në server',
         appr: 'Miratuar · i ruajtur në server', decl: 'Refuzuar · i ruajtur në server' })[W.decided] || 'Shqyrtim lokal · i ruajtur në server' }, { label: 'Njësia', value: 'Qendra Prishtinë › Pika Dardani' },
-        { label: 'Datëlindja', value: '14.03.1996' }, { label: 'Deklaratat', value: '3 nga 3 të konfirmuara' },
+        { label: 'Datëlindja', value: '14.03.1996' }, { label: 'Deklaratat', value: 'Të gjitha të konfirmuara' },
         { label: 'Kontributi', value: 'Pa kontribut · pa efekt në vendim' }],
       decisions: [['info', 'Kërko informacion shtesë'], ['appr', 'Mirato aplikimin'], ['decl', 'Refuzo aplikimin']]
         .map(d => { const v = (s.dec || 'info') === d[0]; return { label: d[1], pick: () => this.setState({ dec: d[0] }),

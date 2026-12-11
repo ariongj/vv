@@ -83,12 +83,12 @@ Progress describes the form, not approval. The draft is device-scoped; consent i
 
 | ID | Screen | Status | Required behaviour |
 | --- | --- | --- | --- |
-| M08 | Hapi 1 · Llogaria | Preserve | Confirm identity; account terms separate from later declarations. Offer a safe account switch that clears local drafts first. Progress describes the form, not membership approval. |
-| M09 | Hapi 2 · Të dhënat | Preserve | Inline errors beside their field; calendar-valid, non-future birth date. Point must belong to the Centre; changing Centre resets the Point. No geolocation, document scan or real personal number. |
-| M10 | Hapi 3 · Deklarata | Preserve | Unchecked by default; readable full text; no bundled consent. No celebratory pressure or animation on acceptance. Reopened consent steps require confirmation again. |
-| M11 | Hapi 4 · Komunikimi | Preserve | In-portal information plus independent external-channel choices. Email, SMS, phone and push are separate and initially off. External channels are preferences, not delivery integrations. |
-| M12 | Hapi 5 · Kontributi | Preserve | Zero has equal prominence; never preselect a paid option. No tiers, badges, ranking or paid privileges. No payment is collected in QA; amount validation only. |
-| M13 | Hapi 6 · Rishikimi | Preserve | Edit one section without losing other answers. Read back account, applicant, Centre/Point, consents, channels, amount. Final submission is explicit and separate. |
+| M08 | Llogaria | Preserve | Confirm identity; account terms separate from later declarations. Offer a safe account switch that clears local drafts first. Progress describes the form, not membership approval. |
+| M09 | Të dhënat | Preserve | Inline errors beside their field; calendar-valid, non-future birth date. Point must belong to the Centre; changing Centre resets the Point. No geolocation, document scan or real personal number. |
+| M10 | Deklarata | Preserve | Unchecked by default; readable full text; no bundled consent. No celebratory pressure or animation on acceptance. Reopened consent steps require confirmation again. |
+| M11 | Komunikimi | Preserve | In-portal information plus independent external-channel choices. Email, SMS, phone and push are separate and initially off. External channels are preferences, not delivery integrations. |
+| M12 | Kontributi | Preserve | Zero has equal prominence; never preselect a paid option. No tiers, badges, ranking or paid privileges. No payment is collected in QA; amount validation only. |
+| M13 | Rishikimi | Preserve | Edit one section without losing other answers. Read back account, applicant, Centre/Point, consents, channels, amount. Final submission is explicit and separate. |
 | M14 | Aplikimi u ruajt | Preserve | Show saved only after server acknowledgement — never a green check on failure. On timeout, check for an existing reference before offering another submission. An existing submission is not a new success. |
 | M15 | Ruaj ose largohu | Current | Explain exactly what is saved and where; device-scoped draft only. Never claim cross-device draft sync in v27. Consent confirmations are not retained as reusable approval. |
 
@@ -195,13 +195,13 @@ Mobile is for scoped review. Full administration, bulk import and mass export st
 - Deep links and protected destinations re-check access on open (M24): handle revoked, deleted and out-of-scope content.
 
 ### The seven states — every screen must implement all that apply
-1. **Normal** — server-confirmed content.
-2. **Loading** — skeletons; nothing reads as confirmed until the server responds.
-3. **Empty** — genuinely empty, visually distinct from failed-to-load; no badge, no invented rows.
-4. **Error** — validation or server failure; typed input preserved, no action marked complete.
-5. **Offline** — persistent banner, cached data labelled as cached. **Never queue a vote, a decision or a payment.**
-6. **403 / out of scope** — remove stale protected content from the device, not just the button.
-7. **401 session expiry** — preserve destination, do not submit the pending action on return.
+- **Normal** — server-confirmed content.
+- **Loading** — skeletons; nothing reads as confirmed until the server responds.
+- **Empty** — genuinely empty, visually distinct from failed-to-load; no badge, no invented rows.
+- **Error** — validation or server failure; typed input preserved, no action marked complete.
+- **Offline** — persistent banner, cached data labelled as cached. **Never queue a vote, a decision or a payment.**
+- **403 / out of scope** — remove stale protected content from the device, not just the button.
+- **401 session expiry** — preserve destination, do not submit the pending action on return.
 
 ### Rules that are easy to get wrong
 - Success is shown **only after server acknowledgement**. On timeout, check for an existing reference before offering a second submission (M14, M30, M39).
@@ -339,10 +339,10 @@ Accent red #D92831 (dark #FF5C60) is unchanged in both. The redline rules table 
 
 The bundle is static: no build step, no network calls except the Google Fonts link in the soft-styled files.
 
-1. Unzip and serve the folder over HTTP (`npx serve .`, `python3 -m http.server`, or any static host — Netlify, Vercel, GitHub Pages, S3). Opening the files from `file://` breaks `demo-data.json` loading in the admin portal because of browser fetch rules.
-2. `index.html` redirects to `Start.dc.html`, the entry page that links every prototype and document.
-3. Keep the folder structure intact — `support.js`, `_ds/`, `assets/` and `demo-data.json` are referenced by relative path.
-4. For an offline copy (email, USB), any of the `.dc.html` files can be handed over on its own only together with `support.js`, `_ds/` and `assets/`.
+- Unzip and serve the folder over HTTP (`npx serve .`, `python3 -m http.server`, or any static host — Netlify, Vercel, GitHub Pages, S3). Opening the files from `file://` breaks `demo-data.json` loading in the admin portal because of browser fetch rules.
+- `index.html` redirects to `Start.dc.html`, the entry page that links every prototype and document.
+- Keep the folder structure intact — `support.js`, `_ds/`, `assets/` and `demo-data.json` are referenced by relative path.
+- For an offline copy (email, USB), any of the `.dc.html` files can be handed over on its own only together with `support.js`, `_ds/` and `assets/`.
 
 Demo credentials are not needed: role switching is a control inside each prototype.
 
@@ -371,9 +371,9 @@ Open either HTML file directly in a browser. In the board, switch device, role a
 
 ## Open dependencies before release
 
-1. Email verification and self-service recovery (M04, M05) — backend not delivered.
-2. Payment provider confirmation (M39) — current result is a simulation.
-3. Account deletion policy (M44) — Apple requires an in-app path, Play also an external one; needs security, privacy and legal sign-off.
-4. MFA, device list and account recovery (M45) — must be functional, not decorative.
-5. **Authorized logo master, usage permission and app-icon composition** — the placeholder in these files blocks release; also final Albanian copy sign-off.
-6. Dark mode — a complete token and asset pass, not automatic inversion.
+- Email verification and self-service recovery (M04, M05) — backend not delivered.
+- Payment provider confirmation (M39) — current result is a simulation.
+- Account deletion policy (M44) — Apple requires an in-app path, Play also an external one; needs security, privacy and legal sign-off.
+- MFA, device list and account recovery (M45) — must be functional, not decorative.
+- **Authorized logo master, usage permission and app-icon composition** — the placeholder in these files blocks release; also final Albanian copy sign-off.
+- Dark mode — a complete token and asset pass, not automatic inversion.
