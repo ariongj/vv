@@ -3560,12 +3560,6 @@
   .card-heading h2 {
     font-size: 27px;
   }
-  .week-line article {
-    grid-template-columns: 30px 44px 1fr;
-  }
-  .week-line article > button {
-    display: none;
-  }
   .dashboard-grid {
     grid-template-columns: 1fr;
   }

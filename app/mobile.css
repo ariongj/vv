@@ -649,10 +649,26 @@
     margin-top: 20px;
   }
 
+  /* Phone timeline: the label sits on its own line above the text, the open button stays reachable. */
   .week-line article {
-    grid-template-columns: 30px 42px minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 6px 10px;
     min-height: 72px;
+    padding-block: 10px;
+  }
+
+  .week-line .week-time {
+    grid-column: 2 / -1;
+  }
+
+  .week-line article > div:nth-child(3) {
+    grid-column: 2;
+  }
+
+  .week-line article > button {
+    grid-column: 3;
+    width: 44px;
+    height: 44px;
   }
 
   .week-line h3 {
@@ -1463,11 +1479,6 @@
   }
 
   .member-status-strip .status-led {
-    gap: 8px;
-  }
-
-  .week-line article {
-    grid-template-columns: 28px 38px minmax(0, 1fr);
     gap: 8px;
   }
 
