@@ -18,7 +18,9 @@
     touch-action: manipulation;
   }
 
-  input,
+  /* Text fields are tall enough for a thumb; a checkbox keeps its own size
+     and is reached through its label row. */
+  input:where(:not([type="checkbox"], [type="radio"])),
   select,
   textarea {
     min-height: 52px;
@@ -47,7 +49,7 @@
     display: grid;
     place-items: center;
     padding: 7px 14px;
-    font-size: 9px;
+    font-size: var(--text-2xs);
     line-height: 1.35;
   }
 
@@ -58,7 +60,8 @@
   }
 
   .wordmark {
-    min-width: 0;
+    min-width: 44px;
+    min-height: 44px;
     gap: 10px;
   }
 
@@ -71,7 +74,7 @@
 
   .wordmark strong {
     max-width: 128px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.18;
   }
 
@@ -82,7 +85,7 @@
   .site-header .button {
     min-height: 46px;
     padding-inline: 16px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .qa-access-bar {
@@ -97,7 +100,7 @@
   .qa-access-bar span {
     grid-column: 1 / -1;
     padding: 11px 8px 8px;
-    font-size: 9px;
+    font-size: var(--text-2xs);
   }
 
   .qa-access-bar a {
@@ -107,7 +110,7 @@
     padding: 6px;
     border: 1px solid var(--line);
     background: var(--surface);
-    font-size: 9px;
+    font-size: var(--text-2xs);
     line-height: 1.25;
     text-align: center;
   }
@@ -119,7 +122,7 @@
   .eyebrow {
     align-items: start;
     gap: 9px;
-    font-size: 10px;
+    font-size: var(--text-xs);
     line-height: 1.45;
   }
 
@@ -154,12 +157,12 @@
     display: grid;
     place-items: center;
     padding: 0;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .microcopy {
     margin-top: 20px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.55;
   }
 
@@ -176,7 +179,7 @@
 
   .hero-panel .application-card p,
   .trust-strip p {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .hero-form-heading {
@@ -185,7 +188,7 @@
   }
 
   .hero-form-heading p {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .hero-form-grid {
@@ -195,7 +198,7 @@
 
   .hero-form-grid label {
     gap: 7px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .hero-form-grid input,
@@ -207,7 +210,7 @@
 
   .hero-form-note,
   .hero-form-error {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .trust-strip {
@@ -279,14 +282,25 @@
   }
 
   .footer-top h2 {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .footer-top a,
   .footer-top p,
   .footer-bottom {
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.55;
+  }
+
+  /* Footer navigation: every link is a full-height row for a thumb. */
+  .footer-top > div:not(:first-child) {
+    gap: 0;
+  }
+
+  .footer-top > div:not(:first-child) a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   /* Login and enrollment */
@@ -296,10 +310,11 @@
   }
 
   .flow-header > a:last-child {
+    min-width: 44px;
     min-height: 44px;
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .login-shell {
@@ -340,7 +355,7 @@
 
   .login-options p {
     grid-column: 1 / -1;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.5;
   }
 
@@ -354,11 +369,11 @@
   }
 
   .flow-progress-mobile > span {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
 
   .flow-progress-mobile > strong {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .flow-layout {
@@ -386,7 +401,7 @@
   .contribution-simulator > label,
   .builder-fields label {
     gap: 7px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .form-section input,
@@ -406,7 +421,7 @@
   .submit-confirm,
   .signed-account {
     padding: 16px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.5;
   }
 
@@ -417,17 +432,17 @@
   }
 
   .check-row input {
-    width: 22px !important;
+    width: 22px;
     height: 22px;
   }
 
   .check-row span strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .check-row span small,
   .form-section label small {
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.45;
   }
 
@@ -442,7 +457,7 @@
 
   .legal-summary p,
   .consent-audit {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .channel-card {
@@ -451,12 +466,12 @@
   }
 
   .channel-card strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .channel-card p {
     max-width: 230px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .switch,
@@ -477,7 +492,7 @@
 
   .cadence-tabs button {
     min-height: 48px;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .amount-grid {
@@ -494,7 +509,7 @@
   }
 
   .amount-grid button small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.35;
   }
 
@@ -504,11 +519,11 @@
 
   .limit-meter > div:first-child {
     gap: 12px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .limit-meter p {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .review-card {
@@ -540,7 +555,7 @@
 
   .back-action {
     padding-inline: 10px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .success-panel,
@@ -559,86 +574,8 @@
   }
 
   /* Member and admin products */
-  .product-header {
-    padding: 20px 16px 15px;
-  }
-
-  .product-breadcrumb {
-    font-size: 10px;
-  }
-
-  .product-header h1 {
-    margin: 8px 0 7px;
-    font-size: 34px;
-    line-height: 1.02;
-  }
-
-  .product-header p {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .mobile-module-picker {
-    margin-top: 14px;
-  }
-
-  .mobile-module-picker select {
-    min-height: 52px;
-    padding: 0 14px;
-    background: var(--surface);
-    font-size: 16px;
-  }
-
-  .product-content {
-    padding: 14px 12px calc(104px + env(safe-area-inset-bottom));
-  }
-
   .dashboard-stack {
     gap: 14px;
-  }
-
-  .mobile-product-nav {
-    height: calc(74px + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .mobile-product-nav button {
-    min-width: 0;
-    min-height: 64px;
-    border-top: 3px solid transparent;
-  }
-
-  .mobile-product-nav button.active {
-    border-top-color: var(--concept-red);
-    background: var(--paper);
-  }
-
-  .mobile-product-nav span {
-    font-size: 9px;
-  }
-
-  .mobile-product-nav b {
-    max-width: 64px;
-    overflow: hidden;
-    font-size: 10px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .mobile-product-nav i {
-    top: 5px;
-    width: 18px;
-    height: 18px;
-    font-size: 9px;
-  }
-
-  .toast {
-    right: 12px;
-    left: 12px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
-    padding: 15px 16px;
-    font-size: 13px;
-    line-height: 1.4;
   }
 
   .member-status-strip {
@@ -652,11 +589,11 @@
   }
 
   .member-status-strip small {
-    font-size: 9px;
+    font-size: var(--text-xs);
   }
 
   .member-status-strip strong {
-    font-size: 14px;
+    font-size: var(--text-md);
     overflow-wrap: anywhere;
   }
 
@@ -666,7 +603,7 @@
   }
 
   .vote-banner span {
-    font-size: 9px;
+    font-size: var(--text-2xs);
   }
 
   .vote-banner h2 {
@@ -675,13 +612,13 @@
   }
 
   .vote-banner p {
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.5;
   }
 
   .vote-banner button {
     min-height: 52px;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .civic-week,
@@ -704,7 +641,7 @@
   }
 
   .card-heading p {
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.45;
   }
 
@@ -712,28 +649,44 @@
     margin-top: 20px;
   }
 
+  /* Phone timeline: the label sits on its own line above the text, the open button stays reachable. */
   .week-line article {
-    grid-template-columns: 30px 42px minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 6px 10px;
     min-height: 72px;
+    padding-block: 10px;
+  }
+
+  .week-line .week-time {
+    grid-column: 2 / -1;
+  }
+
+  .week-line article > div:nth-child(3) {
+    grid-column: 2;
+  }
+
+  .week-line article > button {
+    grid-column: 3;
+    width: 44px;
+    height: 44px;
   }
 
   .week-line h3 {
-    font-size: 14px;
+    font-size: var(--text-md);
     line-height: 1.25;
   }
 
   .week-line p {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.35;
   }
 
   .week-time strong {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .week-time span {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
 
   .panel,
@@ -745,7 +698,7 @@
   .panel-heading span,
   .card-top,
   .card-bottom small {
-    font-size: 9px;
+    font-size: var(--text-xs);
   }
 
   .metric-panel > strong {
@@ -755,13 +708,13 @@
 
   .metric-panel p,
   .digital-card > p {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .metric-panel button,
   .panel-actions button {
     min-height: 44px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     text-align: left;
   }
 
@@ -775,7 +728,7 @@
   }
 
   .quick-actions b {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .filter-bar {
@@ -790,7 +743,7 @@
     flex: 1 1 auto;
     min-height: 44px;
     padding-inline: 12px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .filter-bar label {
@@ -833,7 +786,7 @@
   }
 
   .event-tags span {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
 
   .event-card-list h2 {
@@ -843,7 +796,7 @@
 
   .event-card-list p,
   .event-card-list > article > div:nth-child(2) > small {
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.45;
   }
 
@@ -853,7 +806,7 @@
 
   .event-card-actions button {
     min-height: 50px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .inbox-toolbar {
@@ -869,7 +822,7 @@
 
   .inbox-toolbar button {
     min-height: 46px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .inbox > article {
@@ -880,7 +833,7 @@
 
   .inbox article span,
   .inbox article p {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.45;
   }
 
@@ -894,7 +847,7 @@
 
   .module-intro p,
   .idea-form label {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .idea-form {
@@ -922,13 +875,13 @@
   }
 
   .ideas-table details summary > span:not(.status-chip) {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .ideas-table details > p {
     margin: 0;
     padding: 0 14px 16px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.5;
     overflow-wrap: anywhere;
   }
@@ -944,7 +897,7 @@
 
   .volunteer-grid p,
   .no-scoring p {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .annual-limit {
@@ -957,7 +910,7 @@
 
   .annual-limit p,
   .contribution-simulator p {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .amount-grid.compact {
@@ -976,14 +929,14 @@
 
   .panel-heading > button {
     min-height: 46px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .history-table article {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 12px;
     padding: 16px 0;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .history-table article > div {
@@ -992,7 +945,7 @@
 
   .history-table button {
     min-height: 44px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .privacy-score {
@@ -1005,7 +958,7 @@
   }
 
   .privacy-score p {
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.4;
   }
 
@@ -1018,11 +971,11 @@
   }
 
   .setting-row strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .setting-row small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .session-row {
@@ -1039,12 +992,12 @@
   }
 
   .privacy-actions strong {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .privacy-actions small,
   .retention-note p {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.4;
   }
 
@@ -1059,7 +1012,7 @@
 
   .ballot-card > p,
   .ballot-success p {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .ballot-card fieldset label > span {
@@ -1067,7 +1020,7 @@
   }
 
   .ballot-card fieldset label strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .ballot-confirm > div {
@@ -1094,7 +1047,7 @@
   }
 
   .role-scope > span {
-    font-size: 9px;
+    font-size: var(--text-2xs);
   }
 
   .role-scope select {
@@ -1106,7 +1059,7 @@
   .scope-warning {
     gap: 8px;
     padding: 14px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.45;
   }
 
@@ -1130,7 +1083,7 @@
   .admin-toolbar > div button {
     min-height: 44px;
     padding-inline: 13px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .admin-toolbar > label,
@@ -1141,7 +1094,7 @@
 
   .admin-search-button {
     min-height: 50px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .admin-table,
@@ -1166,7 +1119,7 @@
     padding: 17px 15px;
     border: 1px solid var(--line);
     background: var(--surface);
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .applications-table > article > div:first-child,
@@ -1185,7 +1138,7 @@
     display: block;
     margin-bottom: 4px;
     color: var(--muted);
-    font-size: 9px;
+    font-size: var(--text-2xs);
     font-weight: 850;
     letter-spacing: 0.08em;
   }
@@ -1203,19 +1156,19 @@
   }
 
   .admin-table strong {
-    font-size: 14px;
+    font-size: var(--text-md);
     overflow-wrap: anywhere;
   }
 
   .admin-table small {
     margin-top: 6px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.4;
   }
 
   .status-chip {
     min-height: 28px;
-    font-size: 10px !important;
+    font-size: var(--text-xs) !important;
   }
 
   .table-actions {
@@ -1227,7 +1180,7 @@
   .table-actions button,
   .admin-table > article > button {
     min-height: 48px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .admin-table.simple > article,
@@ -1241,7 +1194,7 @@
     padding: 16px 14px;
     border: 1px solid var(--line);
     background: var(--surface);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .admin-table.simple > article > div,
@@ -1259,7 +1212,7 @@
   .pagination-rail {
     gap: 10px;
     padding: 14px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .pagination-rail button {
@@ -1275,14 +1228,14 @@
   .finance-metrics span,
   .privacy-deadlines span,
   .moderation-board span {
-    font-size: 9px;
+    font-size: var(--text-2xs);
     line-height: 1.35;
   }
 
   .admin-metrics small,
   .finance-metrics small,
   .privacy-deadlines small {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
 
   .admin-queue,
@@ -1307,12 +1260,12 @@
 
   .admin-queue strong,
   .admin-activity strong {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .admin-queue small,
   .admin-activity small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .capacity-command,
@@ -1323,12 +1276,18 @@
     padding: 20px 16px;
   }
 
+  .security-overview {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
   .capacity-command p,
   .population-hero p,
   .production-topology p,
   .scope-map p,
   .security-overview p {
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.5;
   }
 
@@ -1349,11 +1308,11 @@
   }
 
   .scale-control-list strong {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .scale-control-list small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .communication-builder h2,
@@ -1366,17 +1325,17 @@
   .poll-builder-heading > span,
   .poll-list > span,
   .poll-options-editor > span {
-    font-size: 9px;
+    font-size: var(--text-2xs);
   }
 
   .poll-builder-heading p,
   .poll-integrity p {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .poll-builder > label,
   .poll-rules label {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .poll-builder input,
@@ -1391,12 +1350,12 @@
   .poll-list dl div {
     min-height: 42px;
     align-items: center;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .poll-list article > button {
     min-height: 48px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .finance-metrics,
@@ -1419,7 +1378,7 @@
   .annual-compliance p,
   .reconciliation p {
     min-height: 0;
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.5;
   }
 
@@ -1428,7 +1387,7 @@
   }
 
   .check-grid p {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .reconciliation > div:last-child {
@@ -1438,7 +1397,7 @@
 
   .reconciliation button {
     min-height: 48px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .legal-hero {
@@ -1462,7 +1421,7 @@
     min-height: 48px;
     display: flex;
     align-items: center;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .legal-layout h2 {
@@ -1482,7 +1441,7 @@
 
   .wordmark strong {
     max-width: 105px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   .site-header .button {
@@ -1494,7 +1453,7 @@
   }
 
   .qa-access-bar a {
-    font-size: 8.5px;
+    font-size: var(--text-2xs);
   }
 
   .hero h1 {
@@ -1510,26 +1469,16 @@
     font-size: 35px;
   }
 
-  .flow-title h1,
-  .product-header h1 {
+  .flow-title h1 {
     font-size: 34px;
   }
 
   .flow-actions .button {
     padding-inline: 14px;
-    font-size: 13px;
-  }
-
-  .product-content {
-    padding-inline: 10px;
+    font-size: var(--text-sm);
   }
 
   .member-status-strip .status-led {
-    gap: 8px;
-  }
-
-  .week-line article {
-    grid-template-columns: 28px 38px minmax(0, 1fr);
     gap: 8px;
   }
 
@@ -1565,7 +1514,7 @@
   }
 
   .amount-grid.compact button small {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
 }
 
@@ -1627,8 +1576,8 @@
   }
 
   .flow-progress-mobile > div > span {
-    color: var(--concept-red);
-    font-size: 8px;
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
     font-weight: 850;
     letter-spacing: 0.11em;
     text-transform: uppercase;
@@ -1636,7 +1585,7 @@
 
   .flow-progress-mobile > div > strong {
     margin-top: 3px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .flow-progress-mobile ol {
@@ -1656,7 +1605,7 @@
     border-radius: 50%;
     background: var(--paper);
     color: var(--muted);
-    font-size: 8px;
+    font-size: var(--text-xs);
     font-weight: 850;
   }
 
@@ -1712,12 +1661,6 @@
     box-shadow: var(--shadow);
   }
 
-  .journey-preview-foot {
-    left: 18px;
-    right: 18px;
-    bottom: 17px;
-  }
-
   .identity-art,
   .trust-art,
   .equality-art {
@@ -1725,9 +1668,12 @@
   }
 
   .member-card-art,
-  .signal-art,
   .passport-art {
     height: 208px;
+  }
+
+  .signal-art {
+    min-height: 208px;
   }
 
   .identity-art {
@@ -1793,11 +1739,11 @@
   }
 
   .section-label > div strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .section-label > div p {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.45;
   }
 
@@ -1910,7 +1856,7 @@
     width: 100%;
     min-height: 54px;
     padding-inline: 15px;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .flow-page[class*="flow-step-"] .back-action {

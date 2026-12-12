@@ -1,0 +1,175 @@
+import type { ReactNode } from "react";
+
+/*
+ * Line icons for the product shell. Every glyph is drawn on a 24 unit grid with
+ * the same stroke, so the sidebar, the phone bar, the sheets and the command
+ * palette read as one family. Icons are decorative: the label next to them
+ * carries the meaning, so the SVG is always hidden from assistive technology.
+ */
+const glyphs = {
+  home: (
+    <>
+      <path d="M3.5 10.5 12 3.5l8.5 7" />
+      <path d="M5.5 9v10.5a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M8 3v4M16 3v4M3.5 10h17" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M6 10a6 6 0 0 1 12 0c0 4.5 1.5 6 2 6.5H4c.5-.5 2-2 2-6.5Z" />
+      <path d="M10 19.5a2.1 2.1 0 0 0 4 0" />
+    </>
+  ),
+  lightbulb: (
+    <>
+      <path d="M12 3a6 6 0 0 0-3.8 10.6c.8.7 1.3 1.6 1.3 2.6v.3h5v-.3c0-1 .5-1.9 1.3-2.6A6 6 0 0 0 12 3Z" />
+      <path d="M9.5 19h5M10.5 21.5h3" />
+    </>
+  ),
+  ballot: (
+    <>
+      <path d="M4 12.5h16v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" />
+      <path d="M8 12.5v-8a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v8" />
+      <path d="m10 8 1.5 1.5 2.7-2.9" />
+    </>
+  ),
+  heart: (
+    <path d="M12 20c-4.5-3.2-7.5-6.2-7.5-9.7A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 3.5-3 6.5-7.5 9.7Z" />
+  ),
+  wallet: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v1.5" />
+      <path d="M4 7.5A2.5 2.5 0 0 0 6.5 10H19a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 17Z" />
+      <path d="M16.2 14.7h.1" strokeWidth="2.5" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="3.75" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </>
+  ),
+  structure: (
+    <>
+      <rect x="9" y="3" width="6" height="5" rx="1" />
+      <rect x="3" y="16" width="6" height="5" rx="1" />
+      <rect x="15" y="16" width="6" height="5" rx="1" />
+      <path d="M12 8v4M6 16v-3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3" />
+    </>
+  ),
+  clipboard: (
+    <>
+      <rect x="5" y="4.5" width="14" height="16.5" rx="2" />
+      <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6Z" />
+      <path d="M9 11.5h6M9 15.5h4" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M18 14.3a6.5 6.5 0 0 1 3.5 5.7" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="6" rx="7.5" ry="3" />
+      <path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6" />
+      <path d="M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="15.5" r="4.5" />
+      <path d="M11.2 12.3 20 3.5M15.5 8l3 3M18.2 5.3l1.8 1.8" />
+    </>
+  ),
+  banknote: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6.2 12h.1M17.7 12h.1" strokeWidth="2.25" />
+    </>
+  ),
+  megaphone: (
+    <>
+      <path d="M4 10.5v3a1 1 0 0 0 1 1h2.5L15 19V5L7.5 9.5H5a1 1 0 0 0-1 1Z" />
+      <path d="M18 9.5a4 4 0 0 1 0 5M8 14.5V19h2.5" />
+    </>
+  ),
+  document: (
+    <>
+      <path d="M6.5 3H14l4.5 4.5V20a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+      <path d="M14 3v4.5h4.5M9 12.5h6M9 16.5h4" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="10" rx="2" />
+      <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6Z" />
+      <path d="m9.2 12 2 2 3.6-3.8" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.3-4.3" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5s1.3-6.2 3.8-8.5Z" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10" />
+      <path d="m15 8 4 4-4 4M19 12H9.5" />
+    </>
+  ),
+  chevron: <path d="m9 6 6 6-6 6" />,
+  enter: <path d="M19 5v7a3 3 0 0 1-3 3H6M9.5 11.5 6 15l3.5 3.5" />,
+  dot: <circle cx="12" cy="12" r="3.5" />,
+} satisfies Record<string, ReactNode>;
+
+export type ShellIconName = keyof typeof glyphs;
+
+export function ShellIcon({ name, size = 20 }: { name: ShellIconName; size?: number }) {
+  return (
+    <svg
+      className="shell-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {glyphs[name]}
+    </svg>
+  );
+}

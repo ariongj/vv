@@ -11,6 +11,12 @@
   gap: 24px;
   padding-bottom: 24px;
 }
+.receipt-page > header > a:not(.wordmark) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+}
 .receipt-document {
   background: var(--surface);
   padding: 32px;
@@ -49,7 +55,7 @@
 }
 .deadline-overdue {
   display: block;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 800;
 }
 .privacy-deadlines {

@@ -1,6 +1,6 @@
 .site-header .header-donations,
 .site-header .public-mobile-navigation .mobile-donations {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: 16px;
   font-weight: 750;
   min-height: 48px;
@@ -17,7 +17,7 @@
 .site-header .header-donations small,
 .site-header .public-mobile-navigation .mobile-donations small {
   display: block;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.02em;
@@ -61,7 +61,7 @@
   }
   .site-header .desktop-public-nav {
     gap: 12px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .site-header .wordmark {
     flex-shrink: 0;

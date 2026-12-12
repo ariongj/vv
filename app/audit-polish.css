@@ -13,19 +13,19 @@
   gap: 16px;
 }
 .product-shell .admin-metrics span {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .product-shell .admin-table-head {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .product-shell .admin-table article {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
 }
 .product-shell .admin-table article small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 .product-shell .event-filters {
@@ -41,7 +41,7 @@
   border-radius: 24px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .event-location-filters button.active {
   background: var(--inverse-raised);
@@ -92,7 +92,7 @@
   line-height: 1;
 }
 .brief-count span {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 .event-filters {
@@ -141,7 +141,7 @@
   display: grid;
   border-left: 3px solid var(--concept-red);
   padding-left: 14px;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .audit-event time strong {
   font-size: 42px;
@@ -150,14 +150,14 @@
   letter-spacing: -0.05em;
 }
 .audit-event time span {
-  font-size: 13px;
+  font-size: var(--text-sm);
   margin-top: 6px;
 }
 .event-audience {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 20px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 7px 12px;
   color: var(--muted);
 }
@@ -172,13 +172,13 @@
   margin: 0 0 10px;
 }
 .audit-event-copy > p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
   color: var(--muted);
   margin: 8px 0;
 }
 .audit-event-copy .rsvp-state {
-  font-size: 13px;
+  font-size: var(--text-sm);
   margin-top: 16px;
   color: var(--muted);
 }
@@ -200,7 +200,7 @@
   cursor: pointer;
   min-height: 52px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .event-detail-panel summary::-webkit-details-marker {
   display: none;
@@ -228,19 +228,19 @@
   gap: 12px;
 }
 .event-detail-panel dt {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .event-detail-panel dd {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 .event-detail-panel small {
   display: block;
   color: var(--muted);
   line-height: 1.6;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .audit-event > footer {
   display: flex;
@@ -250,7 +250,7 @@
   margin-top: 22px;
 }
 .audit-event > footer small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--muted);
   max-width: 200px;
@@ -258,7 +258,7 @@
 .audit-event > footer button {
   min-height: 46px;
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   border-radius: 8px;
   padding: 12px 18px;
 }
@@ -277,7 +277,7 @@
 .inline-outcome {
   padding: 14px 16px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
   overflow-wrap: anywhere;
   margin: 18px 0 0;
@@ -289,7 +289,7 @@
 }
 .inline-outcome.error {
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   border: 1px solid var(--line);
 }
 .download-outcome {
@@ -325,11 +325,11 @@
   border: 1px solid var(--line);
   border-radius: 50%;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .membership-gate > small {
   display: block;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--muted);
   margin-top: 18px;
@@ -378,7 +378,7 @@
 }
 .request-main label small {
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   line-height: 1.6;
 }
@@ -404,7 +404,7 @@
   color: var(--ink);
 }
 .request-guide > span {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   letter-spacing: 0.07em;
 }
@@ -421,21 +421,21 @@
   gap: 14px;
 }
 .request-guide li b {
-  font-size: 12px;
-  color: var(--concept-red);
+  font-size: var(--text-xs);
+  color: var(--accent-ink);
   padding-top: 3px;
 }
 .request-guide strong {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .request-guide p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--muted);
   margin: 8px 0 0;
 }
 .request-guide > small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 .request-review {
@@ -445,7 +445,7 @@
   background: var(--paper);
 }
 .request-review > span {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   letter-spacing: 0.05em;
 }
@@ -457,7 +457,7 @@
 }
 .request-review small {
   display: block;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--muted);
 }
@@ -485,7 +485,7 @@
   padding: 18px;
   background: var(--paper);
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .request-success > p {
@@ -497,7 +497,7 @@
   justify-self: start;
 }
 .privacy-request-description {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -507,20 +507,20 @@
   min-width: 0;
 }
 .privacy-case-summary > strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 .privacy-case-summary details {
   margin-top: 10px;
 }
 .privacy-case-summary summary {
-  font-size: 13px;
-  color: var(--concept-red);
+  font-size: var(--text-sm);
+  color: var(--accent-ink);
   cursor: pointer;
   min-height: 32px;
 }
 .privacy-case-summary details p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -534,11 +534,11 @@
 }
 .product-shell .role-scope select {
   min-height: 48px;
-  font-size: 14px;
+  font-size: var(--text-md);
   max-width: 100%;
 }
 .product-shell .role-scope p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
 }
 .flow-content input:invalid:not(:placeholder-shown):focus {
@@ -561,7 +561,7 @@
 }
 .flow-page .form-section.two-column label small {
   line-height: 1.6;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 @media (max-width: 1100px) {
   .audit-event-grid {
@@ -657,7 +657,7 @@
   .membership-gate .button {
     width: 100%;
     text-align: center;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
   .product-shell .role-scope {
     padding: 16px;
@@ -670,36 +670,7 @@
     grid-template-columns: 70px minmax(0, 1fr);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .audit-event *,
-  .request-workspace * {
-    transition: none !important;
-    animation: none !important;
-    scroll-behavior: auto !important;
-  }
-}
 @media (max-width: 640px) {
-  .product-shell .product-header {
-    padding: 20px 16px 16px;
-    gap: 16px;
-  }
-  .product-shell .product-header h1 {
-    font-size: 28px;
-    line-height: 1.15;
-    margin: 8px 0;
-  }
-  .product-shell .product-header p {
-    font-size: 13px;
-    line-height: 1.5;
-    margin: 0;
-  }
-  .product-shell .mobile-module-picker {
-    margin: 0;
-  }
-  .product-shell .mobile-module-picker select {
-    min-height: 44px;
-    padding: 10px 12px;
-  }
   .product-shell .module-brief {
     padding: 0 0 18px;
     margin-bottom: 18px;
@@ -710,12 +681,12 @@
     margin: 6px 0 10px;
   }
   .product-shell .module-brief p {
-    font-size: 14px;
+    font-size: var(--text-md);
     line-height: 1.55;
     margin: 0;
   }
   .product-shell .module-brief .section-kicker {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
   .brief-count {
     padding: 10px 14px;
@@ -724,7 +695,7 @@
     font-size: 26px;
   }
   .brief-count span {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .event-location-filters button {
     padding: 9px 15px;

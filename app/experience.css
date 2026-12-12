@@ -17,11 +17,6 @@
   min-width: 0;
   max-width: 100%;
 }
-:root {
-  --workspace-surface: #fff;
-  --workspace-line: #deded8;
-  --workspace-muted: #62645e;
-}
 @media (min-width: 360px) and (max-width: 760px) {
   .product-shell .admin-metrics {
     display: grid;
@@ -36,11 +31,11 @@
     font-size: 34px;
   }
   .product-shell .admin-metrics span {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.5;
   }
   .product-shell .admin-metrics small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.5;
   }
 }
@@ -52,13 +47,13 @@
   gap: 12px;
 }
 .product-shell .role-scope label {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .product-shell .role-scope p {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .product-shell .role-scope strong {
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 8px 12px;
   border-radius: 5px;
   background: var(--paper);
@@ -74,12 +69,12 @@
 }
 .product-shell .admin-queue strong,
 .product-shell .admin-activity strong {
-  font-size: 14px;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .product-shell .admin-queue small,
 .product-shell .admin-activity small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .product-shell .admin-activity > .text-link {
@@ -97,10 +92,10 @@
   border-radius: 12px;
 }
 .product-shell .admin-metrics small {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .product-shell .notification-list p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
 }
 .product-shell .member-affiliation {
@@ -125,152 +120,10 @@
   gap: 6px;
 }
 .product-shell .application-tracker > span {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .product-shell .member-affiliation > div > span {
-  font-size: 12px;
-}
-.skip-to-content {
-  position: fixed;
-  top: 8px;
-  left: 16px;
-  z-index: 200;
-  transform: translateY(-180%);
-  padding: 14px 20px;
-  background: var(--surface);
-  color: var(--ink);
-  border: 2px solid var(--concept-red);
-  border-radius: 8px;
-}
-.skip-to-content:focus {
-  transform: translateY(0);
-}
-:where(button, a, input, select, textarea):focus-visible {
-  outline: 3px solid var(--concept-red);
-  outline-offset: 4px;
-}
-.product-shell {
-  background: var(--paper);
-  font-size: 16px;
-}
-.product-grid {
-  grid-template-columns: 254px minmax(0, 1fr);
-}
-.product-sidebar {
-  background: var(--inverse);
-}
-.sidebar-brand {
-  min-height: 94px;
-  padding: 22px;
-}
-.sidebar-brand > span strong {
-  font-size: 14px;
-}
-.sidebar-brand > span small {
-  font-size: 12px;
-  color: var(--inverse-muted);
-}
-.product-sidebar nav {
-  padding: 18px 12px;
-}
-.product-sidebar nav button {
-  min-height: 48px;
-  border-radius: 8px;
-  margin: 3px 0;
-  color: var(--inverse-muted);
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.product-sidebar nav button b {
-  font-size: 14px;
-  font-weight: 560;
-}
-.product-sidebar nav button span {
-  font-size: 12px;
-  color: var(--inverse-muted);
-}
-.product-sidebar nav button.active {
-  background: var(--inverse-raised);
-  border-left-color: var(--concept-red);
-}
-.product-sidebar nav button.active span {
-  color: var(--accent-on-inverse);
-}
-.sidebar-profile strong {
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.sidebar-profile small {
-  font-size: 12px;
-  color: var(--inverse-muted);
-}
-.sidebar-profile > span {
-  font-size: 13px;
-}
-.sidebar-exit {
-  min-height: 44px;
-  font-size: 13px;
-  color: var(--inverse-muted);
-}
-.sidebar-exit:hover {
-  color: var(--inverse-ink);
-  background: var(--inverse-raised);
-}
-.product-header {
-  min-height: 122px;
-  padding: 26px clamp(20px, 3vw, 48px);
-  gap: 22px;
-}
-.product-header h1 {
-  font-size: clamp(28px, 3vw, 42px);
-  line-height: 1.14;
-  letter-spacing: -0.045em;
-  font-weight: 720;
-}
-.product-header h1:focus {
-  outline: none;
-}
-.product-header p {
-  font-size: 14px;
-  line-height: 1.55;
-  max-width: 650px;
-}
-.product-breadcrumb {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-}
-.product-header-actions {
-  gap: 8px;
-}
-.product-header-actions > button {
-  min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 14px;
-  font-size: 13px;
-  background: var(--surface);
-}
-.product-header-actions > button:hover {
-  background: var(--paper);
-}
-.product-header-actions > button.header-avatar {
-  background: var(--concept-red);
-  border: 0;
-  color: var(--on-accent);
-  width: 44px;
-  padding: 0;
-}
-.product-header-actions kbd {
-  font: 11px inherit;
-  color: var(--muted);
-  margin-left: 12px;
-  padding: 3px 5px;
-  background: var(--paper);
-  border-radius: 4px;
-}
-.product-content {
-  max-width: 1560px;
-  margin: auto;
-  padding: 28px clamp(20px, 3vw, 48px) 64px;
+  font-size: var(--text-xs);
 }
 .product-shell
   :where(
@@ -304,7 +157,7 @@
     .filter-bar button,
     .module-intro > p
   ) {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .product-shell
   :where(
@@ -318,10 +171,10 @@
     .role-context label,
     .admin-data-status span
   ) {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
-.product-shell :where(input, select, textarea) {
+.product-shell :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   font-size: 16px;
   min-height: 46px;
   border-radius: 7px;
@@ -329,7 +182,7 @@
 .product-shell :where(.button, .secondary-action) {
   border-radius: 7px;
   min-height: 46px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .product-shell :where(h2, h3) {
   letter-spacing: -0.025em;
@@ -348,11 +201,11 @@
   margin-bottom: 14px;
 }
 .role-context p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   max-width: 760px;
 }
 .role-context strong {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .admin-data-status {
   padding: 14px 20px;
@@ -360,14 +213,14 @@
   margin-bottom: 24px;
 }
 .admin-data-status strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .admin-data-status button {
-  min-height: 40px;
-  font-size: 13px;
+  min-height: 44px;
+  font-size: var(--text-sm);
 }
 .admin-table-head {
-  font-size: 12px;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
 }
 .admin-table article {
@@ -377,8 +230,8 @@
   overflow-wrap: anywhere;
 }
 .admin-table button {
-  min-height: 40px;
-  font-size: 13px;
+  min-height: 44px;
+  font-size: var(--text-sm);
 }
 .admin-table article:hover {
   background: var(--paper);
@@ -388,7 +241,7 @@
   flex-wrap: wrap;
 }
 .filter-bar button {
-  min-height: 42px;
+  min-height: 44px;
   border-radius: 7px;
 }
 .member-affiliation {
@@ -418,54 +271,10 @@
   color: var(--inverse-muted);
 }
 .digital-card p {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .metric-panel > strong {
   font-size: 48px;
-}
-.product-search {
-  margin: 20px clamp(20px, 3vw, 48px) 0;
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-}
-.product-search button {
-  min-height: 46px;
-  border-radius: 6px;
-}
-.mobile-more-menu {
-  border-radius: 18px 18px 0 0;
-  max-height: 80dvh;
-  overflow-y: auto;
-  padding-bottom: max(24px, env(safe-area-inset-bottom));
-}
-.mobile-more-menu > button,
-.mobile-more-menu > a {
-  min-height: 50px;
-  font-size: 16px;
-}
-.mobile-more-menu > div > button {
-  min-width: 44px;
-  min-height: 44px;
-}
-.mobile-product-nav button {
-  min-height: 60px;
-}
-.mobile-product-nav b {
-  font-size: 12px;
-}
-.mobile-product-nav span {
-  font-size: 12px;
-}
-.logout-error {
-  display: block;
-  margin: 8px 14px;
-  padding: 12px;
-  color: var(--concept-red);
-  background: var(--paper);
-  border-radius: 6px;
-  font-size: 13px;
 }
 .flow-title h1 {
   font-size: clamp(30px, 4.1vw, 52px);
@@ -473,14 +282,14 @@
   letter-spacing: -0.045em;
 }
 .flow-page :where(label, .check-row strong, .section-label strong) {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
-.flow-page :where(input, select, textarea) {
+.flow-page :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   font-size: 16px;
   min-height: 48px;
 }
 .flow-page :where(small, .flow-sidebar button small, .flow-help p) {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .flow-sidebar li.active button {
   font-weight: 750;
@@ -520,7 +329,7 @@
   border-radius: 0 0 12px 12px;
 }
 .landing-v2 :where(.hero-form-grid label, .hero-form-heading p, .hero-trust-row, .capability-list span) {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .landing-v2
   :where(
@@ -532,7 +341,7 @@
     .organization-visual > p,
     .preview-grid span
   ) {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .landing-v2 .process-grid article {
   min-height: 200px;
@@ -545,63 +354,7 @@
   font-size: 15px;
   line-height: 1.6;
 }
-@media (min-width: 761px) and (max-width: 1100px) {
-  .product-grid {
-    grid-template-columns: 210px minmax(0, 1fr);
-  }
-  .product-header {
-    flex-wrap: wrap;
-  }
-  .product-header-actions {
-    width: 100%;
-  }
-  .product-content {
-    padding: 24px 20px 60px;
-  }
-  .sidebar-brand {
-    padding: 16px;
-  }
-  .product-sidebar nav button {
-    padding: 8px;
-  }
-  .product-sidebar nav button b {
-    font-size: 13px;
-  }
-}
 @media (max-width: 760px) {
-  .product-grid {
-    display: block;
-  }
-  .product-sidebar {
-    display: none;
-  }
-  .product-header {
-    padding: 22px 18px;
-    gap: 16px;
-  }
-  .product-header h1 {
-    font-size: 30px;
-    line-height: 1.12;
-  }
-  .product-header > div:first-child {
-    width: 100%;
-  }
-  .product-header p {
-    font-size: 14px;
-  }
-  .product-header-actions {
-    gap: 8px;
-  }
-  .product-header-actions kbd {
-    display: none;
-  }
-  .product-header-actions > button {
-    font-size: 13px;
-    padding: 9px 12px;
-  }
-  .product-content {
-    padding: 20px 16px calc(94px + env(safe-area-inset-bottom));
-  }
   .role-context {
     padding: 16px;
     display: grid;
@@ -639,22 +392,6 @@
   }
   .member-affiliation h2 {
     font-size: 23px;
-  }
-  .product-search {
-    margin: 16px;
-    padding: 16px;
-  }
-  .mobile-product-nav {
-    padding-bottom: env(safe-area-inset-bottom);
-    box-shadow: var(--shadow);
-    background: var(--surface);
-  }
-  .mobile-product-nav button.active {
-    color: var(--concept-red);
-    background: var(--paper);
-  }
-  .mobile-product-nav button {
-    border-radius: 8px;
   }
   .flow-layout {
     padding: 24px 16px 90px;
@@ -724,7 +461,7 @@
     min-height: 118px;
   }
   .platform-spine strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
   .organization-story {
     padding: 64px 18px;
@@ -755,19 +492,10 @@
     font-size: 17px;
   }
   .preview-grid small {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .portal-copy {
     padding: 20px 18px 54px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
   }
 }
 .login-experience {
@@ -784,10 +512,10 @@
   line-height: 1.65;
 }
 .login-assurances strong {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .login-assurances p {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .account-access-card {
   border-radius: 14px;
@@ -796,7 +524,7 @@
 }
 .access-tabs button {
   min-height: 54px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .hostinger-auth-form {
   gap: 20px;
@@ -807,11 +535,11 @@
 }
 .hostinger-auth-form header p,
 .hostinger-auth-help {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
 }
 .hostinger-auth-form label > span {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .hostinger-auth-form input {
   font-size: 16px;
@@ -827,13 +555,13 @@
   overflow: hidden;
 }
 .card-qa-label {
-  font-size: 12px;
+  font-size: var(--text-xs);
   letter-spacing: 0.08em;
   color: var(--inverse-muted);
   text-align: right;
 }
 .week-time strong {
-  font-size: 12px !important;
+  font-size: var(--text-xs) !important;
   line-height: 1.5;
 }
 .week-line article h3 {
@@ -851,7 +579,7 @@
     margin: 14px 0;
   }
   .login-intro > p {
-    font-size: 14px;
+    font-size: var(--text-md);
     margin: 0;
     line-height: 1.55;
   }
@@ -866,7 +594,7 @@
     padding: 22px 18px;
   }
   .access-tabs button {
-    font-size: 12px;
+    font-size: var(--text-xs);
     padding: 12px 8px;
   }
   .hostinger-auth-form header h2 {
@@ -878,20 +606,6 @@
     min-height: 68px;
   }
   .login-page .flow-header > a:last-child {
-    font-size: 12px;
-  }
-  .week-line article {
-    grid-template-columns: 26px 1fr auto;
-  }
-  .week-line .week-time {
-    grid-column: 2/-1;
-  }
-  .week-line article > div:nth-child(3) {
-    grid-column: 2;
-  }
-  .week-line article > button {
-    grid-column: 3;
-    min-width: 44px;
-    min-height: 44px;
+    font-size: var(--text-xs);
   }
 }

@@ -75,7 +75,7 @@
   display: block;
   margin-bottom: 54px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.14em;
 }
@@ -102,7 +102,7 @@
   padding-top: 24px;
   border-top: 1px solid var(--line);
   color: var(--ink);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 700;
 }
 .hero-trust-row b {
@@ -118,7 +118,7 @@
   position: absolute;
   top: -34px;
   right: 0;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.14em;
   color: var(--muted);
@@ -160,13 +160,13 @@
 }
 .platform-spine > div span {
   color: var(--accent-on-inverse);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 850;
 }
 .platform-spine small {
   margin: 12px 0 7px;
-  color: var(--muted);
-  font-size: 8px;
+  color: var(--inverse-muted);
+  font-size: var(--text-2xs);
   letter-spacing: 0.14em;
 }
 .platform-spine strong {
@@ -175,7 +175,7 @@
 .platform-spine > i {
   display: grid;
   place-items: center;
-  color: var(--concept-red);
+  color: var(--accent-on-inverse);
   font-style: normal;
 }
 .organization-story {
@@ -221,9 +221,12 @@
 }
 .org-national small,
 .org-centers small {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.12em;
   color: var(--accent-on-inverse);
+}
+.org-centers small {
+  color: var(--accent-ink);
 }
 .org-national strong {
   font-size: 15px;
@@ -262,7 +265,7 @@
 }
 .org-centers span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .org-points {
   display: grid;
@@ -273,14 +276,14 @@
 .org-points span {
   padding: 13px;
   background: var(--paper);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 750;
   text-align: center;
 }
 .organization-visual > p {
   margin: 20px 0 0;
   color: var(--muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .landing-process {
@@ -320,7 +323,7 @@
   position: absolute;
   right: 24px;
   bottom: 24px;
-  color: var(--inverse-muted);
+  color: var(--muted);
   font-size: 21px;
 }
 .landing-process .process-grid h3 {
@@ -367,16 +370,16 @@
   display: block;
 }
 .portal-preview header small {
-  font-size: 8px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .portal-preview header strong {
   margin-top: 5px;
 }
 .portal-preview header > i {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-style: normal;
-  color: var(--accent-on-inverse);
+  color: var(--accent-ink);
   font-weight: 800;
 }
 .preview-affiliation {
@@ -391,14 +394,14 @@
 .preview-affiliation small {
   grid-column: 1/-1;
   color: var(--muted);
-  font-size: 8px;
+  font-size: var(--text-xs);
 }
 .preview-affiliation strong {
   font-size: 19px;
 }
 .preview-affiliation span {
   align-self: center;
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .preview-grid {
   display: grid;
@@ -420,7 +423,7 @@
   border-bottom: 0;
 }
 .preview-grid span {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   color: var(--muted);
 }
 .preview-grid strong {
@@ -453,11 +456,11 @@
 .capability-list span {
   padding: 17px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .capability-list b {
   margin-right: 13px;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .landing-v2 .centers-section {
   border-top: 0;
@@ -480,10 +483,10 @@
   background: var(--paper);
 }
 .landing-final-cta > div > span {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.14em;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .landing-final-cta h2 {
   max-width: 900px;
@@ -582,7 +585,7 @@
     padding: 18px;
   }
   .platform-spine strong {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .organization-story {
     padding: 82px 18px;
