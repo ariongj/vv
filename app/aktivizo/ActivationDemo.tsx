@@ -27,7 +27,7 @@ type Field = "memberNumber" | "email";
 
 const FIELD_ID: Record<Field, string> = { memberNumber: "aktivizo-memberNumber", email: "aktivizo-email" };
 
-const LOAD_FAILED = "Kërkesat e tua nuk u ngarkuan. Kontrollo lidhjen me internetin dhe provo përsëri.";
+const LOAD_FAILED = "Lidhja me serverin dështoi ose shërbimi nuk u përgjigj si duhet.";
 const SEND_FAILED =
   "Kërkesa nuk u dërgua: lidhja me serverin dështoi. Ajo që shkrove është ende këtu; provo përsëri.";
 const UNREADABLE = "Shërbimi nuk u përgjigj si duhet. Provo përsëri pas pak.";
@@ -266,7 +266,7 @@ export function ActivationDemo({
               {block?.reference ? (
                 <CopyReference
                   reference={block.reference}
-                  label={block.kind === "member" ? "Numri i anëtarësisë" : "Referenca e aplikimit"}
+                  label={block.kind === "member" ? "Numri i anëtarit" : "Referenca e aplikimit"}
                 />
               ) : null}
               <div className="apply-status-actions">
@@ -308,7 +308,7 @@ export function ActivationDemo({
                 </div>
                 {shownResult.member_number ? (
                   <div>
-                    <dt>Numri i anëtarësisë</dt>
+                    <dt>Numri i anëtarit</dt>
                     <dd>{shownResult.member_number}</dd>
                   </div>
                 ) : null}
@@ -347,7 +347,8 @@ export function ActivationDemo({
               </p>
               <p className="apply-callout">
                 <strong>Mjedis publik QA.</strong> Përdor një çift testimi nga regjistri QA: një numër që
-                fillon me VV-QA- dhe emailin e tij që mbaron me @example.com. Mos shkruaj të dhëna reale.
+                fillon me VV-QA- dhe emailin e tij të testimit, që mbaron me example.com. Mos shkruaj të dhëna
+                reale.
               </p>
               <div ref={summaryRef} tabIndex={-1}>
                 <FormErrorSummary key={turn} title="Kërkesa nuk u dërgua:" problems={problems} />
@@ -358,7 +359,7 @@ export function ActivationDemo({
                 ) : null}
               </div>
               <FormField
-                label="Numri i anëtarësisë"
+                label="Numri i anëtarit"
                 required
                 id={FIELD_ID.memberNumber}
                 error={errors.memberNumber}

@@ -112,6 +112,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
       let answers: ReturnType<typeof answersFromDraft> = {};
       let resumeAt = 0;
       let reached = 0;
+      let hadDraft = false;
       try {
         const storage = window.sessionStorage;
         // A draft never outlives a change of account in this tab.
@@ -123,6 +124,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
         if (draft) {
           const saved = JSON.parse(draft) as { owner?: unknown; form?: unknown; step?: unknown };
           if (saved.owner === session.userId) {
+            hadDraft = true;
             answers = answersFromDraft(saved.form);
             const savedIndex = typeof saved.step === "string" ? stepIndexOf(saved.step as StepId) : -1;
             // The confirmations are never stored, so a return never lands past them.
@@ -167,10 +169,18 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
           /* Browser storage is optional. */
         }
       }
-      const resumed = hasAnswers(answers);
-      // The name of the account is a fair first guess for the name of the applicant.
-      if (!answers.firstName && !answers.lastName)
-        Object.assign(answers, namesFromDisplayName(session.displayName));
+      // The name of the account is a fair first guess for the name of the applicant,
+      // and not something the person typed here.
+      const guess = namesFromDisplayName(session.displayName);
+      const resumed =
+        hadDraft &&
+        (resumeAt > 0 ||
+          hasAnswers({
+            ...answers,
+            firstName: answers.firstName === guess.firstName ? "" : answers.firstName,
+            lastName: answers.lastName === guess.lastName ? "" : answers.lastName,
+          }));
+      if (!answers.firstName && !answers.lastName) Object.assign(answers, guess);
       setForm((current) => ({ ...current, ...answers }));
       setStepIndex(resumeAt);
       setFurthest(reached);
@@ -336,7 +346,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
   }
 
   function editFromReview(id: StepId) {
-    if (sendingRef.current) return;
+    if (!settled() || sendingRef.current) return;
     setReturnToReview(true);
     showStep(stepIndexOf(id));
   }
@@ -541,7 +551,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
           </div>
           <div className="apply-help">
             <strong>Je tashmë anëtar?</strong>
-            <p>Me numrin e anëtarësisë e lidh llogarinë pa aplikim të ri.</p>
+            <p>Me numrin e anëtarit e lidh llogarinë pa aplikim të ri.</p>
             <Link href="/aktivizo">Lidh anëtarësinë ekzistuese →</Link>
           </div>
         </aside>

@@ -34,11 +34,7 @@ export default async function ApplyPage() {
             reference={road.application.reference}
           />
         ) : road.linkedMember ? (
-          <ApplicationStatus
-            kind="linked"
-            reference={road.linkedMember}
-            referenceLabel="Numri i anëtarësisë"
-          />
+          <ApplicationStatus kind="linked" reference={road.linkedMember} referenceLabel="Numri i anëtarit" />
         ) : (
           <ApplicationStatus
             kind="activation_pending"
