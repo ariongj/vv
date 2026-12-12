@@ -1,8 +1,9 @@
+/* The logo picture carries its own red; the frame behind it uses the same red in every theme so no edge shows. */
 .vv-logo-mark {
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  background: #d71920 !important;
+  background: var(--logo-red);
   box-shadow: 5px 5px 0 rgba(16, 16, 15, 0.12);
 }
 .vv-logo-mark img {
