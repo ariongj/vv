@@ -212,6 +212,32 @@ function unitAllowedForScope(unitId: string, scopedCenters: string[]) {
       : false;
 }
 
+/** The newest version members read of a content item, or null when nothing of it is published. */
+const LIVE_VERSION =
+  ", (SELECT MAX(v.version) FROM demo_content_versions v WHERE v.content_id = demo_content_items.id AND v.status = 'published') AS live_version";
+
+/**
+ * The `updated_at` of the event draft the console showed, so a change made by someone else in between is not
+ * overwritten or published unseen. Null when the caller sent none; undefined when what was sent is not a time.
+ */
+function eventVersionInput(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** Why a draft found a moment earlier could not be changed: it was published, or someone else changed it. */
+function eventChanged(after: { status: string } | null) {
+  if (after?.status === "published")
+    return fail(409, "Kjo ngjarje u publikua ndërkohë. Ndryshimet bëhen në një draft të ri.", {
+      code: "event_published",
+    });
+  return fail(
+    409,
+    "Drafti u ndryshua ndërkohë nga dikush tjetër. Rifresko listën dhe kontrollo draftin para se të vazhdosh.",
+    { code: "event_changed" },
+  );
+}
+
 /**
  * The fields of an event as the console sends them, checked the same way for a new draft and for an edited one.
  * Missing optional fields take the defaults of a new draft.
@@ -572,7 +598,7 @@ async function readData(request: Request) {
     const contentItems = scopeIds.length
       ? await db
           .prepare(
-            `SELECT id, title, language, surface, body, target_unit_id, status, version, updated_at
+            `SELECT id, title, language, surface, body, target_unit_id, status, version, updated_at${LIVE_VERSION}
           FROM demo_content_items WHERE target_unit_id IN (${scopeIds.map(() => "?").join(",")})
           ORDER BY updated_at DESC, title LIMIT 100`,
           )
@@ -580,7 +606,7 @@ async function readData(request: Request) {
           .all()
       : await db
           .prepare(
-            "SELECT id, title, language, surface, body, target_unit_id, status, version, updated_at FROM demo_content_items ORDER BY updated_at DESC, title LIMIT 100",
+            `SELECT id, title, language, surface, body, target_unit_id, status, version, updated_at${LIVE_VERSION} FROM demo_content_items ORDER BY updated_at DESC, title LIMIT 100`,
           )
           .all();
     return NextResponse.json(
@@ -2841,6 +2867,9 @@ async function performAction(request: Request) {
     // same transaction that records it. The log entry carries the same condition, so a poll that was already closed
     // logs nothing.
     const stillOpen = "EXISTS (SELECT 1 FROM demo_polls WHERE id = ? AND status = 'open' AND closes_at > ?)";
+    // A ballot that started before this request and committed first was accepted against the planned closing time;
+    // the recorded closing time stays after it, so no accepted ballot appears to have come after the close.
+    const closeMoment = `MAX(?, COALESCE((SELECT MAX(consumed_at) + 1 FROM demo_poll_eligibility WHERE poll_id = ?), 0))`;
     const [, closed] = await db.batch([
       db
         .prepare(
@@ -2858,16 +2887,23 @@ async function performAction(request: Request) {
         ),
       db
         .prepare(
-          "UPDATE demo_polls SET closes_at = ?, updated_at = ? WHERE id = ? AND status = 'open' AND closes_at > ?",
+          `UPDATE demo_polls SET closes_at = ${closeMoment}, updated_at = ? WHERE id = ? AND status = 'open' AND closes_at > ?`,
         )
-        .bind(now, now, pollId, now),
+        .bind(now, pollId, now, pollId, now),
     ]);
+    const closedAt =
+      (
+        await db
+          .prepare("SELECT closes_at FROM demo_polls WHERE id = ?")
+          .bind(pollId)
+          .first<{ closes_at: number }>()
+      )?.closes_at ?? now;
     if (!closed.meta.changes)
       return NextResponse.json(
-        { ok: true, demo: true, pollId, closedAt: now, existing: true },
+        { ok: true, demo: true, pollId, closedAt, existing: true },
         { headers: responseHeaders },
       );
-    return NextResponse.json({ ok: true, demo: true, pollId, closedAt: now }, { headers: responseHeaders });
+    return NextResponse.json({ ok: true, demo: true, pollId, closedAt }, { headers: responseHeaders });
   }
 
   if (body.action === "release_poll_results") {
@@ -3180,7 +3216,9 @@ async function performAction(request: Request) {
     // Members read the newest published version, which may sit behind a newer draft; every published version of
     // the item is withdrawn, the draft stays a draft, and the log entry is written only when something was public.
     const live = "EXISTS (SELECT 1 FROM demo_content_versions WHERE content_id = ? AND status = 'published')";
-    const [, withdrawn] = await db.batch([
+    // The item is updated before its versions, while the condition can still see what was live, so a repeat
+    // withdrawal changes nothing and leaves the list order alone.
+    const [, , withdrawn] = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
@@ -3196,14 +3234,15 @@ async function performAction(request: Request) {
         ),
       db
         .prepare(
+          `UPDATE demo_content_items SET status = CASE WHEN status = 'published' THEN 'withdrawn' ELSE status END, updated_at = ?
+        WHERE id = ? AND ${live}`,
+        )
+        .bind(now, contentId, contentId),
+      db
+        .prepare(
           "UPDATE demo_content_versions SET status = 'withdrawn' WHERE content_id = ? AND status = 'published'",
         )
         .bind(contentId),
-      db
-        .prepare(
-          "UPDATE demo_content_items SET status = CASE WHEN status = 'published' THEN 'withdrawn' ELSE status END, updated_at = ? WHERE id = ?",
-        )
-        .bind(now, contentId),
     ]);
     const status = current.status === "published" ? "withdrawn" : current.status;
     if (!withdrawn.meta.changes)
@@ -3240,6 +3279,9 @@ async function performAction(request: Request) {
   if (body.action === "edit_event") {
     const eventId = textInput(body.eventId);
     if (!isRecordId(eventId)) return fail(422, "Zgjidh draftin që do të ndryshohet.", { field: "eventId" });
+    const seen = eventVersionInput(body.updatedAt);
+    if (seen === undefined)
+      return fail(422, "Versioni i draftit nuk është i vlefshëm.", { field: "updatedAt" });
     const existing = await db
       .prepare("SELECT target_unit_id, status FROM demo_admin_events WHERE id = ?")
       .bind(eventId)
@@ -3256,12 +3298,14 @@ async function performAction(request: Request) {
     const checked = eventInput(body, now, scopedCenters);
     if (!checked.event) return checked.problem;
     const { title, capacity, visibility, eventDate, description, location, targetUnitId } = checked.event;
+    // The draft must still be the one that was read: a draft, in the same unit, and unchanged since the form opened.
+    const unchanged = "id = ? AND status = 'draft' AND target_unit_id = ? AND (? IS NULL OR updated_at = ?)";
     const [, edited] = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
         SELECT ?, ?, 'event.draft_edited', 'event', ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM demo_admin_events WHERE id = ? AND status = 'draft')`,
+        WHERE EXISTS (SELECT 1 FROM demo_admin_events WHERE ${unchanged})`,
         )
         .bind(
           safeId("audit"),
@@ -3270,15 +3314,37 @@ async function performAction(request: Request) {
           JSON.stringify({ visibility, capacity, targetUnitId, role: adminRole }),
           now,
           eventId,
+          existing.target_unit_id,
+          seen,
+          seen,
         ),
       db
         .prepare(
-          "UPDATE demo_admin_events SET title = ?, event_date = ?, visibility = ?, capacity = ?, description = ?, location = ?, target_unit_id = ?, updated_at = ? WHERE id = ? AND status = 'draft'",
+          `UPDATE demo_admin_events SET title = ?, event_date = ?, visibility = ?, capacity = ?, description = ?, location = ?, target_unit_id = ?, updated_at = ?
+        WHERE ${unchanged}`,
         )
-        .bind(title, eventDate, visibility, capacity, description, location, targetUnitId, now, eventId),
+        .bind(
+          title,
+          eventDate,
+          visibility,
+          capacity,
+          description,
+          location,
+          targetUnitId,
+          now,
+          eventId,
+          existing.target_unit_id,
+          seen,
+          seen,
+        ),
     ]);
     if (!edited.meta.changes)
-      return fail(409, "Drafti u publikua ndërkohë. Rifresko listën.", { code: "event_published" });
+      return eventChanged(
+        await db
+          .prepare("SELECT status FROM demo_admin_events WHERE id = ?")
+          .bind(eventId)
+          .first<{ status: string }>(),
+      );
     return NextResponse.json(
       { ok: true, demo: true, id: eventId, status: "draft" },
       { headers: responseHeaders },
@@ -3288,6 +3354,9 @@ async function performAction(request: Request) {
   if (body.action === "publish_event") {
     const eventId = textInput(body.eventId);
     if (!isRecordId(eventId)) return fail(422, "Zgjidh ngjarjen që do të publikohet.", { field: "eventId" });
+    const seen = eventVersionInput(body.updatedAt);
+    if (seen === undefined)
+      return fail(422, "Versioni i draftit nuk është i vlefshëm.", { field: "updatedAt" });
     const event = await db
       .prepare("SELECT target_unit_id, status, event_date FROM demo_admin_events WHERE id = ?")
       .bind(eventId)
@@ -3305,11 +3374,28 @@ async function performAction(request: Request) {
       });
     const result = await db
       .prepare(
-        "UPDATE demo_admin_events SET status = 'published', updated_at = ? WHERE id = ? AND status = 'draft' AND visibility IN ('public', 'members')",
+        `UPDATE demo_admin_events SET status = 'published', updated_at = ?
+        WHERE id = ? AND status = 'draft' AND visibility IN ('public', 'members') AND target_unit_id = ?
+          AND (? IS NULL OR updated_at = ?)`,
       )
-      .bind(now, eventId)
+      .bind(now, eventId, event.target_unit_id, seen, seen)
       .run();
-    if (!result.meta.changes) return fail(409, "Drafti i ngjarjes nuk u gjet ose është publikuar tashmë.");
+    if (!result.meta.changes) {
+      const after = await db
+        .prepare("SELECT status, visibility FROM demo_admin_events WHERE id = ?")
+        .bind(eventId)
+        .first<{ status: string; visibility: string }>();
+      if (after?.status === "published")
+        return NextResponse.json(
+          { ok: true, demo: true, id: eventId, status: "published", existing: true },
+          { headers: responseHeaders },
+        );
+      if (after?.status === "draft" && after.visibility === "private")
+        return fail(409, "Ngjarjet me ftesë nuk publikohen derisa të ketë modul ftesash.", {
+          code: "event_private",
+        });
+      return eventChanged(after);
+    }
     await recordAudit("event.published", "event", eventId, { role: adminRole });
     return NextResponse.json(
       { ok: true, demo: true, id: eventId, status: "published" },

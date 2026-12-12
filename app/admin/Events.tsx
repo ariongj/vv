@@ -337,7 +337,8 @@ export function AdminEvents({
             const row = publishing;
             const result = await action<{ existing?: boolean }>(
               `event-${row.id}`,
-              { action: "publish_event", eventId: row.id },
+              // Publishes only the draft shown here; one changed in between is refused.
+              { action: "publish_event", eventId: row.id, updatedAt: row.updated_at },
               (data) =>
                 data.existing
                   ? `«${row.title}» ishte publikuar tashmë.`
@@ -409,7 +410,8 @@ function EventForm({
       target ? `event-${target.id}` : "event-create",
       {
         action: target ? "edit_event" : "create_event",
-        ...(target ? { eventId: target.id } : {}),
+        // The version the form was opened on: a change someone else saved in between is refused, not overwritten.
+        ...(target ? { eventId: target.id, updatedAt: target.updated_at } : {}),
         title: draft.title.trim(),
         eventDate: moment,
         visibility: draft.visibility,
@@ -548,6 +550,12 @@ function EventForm({
             </select>
           )}
         </FormField>
+        {target?.visibility === "private" && (
+          <p className="detail-note">
+            Ky draft ishte me ftesë. Ftesat nuk mbështeten ende, prandaj pas ruajtjes e shohin anëtarët e
+            njësisë sapo ta publikosh.
+          </p>
+        )}
         <FormField
           label="Vende"
           required

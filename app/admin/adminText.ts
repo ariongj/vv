@@ -301,6 +301,7 @@ const AUDIT_FIELDS: Record<string, [label: string, read: (value: unknown) => str
   resultVisibility: ["Rezultatet", (value) => resultRuleLabel(String(value))],
   eligibilityCount: ["Anëtarë me të drejtë vote", (value) => formatNumber(Number(value))],
   eligibilityFrozenAt: ["Lista u ngri më", (value) => formatDateTime(Number(value), "short")],
+  scheduledClose: ["Mbyllja e planifikuar", (value) => formatDateTime(Number(value), "short")],
   secondPersonApproval: ["Miratim nga një person i dytë", yesNo],
   exportType: ["Lloji i eksportit", (value) => exportTypeLabel(String(value))],
   filename: ["Skedari", String],

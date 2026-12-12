@@ -624,16 +624,43 @@ export async function runDataApiChecks(base) {
   await expect(edit({ targetUnitId: "center-prizren" }), 403, "edit into another Center", {
     field: "targetUnitId",
   });
-  await expect(edit(), 200, "edit the draft", { status: "draft" });
-  const editedEvent = (
-    await expect(get(admin, { scope: "admin", adminRole: "coordinator" }), 200, "events")
-  ).adminEvents.find((event) => event.id === capacityEvent.id);
+  const shownEvent = async () =>
+    (await expect(get(admin, { scope: "admin", adminRole: "coordinator" }), 200, "events")).adminEvents.find(
+      (event) => event.id === capacityEvent.id,
+    );
+  const openedAt = (await shownEvent()).updated_at;
+  await expect(edit({ updatedAt: "dje" }), 422, "edit with a version that is not a time", {
+    field: "updatedAt",
+  });
+  await expect(edit({ updatedAt: openedAt }), 200, "edit the draft", { status: "draft" });
+  // A second form opened on the old version may neither overwrite nor publish the change unseen.
+  await expect(edit({ updatedAt: openedAt, location: "Salla e vjetër" }), 409, "edit an outdated draft", {
+    code: "event_changed",
+  });
+  await expect(
+    post(admin, {
+      action: "publish_event",
+      actorRole: "coordinator",
+      eventId: capacityEvent.id,
+      updatedAt: openedAt,
+    }),
+    409,
+    "publish an outdated draft",
+    { code: "event_changed" },
+  );
+  const editedEvent = await shownEvent();
   assert.equal(editedEvent.location, "Salla e Qendrës");
+  assert.equal(editedEvent.status, "draft", "a refused publication leaves the draft as it was");
   const rsvp = (headers, status = "going") =>
     post(headers, { action: "rsvp", eventId: capacityEvent.id, status });
   await expect(rsvp(member.headers), 404, "draft event is not open for registration");
   await expect(
-    post(admin, { action: "publish_event", actorRole: "coordinator", eventId: capacityEvent.id }),
+    post(admin, {
+      action: "publish_event",
+      actorRole: "coordinator",
+      eventId: capacityEvent.id,
+      updatedAt: editedEvent.updated_at,
+    }),
     200,
     "publish",
   );
@@ -896,9 +923,25 @@ export async function runDataApiChecks(base) {
   const withdraw = (reason = "Teksti përmban një datë të gabuar.") =>
     post(admin, { action: "unpublish_content", actorRole: "coordinator", contentId: draft.item.id, reason });
   await expect(withdraw("shkurt"), 422, "withdrawal without a real reason", { field: "reason" });
+  const listedItem = async () =>
+    (
+      await expect(get(admin, { scope: "cms", adminRole: "coordinator" }), 200, "content list")
+    ).contentItems.find((item) => item.id === draft.item.id);
+  assert.equal(
+    (await listedItem()).live_version,
+    (await listedItem()).version,
+    "the console sees what is live",
+  );
   await expect(withdraw(), 200, "withdraw", { status: "withdrawn" });
   assert.equal(await memberSees(), false, "withdrawn content is gone for the member");
+  const withdrawnItem = await listedItem();
+  assert.equal(withdrawnItem.live_version, null, "nothing of a withdrawn item is live");
   await expect(withdraw(), 200, "withdraw again", { existing: true });
+  assert.equal(
+    (await listedItem()).updated_at,
+    withdrawnItem.updated_at,
+    "a withdrawal that changes nothing leaves the item untouched",
+  );
   await expect(
     post(prizren, {
       action: "unpublish_content",

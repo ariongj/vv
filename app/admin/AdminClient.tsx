@@ -272,7 +272,11 @@ export function AdminPlatform({
       const refreshed = await load();
       const message = typeof success === "function" ? success(result.data) : success;
       flash(refreshed ? message : `${message} Pamja nuk u rifreskua; përdor butonin Rifresko.`);
-    } else if (!options?.quietFailure) flash(result.error, "error");
+    } else {
+      if (!options?.quietFailure) flash(result.error, "error");
+      // A conflict means the record changed under the open view: load what is there now.
+      if (result.status === 409) void load();
+    }
     running.current = false;
     setBusy("");
     return result;

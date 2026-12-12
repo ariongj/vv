@@ -71,6 +71,8 @@ export type AdminEvent = {
   capacity: number;
   target_unit_id: string;
   status: string;
+  /** Sent back with an edit or a publication, so a draft changed by someone else in between is refused. */
+  updated_at: number;
 };
 export type ActivationRequest = {
   id: string;

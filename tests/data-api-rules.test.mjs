@@ -277,7 +277,20 @@ test("the console offers the corrective coordinator actions with a recorded reas
     /reason=\{\{\s*label: "Arsyeja e mbylljes së hershme",\s*hint: [^\n]*\s*minLength: 10/,
     "an early close asks for its reason",
   );
+  assert.match(cms, /Boolean\(item\.live_version\) &&/, "withdrawal is offered only while something is live");
   const events = source("Events.tsx");
+  assert.match(
+    events,
+    /action: "publish_event", eventId: row\.id, updatedAt: row\.updated_at/,
+    "the console publishes only the draft it shows",
+  );
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(
+    route,
+    /closes_at = \$\{closeMoment\}/,
+    "an early close never records a closing time before a ballot it accepted",
+  );
+  assert.match(route, /SELECT MAX\(consumed_at\) \+ 1 FROM demo_poll_eligibility WHERE poll_id = \?/);
   assert.match(
     events,
     /action: target \? "edit_event" : "create_event"/,

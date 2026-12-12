@@ -30,6 +30,8 @@ type ContentItem = {
   status: string;
   version: number;
   updated_at: number;
+  /** The version members read now; null when nothing of the item is published. */
+  live_version?: number | null;
 };
 type OrganizationUnit = { id: string; name: string; type: string; parentId?: string | null };
 type CmsRead = { contentItems?: ContentItem[]; organizationUnits?: OrganizationUnit[] };
@@ -110,9 +112,17 @@ export function CmsAdmin({
   }, [load]);
 
   const canEdit = actorRole === "coordinator";
-  const drafts = items.filter((item) => item.status !== "published");
+  const drafts = items.filter((item) => item.status === "draft");
   const published = items.filter((item) => item.status === "published");
-  const rows = filter === "draft" ? drafts : filter === "published" ? published : items;
+  const withdrawn = items.filter((item) => item.status === "withdrawn");
+  const rows =
+    filter === "draft"
+      ? drafts
+      : filter === "published"
+        ? published
+        : filter === "withdrawn"
+          ? withdrawn
+          : items;
   const unitLabel = (id: string) =>
     units.find((unit) => unit.id === id)?.name ?? unitName(id, "Njësi e panjohur");
   /** Where a published version is read: only national public content reaches the public site. */
@@ -231,6 +241,9 @@ export function CmsAdmin({
               { id: "all", label: "Të gjitha", count: items.length },
               { id: "draft", label: "Drafte", count: drafts.length },
               { id: "published", label: "Të publikuara", count: published.length },
+              ...(withdrawn.length || filter === "withdrawn"
+                ? [{ id: "withdrawn", label: "Të tërhequra", count: withdrawn.length }]
+                : []),
             ]}
           />
           <AdminTable
@@ -252,12 +265,16 @@ export function CmsAdmin({
                       ["Ndryshimi i fundit", formatDateTime(item.updated_at)],
                     ]}
                   />
-                  {item.status !== "published" && item.version > 1 && (
+                  {item.status === "draft" && item.live_version ? (
                     <p className="detail-note">
-                      Nëse një version i mëparshëm është publikuar, ai mbetet i dukshëm derisa të publikohet
-                      ky.
+                      Anëtarët lexojnë ende versionin e publikuar v{item.live_version} derisa të publikosh
+                      këtë draft.
                     </p>
-                  )}
+                  ) : item.status === "withdrawn" ? (
+                    <p className="detail-note">
+                      Tërhequr nga publikimi: nuk shfaqet askund derisa ta publikosh përsëri.
+                    </p>
+                  ) : null}
                   {canEdit && (
                     <div className="detail-actions">
                       <button
@@ -267,8 +284,8 @@ export function CmsAdmin({
                       >
                         {item.status === "published" ? "Shkruaj një version të ri" : "Redakto draftin"}
                       </button>
-                      {/* A draft above version one may sit on top of a published version that members still read. */}
-                      {(item.status === "published" || (item.status === "draft" && item.version > 1)) && (
+                      {/* A draft may sit on top of a published version that members still read. */}
+                      {Boolean(item.live_version) && (
                         <button
                           type="button"
                           className="admin-button danger"
@@ -289,7 +306,9 @@ export function CmsAdmin({
                     ? "Asnjë draft në pritje."
                     : filter === "published"
                       ? "Ende asgjë e publikuar."
-                      : "Ende nuk ka përmbajtje."}
+                      : filter === "withdrawn"
+                        ? "Asgjë e tërhequr nga publikimi."
+                        : "Ende nuk ka përmbajtje."}
                 </strong>
                 <p>
                   {canEdit
@@ -393,8 +412,10 @@ export function CmsAdmin({
           }}
         >
           <p>
-            Çdo version i publikuar i kësaj përmbajtjeje hiqet menjëherë {whereShown(withdrawing)}. Teksti
-            mbetet në histori dhe mund ta publikosh përsëri më vonë.
+            Çdo version i publikuar i kësaj përmbajtjeje hiqet menjëherë {whereShown(withdrawing)}.{" "}
+            {withdrawing.status === "published"
+              ? "Teksti mbetet në histori dhe mund ta publikosh përsëri më vonë."
+              : `Drafti v${withdrawing.version} mbetet draft dhe mund ta publikosh kur të jetë gati.`}
           </p>
         </ConfirmDialog>
       )}
