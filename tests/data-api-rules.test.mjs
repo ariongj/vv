@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import ts from "typescript";
+
+function load(file) {
+  const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const compiled = { exports: {} };
+  new Function("module", "exports", code)(compiled, compiled.exports);
+  return compiled.exports;
+}
+
+const rules = load("app/api/demo/rules.ts");
+
+test("a pledge made with the application counts against the yearly ceiling", () => {
+  assert.equal(rules.ANNUAL_CONTRIBUTION_CEILING_EUR, 2000);
+  assert.equal(rules.MONTHLY_PLEDGE_MAXIMUM_EUR, 166);
+  for (const amount of [0, 5, 12, 20, 166, "166", undefined, null, ""])
+    assert.equal(rules.pledgeError(amount, "monthly"), null, String(amount));
+  for (const amount of [0, 2000, "2000"]) assert.equal(rules.pledgeError(amount, "one_time"), null);
+  // Twelve payments of this amount would pass the ceiling.
+  for (const amount of [167, 500, 2000]) assert.match(rules.pledgeError(amount, "monthly"), /166 € në muaj/);
+  for (const amount of [2001, -1])
+    assert.match(rules.pledgeError(amount, "one_time"), /ndërmjet 0 € dhe 2\.000 €/);
+  // Whole euro amounts only: no fractions, exponents written as text, booleans or lists.
+  for (const amount of [1.5, "1.5", "1e3", "12abc", true, [5], {}, Number.NaN, Infinity])
+    assert.match(rules.pledgeError(amount, "one_time"), /euro të plota/, String(amount));
+  assert.equal(rules.pledgeAmount("20"), 20);
+  assert.equal(rules.pledgeAmount(undefined), 0);
+});
+
+test("simulated contribution amounts are exact cents", () => {
+  assert.equal(rules.contributionCents(12), 1200);
+  assert.equal(rules.contributionCents(10.5), 1050);
+  assert.equal(rules.contributionCents("10,50"), 1050);
+  assert.equal(rules.contributionCents("1988"), 198800);
+  assert.equal(rules.contributionCents(0.1 + 0.2), 30);
+  for (const amount of [10.005, "abc", "", null, undefined, true, [5], "1e3", Infinity])
+    assert.equal(rules.contributionCents(amount), null, String(amount));
+});
+
+test("phone numbers are checked, and SMS or phone contact needs one", () => {
+  for (const phone of ["", "+383 44 000 000", "044 123 456", "+383 (44) 123-456", "0049 170 1234567"])
+    assert.equal(rules.phoneError(phone), null, phone);
+  for (const phone of [
+    "nuk kam telefon!!! abc",
+    "12345",
+    "+383 44",
+    "++383 44 123 456",
+    "44 123 +456 789",
+    "1".repeat(16),
+    "044 123 456 abc",
+  ])
+    assert.match(rules.phoneError(phone), /numër telefoni të vlefshëm/, phone);
+  assert.equal(rules.channelPhoneError(["email", "push"], ""), null);
+  assert.equal(rules.channelPhoneError(["sms"], "+383 44 000 000"), null);
+  assert.match(rules.channelPhoneError(["sms"], ""), /SMS ose telefonata/);
+  assert.match(rules.channelPhoneError(["phone"], "abc"), /SMS ose telefonata/);
+});
+
+test("each identifier mistake has its own message", () => {
+  for (const value of [
+    "",
+    "TEST-ABCD",
+    "test-qa2026",
+    "VV-QA-1234",
+    "VV-DEMO-1234",
+    "TEST-ABCDEFGHIJKLMNOPQRST",
+  ])
+    assert.equal(rules.testIdentifierError(value), null, value);
+  assert.match(rules.testIdentifierError("ABC-12345"), /duhet të fillojë me TEST- ose VV-QA-/);
+  // A value that has the prefix must never be told to add the prefix.
+  for (const value of ["TEST-1", "TEST-ABC", "VV-QA-12"]) {
+    assert.match(rules.testIdentifierError(value), /shumë i shkurtër/, value);
+    assert.doesNotMatch(rules.testIdentifierError(value), /duhet të fillojë/, value);
+  }
+  assert.match(rules.testIdentifierError("TEST-ABCDEFGHIJKLMNOPQRSTU"), /shumë i gjatë/);
+  assert.match(rules.testIdentifierError("TEST-AB CD"), /pa hapësira/);
+});
+
+test("names need letters and stay within the stored length", () => {
+  for (const name of ["Arta", "Çlirim", "Anë-Marie", "O'Neil", "Tester-3F9A2C", "Lë"])
+    assert.equal(rules.personNameError(name, "Emri"), null, name);
+  assert.match(rules.personNameError("A", "Emri"), /Emri duhet të ketë së paku dy shkronja/);
+  assert.match(rules.personNameError("", "Mbiemri"), /Mbiemri duhet të ketë së paku dy shkronja/);
+  assert.match(rules.personNameError("12345", "Emri"), /së paku dy shkronja/);
+  assert.match(rules.personNameError("B".repeat(81), "Mbiemri"), /më së shumti 80 shenja/);
+  assert.match(rules.personNameError("<b>Ana</b>", "Emri"), /vetëm shkronja/);
+});
+
+test("a secret ballot needs a group large enough to hide a single choice", () => {
+  assert.equal(rules.SECRET_BALLOT_MINIMUM_ELECTORATE, 5);
+  for (const voters of [5, 6, 5000]) assert.equal(rules.secretBallotElectorateError("secret", voters), null);
+  for (const voters of [0, 1, 4]) {
+    const message = rules.secretBallotElectorateError("secret", voters);
+    assert.match(message, /së paku 5 anëtarë/);
+    assert.ok(message.includes(`Kjo audiencë ka ${voters}.`));
+  }
+  // An identified vote hides nothing, so its group may be of any size.
+  for (const voters of [0, 1, 4]) assert.equal(rules.secretBallotElectorateError("identified", voters), null);
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(route, /secretBallotElectorateError\(ballotType, Number\(expected\?\.count \?\? 0\)\)/);
+});
+
+test("activation inputs are normalised and explained per field", () => {
+  assert.equal(rules.normalizeMemberNumber(" vv-qa-02481 "), "VV-QA-02481");
+  // The retired prefix leads to the record that was renamed with it.
+  assert.equal(rules.normalizeMemberNumber("vv-demo-02481"), "VV-QA-02481");
+  assert.equal(rules.memberNumberError(rules.normalizeMemberNumber("VV-DEMO-02481")), null);
+  assert.equal(rules.normalizeMemberNumber(42), "");
+  assert.equal(rules.memberNumberError("VV-QA-02481"), null);
+  assert.equal(rules.memberNumberError("VV-QA-M-7K3M9XQ2"), null);
+  for (const value of ["ABC", "VV-QA-", "VV-QA-1", "VV-DEMO-02481", "VV-QA-02481;DROP"])
+    assert.match(rules.memberNumberError(value), /fillon me VV-QA-/, value);
+  assert.match(rules.memberNumberError(""), /Shkruaj numrin/);
+  assert.equal(rules.registryEmailError("arta.berisha@demo.example.com"), null);
+  assert.equal(rules.registryEmailError("arta@example.com"), null);
+  assert.match(rules.registryEmailError("arta@gmail.com"), /@example\.com/);
+  assert.match(rules.registryEmailError("arta@notexample.com"), /@example\.com/);
+  assert.match(rules.registryEmailError("arta"), /adresë emaili të plotë/);
+  assert.match(rules.registryEmailError(""), /Shkruaj emailin/);
+});
+
+test("record identifiers are bounded single tokens", () => {
+  for (const id of ["app-3f1c", "qa-activity-v27-event-1", "volunteer-welcome", "eligibility-poll:1"])
+    assert.equal(rules.isRecordId(id), true, id);
+  for (const id of ["", "a b", "x".repeat(121), 42, null, undefined, "id\n", "<x>"])
+    assert.equal(rules.isRecordId(id), false, String(id));
+});
+
+test("new references are short, readable and collision-checked", () => {
+  const runtime = readFileSync(new URL("../lib/demo-db.ts", import.meta.url), "utf8");
+  const alphabet = /REFERENCE_ALPHABET = "([^"]+)"/.exec(runtime)[1];
+  // No characters that are confused when read aloud or copied by hand.
+  assert.doesNotMatch(alphabet, /[01OIL]/);
+  assert.equal(new Set(alphabet).size, alphabet.length);
+  assert.match(runtime, /export async function uniqueReference/);
+  assert.match(runtime, /SELECT 1 AS taken FROM \$\{table\} WHERE \$\{column\} = \?/);
+  const api = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  for (const [prefix, table] of [
+    ["VV-QA", "demo_membership_applications"],
+    ["ACT-QA", "demo_activation_requests"],
+    ["PRIV-QA", "demo_privacy_requests"],
+    ["QA-TX", "demo_contributions"],
+    ["RECEIPT", "demo_poll_receipts"],
+  ])
+    assert.match(api, new RegExp(`uniqueReference\\("${prefix}", "${table}"`));
+});
+
+test("a log entry depends on the record as it was read, never on the clock", () => {
+  const api = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const handler = (action) => {
+    const start = api.indexOf(`if (body.action === "${action}")`);
+    assert.ok(start > 0, action);
+    const next = api.indexOf("if (body.action ===", start + 1);
+    return api.slice(start, next === -1 ? undefined : next);
+  };
+  // Two requests can read the same record and carry the same millisecond. A
+  // condition that compares a timestamp then lets the request that changed
+  // nothing write its entry too, so no condition may rest on one.
+  assert.doesNotMatch(api, /EXISTS \(SELECT 1 FROM demo_\w+ WHERE[^)]*updated_at = \?/);
+  // The conditional entry is written before the record changes, under the
+  // condition of the change itself: inside one transaction both see the same
+  // record, so both happen or neither does.
+  for (const [action, entry, condition, change] of [
+    [
+      "publish_content",
+      "'cms.content_published'",
+      "WHERE id = ? AND version = ? AND status != 'published')",
+      "UPDATE demo_content_items SET status = 'published', updated_at = ? WHERE id = ? AND version = ? AND status != 'published'",
+    ],
+    [
+      "update_privacy_request",
+      "'privacy.request_updated'",
+      "WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = ?)",
+      "UPDATE demo_privacy_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
+    ],
+    [
+      "create_content_version",
+      "INSERT INTO demo_content_versions",
+      "WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ?)",
+      "version = ?, updated_at = ? WHERE id = ? AND version = ?",
+    ],
+  ]) {
+    const source = handler(action);
+    const written = source.indexOf(entry),
+      guarded = source.indexOf(condition),
+      changed = source.indexOf(change);
+    assert.ok(
+      written > 0 && guarded > 0 && changed > 0,
+      `${action}: entry, condition and change are present`,
+    );
+    assert.ok(written < changed, `${action}: the entry is written before the record changes`);
+  }
+});

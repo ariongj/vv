@@ -96,6 +96,26 @@ test("QA-02 the actual shared validator rejects impossible and future dates", ()
   const { birthDateError } = loadSource("lib/birth-date.ts");
   for (const date of ["2099-01-01", "2026-02-30", "2026-13-01", "1899-12-31", "", "2026-2-1"])
     assert.ok(birthDateError(date, "2026-09-12"), date);
-  for (const date of ["2000-02-29", "1990-01-01", "2026-09-12"])
+  for (const date of ["2000-02-29", "1990-01-01", "2010-09-12"])
     assert.equal(birthDateError(date, "2026-09-12"), null, date);
+});
+test("the shared validator states and enforces the minimum membership age", () => {
+  const { birthDateError, ageOn, MINIMUM_MEMBERSHIP_AGE, BIRTH_DATE_RULE, localToday } =
+    loadSource("lib/birth-date.ts");
+  assert.equal(MINIMUM_MEMBERSHIP_AGE, 16);
+  assert.match(BIRTH_DATE_RULE, /16 vjeç/);
+  // Children and newborns, including a date of birth of today or yesterday.
+  for (const date of ["2026-09-12", "2026-09-11", "2015-06-01", "2010-09-13", "2011-01-01"])
+    assert.match(birthDateError(date, "2026-09-12"), /16 vjeç/, date);
+  // The sixteenth birthday itself is accepted; a leap-day birthday counts from the first of March.
+  assert.equal(birthDateError("2010-09-12", "2026-09-12"), null);
+  assert.equal(ageOn("2008-02-29", "2024-02-28"), 15);
+  assert.equal(ageOn("2008-02-29", "2024-02-29"), 16);
+  assert.match(birthDateError("2009-02-28", "2025-02-27"), /16 vjeç/);
+  // A year that makes the applicant older than any living person is a typing mistake.
+  assert.match(birthDateError("1901-05-05", "2026-09-12"), /Kontrollo vitin/);
+  assert.equal(birthDateError("1906-09-12", "2026-09-12"), null);
+  // The default "today" is the calendar day in Kosovo, not in UTC.
+  assert.equal(localToday(new Date("2026-06-30T22:30:00Z")), "2026-07-01");
+  assert.equal(localToday(new Date("2026-01-15T22:30:00Z")), "2026-01-15");
 });

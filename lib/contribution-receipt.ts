@@ -18,6 +18,39 @@ export async function ownedReceipt(userId: string, id: string) {
     .bind(id, userId)
     .first<ContributionReceipt>();
 }
+const RECEIPT_STATUS_LABELS: Record<string, string> = {
+  simulated: "simulim, pa lëvizje parash",
+};
+const RECEIPT_TYPE_LABELS: Record<string, string> = {
+  one_time: "kontribut i vetëm",
+  recurring: "kontribut mujor",
+};
+
+/** Calendar date and time as people in Kosovo read it, e.g. 2026-09-13 02:00. */
+function receiptMoment(timestamp: number) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Belgrade",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(timestamp));
+}
+
 export function receiptText(item: ContributionReceipt) {
-  return `REGJISTËR KONTRIBUTI QA\n\nReferenca: ${item.transaction_reference}\nData: ${new Date(item.created_at).toISOString()}\nShuma: EUR ${(item.amount_cents / 100).toFixed(2)}\nStatusi: ${item.status}\n\nAsnjë pagesë reale nuk u krye. Ky dokument nuk është faturë fiskale.\nKontributi është vullnetar dhe nuk ndryshon të drejtat e anëtarësimit.\n`;
+  const type = RECEIPT_TYPE_LABELS[item.payment_type];
+  return [
+    "REGJISTËR KONTRIBUTI QA",
+    "",
+    `Referenca: ${item.transaction_reference}`,
+    `Data: ${receiptMoment(item.created_at)} (ora e Prishtinës)`,
+    `Shuma: EUR ${(item.amount_cents / 100).toFixed(2)}`,
+    ...(type ? [`Lloji: ${type}`] : []),
+    `Statusi: ${RECEIPT_STATUS_LABELS[item.status] ?? item.status}`,
+    "",
+    "Asnjë pagesë reale nuk u krye. Ky dokument nuk është faturë fiskale.",
+    "Kontributi është vullnetar dhe nuk ndryshon të drejtat e anëtarësimit.",
+    "",
+  ].join("\n");
 }
