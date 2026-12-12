@@ -276,37 +276,6 @@
 .metric-panel > strong {
   font-size: 48px;
 }
-.flow-title h1 {
-  font-size: clamp(30px, 4.1vw, 52px);
-  line-height: 1.1;
-  letter-spacing: -0.045em;
-}
-.flow-page :where(label, .check-row strong, .section-label strong) {
-  font-size: var(--text-md);
-}
-.flow-page :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
-  font-size: 16px;
-  min-height: 48px;
-}
-.flow-page :where(small, .flow-sidebar button small, .flow-help p) {
-  font-size: var(--text-xs);
-}
-.flow-sidebar li.active button {
-  font-weight: 750;
-}
-.flow-actions .button {
-  min-height: 50px;
-}
-.flow-content .form-section {
-  border-radius: 14px;
-}
-.flow-content .check-row {
-  border-radius: 10px;
-}
-.flow-content .check-row.checked {
-  border-color: var(--line);
-  background: var(--paper);
-}
 .landing-hero {
   padding-top: 56px;
   padding-bottom: 70px;
@@ -392,26 +361,6 @@
   }
   .member-affiliation h2 {
     font-size: 23px;
-  }
-  .flow-layout {
-    padding: 24px 16px 90px;
-  }
-  .flow-title h1 {
-    font-size: 34px;
-  }
-  .flow-opening {
-    gap: 20px;
-  }
-  .flow-actions {
-    padding-bottom: max(14px, env(safe-area-inset-bottom));
-    flex-wrap: wrap;
-  }
-  .flow-actions .button {
-    flex: 1;
-    min-width: 180px;
-  }
-  .flow-page .check-row {
-    padding: 18px 14px;
   }
   .landing-hero {
     padding: 30px 18px 50px;
