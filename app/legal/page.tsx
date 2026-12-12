@@ -19,6 +19,7 @@ const SECTIONS = [
   { id: "communications", label: "Komunikimi" },
   { id: "contributions", label: "Kontributet" },
   { id: "terms", label: "Kushtet e testimit" },
+  { id: "conduct", label: "Kodi i sjelljes" },
   { id: "accessibility", label: "Qasshmëria" },
   { id: "cookies", label: "Skedarët cookie" },
 ];
@@ -142,6 +143,46 @@ export default async function LegalPage() {
               Platforma nuk dërgon email, prandaj fjalëkalimi i një llogarie testimi nuk mund të rivendoset.
               Nëse e harron, krijo një llogari të re me një adresë tjetër @example.com.
             </p>
+          </section>
+          <section id="conduct" aria-labelledby="conduct-title">
+            <h2 id="conduct-title">Kodi i sjelljes dhe shqyrtimi njerëzor</h2>
+            <p>
+              Ky është teksti i punës që pranohet në aplikim. Teksti përfundimtar miratohet nga organet e
+              Lëvizjes para çdo përdorimi me të dhëna reale.
+            </p>
+            <h3>Si sillemi</h3>
+            <ul>
+              <li>Me respekt ndaj çdo personi, pa fyerje, kërcënime, ngacmim ose gjuhë urrejtjeje.</li>
+              <li>
+                Nuk ndajmë të dhënat e askujt tjetër: as emra, kontakte, fotografi, as qëndrimet që dikush
+                shpreh në takime ose konsultime.
+              </li>
+              <li>
+                Votimi dhe konsultimi janë të lirë: askush nuk kërkon nga tjetri të tregojë si votoi ose ta
+                bëjë presion për një zgjedhje.
+              </li>
+              <li>Kontributi është vullnetar dhe nuk jep përparësi, poste ose të drejta të tjera.</li>
+              <li>Ideja dhe propozimi kritikohen me argumente; personi që i sjell nuk sulmohet.</li>
+            </ul>
+            <h3>Si shqyrtohet aplikimi</h3>
+            <ul>
+              <li>
+                Çdo aplikim e lexon një person i autorizuar i Qendrës ku shkon. Asnjë sistem automatik nuk
+                vendos dhe askush nuk merr pikë ose renditje.
+              </li>
+              <li>
+                Vendimi është njëri nga këto: miratim, kërkesë për informata shtesë ose refuzim. Çdo vendim ka
+                një arsye të shkruar, që e sheh në portal.
+              </li>
+              <li>
+                Shqyrtuesi nuk vendos për aplikimin e vet ose të një personi me të cilin ka konflikt interesi.
+              </li>
+              <li>
+                Për një vendim me të cilin nuk pajtohesh, dërgon një kërkesë nga portali te Privatësia; e
+                shqyrton një person tjetër, jo ai që vendosi herën e parë.
+              </li>
+              <li>Çdo vendim dhe çdo ndryshim statusi regjistrohet në ditarin e auditimit.</li>
+            </ul>
           </section>
           <section id="accessibility" aria-labelledby="accessibility-title">
             <h2 id="accessibility-title">Deklarata e qasshmërisë</h2>

@@ -1411,11 +1411,11 @@ async function performAction(request: Request) {
         { code: "activation_pending" },
       );
     // Guessing number and email pairs must not turn into a way to read the registry.
+    // The answer names its wait like every other budget, so the page can say when to try again.
     if (!(await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000)))
-      return fail(
-        429,
+      return overBudget(
         "Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri pas një ore.",
-        { code: "too_many_attempts" },
+        60 * 60,
       );
     const member = await db
       .prepare("SELECT id, status, activation_email FROM demo_members WHERE membership_number = ? LIMIT 1")

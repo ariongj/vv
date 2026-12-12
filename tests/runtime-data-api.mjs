@@ -337,6 +337,7 @@ export async function runDataApiChecks(base) {
     guesses.push(await post(guesser, activation(`VV-QA-7${String(attempt).padStart(4, "0")}`, registry[1])));
   assert.deepEqual(tally(guesses), { 404: 10, 429: 2 }, "activation attempts are limited");
   assert.equal(guesses.at(-1).data.code, "too_many_attempts");
+  assert.equal(guesses.at(-1).headers.get("retry-after"), "3600", "the refusal says how long to wait");
 
   // Administrative actions and read scopes need a role the server assigned.
   const adminActions = [

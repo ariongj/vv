@@ -78,7 +78,8 @@ export const CONSENTS: ReadonlyArray<{
     key: "codeConsent",
     statement: "Pranoj kodin e sjelljes dhe shqyrtimin njerëzor të aplikimit.",
     detail:
-      "Vendimin e merr një person i autorizuar, jo një sistem automatik. Teksti i kodit miratohet para lansimit.",
+      "Vendimin e merr një person i autorizuar, jo një sistem automatik, dhe çdo vendim ka arsye të shkruar.",
+    document: { href: "/legal#conduct", label: "Kodi i sjelljes" },
     missing: "Konfirmo kodin e sjelljes dhe shqyrtimin njerëzor.",
   },
 ];
