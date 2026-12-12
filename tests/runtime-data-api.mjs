@@ -366,8 +366,11 @@ export async function runDataApiChecks(base) {
     "create_content_draft",
     "create_content_version",
     "publish_content",
+    "unpublish_content",
     "create_event",
+    "edit_event",
     "publish_event",
+    "close_poll",
     "test_campaign",
     "assign_suggestion",
     "create_population_plan",
@@ -492,6 +495,34 @@ export async function runDataApiChecks(base) {
     200,
     "the second coordinator decides inside their own Center",
   );
+  // Closing early ends voting at once, needs a reason and stays inside the role's Centers.
+  const early = await expect(
+    post(admin, { ...pollRequest, ballotType: "identified", title: `Mbyllje e hershme ${run}` }),
+    201,
+    "poll to close early",
+  );
+  const closeEarly = (headers, reason = "Pyetja u zëvendësua nga një konsultim i ri.") =>
+    post(headers, { action: "close_poll", actorRole: "coordinator", pollId: early.id, reason });
+  await expect(closeEarly(admin, "shkurt"), 422, "early close without a real reason", { field: "reason" });
+  await expect(closeEarly(prizren), 404, "early close by the coordinator of another Center", {
+    code: "not_found",
+  });
+  await expect(closeEarly(admin), 200, "close early");
+  await expect(closeEarly(admin), 200, "close again", { existing: true });
+  const earlyPaper = await expect(
+    get(member.headers, { scope: "voting" }),
+    200,
+    "ballot paper after closing",
+  );
+  assert.equal(earlyPaper.polls.find((entry) => entry.id === early.id)?.status, "closed");
+  const earlyOption = earlyPaper.pollOptions.find((option) => option.poll_id === early.id);
+  const lateBallot = await post(member.headers, {
+    action: "vote",
+    pollId: early.id,
+    optionId: earlyOption.id,
+  });
+  assert.equal(lateBallot.status, 409, "no ballot after an early close");
+  assert.equal(lateBallot.data.error, "Votimi nuk është i hapur.");
   const future = Date.now() + 3 * 86_400_000;
   await expect(
     post(admin, {
@@ -575,6 +606,29 @@ export async function runDataApiChecks(base) {
     201,
     "event with two places",
   );
+  // A draft is edited in place with the same checks as a new one; a published event is not.
+  const edit = (extra) =>
+    post(admin, {
+      action: "edit_event",
+      actorRole: "coordinator",
+      eventId: capacityEvent.id,
+      title: `Ngjarje me dy vende ${run}`,
+      visibility: "public",
+      capacity: 2,
+      eventDate: future,
+      targetUnitId: "center-prishtina",
+      location: "Salla e Qendrës",
+      ...extra,
+    });
+  await expect(edit({ capacity: 0 }), 422, "edit with no places", { field: "capacity" });
+  await expect(edit({ targetUnitId: "center-prizren" }), 403, "edit into another Center", {
+    field: "targetUnitId",
+  });
+  await expect(edit(), 200, "edit the draft", { status: "draft" });
+  const editedEvent = (
+    await expect(get(admin, { scope: "admin", adminRole: "coordinator" }), 200, "events")
+  ).adminEvents.find((event) => event.id === capacityEvent.id);
+  assert.equal(editedEvent.location, "Salla e Qendrës");
   const rsvp = (headers, status = "going") =>
     post(headers, { action: "rsvp", eventId: capacityEvent.id, status });
   await expect(rsvp(member.headers), 404, "draft event is not open for registration");
@@ -589,6 +643,9 @@ export async function runDataApiChecks(base) {
     "publish again",
     { existing: true },
   );
+  await expect(edit({ title: "Titull i ri pas publikimit" }), 409, "edit after publication", {
+    code: "event_published",
+  });
   const guests = [member.headers, reviewed, applicant, winner, identity("guest")];
   // The last guest has no record in this Center and may not register for its event.
   const answers = await Promise.all(guests.map((headers) => rsvp(headers)));
@@ -830,6 +887,40 @@ export async function runDataApiChecks(base) {
     1,
     "one log entry for one publication",
   );
+  // Withdrawing takes the published text out of members' sight, needs a reason and can be undone by publishing.
+  const memberSees = async () =>
+    (await expect(get(member.headers, { scope: "member" }), 200, "member content")).content.some(
+      (item) => item.id === draft.item.id,
+    );
+  assert.ok(await memberSees(), "published content reaches the member");
+  const withdraw = (reason = "Teksti përmban një datë të gabuar.") =>
+    post(admin, { action: "unpublish_content", actorRole: "coordinator", contentId: draft.item.id, reason });
+  await expect(withdraw("shkurt"), 422, "withdrawal without a real reason", { field: "reason" });
+  await expect(withdraw(), 200, "withdraw", { status: "withdrawn" });
+  assert.equal(await memberSees(), false, "withdrawn content is gone for the member");
+  await expect(withdraw(), 200, "withdraw again", { existing: true });
+  await expect(
+    post(prizren, {
+      action: "unpublish_content",
+      actorRole: "coordinator",
+      contentId: draft.item.id,
+      reason: "Tërheqje nga një Qendër tjetër.",
+    }),
+    403,
+    "withdrawal by the coordinator of another Center",
+  );
+  const afterWithdrawal = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: draft.item.id }),
+    200,
+    "audit of the withdrawal",
+  );
+  assert.equal(
+    afterWithdrawal.entries.filter((entry) => entry.action === "cms.content_withdrawn").length,
+    1,
+    "one log entry for one withdrawal",
+  );
+  await expect(publish(), 200, "publish the withdrawn version again", { status: "published" });
+  assert.ok(await memberSees(), "published again, the member sees it again");
 
   // Privacy requests: bounded, deduplicated, and moved only along the workflow.
   await expect(

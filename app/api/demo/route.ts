@@ -155,8 +155,11 @@ const adminPermissions: Record<string, AdminRole[]> = {
   create_content_draft: ["coordinator"],
   create_content_version: ["coordinator"],
   publish_content: ["coordinator"],
+  unpublish_content: ["coordinator"],
   create_event: ["coordinator"],
+  edit_event: ["coordinator"],
   publish_event: ["coordinator"],
+  close_poll: ["coordinator"],
   test_campaign: ["coordinator"],
   assign_suggestion: ["coordinator"],
   create_population_plan: ["coordinator"],
@@ -207,6 +210,75 @@ function unitAllowedForScope(unitId: string, scopedCenters: string[]) {
     : unit.type === "point"
       ? Boolean(unit.parentId && scopedCenters.includes(unit.parentId))
       : false;
+}
+
+/**
+ * The fields of an event as the console sends them, checked the same way for a new draft and for an edited one.
+ * Missing optional fields take the defaults of a new draft.
+ */
+function eventInput(body: DemoAction, now: number, scopedCenters: string[]) {
+  const title = textInput(body.title);
+  if (title === null || !title)
+    return { problem: fail(422, "Titulli i ngjarjes është i nevojshëm.", { field: "title" }) };
+  if (title.length > 160)
+    return { problem: fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" }) };
+  const capacity = body.capacity === undefined || body.capacity === null ? 100 : body.capacity;
+  if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1 || capacity > 10000)
+    return {
+      problem: fail(422, "Kapaciteti duhet të jetë një numër i plotë ndërmjet 1 dhe 10.000.", {
+        field: "capacity",
+      }),
+    };
+  const visibility = String(body.visibility ?? "");
+  if (!["public", "members"].includes(visibility))
+    return {
+      problem: fail(
+        422,
+        "Dukshmëria duhet të jetë public ose members. Ngjarjet private kërkojnë modul ftese që nuk është aktiv në QA.",
+        { field: "visibility" },
+      ),
+    };
+  const eventDate =
+    body.eventDate === undefined || body.eventDate === null ? now + 7 * 86400000 : body.eventDate;
+  if (typeof eventDate !== "number" || !Number.isFinite(eventDate) || eventDate <= now)
+    return { problem: fail(422, "Zgjidh një datë të ardhshme për ngjarjen.", { field: "eventDate" }) };
+  if (eventDate > now + 2 * 366 * 86400000)
+    return {
+      problem: fail(422, "Data e ngjarjes mund të jetë më së shumti dy vjet nga sot.", {
+        field: "eventDate",
+      }),
+    };
+  const description =
+      body.description === undefined || body.description === null
+        ? "Ngjarje QA e publikuar nga administrata."
+        : textInput(body.description),
+    location = body.location === undefined || body.location === null ? "Prishtinë" : textInput(body.location);
+  if (description === null || description.length > 500)
+    return {
+      problem: fail(422, "Përshkrimi mund të ketë më së shumti 500 shenja.", { field: "description" }),
+    };
+  if (location === null || !location || location.length > 120)
+    return {
+      problem: fail(422, "Shkruaj vendin e ngjarjes me më së shumti 120 shenja.", { field: "location" }),
+    };
+  const targetUnitId = String(body.targetUnitId ?? "national");
+  if (!unitAllowedForScope(targetUnitId, scopedCenters))
+    return {
+      problem: fail(403, "Njësia organizative nuk ekziston ose është jashtë fushës së këtij roli.", {
+        field: "targetUnitId",
+      }),
+    };
+  return {
+    event: {
+      title,
+      capacity,
+      visibility,
+      eventDate: Math.round(eventDate),
+      description,
+      location,
+      targetUnitId,
+    },
+  };
 }
 
 function unitsForScope(scopedCenters: string[]) {
@@ -2739,6 +2811,65 @@ async function performAction(request: Request) {
     );
   }
 
+  if (body.action === "close_poll") {
+    const pollId = textInput(body.pollId);
+    if (!isRecordId(pollId)) return fail(422, "Zgjidh votimin që do të mbyllet.", { field: "pollId" });
+    const reason = textInput(body.reason);
+    if (reason === null || reason.length < 10 || reason.length > 300)
+      return fail(
+        422,
+        "Shkruaj arsyen e mbylljes së hershme me 10 deri në 300 shenja; ajo ruhet në auditim.",
+        {
+          field: "reason",
+        },
+      );
+    const poll = await db
+      .prepare(
+        "SELECT status, closes_at, json_extract(audience_rule_json, '$.centerId') AS center_id FROM demo_polls WHERE id = ?",
+      )
+      .bind(pollId)
+      .first<{ status: string; closes_at: number; center_id: string | null }>();
+    // A poll outside the role's Centers is answered like one that does not exist.
+    if (!poll || (scopedCenters.length && !(poll.center_id && scopedCenters.includes(poll.center_id))))
+      return fail(404, "Votimi nuk u gjet.", { code: "not_found" });
+    if (poll.status !== "open" || poll.closes_at <= now)
+      return NextResponse.json(
+        { ok: true, demo: true, pollId, closedAt: Math.min(poll.closes_at, now), existing: true },
+        { headers: responseHeaders },
+      );
+    // Moving the closing time to now ends voting at once: a ballot is accepted only before the closing time, in the
+    // same transaction that records it. The log entry carries the same condition, so a poll that was already closed
+    // logs nothing.
+    const stillOpen = "EXISTS (SELECT 1 FROM demo_polls WHERE id = ? AND status = 'open' AND closes_at > ?)";
+    const [, closed] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'poll.closed_early', 'poll', ?, ?, ? WHERE ${stillOpen}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          pollId,
+          JSON.stringify({ reason, scheduledClose: poll.closes_at, role: adminRole }),
+          now,
+          pollId,
+          now,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_polls SET closes_at = ?, updated_at = ? WHERE id = ? AND status = 'open' AND closes_at > ?",
+        )
+        .bind(now, now, pollId, now),
+    ]);
+    if (!closed.meta.changes)
+      return NextResponse.json(
+        { ok: true, demo: true, pollId, closedAt: now, existing: true },
+        { headers: responseHeaders },
+      );
+    return NextResponse.json({ ok: true, demo: true, pollId, closedAt: now }, { headers: responseHeaders });
+  }
+
   if (body.action === "release_poll_results") {
     const pollId = textInput(body.pollId);
     if (!isRecordId(pollId)) return fail(422, "Zgjidh votimin që do të lirohet.", { field: "pollId" });
@@ -3030,62 +3161,69 @@ async function performAction(request: Request) {
     );
   }
 
-  if (body.action === "create_event") {
-    const title = textInput(body.title);
-    if (title === null || !title)
-      return fail(422, "Titulli i ngjarjes është i nevojshëm.", { field: "title" });
-    if (title.length > 160)
-      return fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" });
-    const capacity = body.capacity === undefined || body.capacity === null ? 100 : body.capacity;
-    if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1 || capacity > 10000)
-      return fail(422, "Kapaciteti duhet të jetë një numër i plotë ndërmjet 1 dhe 10.000.", {
-        field: "capacity",
+  if (body.action === "unpublish_content") {
+    const contentId = textInput(body.contentId);
+    if (!isRecordId(contentId))
+      return fail(422, "Zgjidh përmbajtjen që do të tërhiqet nga publikimi.", { field: "contentId" });
+    const reason = textInput(body.reason);
+    if (reason === null || reason.length < 10 || reason.length > 300)
+      return fail(422, "Shkruaj arsyen e tërheqjes me 10 deri në 300 shenja; ajo ruhet në auditim.", {
+        field: "reason",
       });
-    const visibility = String(body.visibility ?? "");
-    if (!["public", "members"].includes(visibility))
-      return fail(
-        422,
-        "Dukshmëria duhet të jetë public ose members. Ngjarjet private kërkojnë modul ftese që nuk është aktiv në QA.",
-        { field: "visibility" },
+    const current = await db
+      .prepare("SELECT status, target_unit_id FROM demo_content_items WHERE id = ?")
+      .bind(contentId)
+      .first<{ status: string; target_unit_id: string }>();
+    if (!current) return fail(404, "Përmbajtja nuk u gjet.");
+    if (!unitAllowedForScope(current.target_unit_id, scopedCenters))
+      return fail(403, "Përmbajtja është jashtë fushës së autorizuar.");
+    // Members read the newest published version, which may sit behind a newer draft; every published version of
+    // the item is withdrawn, the draft stays a draft, and the log entry is written only when something was public.
+    const live = "EXISTS (SELECT 1 FROM demo_content_versions WHERE content_id = ? AND status = 'published')";
+    const [, withdrawn] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'cms.content_withdrawn', 'content_item', ?, ?, ? WHERE ${live}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          contentId,
+          JSON.stringify({ reason, role: adminRole }),
+          now,
+          contentId,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_content_versions SET status = 'withdrawn' WHERE content_id = ? AND status = 'published'",
+        )
+        .bind(contentId),
+      db
+        .prepare(
+          "UPDATE demo_content_items SET status = CASE WHEN status = 'published' THEN 'withdrawn' ELSE status END, updated_at = ? WHERE id = ?",
+        )
+        .bind(now, contentId),
+    ]);
+    const status = current.status === "published" ? "withdrawn" : current.status;
+    if (!withdrawn.meta.changes)
+      return NextResponse.json(
+        { ok: true, demo: true, id: contentId, status, existing: true },
+        { headers: responseHeaders },
       );
-    const id = safeId("event"),
-      eventDate =
-        body.eventDate === undefined || body.eventDate === null ? now + 7 * 86400000 : body.eventDate;
-    if (typeof eventDate !== "number" || !Number.isFinite(eventDate) || eventDate <= now)
-      return fail(422, "Zgjidh një datë të ardhshme për ngjarjen.", { field: "eventDate" });
-    if (eventDate > now + 2 * 366 * 86400000)
-      return fail(422, "Data e ngjarjes mund të jetë më së shumti dy vjet nga sot.", { field: "eventDate" });
-    const description =
-        body.description === undefined || body.description === null
-          ? "Ngjarje QA e publikuar nga administrata."
-          : textInput(body.description),
-      location =
-        body.location === undefined || body.location === null ? "Prishtinë" : textInput(body.location);
-    if (description === null || description.length > 500)
-      return fail(422, "Përshkrimi mund të ketë më së shumti 500 shenja.", { field: "description" });
-    if (location === null || !location || location.length > 120)
-      return fail(422, "Shkruaj vendin e ngjarjes me më së shumti 120 shenja.", { field: "location" });
-    const targetUnitId = String(body.targetUnitId ?? "national");
-    if (!unitAllowedForScope(targetUnitId, scopedCenters))
-      return fail(403, "Njësia organizative nuk ekziston ose është jashtë fushës së këtij roli.", {
-        field: "targetUnitId",
-      });
+    return NextResponse.json({ ok: true, demo: true, id: contentId, status }, { headers: responseHeaders });
+  }
+
+  if (body.action === "create_event") {
+    const checked = eventInput(body, now, scopedCenters);
+    if (!checked.event) return checked.problem;
+    const { title, capacity, visibility, eventDate, description, location, targetUnitId } = checked.event;
+    const id = safeId("event");
     await db
       .prepare(
         "INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
       )
-      .bind(
-        id,
-        title,
-        Math.round(eventDate),
-        visibility,
-        capacity,
-        description,
-        location,
-        targetUnitId,
-        now,
-        now,
-      )
+      .bind(id, title, eventDate, visibility, capacity, description, location, targetUnitId, now, now)
       .run();
     await recordAudit("event.draft_created", "event", id, {
       visibility,
@@ -3096,6 +3234,54 @@ async function performAction(request: Request) {
     return NextResponse.json(
       { ok: true, demo: true, id, status: "draft" },
       { status: 201, headers: responseHeaders },
+    );
+  }
+
+  if (body.action === "edit_event") {
+    const eventId = textInput(body.eventId);
+    if (!isRecordId(eventId)) return fail(422, "Zgjidh draftin që do të ndryshohet.", { field: "eventId" });
+    const existing = await db
+      .prepare("SELECT target_unit_id, status FROM demo_admin_events WHERE id = ?")
+      .bind(eventId)
+      .first<{ target_unit_id: string; status: string }>();
+    if (!existing || !unitAllowedForScope(existing.target_unit_id, scopedCenters))
+      return fail(404, "Drafti nuk u gjet brenda fushës së autorizuar.");
+    // A published event has members registered on what it said; only a draft is edited in place.
+    if (existing.status !== "draft")
+      return fail(
+        409,
+        "Kjo ngjarje është publikuar dhe anëtarët mund të jenë regjistruar. Ndryshimet bëhen në një draft të ri.",
+        { code: "event_published" },
+      );
+    const checked = eventInput(body, now, scopedCenters);
+    if (!checked.event) return checked.problem;
+    const { title, capacity, visibility, eventDate, description, location, targetUnitId } = checked.event;
+    const [, edited] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'event.draft_edited', 'event', ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM demo_admin_events WHERE id = ? AND status = 'draft')`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          eventId,
+          JSON.stringify({ visibility, capacity, targetUnitId, role: adminRole }),
+          now,
+          eventId,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_admin_events SET title = ?, event_date = ?, visibility = ?, capacity = ?, description = ?, location = ?, target_unit_id = ?, updated_at = ? WHERE id = ? AND status = 'draft'",
+        )
+        .bind(title, eventDate, visibility, capacity, description, location, targetUnitId, now, eventId),
+    ]);
+    if (!edited.meta.changes)
+      return fail(409, "Drafti u publikua ndërkohë. Rifresko listën.", { code: "event_published" });
+    return NextResponse.json(
+      { ok: true, demo: true, id: eventId, status: "draft" },
+      { headers: responseHeaders },
     );
   }
 
