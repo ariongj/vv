@@ -111,7 +111,7 @@ export function PersonalStep({ form, errors, update }: StepProps) {
               />
             )}
           </FormField>
-          <FormField label="Viti" id={fieldId("birthYear")} className="apply-date-year">
+          <FormField label="Viti" id={fieldId("birthYear")}>
             {(control) => (
               <input
                 {...control}

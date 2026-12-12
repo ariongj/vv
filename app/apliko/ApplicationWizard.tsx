@@ -600,7 +600,6 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
             {/* Remounted on every failed attempt, so a repeated mistake is announced again. */}
             <FormErrorSummary
               key={attempt?.turn ?? 0}
-              className="apply-problems"
               title="Kontrollo fushat e shënuara:"
               problems={problems.map(([field, message]) => ({ fieldId: fieldId(field), message }))}
             />
