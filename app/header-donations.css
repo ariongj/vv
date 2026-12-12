@@ -57,7 +57,6 @@
   .landing-v2 .site-header,
   .site-header {
     gap: 16px;
-    padding-inline: 24px;
   }
   .site-header .desktop-public-nav {
     gap: 12px;

@@ -2612,27 +2612,9 @@
   font-size: var(--text-md);
   line-height: 1.6;
 }
-.flow-content input:invalid:not(:placeholder-shown):focus {
-  border-color: var(--concept-red);
-}
-.flow-content input[aria-invalid="true"] {
-  border-color: var(--concept-red);
-}
 .flow-content h1:focus,
 .request-main h2:focus {
   outline: none;
-}
-.flow-page .form-section.two-column label {
-  font-size: 15px;
-}
-.flow-page .form-section.two-column input,
-.flow-page .form-section.two-column select {
-  font-size: 16px;
-  min-height: 50px;
-}
-.flow-page .form-section.two-column label small {
-  line-height: 1.6;
-  font-size: var(--text-xs);
 }
 @media (max-width: 1100px) {
   .audit-event-grid {

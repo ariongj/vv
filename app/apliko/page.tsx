@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { ApplicationWizard } from "./ApplicationWizard";
-import { requireChatGPTUser } from "../chatgpt-auth";
-import { ensureDemoTables } from "@/lib/demo-db";
-import { ProvisionalMark } from "../components/SiteChrome";
+import { ApplicationStatus, kindForApplicationStatus } from "./ApplicationStatus";
+import { accountRoad } from "./account-state";
+import { chatGPTSignOutPath, requireChatGPTUser } from "../chatgpt-auth";
+import { ConceptBar, ProvisionalMark } from "../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
 
@@ -14,43 +15,40 @@ export const metadata: Metadata = {
 
 export default async function ApplyPage() {
   const user = await requireChatGPTUser("/apliko");
-  const db = await ensureDemoTables();
-  const existing = await db
-    .prepare(
-      `SELECT a.reference_number FROM demo_application_profiles p
-    JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
-    )
-    .bind(user.userId)
-    .first<{ reference_number: string }>();
-  const linked = await db
-    .prepare(
-      "SELECT member_id FROM demo_member_account_links WHERE user_id = ? AND status = 'active' LIMIT 1",
-    )
-    .bind(user.userId)
-    .first();
-  if (existing || linked)
+  const road = await accountRoad(user.userId);
+
+  // One road into membership per account: whoever already applied, is already
+  // a member or waits for an activation decision sees where they stand
+  // instead of a form the server would refuse.
+  if (road.application || road.linkedMember || road.pendingActivation)
     return (
-      <main className="receipt-page">
-        <header>
+      <main className="apply-page">
+        <ConceptBar />
+        <header className="flow-header">
           <ProvisionalMark />
           <a href="/portal">Portali</a>
         </header>
-        <section className="receipt-document">
-          <span className="section-kicker">LLOGARIA JOTE</span>
-          <h1>{existing ? "Aplikimi yt është ruajtur." : "Anëtarësia është e lidhur."}</h1>
-          <p>Nuk nevojitet aplikim tjetër. Hap portalin për statusin dhe hapat e ardhshëm.</p>
-          {existing && (
-            <p>
-              Referenca: <strong>{existing.reference_number}</strong>
-            </p>
-          )}
-          <a className="button" href="/portal#dashboard">
-            Hap aplikimin ekzistues →
-          </a>
-        </section>
+        {road.application ? (
+          <ApplicationStatus
+            kind={kindForApplicationStatus(road.application.status)}
+            reference={road.application.reference}
+          />
+        ) : road.linkedMember ? (
+          <ApplicationStatus kind="linked" reference={road.linkedMember} referenceLabel="Numri i anëtarit" />
+        ) : (
+          <ApplicationStatus
+            kind="activation_pending"
+            reference={road.pendingActivation ?? undefined}
+            referenceLabel="Referenca e kërkesës"
+          />
+        )}
       </main>
     );
+
   return (
-    <ApplicationWizard session={{ userId: user.userId, displayName: user.displayName, email: user.email }} />
+    <ApplicationWizard
+      session={{ userId: user.userId, displayName: user.displayName, email: user.email }}
+      signOutHref={chatGPTSignOutPath("/login?mode=login&return_to=%2Fapliko")}
+    />
   );
 }

@@ -146,3 +146,53 @@ export function secretBallotElectorateError(ballotType: string, eligibleVoters: 
 export function isRecordId(value: unknown, maximum = 120): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= maximum && /^[\w.:-]+$/.test(value);
 }
+
+/**
+ * The spellings of a search term that differ only in the case of letters
+ * outside ASCII, which SQLite's LIKE compares exactly. Only the first four
+ * such letters vary, so a term yields at most sixteen spellings.
+ */
+export function caseVariants(term: string): string[] {
+  let variants = [""];
+  let varied = 0;
+  for (const character of term) {
+    const lower = character.toLocaleLowerCase("sq");
+    const upper = character.toLocaleUpperCase("sq");
+    const outsideAscii = character.codePointAt(0)! > 127;
+    if (outsideAscii && lower !== upper && lower.length === 1 && upper.length === 1 && varied < 4) {
+      varied += 1;
+      variants = variants.flatMap((start) => [start + lower, start + upper]);
+    } else variants = variants.map((start) => start + character);
+  }
+  return variants;
+}
+
+/**
+ * Once results are visible, the tally of a secret ballot by option would show
+ * how each person chose when only a handful voted. Below the same minimum the
+ * electorate needs, only the number of ballots cast is given.
+ */
+export function withholdSmallSecretTallies<
+  Poll extends { id?: unknown; ballot_type?: unknown },
+  Vote extends { poll_id?: unknown; vote_count?: unknown },
+>(polls: Poll[], votes: Vote[]) {
+  const secret = new Set(
+    polls.filter((poll) => poll.ballot_type === "secret").map((poll) => String(poll.id)),
+  );
+  const cast = new Map<string, number>();
+  for (const vote of votes)
+    cast.set(String(vote.poll_id), (cast.get(String(vote.poll_id)) ?? 0) + Number(vote.vote_count ?? 0));
+  const withheld = new Set(
+    [...cast]
+      .filter(([id, ballots]) => secret.has(id) && ballots > 0 && ballots < SECRET_BALLOT_MINIMUM_ELECTORATE)
+      .map(([id]) => id),
+  );
+  return {
+    polls: polls.map((poll): Poll & { results_withheld?: 1; ballots_cast?: number } =>
+      withheld.has(String(poll.id))
+        ? { ...poll, results_withheld: 1, ballots_cast: cast.get(String(poll.id)) }
+        : poll,
+    ),
+    votes: votes.filter((vote) => !withheld.has(String(vote.poll_id))),
+  };
+}

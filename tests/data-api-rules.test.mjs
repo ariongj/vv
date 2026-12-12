@@ -196,3 +196,50 @@ test("a log entry depends on the record as it was read, never on the clock", () 
     assert.ok(written < changed, `${action}: the entry is written before the record changes`);
   }
 });
+
+test("a name search tries the letters outside ASCII in both cases", () => {
+  assert.deepEqual(rules.caseVariants("ber"), ["ber"]);
+  assert.deepEqual(rules.caseVariants("ëndr"), ["ëndr", "Ëndr"]);
+  assert.deepEqual(rules.caseVariants("ÇELA"), ["çELA", "ÇELA"]);
+  assert.deepEqual(rules.caseVariants("ëç").sort(), ["ëç", "ëÇ", "Ëç", "ËÇ"].sort());
+  // Only the first four such letters vary, so a long term stays a short query.
+  assert.equal(rules.caseVariants("ëëëëëë").length, 16);
+  assert.equal(rules.caseVariants("").length, 1);
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(route, /caseVariants\(memberSearch\)/);
+});
+
+test("a secret ballot with fewer than five ballots shows only how many were cast", () => {
+  const polls = [
+    { id: "few", ballot_type: "secret" },
+    { id: "many", ballot_type: "secret" },
+    { id: "open-ballot", ballot_type: "identified" },
+    { id: "none", ballot_type: "secret" },
+  ];
+  const votes = [
+    { poll_id: "few", option_id: "a", vote_count: 2 },
+    { poll_id: "few", option_id: "b", vote_count: 1 },
+    { poll_id: "many", option_id: "a", vote_count: 4 },
+    { poll_id: "many", option_id: "b", vote_count: 1 },
+    { poll_id: "open-ballot", option_id: "a", vote_count: 1 },
+  ];
+  const shown = rules.withholdSmallSecretTallies(polls, votes);
+  assert.deepEqual(shown.polls[0], {
+    id: "few",
+    ballot_type: "secret",
+    results_withheld: 1,
+    ballots_cast: 3,
+  });
+  assert.deepEqual(shown.polls.slice(1), polls.slice(1), "other polls are passed through unchanged");
+  assert.deepEqual(
+    shown.votes.map((vote) => vote.poll_id),
+    ["many", "many", "open-ballot"],
+  );
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.equal(
+    route.match(/withholdSmallSecretTallies\(polls\.results, pollVotes\.results\)/g)?.length,
+    2,
+    "both the member and the administration reads hold back small tallies",
+  );
+  assert.doesNotMatch(route, /pollVotes: pollVotes\.results/);
+});

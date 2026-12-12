@@ -180,7 +180,8 @@ export function chatGPTSignInPath(returnTo: string): string {
 export function chatGPTSignOutPath(returnTo = "/"): string {
   const safeReturnTo = safeRelativeReturnPath(returnTo);
   if (isHostingerRuntime()) {
-    return `/api/hostinger-auth?action=logout&return_to=${encodeURIComponent(safeReturnTo)}`;
+    // A page, so the link also works without script; see app/dil/page.tsx.
+    return `/dil?return_to=${encodeURIComponent(safeReturnTo)}`;
   }
   return `${SIGN_OUT_PATH}?return_to=${encodeURIComponent(safeReturnTo)}`;
 }

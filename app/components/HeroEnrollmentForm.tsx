@@ -1,164 +1,397 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { DEMO_CENTERS } from "@/lib/organization";
+import { FormErrorSummary, FormField, type FormProblem } from "./FormField";
+import { PasswordRules } from "./PasswordRules";
+import type { PublicSession } from "./SiteChrome";
+import {
+  EMAIL_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PREFILL_KEY,
+  emailError,
+  namePartError,
+  newPasswordError,
+  requestAccount,
+  transferEnrollmentPrefill,
+} from "./accountAccess";
 
-const PREFILL_KEY = "vv-enrollment-prefill-v2";
+type FieldName = "firstName" | "lastName" | "email" | "password" | "municipality";
+type Failure = { title: string; message: string; signInHref?: string; retry?: boolean };
 
-const initialValues = {
+// Every field starts empty: the card never shows a person or a place the visitor did not choose.
+const emptyValues: Record<FieldName, string> = {
   firstName: "",
   lastName: "",
   email: "",
-  phone: "",
-  municipality: "Prishtinë",
+  password: "",
+  municipality: "",
 };
+const FIELD_ORDER = Object.keys(emptyValues) as FieldName[];
+const fieldId = (field: FieldName) => `hero-${field}`;
+const municipalities = DEMO_CENTERS.map((center) => center.municipality);
 
-const municipalities = [
-  "Prishtinë",
-  "Prizren",
-  "Gjilan",
-  "Ferizaj",
-  "Pejë",
-  "Gjakovë",
-  "Mitrovicë",
-  "Fushë Kosovë",
-];
+/**
+ * The account card of the landing page. Where accounts are kept by this
+ * application it creates the account in one step and opens the application;
+ * where sign-in is handled outside it, it hands the answers to that sign-in.
+ * A person who is already signed in gets their way forward instead of a form.
+ */
+export function HeroEnrollmentForm({
+  session = null,
+  passwordAccounts = false,
+}: {
+  session?: PublicSession | null;
+  passwordAccounts?: boolean;
+}) {
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [pending, setPending] = useState(false);
+  const [password, setPassword] = useState(emptyValues.password);
+  const [showPassword, setShowPassword] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
-export function HeroEnrollmentForm() {
-  const [values, setValues] = useState(initialValues);
-  const [error, setError] = useState("");
+  // The fields belong to the browser, so what it restores after "back" is what
+  // is on screen and what is sent. Only the rule list needs to hear about it.
+  useEffect(() => {
+    const sync = () => setPassword(passwordRef.current?.value ?? "");
+    const timer = window.setTimeout(sync, 0);
+    window.addEventListener("pageshow", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", sync);
+    };
+  }, []);
 
-  function update(key: keyof typeof initialValues, value: string) {
-    setValues((current) => ({ ...current, [key]: value }));
+  useEffect(() => {
+    if (failure) summaryRef.current?.focus();
+  }, [failure]);
+
+  if (session) {
+    const firstName = session.displayName.trim().split(/\s+/u)[0] || session.displayName;
+    return (
+      <div className="account-card account-card-signed" id="fillo">
+        <p className="account-card-topline">
+          <span>Llogaria jote</span>
+          <span className="account-card-pill">Je kyçur</span>
+        </p>
+        <h2>Mirë se erdhe, {firstName}.</h2>
+        <p>
+          {session.admin
+            ? "Je kyçur me llogari administrative. Radhët dhe regjistrat të presin në administratë."
+            : "Aplikimi dhe portali të presin aty ku i le. Asgjë nuk dorëzohet pa e rishikuar ti."}
+        </p>
+        <div className="account-card-actions">
+          {session.admin ? (
+            <a className="button" href="/admin">
+              Hap administratën <span aria-hidden="true">→</span>
+            </a>
+          ) : (
+            <>
+              <a className="button" href="/apliko">
+                Vazhdo te aplikimi <span aria-hidden="true">→</span>
+              </a>
+              <a className="button button-outline" href="/portal">
+                Hap portalin
+              </a>
+            </>
+          )}
+        </div>
+        <p className="account-card-foot">
+          {session.displayName} · {session.email}
+        </p>
+      </div>
+    );
   }
 
-  function continueApplication(event: FormEvent<HTMLFormElement>) {
+  function clearError(field: FieldName) {
+    if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }));
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
+    if (pending) return;
+    setFailure(null);
 
-    if (values.firstName.trim().length < 2 || values.lastName.trim().length < 2) {
-      setError("Shkruaj emrin dhe mbiemrin e testimit për të vazhduar.");
+    // Read from the form itself: what the visitor sees selected is what is saved.
+    const data = new FormData(event.currentTarget);
+    const read = (field: FieldName) => String(data.get(field) ?? "");
+    const values = {
+      firstName: read("firstName").trim(),
+      lastName: read("lastName").trim(),
+      email: read("email").trim().toLowerCase(),
+      password: read("password"),
+      municipality: read("municipality"),
+    };
+
+    const found: Partial<Record<FieldName, string>> = {};
+    const firstNameProblem = namePartError(values.firstName, "Emri");
+    if (firstNameProblem) found.firstName = firstNameProblem;
+    const lastNameProblem = namePartError(values.lastName, "Mbiemri");
+    if (lastNameProblem) found.lastName = lastNameProblem;
+    else if (`${values.firstName} ${values.lastName}`.length > NAME_MAX_LENGTH)
+      found.lastName = `Emri dhe mbiemri së bashku mund të kenë më së shumti ${NAME_MAX_LENGTH} shenja.`;
+    const emailProblem = emailError(values.email);
+    if (emailProblem) found.email = emailProblem;
+    if (passwordAccounts) {
+      const passwordProblem = newPasswordError(values.password);
+      if (passwordProblem) found.password = passwordProblem;
+    }
+    if (!municipalities.includes(values.municipality)) found.municipality = "Zgjidh komunën ku jeton.";
+    setErrors(found);
+    const firstInvalid = FIELD_ORDER.find((field) => found[field]);
+    if (firstInvalid) {
+      document.getElementById(fieldId(firstInvalid))?.focus();
       return;
     }
-    if (!/^[a-z0-9._%+-]+@(demo\.)?example\.com$/iu.test(values.email.trim())) {
-      setError("Për QA përdor një email që përfundon me @example.com.");
+
+    const prefill = {
+      firstName: values.firstName,
+      lastName: values.lastName,
+      email: values.email,
+      municipality: values.municipality,
+      phone: "",
+    };
+
+    if (!passwordAccounts) {
+      // Sign-in happens outside this application; the answers wait for the account that returns.
+      try {
+        window.sessionStorage.setItem(PREFILL_KEY, JSON.stringify(prefill));
+      } catch {
+        // The protected flow still opens without prefill if browser storage is unavailable.
+      }
+      window.location.assign("/login?mode=register&return_to=%2Fapliko");
       return;
     }
 
-    try {
-      window.sessionStorage.setItem(
-        PREFILL_KEY,
-        JSON.stringify({
-          firstName: values.firstName.trim(),
-          lastName: values.lastName.trim(),
-          email: values.email.trim().toLowerCase(),
-          municipality: values.municipality,
-          phone: values.phone.trim(),
-        }),
-      );
-    } catch {
-      // The protected flow still opens without prefill if browser storage is unavailable.
+    setPending(true);
+    const result = await requestAccount({
+      action: "register",
+      mode: "member",
+      displayName: `${values.firstName} ${values.lastName}`,
+      email: values.email,
+      password: values.password,
+      returnTo: "/apliko",
+    });
+    if (result.ok) {
+      transferEnrollmentPrefill(result.userId, values.email, prefill);
+      window.location.assign(result.redirectTo);
+      return;
     }
-
-    window.location.assign("/login?mode=register&return_to=%2Fapliko");
+    setPending(false);
+    if (result.status === 409) {
+      // The answers travel with the visitor to sign-in, so nothing is typed twice.
+      try {
+        window.sessionStorage.setItem(PREFILL_KEY, JSON.stringify(prefill));
+      } catch {
+        // Sign-in works without them.
+      }
+      setErrors({ email: "Me këtë adresë ekziston tashmë një llogari." });
+      setFailure({
+        title: "Kjo llogari ekziston.",
+        message: "Hyr me fjalëkalimin që zgjodhe kur e krijove, ose përdor një adresë tjetër testimi.",
+        signInHref: `/login?mode=login&email=${encodeURIComponent(values.email)}&return_to=%2Fapliko`,
+      });
+      return;
+    }
+    setFailure({
+      title: result.kind === "rejected" ? "Llogaria nuk u krijua." : "Nuk u lidhëm me serverin.",
+      message: result.message,
+      retry: result.kind !== "rejected",
+    });
   }
+
+  const problems: FormProblem[] = failure
+    ? [
+        {
+          message: (
+            <>
+              {failure.message}
+              {failure.signInHref && (
+                <a className="access-inline-action" href={failure.signInHref}>
+                  Hyr me këtë email
+                </a>
+              )}
+              {failure.retry && (
+                <button
+                  type="button"
+                  className="access-inline-action"
+                  onClick={() => formRef.current?.requestSubmit()}
+                >
+                  Provo përsëri
+                </button>
+              )}
+            </>
+          ),
+        },
+      ]
+    : [];
 
   return (
-    <form className="hero-enrollment-form" onSubmit={continueApplication}>
-      <div className="panel-topline">
-        <span>Fillo aplikimin</span>
-        <span className="secure-pill">Llogari personale</span>
-      </div>
-      <div className="progress-row">
-        <span>Krijo llogarinë</span>
-      </div>
-      <div className="progress-track">
-        <span />
-      </div>
-      <div className="hero-form-heading">
-        <div>
-          <strong>Të dhënat e para të aplikimit</strong>
-          <p>Plotësoji një herë. I gjen në aplikim pasi të krijosh llogarinë ose të hysh.</p>
-        </div>
-        <span className="step-status">HAPI I PARË</span>
-      </div>
-      <div className="hero-form-grid">
-        <label>
-          Emri
-          <input
-            autoComplete="given-name"
-            required
-            minLength={2}
-            value={values.firstName}
-            onChange={(event) => update("firstName", event.target.value)}
-            placeholder="Emri"
-            aria-invalid={Boolean(error) && values.firstName.trim().length < 2}
-          />
-        </label>
-        <label>
-          Mbiemri
-          <input
-            autoComplete="family-name"
-            required
-            minLength={2}
-            value={values.lastName}
-            onChange={(event) => update("lastName", event.target.value)}
-            placeholder="Mbiemri"
-            aria-invalid={Boolean(error) && values.lastName.trim().length < 2}
-          />
-        </label>
-        <label>
-          Emaili për QA
-          <input
-            type="email"
-            autoComplete="email"
-            required
-            value={values.email}
-            onChange={(event) => update("email", event.target.value)}
-            placeholder="emri@example.com"
-            aria-describedby="hero-email-note"
-          />
-        </label>
-        <label>
-          Telefoni
-          <input
-            type="tel"
-            autoComplete="tel"
-            value={values.phone}
-            onChange={(event) => update("phone", event.target.value)}
-            placeholder="Opsional"
-          />
-        </label>
-        <label>
-          Vendbanimi
-          <select
-            value={values.municipality}
-            onChange={(event) => update("municipality", event.target.value)}
-          >
-            {municipalities.map((municipality) => (
-              <option key={municipality}>{municipality}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <p className="hero-form-note" id="hero-email-note">
-        Për testim publik përdor një adresë @example.com. Mos vendos të dhëna personale reale.
-      </p>
-      {error && (
-        <p className="hero-form-error" role="alert">
-          {error}
-        </p>
+    <form
+      ref={formRef}
+      className="account-card"
+      id="fillo"
+      onSubmit={submit}
+      noValidate
+      aria-busy={pending}
+      aria-labelledby="account-card-title"
+      method="post"
+      action={passwordAccounts ? "/api/hostinger-auth" : "/login?mode=register&return_to=%2Fapliko"}
+    >
+      {/* Read only when script is off: the account is then created by a plain form post. */}
+      {passwordAccounts && (
+        <>
+          <input type="hidden" name="action" value="register" />
+          <input type="hidden" name="mode" value="member" />
+          <input type="hidden" name="returnTo" value="/apliko" />
+        </>
       )}
-      <button className="button hero-panel-action" type="submit">
-        Krijo llogarinë dhe vazhdo <span aria-hidden="true">→</span>
-      </button>
-      <div className="trust-strip">
-        <span aria-hidden="true">◇</span>
-        <p>
-          <strong>Ti e kontrollon dorëzimin.</strong>
-          <br />
-          Shqyrto të dhënat në hapin e fundit. Krijimi i llogarisë nuk e dorëzon aplikimin.
-        </p>
+      <p className="account-card-topline">
+        <span>Fillo këtu</span>
+        <span className="account-card-pill">Vetëm të dhëna fiktive</span>
+      </p>
+      <h2 id="account-card-title">{passwordAccounts ? "Krijo llogarinë" : "Fillo aplikimin"}</h2>
+      <p>
+        {passwordAccounts
+          ? "Me llogarinë plotëson aplikimin dhe kthehesh për përgjigjen. Krijimi i llogarisë nuk e dorëzon aplikimin."
+          : "Shkruaj të dhënat e para të testimit. I gjen në aplikim pasi të hysh; asgjë nuk dorëzohet pa e rishikuar ti."}
+      </p>
+      <FormErrorSummary
+        title={failure?.title ?? ""}
+        problems={problems}
+        summaryRef={summaryRef}
+        className="access-failure"
+      />
+      <div className="account-card-fields">
+        <FormField id={fieldId("firstName")} label="Emri" error={errors.firstName} required>
+          {(control) => (
+            <input
+              {...control}
+              name="firstName"
+              type="text"
+              autoComplete="given-name"
+              maxLength={NAME_MAX_LENGTH}
+              defaultValue={emptyValues.firstName}
+              onChange={() => clearError("firstName")}
+            />
+          )}
+        </FormField>
+        <FormField id={fieldId("lastName")} label="Mbiemri" error={errors.lastName} required>
+          {(control) => (
+            <input
+              {...control}
+              name="lastName"
+              type="text"
+              autoComplete="family-name"
+              maxLength={NAME_MAX_LENGTH}
+              defaultValue={emptyValues.lastName}
+              onChange={() => clearError("lastName")}
+            />
+          )}
+        </FormField>
+        <FormField
+          id={fieldId("email")}
+          className="account-card-wide"
+          label="Emaili i testimit"
+          hint="Një adresë që mbaron me @example.com. Mos përdor emailin tënd të vërtetë."
+          error={errors.email}
+          required
+        >
+          {(control) => (
+            <input
+              {...control}
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete={passwordAccounts ? "username" : "email"}
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={EMAIL_MAX_LENGTH}
+              defaultValue={emptyValues.email}
+              placeholder="emri@example.com"
+              onChange={() => clearError("email")}
+            />
+          )}
+        </FormField>
+        {passwordAccounts && (
+          <div className="account-card-wide account-card-password">
+            <FormField
+              id={fieldId("password")}
+              label="Fjalëkalimi"
+              error={errors.password}
+              required
+              describedBy="hero-password-rules"
+            >
+              {(control) => (
+                <div className="password-field">
+                  <input
+                    {...control}
+                    ref={passwordRef}
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    maxLength={PASSWORD_MAX_LENGTH}
+                    defaultValue={emptyValues.password}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      clearError("password");
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-controls={fieldId("password")}
+                    aria-label={showPassword ? "Fshih fjalëkalimin" : "Shfaq fjalëkalimin"}
+                    onClick={() => setShowPassword((current) => !current)}
+                  >
+                    {showPassword ? "Fshih" : "Shfaq"}
+                  </button>
+                </div>
+              )}
+            </FormField>
+            <PasswordRules id="hero-password-rules" password={password} />
+          </div>
+        )}
+        <FormField
+          id={fieldId("municipality")}
+          className="account-card-wide"
+          label="Komuna"
+          hint="Përcakton Qendrën që të propozohet në aplikim. Mund ta ndryshosh aty."
+          error={errors.municipality}
+          required
+        >
+          {(control) => (
+            <select
+              {...control}
+              name="municipality"
+              defaultValue={emptyValues.municipality}
+              onChange={() => clearError("municipality")}
+            >
+              <option value="">Zgjidh komunën</option>
+              {municipalities.map((municipality) => (
+                <option key={municipality}>{municipality}</option>
+              ))}
+            </select>
+          )}
+        </FormField>
       </div>
+      <button className="button" type="submit" aria-disabled={pending}>
+        {pending ? (
+          "Duke krijuar llogarinë…"
+        ) : (
+          <>
+            {passwordAccounts ? "Krijo llogarinë dhe vazhdo" : "Vazhdo te hyrja"}{" "}
+            <span aria-hidden="true">→</span>
+          </>
+        )}
+      </button>
+      <p className="account-card-foot">
+        Ke llogari? <a href="/login?return_to=/portal">Hyr në portal</a>
+      </p>
     </form>
   );
 }
