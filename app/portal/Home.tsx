@@ -405,7 +405,9 @@ export function MemberAffiliation({ account }: { account: MemberAccount | null }
     <section className="pt-card pt-affiliation" aria-labelledby="pt-affiliation-title">
       <span className="pt-eyebrow">Qendra jote</span>
       <h2 id="pt-affiliation-title">{center}</h2>
-      <p className="pt-affiliation-point">{point ?? "Pika caktohet pasi një person ta verifikojë aplikimin."}</p>
+      <p className="pt-affiliation-point">
+        {point ?? "Pika caktohet pasi një person ta verifikojë aplikimin."}
+      </p>
       <p>Sheh ngjarjet, njoftimet dhe votimet e nivelit kombëtar, të Qendrës dhe të Pikës tënde.</p>
     </section>
   );
@@ -535,7 +537,12 @@ function Materials({ items }: { items: PublishedContent[] }) {
         })}
       </ul>
       {items.length > HOME_ROWS && (
-        <button className="pt-btn" type="button" aria-expanded={all} onClick={() => setAll((value) => !value)}>
+        <button
+          className="pt-btn"
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll((value) => !value)}
+        >
           {all ? "Shfaq më pak" : "Shfaq të gjitha materialet"}
         </button>
       )}

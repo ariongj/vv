@@ -66,9 +66,7 @@ export function MemberEvents({
     sending.current = true;
     const before = statusOf(event.id);
     setPending(event.id);
-    setOutcomes((current) =>
-      Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)),
-    );
+    setOutcomes((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)));
     try {
       const saved = await onStatus(event.id, status);
       const outcome: Outcome =
@@ -177,7 +175,9 @@ export function MemberEvents({
                 <div className="pt-event-body">
                   <div className="pt-chip-row">
                     {state && <Chip tone={state.tone}>{state.label}</Chip>}
-                    <Chip>{event.visibility === "public" ? "E hapur për publikun" : "Vetëm për anëtarë"}</Chip>
+                    <Chip>
+                      {event.visibility === "public" ? "E hapur për publikun" : "Vetëm për anëtarë"}
+                    </Chip>
                     {closed && <Chip>Regjistrimet janë mbyllur</Chip>}
                   </div>
                   <h2>{event.title}</h2>

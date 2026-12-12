@@ -3,28 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { ProductShell, ShellNavItem } from "../components/ProductShell";
-import { organizationUnit } from "@/lib/organization";
 import { useModuleNavigation } from "../components/useModuleNavigation";
-import { MemberEvents, RsvpResult } from "./MemberEvents";
-import { PrivacyRequestComposer } from "./PrivacyRequestComposer";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { MemberEvents } from "./MemberEvents";
+import { PrivacyRequestComposer, PrivacyRequestType, SavedPrivacyRequest } from "./PrivacyRequestComposer";
+import { formatDate } from "@/lib/format";
+import { Home } from "./Home";
 import {
   applicationState,
-  ApplicationHistory,
   ChannelPreferences,
   emptyPortalData,
   errorText,
   initialsOf,
   isActiveStatus,
   isPendingStatus,
-  MemberAccount,
-  MemberEvent,
   noChannels,
   PortalData,
   PortalError,
   postDemo,
   PrivacyRequest,
-  PublishedContent,
   readDemo,
   VotingData,
 } from "./portal-data";
@@ -83,7 +79,7 @@ export function MemberPortal({
   const [voting, setVoting] = useState<VotingData | null>(null);
   const [votingError, setVotingError] = useState<PortalError | null>(null);
   const [busy, setBusy] = useState("");
-  const [privacyType, setPrivacyType] = useState("");
+  const [privacyType, setPrivacyType] = useState<PrivacyRequestType | "">("");
   const [channels, setChannels] = useState<ChannelPreferences>(noChannels);
   const noticeTimer = useRef(0);
   const noticeCount = useRef(0);
@@ -185,32 +181,29 @@ export function MemberPortal({
       setBusy("");
     }
   }
-  async function changeRsvp(id: string, status: string): Promise<RsvpResult> {
-    try {
-      const result = await postDemo({ action: "rsvp", eventId: id, status });
-      const saved = String(result.status);
-      setData((current) => ({
-        ...current,
-        rsvps: [...current.rsvps.filter((item) => item.event_id !== id), { event_id: id, status: saved }],
-      }));
-      const message =
-        saved === "waitlist"
-          ? "Vendet janë plotësuar. Je në listën e pritjes dhe njoftohesh në portal nëse lirohet një vend."
-          : saved === "cancelled"
-            ? "Regjistrimi u anulua. Vendi yt u lirua."
-            : "Pjesëmarrja jote u konfirmua.";
-      void load({ quiet: true }).catch(() => undefined);
-      return { ok: true, status: saved, message };
-    } catch (error) {
-      return { ok: false, message: errorText(error, "Regjistrimi nuk u ruajt. Provo përsëri.") };
-    }
+  /** Stores a registration and answers with the state the server keeps: going, waitlist or cancelled. */
+  async function changeRsvp(eventId: string, status: "going" | "cancelled") {
+    const result = await postDemo({ action: "rsvp", eventId, status });
+    const saved = typeof result.status === "string" ? result.status : status;
+    setData((current) => ({
+      ...current,
+      rsvps: [
+        ...current.rsvps.filter((item) => item.event_id !== eventId),
+        { event_id: eventId, status: saved },
+      ],
+    }));
+    void load({ quiet: true }).catch(() => undefined);
+    return saved;
   }
-  async function createPrivacyRequest(details: string) {
-    const result = await postDemo({ action: "create_privacy_request", requestType: privacyType, details });
+  async function createPrivacyRequest(
+    type: PrivacyRequestType,
+    details: string,
+  ): Promise<SavedPrivacyRequest> {
+    const result = await postDemo({ action: "create_privacy_request", requestType: type, details });
     if (typeof result.reference !== "string")
       throw new PortalError("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
     void load({ quiet: true }).catch(() => undefined);
-    return result.reference;
+    return { reference: result.reference, existing: result.existing === true };
   }
   async function markNotificationsRead(id?: string): Promise<MarkReadResult> {
     const flipped = data.notifications
@@ -275,7 +268,6 @@ export function MemberPortal({
         ? { ...item, count: openPolls || undefined }
         : item,
   );
-  const eventStatus = Object.fromEntries(data.rsvps.map((item) => [item.event_id, item.status]));
 
   const profileName = !profileReady
     ? loading
@@ -385,23 +377,15 @@ export function MemberPortal({
             </div>
           )}
           {active === "dashboard" && (
-            <>
-              <MemberAffiliation account={data.account} />
-              <Dashboard
-                onNavigate={setActive}
-                unread={unread}
-                ideas={data.suggestions.length}
-                openPolls={openPolls}
-                account={data.account}
-                history={data.applicationHistory}
-                session={session}
-                content={data.content}
-                events={data.events}
-              />
-            </>
+            <Home data={data} voting={voting} session={session} onNavigate={setActive} />
           )}
           {active === "events" && (
-            <MemberEvents items={data.events} eventStatus={eventStatus} onStatus={changeRsvp} />
+            <MemberEvents
+              items={data.events}
+              rsvps={data.rsvps}
+              onStatus={changeRsvp}
+              onNavigate={setActive}
+            />
           )}
           {active === "notifications" && (
             <Notifications
@@ -484,258 +468,6 @@ export function MemberPortal({
   );
 }
 
-function MemberAffiliation({ account }: { account: MemberAccount | null }) {
-  if (!account?.assigned_center_id) return null;
-  return (
-    <section className="member-affiliation">
-      <div>
-        <span>VENDOSJA JOTE ORGANIZATIVE</span>
-        <h2>{organizationUnit(account.assigned_center_id)?.name ?? account.municipality}</h2>
-        <p>
-          {account.assigned_point_id
-            ? organizationUnit(account.assigned_point_id)?.name
-            : "Pika do të caktohet pas verifikimit njerëzor."}
-        </p>
-      </div>
-      <div>
-        <small>KOMUNIKIM I TARGETUAR</small>
-        <strong>Kombëtar → Qendra → Pika</strong>
-        <p>Sheh vetëm ngjarjet dhe njoftimet që vlejnë për nivelin tënd.</p>
-      </div>
-    </section>
-  );
-}
-function Dashboard({
-  onNavigate,
-  unread,
-  ideas,
-  openPolls,
-  account,
-  history,
-  session,
-  content,
-  events,
-}: {
-  onNavigate: (id: string) => void;
-  unread: number;
-  ideas: number;
-  openPolls: number;
-  account: MemberAccount | null;
-  history: ApplicationHistory[];
-  session: { displayName: string; email: string };
-  content: PublishedContent[];
-  events: MemberEvent[];
-}) {
-  const nextEvent = events[0];
-  const activities = [
-    {
-      target: "notifications",
-      label: "INFORMOHU",
-      title: unread ? `${unread} njoftime të palexuara` : "Je në dijeni",
-      meta: unread ? "Lexo përditësimet për ty dhe Qendrën tënde." : "Njoftimet e reja do të shfaqen këtu.",
-    },
-    {
-      target: "events",
-      label: "MERR PJESË",
-      title: nextEvent?.title || "Nuk ka takim të ardhshëm",
-      meta: nextEvent
-        ? `${formatDateTime(nextEvent.event_date, "short")} · ${nextEvent.location}`
-        : "Kontrollo ngjarjet e publikuara nga Qendra jote.",
-    },
-    {
-      target: "voting",
-      label: "JEP MENDIM",
-      title: openPolls ? `${openPolls} konsultime të hapura` : "Asnjë votim në pritje",
-      meta: "Shiko konsultimet ku ke të drejtë pjesëmarrjeje.",
-    },
-  ];
-  if (!account)
-    return (
-      <div className="dashboard-stack">
-        <section className="portal-onboarding">
-          <span>HAPI I PARË</span>
-          <h2>Nuk ke ende aplikim të lidhur me këtë llogari.</h2>
-          <p>
-            Plotëso aplikimin. Pas dorëzimit, referenca dhe çdo vendim i administratës do të shfaqen këtu.
-          </p>
-          <Link className="button" href="/apliko">
-            Fillo aplikimin →
-          </Link>
-          <small>Kyçur si {session.email}</small>
-        </section>
-      </div>
-    );
-  const approved = isActiveStatus(account.status);
-  return (
-    <div className="dashboard-stack">
-      <section className="member-status-strip">
-        <div className="status-led">
-          <span />
-          <div>
-            <small>STATUSI I APLIKIMIT</small>
-            <strong>{applicationState(account.status).label}</strong>
-          </div>
-        </div>
-        <div>
-          <small>QENDRA</small>
-          <strong>{account.municipality}</strong>
-        </div>
-        <div>
-          <small>REFERENCA</small>
-          <strong>{account.reference_number}</strong>
-        </div>
-        <button type="button" onClick={() => onNavigate("privacy")}>
-          Shiko profilin →
-        </button>
-      </section>
-      {approved && openPolls > 0 ? (
-        <section className="vote-banner">
-          <div>
-            <span>
-              {openPolls} {openPolls === 1 ? "KONSULTIM I HAPUR" : "KONSULTIME TË HAPURA"}
-            </span>
-            <h2>
-              {openPolls === 1
-                ? "Ke një votim ku je i përshtatshëm."
-                : `Ke ${openPolls} votime ku je i përshtatshëm.`}
-            </h2>
-            <p>Për çdo votim, një anëtar i përshtatshëm mund të japë vetëm një votë.</p>
-          </div>
-          <button type="button" onClick={() => onNavigate("voting")}>
-            Voto tani →
-          </button>
-        </section>
-      ) : !approved ? (
-        <section className="application-tracker">
-          <span>GJURMIMI I APLIKIMIT</span>
-          <h2>{history[0]?.public_reason || "Aplikimi është në pritje të shqyrtimit njerëzor."}</h2>
-          <p>Përditësuar më {formatDateTime(account.updated_at)}.</p>
-        </section>
-      ) : null}
-      <section className="civic-week">
-        <div className="card-heading">
-          <div>
-            <span className="unique-label">RADHA JOTE</span>
-            <h2>Çfarë mund të bësh sot</h2>
-            <p>Hapat e ardhshëm, sipas aktivitetit të llogarisë tënde.</p>
-          </div>
-          <strong>PERSONALE</strong>
-        </div>
-        <div className="week-line">
-          {activities.map((item) => (
-            <article className="upcoming" key={item.title}>
-              <div className="week-node">
-                <i />
-              </div>
-              <div className="week-time">
-                <strong>{item.label}</strong>
-              </div>
-              <div>
-                <h3>{item.title}</h3>
-                <p>{item.meta}</p>
-              </div>
-              <button type="button" aria-label={`Hap ${item.title}`} onClick={() => onNavigate(item.target)}>
-                →
-              </button>
-            </article>
-          ))}
-        </div>
-      </section>
-      {content.length > 0 && (
-        <section className="panel published-resources">
-          <span>PËRMBAJTJE E PUBLIKUAR NGA CMS</span>
-          {content.map((item) => (
-            <article key={item.id}>
-              <strong>{item.title}</strong>
-              <p>{item.body}</p>
-              <small>v{item.version}</small>
-            </article>
-          ))}
-        </section>
-      )}
-      <div className="dashboard-grid">
-        <section className="panel metric-panel">
-          <span>NJOFTIME TË PALEXUARA</span>
-          <strong>{unread}</strong>
-          <p>Të ruajtura në kutinë tënde.</p>
-          <button type="button" onClick={() => onNavigate("notifications")}>
-            Hap kutinë →
-          </button>
-        </section>
-        <section className="panel metric-panel accent">
-          <span>IDE TË DËRGUARA</span>
-          <strong>{ideas}</strong>
-          <p>Me status të përcjellshëm.</p>
-          <button type="button" onClick={() => onNavigate("ideas")}>
-            Përcill idetë →
-          </button>
-        </section>
-        {approved ? (
-          <DigitalCard account={account} />
-        ) : (
-          <section className="panel application-reference">
-            <span>REFERENCA E APLIKIMIT</span>
-            <strong>{account.reference_number}</strong>
-            <p>Ruaje për komunikim me ekipin e anëtarësimit.</p>
-          </section>
-        )}
-      </div>
-      <section className="quick-actions">
-        <h2>Veprime të shpejta</h2>
-        <div>
-          {[
-            ["ideas", "Dërgo një ide"],
-            ["events", "Gjej një ngjarje"],
-            ["volunteer", "Vullnetarizo"],
-            ["privacy", "Kontrollo privatësinë"],
-          ].map(([id, label]) => (
-            <button type="button" onClick={() => onNavigate(id)} key={id}>
-              <b>{label}</b>
-              <i>→</i>
-            </button>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
-function DigitalCard({ account }: { account: MemberAccount }) {
-  const initials = `${account.first_name[0] || ""}${account.last_name[0] || ""}`.toUpperCase();
-  return (
-    <section className="digital-card" aria-label="Kartelë digjitale e anëtarit">
-      <div className="card-top">
-        <span>KARTELË DIGJITALE</span>
-        <b>QA</b>
-      </div>
-      <div className="card-identity">
-        <span className="card-avatar">{initials}</span>
-        <div>
-          <strong>
-            {account.first_name} {account.last_name}
-          </strong>
-          <small>{account.reference_number}</small>
-        </div>
-      </div>
-      <div className="card-bottom">
-        <div>
-          <small>Statusi</small>
-          <strong>Aktive</strong>
-        </div>
-        <div>
-          <small>Qendra</small>
-          <strong>{account.municipality}</strong>
-        </div>
-        <span className="card-qa-label">
-          MJEDIS
-          <br />
-          TESTIMI
-        </span>
-      </div>
-      <p>Kartelë testimi. Nuk vlen si dëshmi zyrtare anëtarësimi.</p>
-    </section>
-  );
-}
-
 function Privacy({
   channels,
   setChannels,
@@ -749,7 +481,7 @@ function Privacy({
   requests: PrivacyRequest[];
   busy: string;
   onSave: () => void;
-  onRequest: (type: string) => void;
+  onRequest: (type: PrivacyRequestType) => void;
 }) {
   return (
     <div className="privacy-layout">
@@ -826,7 +558,7 @@ function Privacy({
           <button
             type="button"
             disabled={busy === `privacy-${type}`}
-            onClick={() => onRequest(type)}
+            onClick={() => onRequest(type as PrivacyRequestType)}
             key={type}
           >
             <div>
