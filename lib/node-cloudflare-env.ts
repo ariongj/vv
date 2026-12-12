@@ -333,7 +333,7 @@ const shared = globalThis as unknown as Record<symbol, Set<NodeD1Database> | und
 if (!shared[OPEN_DATABASES]) {
   const instances = new Set<NodeD1Database>();
   shared[OPEN_DATABASES] = instances;
-  process.once("exit", () => {
+  const closeAll = () => {
     for (const instance of instances) {
       try {
         instance.close();
@@ -341,7 +341,18 @@ if (!shared[OPEN_DATABASES]) {
         // Nothing can be done about it at this point.
       }
     }
-  });
+  };
+  process.once("exit", closeAll);
+  // Hosting stops the server with a signal, and a signal ends the process
+  // without the "exit" event. The files are closed first. If the application
+  // has its own shutdown routine it decides when to end; otherwise the signal
+  // is passed on so the process ends the way it would have.
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+    process.once(signal, () => {
+      closeAll();
+      if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+    });
+  }
 }
 shared[OPEN_DATABASES]?.add(database);
 

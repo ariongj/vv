@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
@@ -38,6 +39,44 @@ test("the SQLite file is opened for durable, concurrent, owner-only use", async 
     db.close();
   }
 });
+
+test(
+  "stopping the server with a signal closes the database cleanly",
+  { skip: process.platform === "win32" },
+  async () => {
+    const file = await temporaryDatabasePath("shutdown");
+    const adapter = new URL("../lib/node-cloudflare-env.ts", import.meta.url).href;
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `const { env } = await import(${JSON.stringify(adapter)});
+       await env.DB.prepare("CREATE TABLE kept (value TEXT)").run();
+       await env.DB.prepare("INSERT INTO kept VALUES ('written before the signal')").run();
+       console.log("ready");
+       setInterval(() => {}, 1000);`,
+      ],
+      { env: { ...process.env, VV_DATA_PATH: file }, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    await new Promise((resolve, reject) => {
+      child.stdout.on("data", (chunk) => String(chunk).includes("ready") && resolve());
+      child.once("exit", () => reject(new Error("the server ended before it was ready")));
+    });
+    assert.ok(existsSync(`${file}-wal`), "the write-ahead log exists while the server runs");
+    const ended = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
+    child.kill("SIGTERM");
+    assert.deepEqual(await ended, { code: null, signal: "SIGTERM" }, "the process still ends by the signal");
+    // A clean close folds the log into the database file and removes it.
+    assert.ok(!existsSync(`${file}-wal`), "nothing is left in the write-ahead log");
+    const reopened = new DatabaseSync(file, { readOnly: true });
+    try {
+      assert.equal(reopened.prepare("SELECT value FROM kept").get().value, "written before the signal");
+    } finally {
+      reopened.close();
+    }
+  },
+);
 
 test("a batch takes effect completely or not at all and reports the real cause", async () => {
   const file = await temporaryDatabasePath("batch");
