@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
+import { runDataApiChecks } from "./runtime-data-api.mjs";
 
 const base = (process.argv[2] || "http://localhost:3002").replace(/\/$/, "");
 const api = `${base}/api/demo`;
@@ -696,3 +697,7 @@ console.log(
     languageFallback: true,
   }),
 );
+
+// Validation, authorization, repetition and paging rules of the data API,
+// each proven with real requests against the same server.
+console.log(JSON.stringify(await runDataApiChecks(base)));

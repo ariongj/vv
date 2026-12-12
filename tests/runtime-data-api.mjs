@@ -1,0 +1,1026 @@
+// Regression checks for the data API, run against a real server by
+// tests/runtime-smoke.mjs. Every check sends real requests; the checks at the
+// end also read the throwaway database the audit runner created.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+
+const REFERENCE_CODE = "[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}";
+
+export async function runDataApiChecks(base) {
+  const api = `${base}/api/demo`;
+  const run = randomUUID().replaceAll("-", "").slice(0, 10);
+  const identity = (name) => ({
+    "Content-Type": "application/json",
+    "oai-authenticated-user-id": `data-api-${name}-${run}`,
+    "oai-authenticated-user-email": `${name}-${run}@runtime.example.com`,
+  });
+  const admin = {
+    "Content-Type": "application/json",
+    "oai-authenticated-user-id": "local-qa-owner",
+    "oai-authenticated-user-email": "admin@demo.example.com",
+  };
+
+  // Every answer of this API is JSON, whatever the status.
+  async function send(method, headers, body, query) {
+    const response = await fetch(query ? `${api}?${new URLSearchParams(query)}` : api, {
+      method,
+      headers,
+      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    });
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      assert.fail(
+        `${method} ${JSON.stringify(query ?? body).slice(0, 120)}: not JSON: ${text.slice(0, 200)}`,
+      );
+    }
+    return { status: response.status, data, headers: response.headers };
+  }
+  const post = (headers, body) => send("POST", headers, body);
+  const get = (headers, query) => send("GET", headers, undefined, query);
+  async function expect(promise, status, label, check = {}) {
+    const result = await promise;
+    assert.equal(result.status, status, `${label}: ${JSON.stringify(result.data)}`);
+    for (const [key, value] of Object.entries(check))
+      if (value instanceof RegExp) assert.match(String(result.data[key]), value, `${label}: ${key}`);
+      else assert.deepEqual(result.data[key], value, `${label}: ${key}`);
+    if (status >= 400) {
+      assert.equal(typeof result.data.error, "string", `${label}: a sentence for the person`);
+      assert.doesNotMatch(
+        JSON.stringify(result.data),
+        /SQLITE|constraint failed|at async|\.ts:|node:internal|SELECT |INSERT /,
+        `${label}: no technical detail`,
+      );
+    }
+    return result.data;
+  }
+  const tally = (results) => {
+    const counts = {};
+    for (const result of results) counts[result.status] = (counts[result.status] ?? 0) + 1;
+    return counts;
+  };
+  const application = (overrides = {}) => ({
+    action: "submit_application",
+    termsAccepted: true,
+    declarationAccepted: true,
+    politicalDataConsent: true,
+    codeAccepted: true,
+    firstName: "Provë",
+    lastName: "Rregullash",
+    birthDate: "1990-01-01",
+    municipality: "Prishtinë",
+    centerId: "center-prishtina",
+    pointId: "point-prishtina-dardani",
+    address: "Rruga TEST 1",
+    country: "Kosovë",
+    phone: "+383 44 000 000",
+    language: "Shqip",
+    personalNumber: "",
+    channels: ["email"],
+    contribution: 0,
+    cadence: "one_time",
+    ...overrides,
+  });
+  const approve = (applicationId, reason = "Miratim për kontrollin e rregullave.") =>
+    post(admin, {
+      action: "review_application",
+      actorRole: "coordinator",
+      applicationId,
+      status: "approved",
+      reason,
+    });
+  async function activeMember(name) {
+    const headers = identity(name);
+    const submitted = await expect(post(headers, application()), 201, `${name} applies`);
+    await expect(approve(submitted.id), 200, `${name} approved`);
+    return { headers, application: submitted };
+  }
+  const yearsAgo = (years, days = 0) => {
+    const date = new Date(Date.now() - days * 86_400_000);
+    date.setUTCFullYear(date.getUTCFullYear() - years);
+    return date.toISOString().slice(0, 10);
+  };
+
+  // Failures of the request itself are answered as JSON with a fitting status.
+  const visitor = identity("visitor");
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    const refused = await send(method, visitor, {});
+    assert.equal(refused.status, 405, method);
+    assert.equal(refused.data.code, "method_not_allowed");
+    assert.equal(refused.headers.get("allow"), "GET, POST");
+  }
+  await expect(
+    send("POST", { ...visitor, "Content-Type": "text/plain" }, JSON.stringify({ action: "rsvp" })),
+    415,
+    "body that is not declared as JSON",
+    { code: "unsupported_media_type" },
+  );
+  await expect(send("POST", visitor, "{not json"), 400, "malformed JSON", { code: "invalid_json" });
+  for (const body of ["[]", "null", '"text"', "{}", '{"action":7}'])
+    await expect(send("POST", visitor, body), 400, `body ${body}`, { code: "invalid_action" });
+  await expect(
+    post(visitor, { action: "submit_suggestion", title: "x".repeat(70 * 1024) }),
+    413,
+    "oversized body",
+    { code: "payload_too_large" },
+  );
+  await expect(post({ "Content-Type": "application/json" }, { action: "rsvp" }), 401, "no session");
+  for (const scope of ["member", "admin", "cms", "audit", "voting", "activation"])
+    await expect(get({}, { scope }), 401, `scope ${scope} without a session`);
+  await expect(get(visitor, { scope: "everything" }), 400, "unknown scope");
+  // Names that exist on every JavaScript object are not actions.
+  for (const action of [
+    "constructor",
+    "__proto__",
+    "toString",
+    "hasOwnProperty",
+    "valueOf",
+    "no_such_action",
+  ])
+    for (const headers of [visitor, admin])
+      await expect(post(headers, { action, adminRole: "coordinator" }), 400, `action ${action}`);
+
+  // The application is validated on the server, field by field.
+  const applicant = identity("applicant");
+  for (const birthDate of [
+    yearsAgo(0),
+    yearsAgo(0, 1),
+    yearsAgo(5),
+    yearsAgo(15),
+    yearsAgo(121),
+    "1990-13-01",
+  ])
+    await expect(post(applicant, application({ birthDate })), 422, `birth date ${birthDate}`, {
+      field: "birthDate",
+    });
+  await expect(post(applicant, application({ birthDate: yearsAgo(15) })), 422, "under the minimum age", {
+    error: /16 vjeç/,
+  });
+  for (const [contribution, cadence] of [
+    [167, "monthly"],
+    [2000, "monthly"],
+    [2001, "one_time"],
+    [-5, "one_time"],
+    [1.5, "one_time"],
+    ["shumë", "one_time"],
+  ])
+    await expect(
+      post(applicant, application({ contribution, cadence })),
+      422,
+      `pledge ${contribution} ${cadence}`,
+      { field: "contribution" },
+    );
+  await expect(post(applicant, application({ cadence: "weekly" })), 422, "unknown cadence", {
+    field: "cadence",
+  });
+  for (const phone of ["telefoni im", "12", "+383 44 000 000 000 000 000", "044/123-45x"])
+    await expect(post(applicant, application({ phone })), 422, `phone ${phone}`, { field: "phone" });
+  for (const channels of [["sms"], ["phone"], ["email", "sms"]])
+    await expect(post(applicant, application({ phone: "", channels })), 422, `${channels} without a number`, {
+      field: "phone",
+    });
+  await expect(post(applicant, application({ channels: ["fax"] })), 422, "unknown channel", {
+    field: "channels",
+  });
+  const identifierMessages = new Set();
+  for (const personalNumber of ["ABC-12345", "TEST-AB CD", "TEST-AB", `TEST-${"A".repeat(30)}`]) {
+    const refused = await expect(
+      post(applicant, application({ personalNumber })),
+      422,
+      `identifier ${personalNumber}`,
+      { field: "personalNumber" },
+    );
+    identifierMessages.add(refused.error);
+  }
+  assert.equal(identifierMessages.size, 4, "each identifier problem has its own message");
+  for (const [field, value] of [
+    ["firstName", { name: "x" }],
+    ["firstName", ""],
+    ["lastName", "x".repeat(200)],
+    ["municipality", "Atlantidë"],
+    ["address", "x".repeat(400)],
+    ["language", "Klingon"],
+  ])
+    await expect(post(applicant, application({ [field]: value })), 422, `${field} ${JSON.stringify(value)}`, {
+      field,
+    });
+  await expect(
+    post(applicant, application({ accountEmail: "dikush-tjeter@runtime.example.com" })),
+    409,
+    "form filled in for another account",
+    { code: "account_mismatch" },
+  );
+  assert.equal(
+    (await expect(get(applicant, { scope: "member" }), 200, "nothing stored by refused attempts")).account,
+    null,
+  );
+  // Sent together, a duplicate application becomes one record.
+  const submissions = await Promise.all(
+    Array.from({ length: 6 }, () => post(applicant, application({ personalNumber: "VV-QA-PROVE1" }))),
+  );
+  assert.deepEqual(tally(submissions), { 200: 5, 201: 1 }, "one application from parallel submissions");
+  assert.equal(new Set(submissions.map((result) => result.data.reference)).size, 1);
+  const submitted = submissions.find((result) => result.status === 201).data;
+  assert.match(submitted.reference, new RegExp(`^VV-QA-${REFERENCE_CODE}$`), "short readable reference");
+  await expect(post(applicant, application()), 200, "repeated application", {
+    existing: true,
+    reference: submitted.reference,
+  });
+
+  // Activation is only for members who have no account yet.
+  const activation = (memberNumber, email) => ({ action: "activate_membership", memberNumber, email });
+  const registry = ["VV-QA-02481", "arta.berisha@demo.example.com"];
+  await expect(post(applicant, activation(...registry)), 409, "applicant cannot activate", {
+    code: "application_in_review",
+  });
+  const member = await activeMember("member");
+  await expect(post(member.headers, activation(...registry)), 409, "active member cannot activate", {
+    code: "already_member",
+  });
+  const claimant = identity("claimant");
+  await expect(post(claimant, activation("12345", registry[1])), 422, "malformed number", {
+    field: "memberNumber",
+  });
+  await expect(post(claimant, activation(registry[0], "jo-email")), 422, "malformed email", {
+    field: "email",
+  });
+  const unknownNumber = await expect(
+    post(claimant, activation("VV-QA-99999", registry[1])),
+    404,
+    "unknown number",
+    { code: "registry_mismatch" },
+  );
+  const wrongEmail = await expect(
+    post(claimant, activation(registry[0], "tjeter@demo.example.com")),
+    404,
+    "wrong email",
+    { code: "registry_mismatch" },
+  );
+  assert.equal(unknownNumber.error, wrongEmail.error, "the registry cannot be probed");
+  await expect(
+    post(claimant, activation("VV-QA-00914", "lira.dervishi@demo.example.com")),
+    409,
+    "suspended registry member",
+    { code: "member_suspended" },
+  );
+  // Several accounts claiming one number together: one claim, the rest are told why.
+  const rivals = Array.from({ length: 5 }, (_, index) => identity(`rival${index}`));
+  const claims = await Promise.all(
+    [claimant, ...rivals].map((headers) => post(headers, activation(...registry))),
+  );
+  assert.deepEqual(tally(claims), { 201: 1, 409: 5 }, "one claim per member number");
+  for (const claim of claims.filter((result) => result.status === 409))
+    assert.equal(claim.data.code, "claim_pending");
+  const winnerIndex = claims.findIndex((result) => result.status === 201);
+  const winner = [claimant, ...rivals][winnerIndex];
+  const claim = claims[winnerIndex].data;
+  assert.match(claim.reference, new RegExp(`^ACT-QA-${REFERENCE_CODE}$`));
+  await expect(post(winner, activation(...registry)), 200, "same claim again", {
+    existing: true,
+    reference: claim.reference,
+  });
+  await expect(
+    post(winner, activation("VV-QA-01730", "besnik.rexha@demo.example.com")),
+    409,
+    "second number for one account",
+    { code: "activation_pending" },
+  );
+  const verify = () =>
+    post(admin, {
+      action: "review_activation",
+      actorRole: "coordinator",
+      requestId: claim.id,
+      status: "verified",
+      reason: "Verifikim për kontrollin e rregullave.",
+    });
+  const verdicts = await Promise.all([verify(), verify(), verify()]);
+  assert.ok(
+    verdicts.every((result) => result.status === 200 || result.status === 409),
+    `repeated decisions never fail: ${JSON.stringify(verdicts.map((result) => result.data))}`,
+  );
+  assert.equal(verdicts.filter((result) => result.status === 200 && !result.data.existing).length, 1);
+  await expect(get(winner, { scope: "member" }), 200, "claimant is linked", { hasActiveMembership: true });
+  const latecomer = identity("latecomer");
+  await expect(post(latecomer, activation(...registry)), 409, "number already linked", {
+    code: "member_already_linked",
+  });
+  // Guessing is limited per account.
+  const guesser = identity("guesser");
+  const guesses = [];
+  for (let attempt = 0; attempt < 12; attempt += 1)
+    guesses.push(await post(guesser, activation(`VV-QA-7${String(attempt).padStart(4, "0")}`, registry[1])));
+  assert.deepEqual(tally(guesses), { 404: 10, 429: 2 }, "activation attempts are limited");
+  assert.equal(guesses.at(-1).data.code, "too_many_attempts");
+
+  // Administrative actions and read scopes need a role the server assigned.
+  const adminActions = [
+    "review_application",
+    "review_activation",
+    "create_poll",
+    "release_poll_results",
+    "create_content_draft",
+    "create_content_version",
+    "publish_content",
+    "create_event",
+    "publish_event",
+    "test_campaign",
+    "assign_suggestion",
+    "create_population_plan",
+    "update_privacy_request",
+    "generate_export",
+  ];
+  for (const action of adminActions)
+    for (const adminRole of ["coordinator", "finance", "privacy", "auditor", undefined])
+      await expect(post(member.headers, { action, adminRole }), 403, `member ${action} as ${adminRole}`);
+  for (const [action, adminRole] of [
+    ["generate_export", "coordinator"],
+    ["update_privacy_request", "coordinator"],
+    ["release_poll_results", "coordinator"],
+    ["review_application", "finance"],
+    ["create_poll", "auditor"],
+    ["publish_content", "privacy"],
+    ["create_event", undefined],
+    ["create_event", "owner"],
+  ])
+    await expect(post(admin, { action, adminRole }), 403, `${action} with role ${adminRole}`);
+  for (const query of [
+    { scope: "admin", adminRole: "coordinator" },
+    { scope: "admin", adminRole: "auditor" },
+    { scope: "cms", adminRole: "coordinator" },
+    { scope: "audit", adminRole: "auditor" },
+    { scope: "voting", view: "admin", adminRole: "coordinator" },
+  ])
+    await expect(get(member.headers, query), 403, `member read ${JSON.stringify(query)}`);
+  await expect(get(admin, { scope: "admin" }), 403, "admin read without naming a role");
+  await expect(get(admin, { scope: "admin", adminRole: "owner" }), 403, "admin read with unknown role");
+
+  // A coordinator of one Center cannot act on another Center.
+  const prizrenApplicant = identity("prizren");
+  const prizrenApplication = await expect(
+    post(
+      prizrenApplicant,
+      application({ municipality: "Prizren", centerId: "center-prizren", pointId: "point-prizren-qender" }),
+    ),
+    201,
+    "application in another Center",
+  );
+  const crossCenter = await approve(prizrenApplication.id);
+  assert.ok([403, 404].includes(crossCenter.status), `review across Centers: ${crossCenter.status}`);
+  const scoped = await expect(
+    get(admin, { scope: "admin", adminRole: "coordinator", query: prizrenApplication.reference }),
+    200,
+    "search for a record of another Center",
+  );
+  assert.equal(scoped.applications.length, 0);
+  const pollRequest = {
+    action: "create_poll",
+    actorRole: "coordinator",
+    title: `A duhet kjo provë? ${run}`,
+    options: ["Po", "Jo"],
+    ballotType: "secret",
+    audience: "center",
+    resultVisibility: "after_audit",
+    durationDays: 3,
+  };
+  await expect(post(admin, { ...pollRequest, centerId: "center-prizren" }), 403, "poll for another Center", {
+    field: "centerId",
+  });
+  await expect(
+    post(admin, { ...pollRequest, audience: "all_active" }),
+    403,
+    "national poll by a Center role",
+  );
+  for (const centerId of ["center-nowhere", "point-prishtina-dardani", "national"])
+    await expect(post(admin, { ...pollRequest, centerId }), 422, `poll for ${centerId}`, {
+      field: "centerId",
+    });
+  const future = Date.now() + 3 * 86_400_000;
+  await expect(
+    post(admin, {
+      action: "create_event",
+      actorRole: "coordinator",
+      title: "Jashtë fushës",
+      visibility: "public",
+      eventDate: future,
+      targetUnitId: "center-prizren",
+    }),
+    403,
+    "event for another Center",
+  );
+  await expect(
+    post(admin, {
+      action: "test_campaign",
+      actorRole: "coordinator",
+      channel: "inapp",
+      title: "Jashtë fushës",
+      message: "Njoftim që nuk duhet të dërgohet.",
+      targetUnitId: "center-prizren",
+    }),
+    403,
+    "notification for another Center",
+  );
+  // Nobody decides on their own record.
+  const ownApplication = await post(admin, application({ firstName: "Vetë", lastName: "Shqyrtues" }));
+  assert.ok([200, 201].includes(ownApplication.status));
+  await expect(approve(ownApplication.data.id), 403, "own application", { code: "own_record" });
+
+  // Review decisions: one outcome however often and however fast they arrive.
+  const reviewed = identity("reviewed");
+  const reviewedApplication = await expect(post(reviewed, application()), 201, "application for review");
+  const decisions = await Promise.all(Array.from({ length: 6 }, () => approve(reviewedApplication.id)));
+  assert.ok(
+    decisions.every((result) => [200, 409].includes(result.status)),
+    JSON.stringify(tally(decisions)),
+  );
+  assert.equal(decisions.filter((result) => result.status === 200 && !result.data.existing).length, 1);
+  const reviewedState = await expect(get(reviewed, { scope: "member" }), 200, "reviewed member state");
+  assert.equal(
+    reviewedState.applicationHistory.filter((entry) => entry.to_status === "approved").length,
+    1,
+    "one history entry for one decision",
+  );
+  await expect(
+    post(admin, {
+      action: "review_application",
+      actorRole: "coordinator",
+      applicationId: reviewedApplication.id,
+      status: "submitted",
+      reason: "Kthim i palejuar në fillim.",
+    }),
+    422,
+    "status outside the workflow",
+  );
+  await expect(
+    post(admin, {
+      action: "review_application",
+      actorRole: "coordinator",
+      applicationId: reviewedApplication.id,
+      status: "suspended",
+      reason: "x",
+    }),
+    422,
+    "decision without a real reason",
+    { field: "reason" },
+  );
+
+  // Places at an event are never given out twice.
+  const capacityEvent = await expect(
+    post(admin, {
+      action: "create_event",
+      actorRole: "coordinator",
+      title: `Ngjarje me dy vende ${run}`,
+      visibility: "public",
+      capacity: 2,
+      eventDate: future,
+      targetUnitId: "center-prishtina",
+    }),
+    201,
+    "event with two places",
+  );
+  const rsvp = (headers, status = "going") =>
+    post(headers, { action: "rsvp", eventId: capacityEvent.id, status });
+  await expect(rsvp(member.headers), 404, "draft event is not open for registration");
+  await expect(
+    post(admin, { action: "publish_event", actorRole: "coordinator", eventId: capacityEvent.id }),
+    200,
+    "publish",
+  );
+  await expect(
+    post(admin, { action: "publish_event", actorRole: "coordinator", eventId: capacityEvent.id }),
+    200,
+    "publish again",
+    { existing: true },
+  );
+  const guests = [member.headers, reviewed, applicant, winner, identity("guest")];
+  // The last guest has no record in this Center and may not register for its event.
+  const answers = await Promise.all(guests.map((headers) => rsvp(headers)));
+  assert.equal(answers.at(-1).status, 403, "event of a Center the account does not belong to");
+  const seated = answers.slice(0, 4);
+  assert.ok(
+    seated.every((result) => result.status === 200),
+    JSON.stringify(seated.map((result) => result.data)),
+  );
+  assert.equal(seated.filter((result) => result.data.status === "going").length, 2, "two places, two guests");
+  assert.equal(seated.filter((result) => result.data.status === "waitlist").length, 2);
+  const waiting = guests.filter((_, index) => seated[index]?.data.status === "waitlist");
+  const going = guests.filter((_, index) => seated[index]?.data.status === "going");
+  await expect(rsvp(waiting[0]), 200, "asking again keeps the place in the queue", {
+    status: "waitlist",
+    existing: true,
+  });
+  await expect(rsvp(going[0], "cancelled"), 200, "cancel", { status: "cancelled" });
+  await expect(rsvp(going[0], "cancelled"), 200, "cancel again", { existing: true });
+  const promoted = [];
+  for (const headers of waiting) {
+    const state = await expect(get(headers, { scope: "member" }), 200, "waiting guest state");
+    const row = state.rsvps.find((item) => item.event_id === capacityEvent.id);
+    if (row.status === "going") {
+      promoted.push(headers);
+      assert.ok(
+        state.notifications.some((item) => item.body.includes(`Ngjarje me dy vende ${run}`)),
+        "the promoted guest is told",
+      );
+    }
+  }
+  assert.equal(promoted.length, 1, "exactly one waiting guest takes the free place");
+  await expect(rsvp(identity("stranger")), 403, "stranger to the Center");
+  await expect(
+    post(member.headers, { action: "rsvp", eventId: { $ne: "" }, status: "going" }),
+    422,
+    "event id",
+  );
+  await expect(rsvp(member.headers, "maybe"), 422, "unknown RSVP status", { field: "status" });
+
+  // The yearly ceiling holds when contributions arrive together.
+  const contributor = await activeMember("contributor");
+  const contributions = await Promise.all(
+    Array.from({ length: 12 }, () =>
+      post(contributor.headers, { action: "simulate_contribution", amount: 300, cadence: "one_time" }),
+    ),
+  );
+  assert.deepEqual(tally(contributions), { 201: 6, 409: 6 }, "six times 300 € fit under 2.000 €");
+  const refusedContribution = contributions.find((result) => result.status === 409).data;
+  assert.equal(refusedContribution.code, "annual_ceiling");
+  assert.equal(refusedContribution.field, "amount");
+  assert.equal(
+    (await expect(get(contributor.headers, { scope: "member" }), 200, "total")).annualContributionTotalCents,
+    180_000,
+  );
+  for (const amount of [0, 0.5, 2000.01, "10,555", "abc", null, [5]])
+    await expect(
+      post(contributor.headers, { action: "simulate_contribution", amount }),
+      422,
+      `amount ${JSON.stringify(amount)}`,
+      { field: "amount" },
+    );
+  const txReference = contributions.find((result) => result.status === 201).data.reference;
+  assert.match(txReference, new RegExp(`^QA-TX-${REFERENCE_CODE}$`));
+
+  // Polls: one ballot per voter, results stay closed while the poll is open.
+  await expect(post(admin, { ...pollRequest, options: ["Po"] }), 422, "one option");
+  await expect(post(admin, { ...pollRequest, options: ["Po", "po "] }), 422, "same option twice", {
+    field: "options",
+  });
+  await expect(
+    post(admin, { ...pollRequest, options: Array.from({ length: 9 }, (_, index) => `Alternativa ${index}`) }),
+    422,
+    "more options than a ballot holds",
+    { field: "options" },
+  );
+  await expect(post(admin, { ...pollRequest, durationDays: 400 }), 422, "duration", {
+    field: "durationDays",
+  });
+  await expect(post(admin, { ...pollRequest, ballotType: "public" }), 422, "ballot type", {
+    field: "ballotType",
+  });
+  const poll = await expect(post(admin, pollRequest), 201, "poll", { centerId: "center-prishtina" });
+  const ballotPaper = await expect(get(member.headers, { scope: "voting" }), 200, "ballot paper");
+  const options = ballotPaper.pollOptions.filter((option) => option.poll_id === poll.id);
+  assert.equal(options.length, 2);
+  const foreignOption = ballotPaper.pollOptions.find((option) => option.poll_id !== poll.id);
+  if (foreignOption)
+    await expect(
+      post(member.headers, { action: "vote", pollId: poll.id, optionId: foreignOption.id }),
+      422,
+      "option of another poll",
+    );
+  await expect(
+    post(identity("outsider"), { action: "vote", pollId: poll.id, optionId: options[0].id }),
+    403,
+    "account outside the frozen list",
+  );
+  await expect(
+    post(applicant, { action: "vote", pollId: poll.id, optionId: options[0].id }),
+    403,
+    "applicant is not a voter",
+  );
+  const ballots = await Promise.all(
+    Array.from({ length: 8 }, (_, index) =>
+      post(member.headers, { action: "vote", pollId: poll.id, optionId: options[index % 2].id }),
+    ),
+  );
+  assert.deepEqual(tally(ballots), { 201: 1, 409: 7 }, "one ballot from parallel attempts");
+  const receipt = ballots.find((result) => result.status === 201).data.receipt;
+  assert.match(receipt, new RegExp(`^RECEIPT-${REFERENCE_CODE}-[2-9A-HJKMNP-Z]{4}$`));
+  for (const [headers, query] of [
+    [member.headers, { scope: "voting" }],
+    [admin, { scope: "voting", view: "admin", adminRole: "coordinator" }],
+    [admin, { scope: "voting", view: "admin", adminRole: "auditor" }],
+  ]) {
+    const view = await expect(get(headers, query), 200, "voting view while open");
+    assert.ok(
+      !view.pollVotes.some((row) => row.poll_id === poll.id),
+      "no counts are shown while the poll is open",
+    );
+    assert.doesNotMatch(JSON.stringify(view), /voter_user_id|ballot_receipt_hash|BALLOT-PROOF/);
+  }
+  const release = (adminRole) => post(admin, { action: "release_poll_results", adminRole, pollId: poll.id });
+  await expect(release("auditor"), 409, "release by the account that opened the poll", {
+    code: "own_record",
+  });
+  await expect(
+    post(admin, { action: "release_poll_results", adminRole: "auditor", pollId: "poll-that-does-not-exist" }),
+    404,
+    "release of an unknown poll",
+  );
+
+  // Content: versions never collide and exactly the reviewed version is published.
+  const draft = await expect(
+    post(admin, {
+      action: "create_content_draft",
+      actorRole: "coordinator",
+      title: `Njoftim prove ${run}`,
+      content: "Përmbajtje prove për kontrollin e versioneve.",
+      language: "sq",
+      surface: "member",
+      targetUnitId: "center-prishtina",
+    }),
+    201,
+    "draft",
+  );
+  for (const [field, value] of [
+    ["language", "de"],
+    ["surface", "homepage"],
+    ["content", "x".repeat(4001)],
+    ["title", "x".repeat(161)],
+    ["title", ["lista"]],
+  ])
+    await expect(
+      post(admin, {
+        action: "create_content_draft",
+        actorRole: "coordinator",
+        title: "Titull",
+        content: "Përmbajtje e mjaftueshme.",
+        [field]: value,
+      }),
+      422,
+      `draft ${field}`,
+      { field },
+    );
+  const version = (extra) =>
+    post(admin, {
+      action: "create_content_version",
+      actorRole: "coordinator",
+      contentId: draft.item.id,
+      content: `Version i ruajtur në ${Date.now()} ${randomUUID()}`,
+      ...extra,
+    });
+  const versions = await Promise.all(Array.from({ length: 5 }, () => version()));
+  const stored = versions.filter((result) => result.status === 200).map((result) => result.data.version);
+  assert.ok(
+    versions.every((result) => [200, 409].includes(result.status)),
+    JSON.stringify(tally(versions)),
+  );
+  assert.equal(new Set(stored).size, stored.length, "no version is given out twice");
+  const latest = Math.max(...stored);
+  await expect(version({ baseVersion: 1 }), 409, "edit written against an old version", {
+    code: "version_conflict",
+  });
+  const publish = (extra) =>
+    post(admin, { action: "publish_content", actorRole: "coordinator", contentId: draft.item.id, ...extra });
+  await expect(publish({ version: 1 }), 409, "publishing a version that is no longer current", {
+    code: "version_conflict",
+  });
+  const publications = await Promise.all([publish(), publish(), publish()]);
+  assert.ok(publications.every((result) => result.status === 200));
+  assert.equal(publications.filter((result) => !result.data.existing).length, 1, "published once");
+  assert.ok(publications.every((result) => result.data.version === latest));
+  const afterPublish = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: draft.item.id }),
+    200,
+    "audit of the content",
+  );
+  assert.equal(
+    afterPublish.entries.filter((entry) => entry.action === "cms.content_published").length,
+    1,
+    "one log entry for one publication",
+  );
+
+  // Privacy requests: bounded, deduplicated, and moved only along the workflow.
+  await expect(
+    post(member.headers, {
+      action: "create_privacy_request",
+      requestType: "erase_everything",
+      details: "x".repeat(20),
+    }),
+    422,
+    "unknown request type",
+    { field: "requestType" },
+  );
+  const exportRequest = await expect(
+    post(member.headers, { action: "create_privacy_request", requestType: "export" }),
+    201,
+    "export request",
+  );
+  assert.match(exportRequest.reference, new RegExp(`^PRIV-QA-${REFERENCE_CODE}$`));
+  await expect(
+    post(member.headers, { action: "create_privacy_request", requestType: "export" }),
+    200,
+    "same request again",
+    { existing: true, id: exportRequest.id },
+  );
+  const flood = await Promise.all(
+    Array.from({ length: 9 }, (_, index) =>
+      post(member.headers, {
+        action: "create_privacy_request",
+        requestType: "contact",
+        details: `Kërkesë kontakti e veçantë ${index} ${run}`,
+      }),
+    ),
+  );
+  assert.deepEqual(tally(flood), { 201: 4, 409: 5 }, "five open requests per account");
+  assert.equal(flood.find((result) => result.status === 409).data.code, "open_request_limit");
+  const move = (requestId, status) =>
+    post(admin, { action: "update_privacy_request", adminRole: "privacy", requestId, status });
+  await expect(move(exportRequest.id, "completed"), 200, "complete");
+  const reopened = await expect(move(exportRequest.id, "in_progress"), 409, "completed stays completed", {
+    code: "invalid_transition",
+  });
+  assert.doesNotMatch(reopened.error, /completed|in_progress/, "statuses are named in Albanian");
+  await expect(move(exportRequest.id, "deleted"), 422, "unknown status");
+  const contested = flood.find((result) => result.status === 201).data.id;
+  const moves = await Promise.all([
+    move(contested, "completed"),
+    move(contested, "restricted"),
+    move(contested, "in_progress"),
+  ]);
+  assert.ok(
+    moves.every((result) => [200, 409].includes(result.status)),
+    JSON.stringify(moves.map((r) => r.data)),
+  );
+  const privacyView = await expect(get(admin, { scope: "admin", adminRole: "privacy" }), 200, "privacy view");
+  const finalStatus = privacyView.privacyRequests.find((item) => item.id === contested).status;
+  const accepted = moves.filter((result) => result.status === 200).map((result) => result.data.status);
+  assert.ok(accepted.includes(finalStatus), "the stored status is one that was acknowledged");
+
+  // Member actions: bounded input, no duplicates, nothing touched that belongs to someone else.
+  const idea = {
+    action: "submit_suggestion",
+    title: `Ide prove ${run}`,
+    description: "Përshkrim i idesë së provës.",
+  };
+  const ideas = await Promise.all(Array.from({ length: 5 }, () => post(member.headers, idea)));
+  assert.deepEqual(tally(ideas), { 200: 4, 201: 1 }, "one idea from parallel submissions");
+  assert.equal(new Set(ideas.map((result) => result.data.id)).size, 1);
+  for (const [field, value] of [
+    ["title", "x".repeat(121)],
+    ["title", "abc"],
+    ["title", { $gt: "" }],
+    ["description", "x".repeat(2001)],
+    ["description", 5],
+    ["category", "<script>alert(1)</script>"],
+    ["isPrivate", "yes"],
+  ])
+    await expect(post(member.headers, { ...idea, [field]: value }), 422, `idea ${field}`, { field });
+  await expect(
+    post(member.headers, { action: "volunteer_interest", opportunityId: "volunteer-welcome" }),
+    200,
+    "volunteer interest",
+  );
+  await expect(
+    post(member.headers, { action: "volunteer_interest", opportunityId: "volunteer-welcome" }),
+    200,
+    "volunteer interest again",
+    { existing: true },
+  );
+  await expect(
+    post(member.headers, { action: "volunteer_interest", opportunityId: "x".repeat(300) }),
+    422,
+    "opportunity id",
+  );
+  const memberState = await expect(get(member.headers, { scope: "member" }), 200, "member state");
+  const reviewedNotifications = (await expect(get(reviewed, { scope: "member" }), 200, "other member state"))
+    .notifications;
+  assert.ok(memberState.notifications.length > 0 && reviewedNotifications.length > 0);
+  await expect(
+    post(member.headers, { action: "mark_notifications_read", notificationId: reviewedNotifications[0].id }),
+    404,
+    "notification of another account",
+  );
+  assert.equal(
+    (await expect(get(reviewed, { scope: "member" }), 200, "untouched")).notifications.find(
+      (item) => item.id === reviewedNotifications[0].id,
+    ).read_at,
+    reviewedNotifications[0].read_at,
+  );
+  await expect(
+    post(member.headers, {
+      action: "mark_notifications_read",
+      notificationId: memberState.notifications[0].id,
+    }),
+    200,
+    "own notification",
+  );
+  await expect(post(member.headers, { action: "mark_notifications_read" }), 200, "all notifications");
+  await expect(post(member.headers, { action: "mark_notifications_read" }), 200, "nothing left", {
+    updated: 0,
+  });
+  const channels = { email: true, sms: true, phone: false, push: false };
+  await expect(
+    post(member.headers, { action: "update_preferences", channels }),
+    200,
+    "SMS with a number on file",
+  );
+  await expect(post(member.headers, { action: "update_preferences", channels }), 200, "same preferences", {
+    existing: true,
+  });
+  // A member linked from the registry has no phone number on file.
+  await expect(post(winner, { action: "update_preferences", channels }), 422, "SMS without a number", {
+    code: "phone_required",
+  });
+  await expect(
+    post(winner, { action: "update_preferences", channels: { ...channels, sms: false } }),
+    200,
+    "channels that need no number",
+  );
+  for (const bad of [null, [], { email: true }, { ...channels, fax: true }, { ...channels, sms: "po" }])
+    await expect(
+      post(member.headers, { action: "update_preferences", channels: bad }),
+      422,
+      "malformed channels",
+    );
+
+  // Search treats what people type as text, with or without the fixed prefix.
+  const lookup = async (query) =>
+    (await expect(get(admin, { scope: "admin", adminRole: "coordinator", query }), 200, `search ${query}`))
+      .applications;
+  const code = member.application.reference.replace("VV-QA-", "");
+  for (const query of [member.application.reference, code, code.toLowerCase(), ` ${code} `]) {
+    const found = await lookup(query);
+    assert.deepEqual(
+      found.map((row) => row.id),
+      [member.application.id],
+      `search ${query}`,
+    );
+  }
+  assert.equal((await lookup("ZZZZ-ZZZZ")).length, 0);
+  for (const query of ["%", "_", "*", "?", "[A-Z]*", "' OR 1=1 --", '"', "\\", "😀"]) {
+    await lookup(query);
+    await expect(
+      get(admin, { scope: "admin", adminRole: "coordinator", memberQuery: query }),
+      200,
+      `member search ${query}`,
+    );
+    await expect(get(admin, { scope: "audit", adminRole: "auditor", query }), 200, `audit search ${query}`);
+  }
+  assert.equal(
+    (await expect(get(admin, { scope: "audit", adminRole: "auditor", query: "%" }), 200, "literal percent"))
+      .entries.length,
+    0,
+    "a percent sign matches only a percent sign",
+  );
+  const underscore = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: "_" }),
+    200,
+    "literal underscore",
+  );
+  assert.ok(
+    underscore.entries.every((entry) =>
+      `${entry.action}${entry.target_type}${entry.target_id}`.includes("_"),
+    ),
+  );
+
+  // Paging walks every record once, in order, whatever the page size.
+  const everything = await expect(
+    get(admin, { scope: "admin", adminRole: "coordinator", limit: "100000", memberLimit: "-3" }),
+    200,
+    "largest page",
+  );
+  assert.equal(everything.applicationPage.limit, 100, "page size is bounded");
+  assert.equal(everything.memberPage.limit, 25, "an invalid page size falls back to the default");
+  const total = everything.applicationCounts.reduce((sum, row) => sum + Number(row.record_count), 0);
+  const walked = [];
+  let cursor = "";
+  for (let page = 0; page < 200; page += 1) {
+    const query = { scope: "admin", adminRole: "coordinator", limit: "4" };
+    if (cursor) query.cursor = cursor;
+    const result = await expect(get(admin, query), 200, "application page");
+    assert.ok(result.applications.length <= 4);
+    walked.push(...result.applications);
+    assert.equal(result.applicationPage.hasMore, Boolean(result.applicationPage.nextCursor));
+    if (!result.applicationPage.nextCursor) break;
+    cursor = result.applicationPage.nextCursor;
+  }
+  assert.equal(new Set(walked.map((row) => row.id)).size, walked.length, "no record appears on two pages");
+  assert.equal(walked.length, total, "every record is reached");
+  for (let index = 1; index < walked.length; index += 1) {
+    const previous = walked[index - 1],
+      current = walked[index];
+    assert.ok(
+      previous.submitted_at > current.submitted_at ||
+        (previous.submitted_at === current.submitted_at && previous.id > current.id),
+      "newest first, ties broken by identifier",
+    );
+  }
+  const walkedMembers = [];
+  cursor = "";
+  for (let page = 0; page < 200; page += 1) {
+    const query = { scope: "admin", adminRole: "coordinator", memberLimit: "3" };
+    if (cursor) query.memberCursor = cursor;
+    const result = await expect(get(admin, query), 200, "member page");
+    walkedMembers.push(...result.members);
+    if (!result.memberPage.nextCursor) break;
+    cursor = result.memberPage.nextCursor;
+  }
+  assert.equal(new Set(walkedMembers.map((row) => row.id)).size, walkedMembers.length);
+  assert.ok(walkedMembers.some((row) => row.application_id === member.application.id));
+  const auditEntries = [];
+  cursor = "";
+  for (let page = 0; page < 6; page += 1) {
+    const query = { scope: "audit", adminRole: "auditor" };
+    if (cursor) query.cursor = cursor;
+    const result = await expect(get(admin, query), 200, "audit page");
+    auditEntries.push(...result.entries);
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+  }
+  assert.equal(new Set(auditEntries.map((entry) => entry.id)).size, auditEntries.length);
+  for (const bad of ["abc", "12", ":", "NaN:x", "1e400:x"])
+    await expect(
+      get(admin, { scope: "admin", adminRole: "coordinator", cursor: bad, memberCursor: bad }),
+      200,
+      `cursor ${bad}`,
+    );
+
+  // What the database itself holds after these requests. The audit runner
+  // passes the path of its throwaway file; against any other server this part
+  // is skipped.
+  const databasePath = process.env.VV_DATA_PATH;
+  let databaseChecked = false;
+  if (databasePath && existsSync(databasePath)) {
+    const { DatabaseSync } = await import("node:sqlite");
+    const database = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      const ownRow = database
+        .prepare("SELECT consumed_at FROM demo_poll_eligibility WHERE poll_id = ? AND user_id = ?")
+        .get(poll.id, member.headers["oai-authenticated-user-id"]);
+      if (ownRow) {
+        databaseChecked = true;
+        assert.ok(ownRow.consumed_at > 0, "participation is recorded");
+        const ballot = database.prepare("SELECT * FROM demo_poll_votes WHERE poll_id = ?").all(poll.id);
+        assert.equal(ballot.length, 1);
+        assert.equal(ballot[0].voter_user_id, null, "a secret ballot names no voter");
+        assert.notEqual(ballot[0].cast_at, ownRow.consumed_at, "and carries no time of its own");
+        assert.match(
+          database.prepare("SELECT sql FROM sqlite_master WHERE name = 'demo_poll_votes'").get().sql,
+          /WITHOUT ROWID/,
+        );
+        const secret = "JOIN demo_polls p ON p.id = v.poll_id AND p.ballot_type = 'secret'";
+        for (const [label, sql] of [
+          [
+            "participation time",
+            `SELECT COUNT(*) AS n FROM demo_poll_votes v ${secret}
+             JOIN demo_poll_eligibility e ON e.poll_id = v.poll_id AND e.consumed_at = v.cast_at`,
+          ],
+          [
+            "receipt",
+            `SELECT COUNT(*) AS n FROM demo_poll_votes v ${secret}
+             JOIN demo_poll_receipts r ON r.poll_id = v.poll_id
+              AND (r.created_at = v.cast_at OR r.receipt_code = v.ballot_receipt_hash)`,
+          ],
+          [
+            "audit entry",
+            `SELECT COUNT(*) AS n FROM demo_poll_votes v ${secret}
+             JOIN demo_audit_logs a ON a.target_id = v.poll_id AND a.action = 'poll.ballot_cast' AND a.created_at = v.cast_at`,
+          ],
+        ])
+          assert.equal(database.prepare(sql).get().n, 0, `no secret ballot can be matched by ${label}`);
+        const logged = database
+          .prepare(
+            "SELECT safe_metadata_json FROM demo_audit_logs WHERE action = 'poll.ballot_cast' AND target_id = ?",
+          )
+          .all(poll.id);
+        assert.equal(logged.length, 1);
+        assert.doesNotMatch(logged[0].safe_metadata_json, /option/i, "the log does not record the choice");
+        // Refused requests left nothing behind, and budgets are stored per account.
+        assert.equal(
+          database
+            .prepare("SELECT COUNT(*) AS n FROM demo_activation_requests WHERE member_number = ?")
+            .get(registry[0]).n,
+          1,
+          "one activation claim was stored for the contested number",
+        );
+        assert.equal(
+          database
+            .prepare("SELECT COUNT(*) AS n FROM demo_member_account_links WHERE member_id = 'member-seed-1'")
+            .get().n,
+          1,
+        );
+        assert.equal(
+          database
+            .prepare("SELECT COUNT(*) AS n FROM demo_rsvps WHERE event_id = ? AND status = 'going'")
+            .get(capacityEvent.id).n,
+          2,
+          "the event holds exactly its capacity",
+        );
+        assert.equal(database.prepare("PRAGMA foreign_key_check").all().length, 0);
+      }
+    } finally {
+      database.close();
+    }
+  }
+  return { dataApi: true, databaseChecked, references: submitted.reference };
+}

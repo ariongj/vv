@@ -158,9 +158,14 @@ const adminPermissions: Record<string, AdminRole[]> = {
   generate_export: ["finance"],
 };
 
+/** Own keys only: names such as "constructor" exist on every object. */
+function isAdminAction(action: string) {
+  return Object.hasOwn(adminPermissions, action);
+}
+
 function denied(action: string, role: AdminRole | undefined, assignedRoles: AdminRole[]) {
+  if (!isAdminAction(action)) return null;
   const allowed = adminPermissions[action];
-  if (!allowed) return null;
   if (role && assignedRoles.includes(role) && allowed.includes(role)) return null;
   return NextResponse.json(
     { error: "Ky rol nuk është i autorizuar për këtë veprim." },
@@ -216,6 +221,18 @@ function cleanChannels(value: unknown) {
   if (preferenceChannels.some((key) => !Object.hasOwn(source, key) || typeof source[key] !== "boolean"))
     return null;
   return Object.fromEntries(preferenceChannels.map((key) => [key, source[key] as boolean]));
+}
+
+/** Stored preferences, with every channel present; a damaged row reads as "nothing chosen". */
+function storedChannels(json: string | null | undefined) {
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(json || "{}");
+  } catch {
+    parsed = null;
+  }
+  const source = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  return Object.fromEntries(preferenceChannels.map((key) => [key, source[key] === true]));
 }
 
 function boundedInteger(value: string | null, fallback: number, maximum: number) {
@@ -551,8 +568,9 @@ async function readData(request: Request) {
       bindings.push(status);
     }
     if (search) {
-      where.push("a.reference_number GLOB ?");
-      bindings.push(`${search}*`);
+      // People copy the reference with or without its fixed beginning.
+      where.push("(a.reference_number GLOB ? OR a.reference_number GLOB ?)");
+      bindings.push(`${search}*`, `VV-QA-${search}*`);
     }
     if (cursor) {
       where.push("(a.submitted_at < ? OR (a.submitted_at = ? AND a.id < ?))");
@@ -576,9 +594,14 @@ async function readData(request: Request) {
     }
     if (memberSearch) {
       memberWhere.push(
-        "(m.membership_number GLOB ? OR m.first_name LIKE ? COLLATE NOCASE OR m.last_name LIKE ? COLLATE NOCASE)",
+        "(m.membership_number GLOB ? OR m.membership_number GLOB ? OR m.first_name LIKE ? COLLATE NOCASE OR m.last_name LIKE ? COLLATE NOCASE)",
       );
-      memberBindings.push(`${memberSearch.toUpperCase()}*`, `${memberSearch}%`, `${memberSearch}%`);
+      memberBindings.push(
+        `${memberSearch.toUpperCase()}*`,
+        `VV-QA-${memberSearch.toUpperCase()}*`,
+        `${memberSearch}%`,
+        `${memberSearch}%`,
+      );
     }
     if (memberCursor) {
       memberWhere.push("(m.updated_at < ? OR (m.updated_at = ? AND m.id < ?))");
@@ -1002,7 +1025,7 @@ async function readData(request: Request) {
       ),
       preferences: pref
         ? {
-            channels: JSON.parse(pref.channels_json || "{}"),
+            channels: storedChannels(pref.channels_json),
             mfaEnabled: false,
             mfaConfigured: false,
             updatedAt: pref.updated_at,
@@ -1026,7 +1049,7 @@ async function performAction(request: Request) {
   if (!user)
     return NextResponse.json({ error: "Kyçu për të vazhduar." }, { status: 401, headers: responseHeaders });
   const adminAccess = getAdminAccess(user);
-  if (adminPermissions[body.action] && !adminAccess.roles.length) {
+  if (isAdminAction(body.action) && !adminAccess.roles.length) {
     return NextResponse.json(
       { error: "Kjo llogari nuk ka qasje administrative." },
       { status: 403, headers: responseHeaders },
@@ -1078,9 +1101,20 @@ async function performAction(request: Request) {
         WHERE auth_key = ? AND (window_started_at < ? OR attempts < ?)`,
         )
         .bind(now - windowMs, now - windowMs, now, now, key, now - windowMs, limit),
+      // No budget of this API runs longer than a day, so older rows are spent.
+      db
+        .prepare(
+          "DELETE FROM demo_auth_rate_limits WHERE auth_key >= 'data-api:' AND auth_key < 'data-api;' AND updated_at < ?",
+        )
+        .bind(now - 24 * 60 * 60 * 1000),
     ]);
     return Boolean(reservation.meta.changes);
   };
+  const overBudget = (error: string, retryAfterSeconds: number) =>
+    NextResponse.json(
+      { error, code: "too_many_attempts" },
+      { status: 429, headers: { ...responseHeaders, "Retry-After": String(retryAfterSeconds) } },
+    );
 
   if (body.action === "submit_application") {
     // The form may say which account it was filled in for. When the session
@@ -1518,49 +1552,82 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "submit_suggestion") {
-    const title = String(body.title ?? "").trim(),
-      category = String(body.category ?? "Tjetër");
-    if (!title)
-      return NextResponse.json(
-        { error: "Titulli është i nevojshëm." },
-        { status: 422, headers: responseHeaders },
-      );
+    const title = textInput(body.title),
+      category = body.category === undefined || body.category === null ? "Tjetër" : textInput(body.category);
+    if (title === null || !title) return fail(422, "Titulli është i nevojshëm.", { field: "title" });
+    if (title.length < 4 || title.length > 120)
+      return fail(422, "Titulli duhet të ketë ndërmjet 4 dhe 120 shenjash.", { field: "title" });
+    if (!category || category.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N} .,&/-]*$/u.test(category))
+      return fail(422, "Zgjidh një kategori nga lista.", { field: "category" });
     if (body.description !== undefined && typeof body.description !== "string")
-      return NextResponse.json(
-        { error: "Përshkrimi i idesë duhet të jetë tekst." },
-        { status: 422, headers: responseHeaders },
-      );
-    const description = typeof body.description === "string" ? body.description.trim().slice(0, 2000) : "";
+      return fail(422, "Përshkrimi i idesë duhet të jetë tekst.", { field: "description" });
+    const description = typeof body.description === "string" ? body.description.trim() : "";
     if (body.description !== undefined && !description)
-      return NextResponse.json(
-        { error: "Përshkrimi i idesë nuk mund të jetë bosh." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Përshkrimi i idesë nuk mund të jetë bosh.", { field: "description" });
+    if (description.length > 2000)
+      return fail(422, "Përshkrimi mund të ketë më së shumti 2.000 shenja. Shkurtoje dhe provo përsëri.", {
+        field: "description",
+      });
+    for (const [field, value] of [
+      ["isPrivate", body.isPrivate],
+      ["publishAnonymously", body.publishAnonymously],
+    ] as const)
+      if (value !== undefined && typeof value !== "boolean")
+        return fail(422, "Zgjedhjet e dukshmërisë duhet të jenë po ose jo.", { field });
     const membership = await activeMembership();
-    if (!membership)
+    if (!membership) return fail(403, "Vetëm anëtarët aktivë mund të dërgojnë ide nga portali.");
+    // A second click, or a retry after a slow answer, returns the idea that
+    // was already stored instead of filing it again.
+    const duplicateWindow = now - 10 * 60 * 1000;
+    const sameIdea = () =>
+      db
+        .prepare(
+          "SELECT id, status FROM demo_suggestions WHERE user_id = ? AND title = ? AND body_encrypted = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(userId, title, description || "[DEMO CONTENT REDACTED]", duplicateWindow)
+        .first<{ id: string; status: string }>();
+    const already = await sameIdea();
+    if (already)
       return NextResponse.json(
-        { error: "Vetëm anëtarët aktivë mund të dërgojnë ide nga portali." },
-        { status: 403, headers: responseHeaders },
+        { ok: true, demo: true, id: already.id, status: already.status, existing: true },
+        { headers: responseHeaders },
+      );
+    if (!(await reserveAttempt(`data-api:suggestion:${userId}`, 20, 24 * 60 * 60 * 1000)))
+      return overBudget(
+        "Ke dërguar shumë ide sot. Idetë e dërguara janë ruajtur; të tjerat mund t'i dërgosh nesër.",
+        3600,
       );
     const id = safeId("idea");
-    await db
+    const stored = await db
       .prepare(
         `INSERT INTO demo_suggestions (id, user_id, local_center_id, category, title, body_encrypted, status, private_submission, anonymized_publication_consent, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?)`,
+      SELECT ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM demo_suggestions WHERE user_id = ? AND title = ? AND body_encrypted = ? AND created_at > ?)`,
       )
       .bind(
         id,
         userId,
         membership.center_id,
         category,
-        title.slice(0, 120),
+        title,
         description || "[DEMO CONTENT REDACTED]",
         body.isPrivate === false ? 0 : 1,
         body.publishAnonymously === true ? 1 : 0,
         now,
         now,
+        userId,
+        title,
+        description || "[DEMO CONTENT REDACTED]",
+        duplicateWindow,
       )
       .run();
+    if (!stored.meta.changes) {
+      const winner = await sameIdea();
+      return NextResponse.json(
+        { ok: true, demo: true, id: winner?.id ?? id, status: winner?.status ?? "submitted", existing: true },
+        { headers: responseHeaders },
+      );
+    }
     await recordAudit("suggestion.submitted", "suggestion", id, {
       category,
       descriptionStored: Boolean(description),
@@ -1573,77 +1640,102 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "rsvp") {
-    const eventId = String(body.eventId ?? "").trim(),
-      requestedStatus = String(body.status ?? "");
-    if (!eventId || !["going", "cancelled"].includes(requestedStatus))
-      return NextResponse.json(
-        { error: "Zgjidh një ngjarje dhe status RSVP të vlefshëm." },
-        { status: 422, headers: responseHeaders },
-      );
-    const id = safeId("rsvp");
+    const eventId = textInput(body.eventId),
+      requestedStatus = body.status;
+    if (!isRecordId(eventId)) return fail(422, "Zgjidh një ngjarje.", { field: "eventId" });
+    if (requestedStatus !== "going" && requestedStatus !== "cancelled")
+      return fail(422, "Zgjidh nëse do të marrësh pjesë apo e anulon regjistrimin.", { field: "status" });
     const event = await db
       .prepare(
-        `SELECT id, capacity, visibility, event_date, target_unit_id FROM demo_admin_events
+        `SELECT id, title, capacity, visibility, event_date, target_unit_id FROM demo_admin_events
       WHERE id = ? AND status = 'published' AND visibility IN ('public', 'members')`,
       )
       .bind(eventId)
       .first<{
         id: string;
+        title: string;
         capacity: number;
         visibility: string;
         event_date: number;
-        target_unit_id: string;
+        target_unit_id: string | null;
       }>();
-    if (!event)
-      return NextResponse.json(
-        { error: "Ngjarja nuk ekziston ose nuk është e publikuar për anëtarët." },
-        { status: 404, headers: responseHeaders },
-      );
-    if (event.event_date <= now)
-      return NextResponse.json(
-        { error: "Regjistrimi për këtë ngjarje ka përfunduar." },
-        { status: 409, headers: responseHeaders },
-      );
+    if (!event) return fail(404, "Ngjarja nuk ekziston ose nuk është e publikuar për anëtarët.");
+    if (event.event_date <= now) return fail(409, "Regjistrimi për këtë ngjarje ka përfunduar.");
     const membership = await activeMembership();
     if (event.visibility === "members" && !membership)
-      return NextResponse.json(
-        { error: "Kjo ngjarje është vetëm për anëtarë aktivë." },
-        { status: 403, headers: responseHeaders },
-      );
+      return fail(403, "Kjo ngjarje është vetëm për anëtarë aktivë.");
+    // The same rule the portal uses to list events: a public event of a
+    // Center is open to the people whose record belongs to that Center, also
+    // while their application is still being reviewed.
+    const unit =
+      membership ??
+      (await db
+        .prepare(
+          `SELECT a.assigned_center_id AS center_id, a.assigned_point_id AS point_id FROM demo_application_profiles p
+        JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
+        )
+        .bind(userId)
+        .first<{ center_id: string | null; point_id: string | null }>());
     if (
+      event.target_unit_id &&
       event.target_unit_id !== "national" &&
-      event.target_unit_id !== membership?.center_id &&
-      event.target_unit_id !== membership?.point_id
+      event.target_unit_id !== unit?.center_id &&
+      event.target_unit_id !== unit?.point_id
     )
-      return NextResponse.json(
-        { error: "Kjo ngjarje nuk i përket Qendrës ose Pikës tënde." },
-        { status: 403, headers: responseHeaders },
-      );
+      return fail(403, "Kjo ngjarje nuk i përket Qendrës ose Pikës tënde.");
     const current = await db
       .prepare("SELECT id, status FROM demo_rsvps WHERE event_id = ? AND user_id = ?")
       .bind(eventId, userId)
       .first<{ id: string; status: string }>();
+    // Asking again for what is already recorded changes nothing and logs nothing.
     if (requestedStatus === "going" && current?.status === "going")
       return NextResponse.json(
         { ok: true, demo: true, eventId, status: "going", existing: true },
         { headers: responseHeaders },
       );
-    let status = requestedStatus;
+    if (requestedStatus === "cancelled" && (!current || current.status === "cancelled"))
+      return NextResponse.json(
+        { ok: true, demo: true, eventId, status: "cancelled", existing: true },
+        { headers: responseHeaders },
+      );
+    if (!(await reserveAttempt(`data-api:rsvp:${userId}`, 60, 60 * 60 * 1000)))
+      return overBudget("Shumë ndryshime regjistrimi brenda një ore. Provo përsëri më vonë.", 600);
+    const id = safeId("rsvp");
+    let status: string = requestedStatus;
     if (requestedStatus === "cancelled") {
+      const promotionToken = `promoted-${crypto.randomUUID()}`;
       await db.batch([
         db
           .prepare(
-            `INSERT INTO demo_rsvps (id, event_id, user_id, status, created_at, updated_at) VALUES (?, ?, ?, 'cancelled', ?, ?)
-          ON CONFLICT(event_id, user_id) DO UPDATE SET status = 'cancelled', updated_at = excluded.updated_at`,
+            "UPDATE demo_rsvps SET status = 'cancelled', updated_at = ? WHERE event_id = ? AND user_id = ?",
           )
-          .bind(id, eventId, userId, now, now),
+          .bind(now, eventId, userId),
+        // The place that became free goes to whoever has waited longest. The
+        // token marks that one row until the notification below is written.
         db
           .prepare(
-            `UPDATE demo_rsvps SET status = 'going', updated_at = ? WHERE id = (
-          SELECT id FROM demo_rsvps WHERE event_id = ? AND status = 'waitlist' ORDER BY created_at, id LIMIT 1
+            `UPDATE demo_rsvps SET status = ?, updated_at = ? WHERE id = (
+          SELECT id FROM demo_rsvps WHERE event_id = ? AND status = 'waitlist' ORDER BY updated_at, id LIMIT 1
         ) AND (SELECT COUNT(*) FROM demo_rsvps WHERE event_id = ? AND status = 'going') < ?`,
           )
-          .bind(now, eventId, eventId, event.capacity),
+          .bind(promotionToken, now, eventId, eventId, event.capacity),
+        db
+          .prepare(
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
+          SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, ?, NULL
+          FROM demo_rsvps WHERE event_id = ? AND status = ?`,
+          )
+          .bind(
+            "U lirua një vend për ty",
+            `Regjistrimi yt për «${event.title}» kaloi nga lista e pritjes në pjesëmarrje të konfirmuar.`,
+            event.target_unit_id ?? "national",
+            now,
+            eventId,
+            promotionToken,
+          ),
+        db
+          .prepare("UPDATE demo_rsvps SET status = 'going' WHERE event_id = ? AND status = ?")
+          .bind(eventId, promotionToken),
       ]);
     } else {
       const reserved = await db
@@ -1656,13 +1748,20 @@ async function performAction(request: Request) {
         .run();
       if (!reserved.meta.changes) {
         status = "waitlist";
-        await db
+        // Someone already waiting keeps their place in the queue.
+        const queued = await db
           .prepare(
             `INSERT INTO demo_rsvps (id, event_id, user_id, status, created_at, updated_at) VALUES (?, ?, ?, 'waitlist', ?, ?)
-          ON CONFLICT(event_id, user_id) DO UPDATE SET status = 'waitlist', updated_at = excluded.updated_at`,
+          ON CONFLICT(event_id, user_id) DO UPDATE SET status = 'waitlist', updated_at = excluded.updated_at
+          WHERE demo_rsvps.status != 'waitlist'`,
           )
           .bind(id, eventId, userId, now, now)
           .run();
+        if (!queued.meta.changes)
+          return NextResponse.json(
+            { ok: true, demo: true, eventId, status, existing: true },
+            { headers: responseHeaders },
+          );
       } else status = "going";
     }
     await recordAudit("event.rsvp_changed", "event", eventId, { status, demoOnly: true });
@@ -1670,21 +1769,40 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "volunteer_interest") {
-    const opportunityId = String(body.opportunityId ?? "");
-    if (!opportunityId)
-      return NextResponse.json({ error: "Zgjidh një mundësi." }, { status: 422, headers: responseHeaders });
+    const opportunityId = textInput(body.opportunityId);
+    if (!isRecordId(opportunityId, 80)) return fail(422, "Zgjidh një mundësi.", { field: "opportunityId" });
     if (!(await activeMembership()))
-      return NextResponse.json(
-        { error: "Vetëm anëtarët aktivë mund të regjistrojnë interes vullnetar." },
-        { status: 403, headers: responseHeaders },
-      );
-    await db
+      return fail(403, "Vetëm anëtarët aktivë mund të regjistrojnë interes vullnetar.");
+    // Repeating the same choice stores nothing new and logs nothing.
+    const registered = await db
       .prepare(
-        `INSERT INTO demo_volunteer_interests (id, opportunity_id, user_id, status, created_at, updated_at) VALUES (?, ?, ?, 'interested', ?, ?)
-      ON CONFLICT(opportunity_id, user_id) DO UPDATE SET status = 'interested', updated_at = excluded.updated_at`,
+        `INSERT INTO demo_volunteer_interests (id, opportunity_id, user_id, status, created_at, updated_at)
+      SELECT ?, ?, ?, 'interested', ?, ?
+      WHERE (SELECT COUNT(*) FROM demo_volunteer_interests WHERE user_id = ?) < 50
+        OR EXISTS (SELECT 1 FROM demo_volunteer_interests WHERE user_id = ? AND opportunity_id = ?)
+      ON CONFLICT(opportunity_id, user_id) DO UPDATE SET status = 'interested', updated_at = excluded.updated_at
+      WHERE demo_volunteer_interests.status != 'interested'`,
       )
-      .bind(safeId("volunteer"), opportunityId, userId, now, now)
+      .bind(safeId("volunteer"), opportunityId, userId, now, now, userId, userId, opportunityId)
       .run();
+    if (!registered.meta.changes) {
+      const existing = await db
+        .prepare("SELECT 1 AS found FROM demo_volunteer_interests WHERE user_id = ? AND opportunity_id = ?")
+        .bind(userId, opportunityId)
+        .first();
+      if (!existing)
+        return fail(
+          409,
+          "Ke shprehur interes për shumë mundësi. Nuk mund të shtohen të tjera në këtë llogari.",
+          {
+            code: "interest_limit",
+          },
+        );
+      return NextResponse.json(
+        { ok: true, demo: true, opportunityId, status: "interested", existing: true },
+        { headers: responseHeaders },
+      );
+    }
     await recordAudit("volunteer.interest_registered", "opportunity", opportunityId, { demoOnly: true });
     return NextResponse.json(
       { ok: true, demo: true, opportunityId, status: "interested" },
@@ -1762,12 +1880,40 @@ async function performAction(request: Request) {
   if (body.action === "update_preferences") {
     const channels = cleanChannels(body.channels);
     if (!channels)
-      return NextResponse.json(
+      return fail(
+        422,
+        "Preferencat duhet të përmbajnë saktësisht email, sms, phone dhe push me vlera true/false.",
         {
-          error: "Preferencat duhet të përmbajnë saktësisht email, sms, phone dhe push me vlera true/false.",
+          field: "channels",
         },
-        { status: 422, headers: responseHeaders },
       );
+    const [stored, profile] = await Promise.all([
+      db
+        .prepare("SELECT channels_json FROM demo_member_preferences WHERE user_id = ?")
+        .bind(userId)
+        .first<{ channels_json: string | null }>(),
+      db
+        .prepare("SELECT phone FROM demo_application_profiles WHERE auth_user_id = ? LIMIT 1")
+        .bind(userId)
+        .first<{ phone: string | null }>(),
+    ]);
+    const before = stored ? storedChannels(stored.channels_json) : null;
+    // Switching a channel off is always possible. Switching SMS or phone on
+    // needs a number that can be reached, otherwise the consent means nothing.
+    const newlyEnabled = (["sms", "phone"] as const).filter((key) => channels[key] && !before?.[key]);
+    if (newlyEnabled.length && channelPhoneError(newlyEnabled, profile?.phone ?? ""))
+      return fail(
+        422,
+        "Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm në profil. Kërko korrigjimin e numrit te kërkesat e privatësisë dhe pastaj aktivizo këtë kanal.",
+        { field: "channels", code: "phone_required" },
+      );
+    if (before && preferenceChannels.every((key) => before[key] === channels[key]))
+      return NextResponse.json(
+        { ok: true, demo: true, channels, existing: true },
+        { headers: responseHeaders },
+      );
+    if (!(await reserveAttempt(`data-api:preferences:${userId}`, 60, 60 * 60 * 1000)))
+      return overBudget("Shumë ndryshime të preferencave brenda një ore. Provo përsëri më vonë.", 600);
     await db
       .prepare(
         `INSERT INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at) VALUES (?, ?, 0, ?, ?)
@@ -1791,44 +1937,150 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "mark_notifications_read") {
-    const notificationId = body.notificationId ? String(body.notificationId) : "";
-    if (notificationId)
-      await db
-        .prepare("UPDATE demo_notifications SET read_at = ? WHERE id = ? AND user_id = ?")
-        .bind(now, notificationId, userId)
-        .run();
-    else
-      await db
-        .prepare("UPDATE demo_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL")
-        .bind(now, userId)
-        .run();
-    await recordAudit("notifications.read", "notification", notificationId || "all", { demoOnly: true });
-    return NextResponse.json({ ok: true, demo: true }, { headers: responseHeaders });
+    const single =
+      body.notificationId !== undefined && body.notificationId !== null && body.notificationId !== "";
+    if (single && !isRecordId(body.notificationId))
+      return fail(422, "Njoftimi i zgjedhur nuk është i vlefshëm.", { field: "notificationId" });
+    const notificationId = single ? String(body.notificationId) : "";
+    if (single) {
+      const owned = await db
+        .prepare("SELECT read_at FROM demo_notifications WHERE id = ? AND user_id = ?")
+        .bind(notificationId, userId)
+        .first<{ read_at: number | null }>();
+      // Somebody else's notification is answered exactly like one that does not exist.
+      if (!owned) return fail(404, "Njoftimi nuk u gjet.", { code: "not_found" });
+      if (owned.read_at)
+        return NextResponse.json(
+          { ok: true, demo: true, updated: 0, existing: true },
+          { headers: responseHeaders },
+        );
+    }
+    const marked = single
+      ? await db
+          .prepare(
+            "UPDATE demo_notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL",
+          )
+          .bind(now, notificationId, userId)
+          .run()
+      : await db
+          .prepare("UPDATE demo_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL")
+          .bind(now, userId)
+          .run();
+    const updated = Number(marked.meta.changes ?? 0);
+    // Reading is logged when something was actually marked.
+    if (updated)
+      await recordAudit("notifications.read", "notification", notificationId || "all", {
+        demoOnly: true,
+        updated,
+      });
+    return NextResponse.json({ ok: true, demo: true, updated }, { headers: responseHeaders });
   }
 
   if (body.action === "create_privacy_request") {
-    const requestType = ["export", "correction", "withdrawal", "contact"].includes(String(body.requestType))
-      ? String(body.requestType)
-      : "contact";
-    const id = safeId("privacy"),
-      ref = await uniqueReference("PRIV-QA", "demo_privacy_requests");
+    const requestTypes = ["export", "correction", "withdrawal", "contact"];
+    if (
+      body.requestType !== undefined &&
+      (typeof body.requestType !== "string" || !requestTypes.includes(body.requestType))
+    )
+      return fail(422, "Zgjidh llojin e kërkesës: eksport, korrigjim, tërheqje e pëlqimit ose kontakt.", {
+        field: "requestType",
+      });
+    const requestType = typeof body.requestType === "string" ? body.requestType : "contact";
+    if (body.details !== undefined && body.details !== null && typeof body.details !== "string")
+      return fail(422, "Përshkrimi i kërkesës duhet të jetë tekst.", { field: "details" });
     const details = typeof body.details === "string" ? body.details.trim() : "";
     if ((["correction", "contact"].includes(requestType) && details.length < 10) || details.length > 2000)
-      return NextResponse.json(
-        { error: "Përshkruaj kërkesën me 10–2,000 karaktere. Përdor vetëm të dhëna testimi." },
-        { status: 422, headers: responseHeaders },
-      );
-    await db.batch([
+      return fail(422, "Përshkruaj kërkesën me 10–2,000 karaktere. Përdor vetëm të dhëna testimi.", {
+        field: "details",
+      });
+    // The same request sent twice (a second click, a retry) is the same request.
+    const sameRequest = () =>
       db
         .prepare(
-          "INSERT INTO demo_privacy_requests (id, reference_number, user_id, request_type, status, owner_role, due_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'open', 'privacy', ?, ?, ?)",
+          `SELECT r.id, r.reference_number, r.status FROM demo_privacy_requests r
+        JOIN demo_privacy_request_details d ON d.request_id = r.id
+        WHERE r.user_id = ? AND r.request_type = ? AND d.details = ? AND r.status IN ('open', 'in_progress')
+        ORDER BY r.created_at DESC LIMIT 1`,
         )
-        .bind(id, ref, userId, requestType, now + 30 * 86400000, now, now),
+        .bind(userId, requestType, details)
+        .first<{ id: string; reference_number: string; status: string }>();
+    const already = await sameRequest();
+    if (already)
+      return NextResponse.json(
+        {
+          ok: true,
+          demo: true,
+          id: already.id,
+          reference: already.reference_number,
+          requestType,
+          status: already.status,
+          existing: true,
+        },
+        { headers: responseHeaders },
+      );
+    const OPEN_REQUEST_LIMIT = 5;
+    const id = safeId("privacy"),
+      ref = await uniqueReference("PRIV-QA", "demo_privacy_requests");
+    // The limit is part of the insert, so parallel requests cannot pass it together.
+    const [created] = await db.batch([
       db
-        .prepare("INSERT INTO demo_privacy_request_details (request_id, details) VALUES (?, ?)")
-        .bind(id, details),
+        .prepare(
+          `INSERT INTO demo_privacy_requests (id, reference_number, user_id, request_type, status, owner_role, due_at, created_at, updated_at)
+        SELECT ?, ?, ?, ?, 'open', 'privacy', ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM demo_privacy_requests WHERE user_id = ? AND status IN ('open', 'in_progress')) < ?
+          AND NOT EXISTS (
+            SELECT 1 FROM demo_privacy_requests r JOIN demo_privacy_request_details d ON d.request_id = r.id
+            WHERE r.user_id = ? AND r.request_type = ? AND d.details = ? AND r.status IN ('open', 'in_progress')
+          )`,
+        )
+        .bind(
+          id,
+          ref,
+          userId,
+          requestType,
+          now + 30 * 86400000,
+          now,
+          now,
+          userId,
+          OPEN_REQUEST_LIMIT,
+          userId,
+          requestType,
+          details,
+        ),
+      db
+        .prepare(
+          "INSERT INTO demo_privacy_request_details (request_id, details) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ?)",
+        )
+        .bind(id, details, id),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'privacy.request_created', 'privacy_request', ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ?)`,
+        )
+        .bind(safeId("audit"), userId, id, JSON.stringify({ requestType, reference: ref }), now, id),
     ]);
-    await recordAudit("privacy.request_created", "privacy_request", id, { requestType, reference: ref });
+    if (!created.meta.changes) {
+      const winner = await sameRequest();
+      if (winner)
+        return NextResponse.json(
+          {
+            ok: true,
+            demo: true,
+            id: winner.id,
+            reference: winner.reference_number,
+            requestType,
+            status: winner.status,
+            existing: true,
+          },
+          { headers: responseHeaders },
+        );
+      return fail(
+        409,
+        "Ke tashmë pesë kërkesa privatësie në shqyrtim. Prit përgjigjen për njërën prej tyre para se të hapësh një tjetër.",
+        { code: "open_request_limit" },
+      );
+    }
     return NextResponse.json(
       { ok: true, demo: true, id, reference: ref, requestType, status: "open" },
       { status: 201, headers: responseHeaders },
@@ -2214,46 +2466,67 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "create_poll") {
-    const title = String(body.title ?? "").trim(),
-      options = Array.isArray(body.options)
-        ? body.options
-            .map(String)
-            .map((option) => option.trim())
-            .filter(Boolean)
-            .slice(0, 8)
-        : [];
+    const title = textInput(body.title);
+    const optionList = Array.isArray(body.options) ? body.options : [];
+    if (title === null || optionList.some((option) => typeof option !== "string"))
+      return fail(422, "Pyetja dhe alternativat duhet të jenë tekst.", {
+        field: title === null ? "title" : "options",
+      });
+    const options = (optionList as string[]).map((option) => option.trim()).filter(Boolean);
     if (!title || options.length < 2)
-      return NextResponse.json(
-        { error: "Votimi kërkon pyetje dhe së paku dy alternativa." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Votimi kërkon pyetje dhe së paku dy alternativa.", {
+        field: title ? "options" : "title",
+      });
+    if (title.length > 180)
+      return fail(422, "Pyetja mund të ketë më së shumti 180 shenja.", { field: "title" });
+    if (options.length > 8)
+      return fail(422, "Një votim mund të ketë më së shumti tetë alternativa.", { field: "options" });
+    if (options.some((option) => option.length > 120))
+      return fail(422, "Çdo alternativë mund të ketë më së shumti 120 shenja.", { field: "options" });
+    if (new Set(options.map((option) => option.toLocaleLowerCase("sq"))).size !== options.length)
+      return fail(422, "Dy alternativa kanë të njëjtin tekst. Ndrysho njërën prej tyre.", {
+        field: "options",
+      });
+    if (body.durationDays !== undefined && ![3, 7, 14].includes(Number(body.durationDays)))
+      return fail(422, "Kohëzgjatja e votimit duhet të jetë 3, 7 ose 14 ditë.", { field: "durationDays" });
     const id = safeId("poll"),
-      durationDays = [3, 7, 14].includes(Number(body.durationDays)) ? Number(body.durationDays) : 7;
+      durationDays = body.durationDays === undefined ? 7 : Number(body.durationDays);
     const ballotType = String(body.ballotType ?? ""),
       resultVisibility = String(body.resultVisibility ?? ""),
       audience = String(body.audience ?? "");
     if (!["secret", "identified"].includes(ballotType))
-      return NextResponse.json(
-        { error: "Lloji i ballotës duhet të jetë secret ose identified." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Lloji i ballotës duhet të jetë secret ose identified.", { field: "ballotType" });
     if (!["after_close", "after_audit"].includes(resultVisibility))
-      return NextResponse.json(
-        { error: "Rregulli i rezultateve duhet të jetë after_close ose after_audit." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Rregulli i rezultateve duhet të jetë after_close ose after_audit.", {
+        field: "resultVisibility",
+      });
     if (!["center", "all_active"].includes(audience))
-      return NextResponse.json(
-        { error: "Audienca duhet të jetë center ose all_active." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Audienca duhet të jetë center ose all_active.", { field: "audience" });
     const closesAt = now + durationDays * 86400000;
     if (audience === "all_active" && scopedCenters.length)
-      return NextResponse.json(
-        { error: "Ky rol koordinatori është i kufizuar te qendra dhe nuk mund të hapë votim kombëtar." },
-        { status: 403, headers: responseHeaders },
-      );
-    const centerId = audience === "center" ? (scopedCenters[0] ?? "center-prishtina") : null;
+      return fail(403, "Ky rol koordinatori është i kufizuar te qendra dhe nuk mund të hapë votim kombëtar.");
+    // A Center poll belongs to exactly one Center: the one named in the
+    // request, or the role's own Center when the role has exactly one.
+    let centerId: string | null = null;
+    if (audience === "center") {
+      const requested =
+        body.centerId === undefined || body.centerId === null || body.centerId === ""
+          ? null
+          : textInput(body.centerId);
+      if (requested) {
+        if (organizationUnit(requested)?.type !== "center")
+          return fail(422, "Qendra e zgjedhur nuk ekziston.", { field: "centerId" });
+        if (!unitAllowedForScope(requested, scopedCenters))
+          return fail(403, "Kjo Qendër është jashtë fushës së këtij roli.", { field: "centerId" });
+        centerId = requested;
+      } else if (scopedCenters.length === 1) centerId = scopedCenters[0];
+      else
+        return fail(
+          422,
+          "Ky rol mbulon më shumë se një Qendër. Zgjidh Qendrën për të cilën hapet votimi, ose hap një votim kombëtar.",
+          { field: "centerId", code: "center_required" },
+        );
+    }
     const eligibleUsersSql = `SELECT p.auth_user_id AS user_id FROM demo_application_profiles p
       JOIN demo_membership_applications a ON a.id = p.application_id
       WHERE a.status = 'approved'${centerId ? " AND a.assigned_center_id = ?" : ""}
@@ -2262,11 +2535,11 @@ async function performAction(request: Request) {
       JOIN demo_members m ON m.id = l.member_id
       WHERE l.status = 'active' AND m.status = 'active'${centerId ? " AND m.local_center_id = ?" : ""}`;
     const eligibleBindings = centerId ? [centerId, centerId] : [];
-    const eligibilityCount = await db
+    const expected = await db
       .prepare(`SELECT COUNT(*) AS count FROM (${eligibleUsersSql}) eligible`)
       .bind(...eligibleBindings)
       .first<{ count: number }>();
-    if (Number(eligibilityCount?.count ?? 0) > 5000)
+    if (Number(expected?.count ?? 0) > 5000)
       return NextResponse.json(
         {
           error:
@@ -2274,7 +2547,12 @@ async function performAction(request: Request) {
         },
         { status: 503, headers: responseHeaders },
       );
-    await db.batch([
+    if (!(await reserveAttempt(`data-api:poll:${userId}`, 30, 60 * 60 * 1000)))
+      return overBudget(
+        "Janë hapur shumë votime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
+        600,
+      );
+    const results = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_polls (id, title, description, audience_rule_json, ballot_type, result_visibility, allow_abstain, status, opens_at, closes_at, creator_user_id, created_at, updated_at)
@@ -2282,7 +2560,7 @@ async function performAction(request: Request) {
         )
         .bind(
           id,
-          title.slice(0, 180),
+          title,
           JSON.stringify({ audience, centerId, eligibilityFrozenAt: now }),
           ballotType,
           resultVisibility,
@@ -2292,21 +2570,23 @@ async function performAction(request: Request) {
           now,
           now,
         ),
-      ...options.map((option, index) =>
-        db
-          .prepare("INSERT INTO demo_poll_options (id, poll_id, label, position) VALUES (?, ?, ?, ?)")
-          .bind(safeId("option"), id, option.slice(0, 120), index + 1),
-      ),
       db
         .prepare(
           `INSERT OR IGNORE INTO demo_poll_eligibility (id, poll_id, user_id, eligible_at)
         SELECT ? || '-' || eligible.user_id, ?, eligible.user_id, ? FROM (${eligibleUsersSql}) eligible`,
         )
         .bind(`eligibility-${id}`, id, now, ...eligibleBindings),
+      ...options.map((option, index) =>
+        db
+          .prepare("INSERT INTO demo_poll_options (id, poll_id, label, position) VALUES (?, ?, ?, ?)")
+          .bind(safeId("option"), id, option, index + 1),
+      ),
+      // The log states the size of the list that was actually frozen.
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-        VALUES (?, ?, 'poll.created', 'poll', ?, ?, ?)`,
+        VALUES (?, ?, 'poll.created', 'poll', ?,
+          json_set(?, '$.eligibilityCount', (SELECT COUNT(*) FROM demo_poll_eligibility WHERE poll_id = ?)), ?)`,
         )
         .bind(
           safeId("audit"),
@@ -2319,14 +2599,15 @@ async function performAction(request: Request) {
             centerId,
             durationDays,
             resultVisibility,
-            eligibilityCount: Number(eligibilityCount?.count ?? 0),
             eligibilityFrozenAt: now,
             statutoryElection: false,
             role: adminRole,
           }),
+          id,
           now,
         ),
     ]);
+    const eligibilityCount = Number(results[1].meta.changes ?? 0);
     return NextResponse.json(
       {
         ok: true,
@@ -2335,8 +2616,9 @@ async function performAction(request: Request) {
         status: "open",
         closesAt,
         audience,
+        centerId,
         resultVisibility,
-        eligibilityCount: Number(eligibilityCount?.count ?? 0),
+        eligibilityCount,
         eligibilityFrozenAt: now,
       },
       { status: 201, headers: responseHeaders },
@@ -2349,18 +2631,16 @@ async function performAction(request: Request) {
         { error: "Vetëm anëtarët aktivë të listës së ngrirë mund të votojnë." },
         { status: 403, headers: responseHeaders },
       );
-    const pollId = String(body.pollId ?? ""),
-      optionId = String(body.optionId ?? "");
-    if (!pollId || !optionId)
-      return NextResponse.json(
-        { error: "Zgjidh një alternativë." },
-        { status: 422, headers: responseHeaders },
-      );
+    const pollId = textInput(body.pollId),
+      optionId = textInput(body.optionId);
+    if (!isRecordId(pollId) || !isRecordId(optionId))
+      return fail(422, "Zgjidh një alternativë.", { field: isRecordId(pollId) ? "optionId" : "pollId" });
     const poll = await db
       .prepare("SELECT id, ballot_type, status, opens_at, closes_at FROM demo_polls WHERE id = ?")
       .bind(pollId)
       .first<{ id: string; ballot_type: string; status: string; opens_at: number; closes_at: number }>();
-    if (!poll || poll.status !== "open" || poll.opens_at > now || poll.closes_at < now)
+    // Closed from the closing instant on, the same instant from which results may be shown.
+    if (!poll || poll.status !== "open" || poll.opens_at > now || poll.closes_at <= now)
       return NextResponse.json(
         { error: "Votimi nuk është i hapur." },
         { status: 409, headers: responseHeaders },
@@ -2395,14 +2675,17 @@ async function performAction(request: Request) {
       db
         .prepare(
           `UPDATE demo_poll_eligibility SET consumed_at = ?, consumption_token = ?
-        WHERE poll_id = ? AND user_id = ? AND consumed_at IS NULL AND (
+        WHERE poll_id = ? AND user_id = ? AND consumed_at IS NULL
+          AND EXISTS (SELECT 1 FROM demo_polls WHERE id = ? AND status = 'open' AND opens_at <= ? AND closes_at > ?)
+          AND EXISTS (SELECT 1 FROM demo_poll_options WHERE id = ? AND poll_id = ?)
+          AND (
           EXISTS (SELECT 1 FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
             WHERE p.auth_user_id = ? AND a.status = 'approved')
           OR EXISTS (SELECT 1 FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id
             WHERE l.user_id = ? AND l.status = 'active' AND m.status = 'active')
         )`,
         )
-        .bind(now, consumptionToken, pollId, userId, userId, userId),
+        .bind(now, consumptionToken, pollId, userId, pollId, now, now, optionId, pollId, userId, userId),
       db
         .prepare(
           `INSERT INTO demo_poll_votes (id, poll_id, option_id, ballot_receipt_hash, voter_user_id, cast_at)
@@ -2461,12 +2744,8 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "release_poll_results") {
-    const pollId = String(body.pollId ?? "").trim();
-    if (!pollId)
-      return NextResponse.json(
-        { error: "Zgjidh votimin që do të lirohet." },
-        { status: 422, headers: responseHeaders },
-      );
+    const pollId = textInput(body.pollId);
+    if (!isRecordId(pollId)) return fail(422, "Zgjidh votimin që do të lirohet.", { field: "pollId" });
     const result = await db
       .prepare(
         "UPDATE demo_polls SET results_released_at = ?, updated_at = ? WHERE id = ? AND result_visibility = 'after_audit' AND closes_at <= ? AND results_released_at IS NULL AND creator_user_id IS NOT NULL AND creator_user_id != ?",
@@ -2474,24 +2753,37 @@ async function performAction(request: Request) {
       .bind(now, now, pollId, now, userId)
       .run();
     if (!result.meta.changes) {
-      const existing = await db
+      // Nothing was released; say which of the conditions was not met.
+      const poll = await db
         .prepare(
-          "SELECT results_released_at FROM demo_polls WHERE id = ? AND result_visibility = 'after_audit' AND closes_at <= ? AND results_released_at IS NOT NULL AND creator_user_id IS NOT NULL AND creator_user_id != ?",
+          "SELECT result_visibility, closes_at, results_released_at, creator_user_id FROM demo_polls WHERE id = ?",
         )
-        .bind(pollId, now, userId)
-        .first<{ results_released_at: number }>();
-      if (existing)
+        .bind(pollId)
+        .first<{
+          result_visibility: string;
+          closes_at: number;
+          results_released_at: number | null;
+          creator_user_id: string | null;
+        }>();
+      if (!poll) return fail(404, "Votimi nuk u gjet.", { code: "not_found" });
+      if (!poll.creator_user_id || poll.creator_user_id === userId)
+        return fail(
+          409,
+          "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin. Kërkoji një auditori tjetër ta bëjë lirimin.",
+          { code: "own_record" },
+        );
+      if (poll.result_visibility !== "after_audit")
+        return fail(409, "Ky votim i shfaq rezultatet vetë pas mbylljes dhe nuk kërkon lirim nga auditori.", {
+          code: "release_not_required",
+        });
+      if (poll.results_released_at)
         return NextResponse.json(
-          { ok: true, demo: true, pollId, releasedAt: existing.results_released_at, existing: true },
+          { ok: true, demo: true, pollId, releasedAt: poll.results_released_at, existing: true },
           { headers: responseHeaders },
         );
-      return NextResponse.json(
-        {
-          error:
-            "Votimi nuk u gjet, nuk është mbyllur, nuk kërkon audit ose është krijuar nga e njëjta llogari.",
-        },
-        { status: 409, headers: responseHeaders },
-      );
+      return fail(409, "Votimi është ende i hapur. Rezultatet lirohen pasi të mbyllet.", {
+        code: "poll_open",
+      });
     }
     await recordAudit("poll.results_released", "poll", pollId, {
       role: adminRole,
@@ -2502,51 +2794,39 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "create_content_draft") {
-    const title = String(body.title ?? "").trim();
-    if (!title)
-      return NextResponse.json(
-        { error: "Titulli i përmbajtjes është i nevojshëm." },
-        { status: 422, headers: responseHeaders },
-      );
-    const contentBody = String(body.content ?? "")
-      .trim()
-      .slice(0, 4000);
-    if (contentBody.length < 10)
-      return NextResponse.json(
-        { error: "Shkruaj së paku 10 shenja për përmbajtjen." },
-        { status: 422, headers: responseHeaders },
-      );
-    const language = ["sq", "sr", "en"].includes(String(body.language)) ? String(body.language) : "sq";
-    const surface = ["public", "member", "resources"].includes(String(body.surface))
-        ? String(body.surface)
-        : "resources",
+    const title = textInput(body.title),
+      contentBody = textInput(body.content);
+    if (title === null || !title)
+      return fail(422, "Titulli i përmbajtjes është i nevojshëm.", { field: "title" });
+    if (title.length > 160)
+      return fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" });
+    if (contentBody === null || contentBody.length < 10)
+      return fail(422, "Shkruaj së paku 10 shenja për përmbajtjen.", { field: "content" });
+    if (contentBody.length > 4000)
+      return fail(422, "Përmbajtja mund të ketë më së shumti 4.000 shenja. Shkurtoje dhe provo përsëri.", {
+        field: "content",
+      });
+    if (body.language !== undefined && !["sq", "sr", "en"].includes(body.language as string))
+      return fail(422, "Gjuha e përmbajtjes duhet të jetë sq, sr ose en.", { field: "language" });
+    if (body.surface !== undefined && !["public", "member", "resources"].includes(body.surface as string))
+      return fail(422, "Vendi i shfaqjes duhet të jetë public, member ose resources.", { field: "surface" });
+    const language = typeof body.language === "string" ? body.language : "sq";
+    const surface = typeof body.surface === "string" ? body.surface : "resources",
       id = safeId("content");
     const targetUnitId = String(body.targetUnitId ?? scopedCenters[0] ?? "national");
     if (!unitAllowedForScope(targetUnitId, scopedCenters))
-      return NextResponse.json(
-        { error: "Njësia e përmbajtjes është jashtë fushës së autorizuar." },
-        { status: 403, headers: responseHeaders },
-      );
+      return fail(403, "Njësia e përmbajtjes është jashtë fushës së autorizuar.", { field: "targetUnitId" });
     await db.batch([
       db
         .prepare(
           "INSERT INTO demo_content_items (id, title, language, surface, body, target_unit_id, status, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?)",
         )
-        .bind(id, title.slice(0, 160), language, surface, contentBody, targetUnitId, now, now),
+        .bind(id, title, language, surface, contentBody, targetUnitId, now, now),
       db
         .prepare(
           "INSERT INTO demo_content_versions (id, content_id, version, title, language, surface, body, target_unit_id, status, created_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'draft', ?)",
         )
-        .bind(
-          safeId("content-version"),
-          id,
-          title.slice(0, 160),
-          language,
-          surface,
-          contentBody,
-          targetUnitId,
-          now,
-        ),
+        .bind(safeId("content-version"), id, title, language, surface, contentBody, targetUnitId, now),
     ]);
     await recordAudit("cms.draft_created", "content_item", id, {
       language,
@@ -2560,7 +2840,7 @@ async function performAction(request: Request) {
         demo: true,
         item: {
           id,
-          title: title.slice(0, 160),
+          title,
           language,
           surface,
           body: contentBody,
@@ -2575,7 +2855,9 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "create_content_version") {
-    const contentId = String(body.contentId ?? "");
+    const contentId = textInput(body.contentId);
+    if (!isRecordId(contentId))
+      return fail(422, "Zgjidh përmbajtjen që po ndryshon.", { field: "contentId" });
     const current = await db
       .prepare(
         "SELECT title, language, surface, body, target_unit_id, version FROM demo_content_items WHERE id = ?",
@@ -2589,46 +2871,49 @@ async function performAction(request: Request) {
         target_unit_id: string;
         version: number;
       }>();
-    if (!current)
-      return NextResponse.json(
-        { error: "Përmbajtja nuk u gjet." },
-        { status: 404, headers: responseHeaders },
-      );
+    if (!current) return fail(404, "Përmbajtja nuk u gjet.");
     if (!unitAllowedForScope(current.target_unit_id, scopedCenters))
-      return NextResponse.json(
-        { error: "Përmbajtja është jashtë fushës së autorizuar." },
-        { status: 403, headers: responseHeaders },
+      return fail(403, "Përmbajtja është jashtë fushës së autorizuar.");
+    const title = body.title === undefined ? current.title : textInput(body.title),
+      contentBody = body.content === undefined ? current.body : textInput(body.content);
+    if (!title || contentBody === null || contentBody.length < 10)
+      return fail(422, "Versioni kërkon titull dhe së paku 10 shenja përmbajtje.", {
+        field: title ? "content" : "title",
+      });
+    if (title.length > 160)
+      return fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" });
+    if (contentBody.length > 4000)
+      return fail(422, "Përmbajtja mund të ketë më së shumti 4.000 shenja. Shkurtoje dhe provo përsëri.", {
+        field: "content",
+      });
+    if (body.language !== undefined && !["sq", "sr", "en"].includes(body.language as string))
+      return fail(422, "Gjuha e versionit duhet të jetë sq, sr ose en.", { field: "language" });
+    if (body.surface !== undefined && !["public", "member", "resources"].includes(body.surface as string))
+      return fail(422, "Vendi i shfaqjes duhet të jetë public, member ose resources.", { field: "surface" });
+    // An editor may say which version the change was written against.
+    const staleEdit = () =>
+      fail(
+        409,
+        "Dikush tjetër e ka ndryshuar këtë përmbajtje ndërkohë. Rifresko listën, shiko versionin e ri dhe ruaje ndryshimin përsëri.",
+        { code: "version_conflict" },
       );
-    const title = String(body.title ?? current.title)
-        .trim()
-        .slice(0, 160),
-      contentBody = String(body.content ?? current.body)
-        .trim()
-        .slice(0, 4000);
-    if (!title || contentBody.length < 10)
-      return NextResponse.json(
-        { error: "Versioni kërkon titull dhe së paku 10 shenja përmbajtje." },
-        { status: 422, headers: responseHeaders },
-      );
-    if (body.language !== undefined && !["sq", "sr", "en"].includes(String(body.language)))
-      return NextResponse.json(
-        { error: "Gjuha e versionit duhet të jetë sq, sr ose en." },
-        { status: 422, headers: responseHeaders },
-      );
+    if (body.baseVersion !== undefined && body.baseVersion !== current.version) return staleEdit();
     const language = body.language === undefined ? current.language : String(body.language);
-    const surface = ["public", "member", "resources"].includes(String(body.surface))
-      ? String(body.surface)
-      : current.surface;
+    const surface = body.surface === undefined ? current.surface : String(body.surface);
     const version = current.version + 1;
-    await db.batch([
+    // The item moves to the next version only from the version that was read,
+    // so two editors saving together cannot both become that next version.
+    const [moved] = await db.batch([
       db
         .prepare(
-          "UPDATE demo_content_items SET title = ?, language = ?, surface = ?, body = ?, status = 'draft', version = ?, updated_at = ? WHERE id = ?",
+          "UPDATE demo_content_items SET title = ?, language = ?, surface = ?, body = ?, status = 'draft', version = ?, updated_at = ? WHERE id = ? AND version = ?",
         )
-        .bind(title, language, surface, contentBody, version, now, contentId),
+        .bind(title, language, surface, contentBody, version, now, contentId, current.version),
       db
         .prepare(
-          "INSERT INTO demo_content_versions (id, content_id, version, title, language, surface, body, target_unit_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)",
+          `INSERT INTO demo_content_versions (id, content_id, version, title, language, surface, body, target_unit_id, status, created_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?
+        WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND updated_at = ?)`,
         )
         .bind(
           safeId("content-version"),
@@ -2640,8 +2925,12 @@ async function performAction(request: Request) {
           contentBody,
           current.target_unit_id,
           now,
+          contentId,
+          version,
+          now,
         ),
     ]);
+    if (!moved.meta.changes) return staleEdit();
     await recordAudit("cms.version_created", "content_item", contentId, {
       version,
       language,
@@ -2654,89 +2943,140 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "publish_content") {
-    const contentId = String(body.contentId ?? "");
+    const contentId = textInput(body.contentId);
+    if (!isRecordId(contentId))
+      return fail(422, "Zgjidh përmbajtjen që do të publikohet.", { field: "contentId" });
     const current = await db
-      .prepare("SELECT version, target_unit_id FROM demo_content_items WHERE id = ?")
+      .prepare("SELECT version, status, target_unit_id FROM demo_content_items WHERE id = ?")
       .bind(contentId)
-      .first<{ version: number; target_unit_id: string }>();
-    if (!current)
-      return NextResponse.json(
-        { error: "Përmbajtja nuk u gjet." },
-        { status: 404, headers: responseHeaders },
-      );
+      .first<{ version: number; status: string; target_unit_id: string }>();
+    if (!current) return fail(404, "Përmbajtja nuk u gjet.");
     if (!unitAllowedForScope(current.target_unit_id, scopedCenters))
-      return NextResponse.json(
-        { error: "Përmbajtja është jashtë fushës së autorizuar." },
-        { status: 403, headers: responseHeaders },
+      return fail(403, "Përmbajtja është jashtë fushës së autorizuar.");
+    const changedMeanwhile = () =>
+      fail(
+        409,
+        "Përmbajtja u ndryshua ndërkohë dhe ka një version më të ri. Rifresko listën dhe shiko versionin e fundit para publikimit.",
+        { code: "version_conflict" },
       );
-    await db.batch([
+    // The reviewer may name the version that was read before publishing.
+    if (body.version !== undefined && body.version !== current.version) return changedMeanwhile();
+    if (current.status === "published")
+      return NextResponse.json(
+        {
+          ok: true,
+          demo: true,
+          id: contentId,
+          status: "published",
+          version: current.version,
+          existing: true,
+        },
+        { headers: responseHeaders },
+      );
+    // Exactly the version that was read becomes public: if a newer version was
+    // saved in the meantime nothing is published.
+    const [published] = await db.batch([
       db
-        .prepare("UPDATE demo_content_items SET status = 'published', updated_at = ? WHERE id = ?")
-        .bind(now, contentId),
+        .prepare(
+          "UPDATE demo_content_items SET status = 'published', updated_at = ? WHERE id = ? AND version = ? AND status != 'published'",
+        )
+        .bind(now, contentId, current.version),
       db
-        .prepare("UPDATE demo_content_versions SET status = 'published' WHERE content_id = ? AND version = ?")
-        .bind(contentId, current.version),
+        .prepare(
+          `UPDATE demo_content_versions SET status = 'published' WHERE content_id = ? AND version = ?
+          AND EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND status = 'published' AND updated_at = ?)`,
+        )
+        .bind(contentId, current.version, contentId, current.version, now),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'cms.content_published', 'content_item', ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND status = 'published' AND updated_at = ?)`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          contentId,
+          JSON.stringify({ version: current.version, role: adminRole }),
+          now,
+          contentId,
+          current.version,
+          now,
+        ),
     ]);
-    await recordAudit("cms.content_published", "content_item", contentId, {
-      version: current.version,
-      role: adminRole,
-    });
+    if (!published.meta.changes) {
+      const latest = await db
+        .prepare("SELECT version, status FROM demo_content_items WHERE id = ?")
+        .bind(contentId)
+        .first<{ version: number; status: string }>();
+      if (latest?.status === "published" && latest.version === current.version)
+        return NextResponse.json(
+          {
+            ok: true,
+            demo: true,
+            id: contentId,
+            status: "published",
+            version: current.version,
+            existing: true,
+          },
+          { headers: responseHeaders },
+        );
+      return changedMeanwhile();
+    }
     return NextResponse.json(
-      { ok: true, demo: true, id: contentId, status: "published" },
+      { ok: true, demo: true, id: contentId, status: "published", version: current.version },
       { headers: responseHeaders },
     );
   }
 
   if (body.action === "create_event") {
-    const title = String(body.title ?? "").trim(),
-      capacityInput = Number(body.capacity ?? 100);
-    if (!title)
-      return NextResponse.json(
-        { error: "Titulli i ngjarjes është i nevojshëm." },
-        { status: 422, headers: responseHeaders },
-      );
-    if (!Number.isFinite(capacityInput) || capacityInput < 1 || capacityInput > 10000)
-      return NextResponse.json(
-        { error: "Kapaciteti duhet të jetë ndërmjet 1 dhe 10,000." },
-        { status: 422, headers: responseHeaders },
-      );
-    const capacity = Math.round(capacityInput);
+    const title = textInput(body.title);
+    if (title === null || !title)
+      return fail(422, "Titulli i ngjarjes është i nevojshëm.", { field: "title" });
+    if (title.length > 160)
+      return fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" });
+    const capacity = body.capacity === undefined || body.capacity === null ? 100 : body.capacity;
+    if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1 || capacity > 10000)
+      return fail(422, "Kapaciteti duhet të jetë një numër i plotë ndërmjet 1 dhe 10,000.", {
+        field: "capacity",
+      });
     const visibility = String(body.visibility ?? "");
     if (!["public", "members"].includes(visibility))
-      return NextResponse.json(
-        {
-          error:
-            "Dukshmëria duhet të jetë public ose members. Ngjarjet private kërkojnë modul ftese që nuk është aktiv në QA.",
-        },
-        { status: 422, headers: responseHeaders },
+      return fail(
+        422,
+        "Dukshmëria duhet të jetë public ose members. Ngjarjet private kërkojnë modul ftese që nuk është aktiv në QA.",
+        { field: "visibility" },
       );
     const id = safeId("event"),
-      eventDate = Number(body.eventDate ?? now + 7 * 86400000);
-    if (!Number.isFinite(eventDate) || eventDate <= now)
-      return NextResponse.json(
-        { error: "Zgjidh një datë të ardhshme për ngjarjen." },
-        { status: 422, headers: responseHeaders },
-      );
-    const description = String(body.description ?? "Ngjarje QA e publikuar nga administrata.")
-      .trim()
-      .slice(0, 500);
-    const location = String(body.location ?? "Prishtinë")
-      .trim()
-      .slice(0, 120);
+      eventDate =
+        body.eventDate === undefined || body.eventDate === null ? now + 7 * 86400000 : body.eventDate;
+    if (typeof eventDate !== "number" || !Number.isFinite(eventDate) || eventDate <= now)
+      return fail(422, "Zgjidh një datë të ardhshme për ngjarjen.", { field: "eventDate" });
+    if (eventDate > now + 2 * 366 * 86400000)
+      return fail(422, "Data e ngjarjes mund të jetë më së shumti dy vjet nga sot.", { field: "eventDate" });
+    const description =
+        body.description === undefined || body.description === null
+          ? "Ngjarje QA e publikuar nga administrata."
+          : textInput(body.description),
+      location =
+        body.location === undefined || body.location === null ? "Prishtinë" : textInput(body.location);
+    if (description === null || description.length > 500)
+      return fail(422, "Përshkrimi mund të ketë më së shumti 500 shenja.", { field: "description" });
+    if (location === null || !location || location.length > 120)
+      return fail(422, "Shkruaj vendin e ngjarjes me më së shumti 120 shenja.", { field: "location" });
     const targetUnitId = String(body.targetUnitId ?? "national");
     if (!unitAllowedForScope(targetUnitId, scopedCenters))
-      return NextResponse.json(
-        { error: "Njësia organizative nuk ekziston ose është jashtë fushës së këtij roli." },
-        { status: 403, headers: responseHeaders },
-      );
+      return fail(403, "Njësia organizative nuk ekziston ose është jashtë fushës së këtij roli.", {
+        field: "targetUnitId",
+      });
     await db
       .prepare(
         "INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
       )
       .bind(
         id,
-        title.slice(0, 160),
-        eventDate,
+        title,
+        Math.round(eventDate),
         visibility,
         capacity,
         description,
@@ -2759,27 +3099,30 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "publish_event") {
-    const eventId = String(body.eventId ?? "");
+    const eventId = textInput(body.eventId);
+    if (!isRecordId(eventId)) return fail(422, "Zgjidh ngjarjen që do të publikohet.", { field: "eventId" });
     const event = await db
-      .prepare("SELECT target_unit_id FROM demo_admin_events WHERE id = ? AND status = 'draft'")
+      .prepare("SELECT target_unit_id, status, event_date FROM demo_admin_events WHERE id = ?")
       .bind(eventId)
-      .first<{ target_unit_id: string }>();
+      .first<{ target_unit_id: string; status: string; event_date: number }>();
     if (!event || !unitAllowedForScope(event.target_unit_id, scopedCenters))
+      return fail(404, "Drafti nuk u gjet brenda fushës së autorizuar.");
+    if (event.status === "published")
       return NextResponse.json(
-        { error: "Drafti nuk u gjet brenda fushës së autorizuar." },
-        { status: 404, headers: responseHeaders },
+        { ok: true, demo: true, id: eventId, status: "published", existing: true },
+        { headers: responseHeaders },
       );
+    if (event.event_date <= now)
+      return fail(409, "Data e kësaj ngjarjeje ka kaluar. Krijo një draft të ri me datë të ardhshme.", {
+        code: "event_date_passed",
+      });
     const result = await db
       .prepare(
         "UPDATE demo_admin_events SET status = 'published', updated_at = ? WHERE id = ? AND status = 'draft' AND visibility IN ('public', 'members')",
       )
       .bind(now, eventId)
       .run();
-    if (!result.meta.changes)
-      return NextResponse.json(
-        { error: "Drafti i ngjarjes nuk u gjet ose është publikuar tashmë." },
-        { status: 409, headers: responseHeaders },
-      );
+    if (!result.meta.changes) return fail(409, "Drafti i ngjarjes nuk u gjet ose është publikuar tashmë.");
     await recordAudit("event.published", "event", eventId, { role: adminRole });
     return NextResponse.json(
       { ok: true, demo: true, id: eventId, status: "published" },
@@ -2788,25 +3131,25 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "test_campaign") {
-    const title = String(body.title ?? "").trim();
-    if (!title)
-      return NextResponse.json(
-        { error: "Titulli është i nevojshëm." },
-        { status: 422, headers: responseHeaders },
-      );
-    const messageBody = String(body.message ?? "")
-      .trim()
-      .slice(0, 800);
-    if (messageBody.length < 10)
-      return NextResponse.json(
-        { error: "Mesazhi duhet të ketë së paku 10 shenja." },
-        { status: 422, headers: responseHeaders },
-      );
+    const title = textInput(body.title),
+      messageBody = textInput(body.message);
+    if (title === null || !title) return fail(422, "Titulli është i nevojshëm.", { field: "title" });
+    if (title.length > 160)
+      return fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" });
+    if (messageBody === null || messageBody.length < 10)
+      return fail(422, "Mesazhi duhet të ketë së paku 10 shenja.", { field: "message" });
+    if (messageBody.length > 800)
+      return fail(422, "Mesazhi mund të ketë më së shumti 800 shenja. Shkurtoje dhe provo përsëri.", {
+        field: "message",
+      });
+    // An unknown channel must never fall back to the one channel that really delivers.
+    if (body.channel !== undefined && !["inapp", "email", "sms", "push"].includes(body.channel as string))
+      return fail(422, "Kanali duhet të jetë inapp, email, sms ose push.", { field: "channel" });
+    if (body.language !== undefined && !["sq", "sr", "en"].includes(body.language as string))
+      return fail(422, "Gjuha e njoftimit duhet të jetë sq, sr ose en.", { field: "language" });
     const id = safeId("campaign"),
-      channel = ["inapp", "email", "sms", "push"].includes(String(body.channel))
-        ? String(body.channel)
-        : "inapp",
-      language = ["sq", "sr", "en"].includes(String(body.language)) ? String(body.language) : "sq";
+      channel = typeof body.channel === "string" ? body.channel : "inapp",
+      language = typeof body.language === "string" ? body.language : "sq";
     const targetUnitId = String(body.targetUnitId ?? "national");
     const targetUnit = organizationUnit(targetUnitId);
     if (!targetUnit || !unitAllowedForScope(targetUnitId, scopedCenters))
@@ -2857,6 +3200,11 @@ async function performAction(request: Request) {
     const recipientIds = audience.results.map((row) => row.user_id);
     const recipientCount = recipientIds.length;
     const delivered = channel === "inapp";
+    if (!(await reserveAttempt(`data-api:campaign:${userId}`, 20, 60 * 60 * 1000)))
+      return overBudget(
+        "Janë dërguar shumë njoftime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
+        600,
+      );
     await db.batch([
       db
         .prepare(
@@ -2866,7 +3214,7 @@ async function performAction(request: Request) {
           id,
           channel,
           language,
-          title.slice(0, 160),
+          title,
           messageBody,
           targetUnitId,
           recipientCount,
@@ -2881,7 +3229,7 @@ async function performAction(request: Request) {
         (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
         VALUES (?, ?, 'Njoftim organizativ', ?, ?, ?, ?, NULL)`,
               )
-              .bind(safeId("notification"), recipientId, title.slice(0, 160), messageBody, targetUnitId, now),
+              .bind(safeId("notification"), recipientId, title, messageBody, targetUnitId, now),
           )
         : []),
     ]);
@@ -2907,16 +3255,35 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "assign_suggestion") {
-    const suggestionId = String(body.suggestionId ?? "");
+    const suggestionId = textInput(body.suggestionId);
+    if (!isRecordId(suggestionId))
+      return fail(422, "Zgjidh idenë që do të caktohet.", { field: "suggestionId" });
     const scopeSql = scopedCenters.length
       ? ` AND local_center_id IN (${scopedCenters.map(() => "?").join(",")})`
       : "";
+    // Only an idea that is still waiting moves to "assigned"; one that was
+    // answered keeps its answer.
     const result = await db
-      .prepare(`UPDATE demo_suggestions SET status = 'assigned', updated_at = ? WHERE id = ?${scopeSql}`)
+      .prepare(
+        `UPDATE demo_suggestions SET status = 'assigned', updated_at = ? WHERE id = ? AND status IN ('submitted', 'in_review')${scopeSql}`,
+      )
       .bind(now, suggestionId, ...scopedCenters)
       .run();
-    if (!result.meta.changes)
-      return NextResponse.json({ error: "Ideja nuk u gjet." }, { status: 404, headers: responseHeaders });
+    if (!result.meta.changes) {
+      const existing = await db
+        .prepare(`SELECT status FROM demo_suggestions WHERE id = ?${scopeSql}`)
+        .bind(suggestionId, ...scopedCenters)
+        .first<{ status: string }>();
+      if (!existing) return fail(404, "Ideja nuk u gjet.");
+      if (existing.status === "assigned")
+        return NextResponse.json(
+          { ok: true, demo: true, id: suggestionId, status: "assigned", existing: true },
+          { headers: responseHeaders },
+        );
+      return fail(409, "Kjo ide është mbyllur me përgjigje dhe nuk caktohet më.", {
+        code: "invalid_transition",
+      });
+    }
     await recordAudit("suggestion.assigned", "suggestion", suggestionId, {
       role: adminRole,
       scope: scopedCenters,
@@ -2981,19 +3348,23 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "update_privacy_request") {
-    const requestId = String(body.requestId ?? "").trim(),
+    const requestId = textInput(body.requestId),
       status = String(body.status ?? "");
-    if (!requestId || !["open", "in_progress", "completed", "restricted"].includes(status))
-      return NextResponse.json(
-        { error: "Zgjidh kërkesën dhe një status të vlefshëm privatësie." },
-        { status: 422, headers: responseHeaders },
-      );
+    const statusLabels: Record<string, string> = {
+      open: "e hapur",
+      in_progress: "në trajtim",
+      completed: "e përfunduar",
+      restricted: "e kufizuar",
+    };
+    if (!isRecordId(requestId) || !Object.hasOwn(statusLabels, status))
+      return fail(422, "Zgjidh kërkesën dhe një status të vlefshëm privatësie.", {
+        field: isRecordId(requestId) ? "status" : "requestId",
+      });
     const current = await db
       .prepare("SELECT status FROM demo_privacy_requests WHERE id = ?")
       .bind(requestId)
       .first<{ status: string }>();
-    if (!current)
-      return NextResponse.json({ error: "Kërkesa nuk u gjet." }, { status: 404, headers: responseHeaders });
+    if (!current) return fail(404, "Kërkesa nuk u gjet.");
     if (current.status === status)
       return NextResponse.json(
         { ok: true, demo: true, id: requestId, status, existing: true },
@@ -3006,24 +3377,40 @@ async function performAction(request: Request) {
       completed: [],
     };
     if (!(transitions[current.status] ?? []).includes(status))
-      return NextResponse.json(
-        { error: `Kalimi nga ${current.status} në ${status} nuk lejohet.` },
-        { status: 409, headers: responseHeaders },
+      return fail(
+        409,
+        current.status === "completed"
+          ? "Kjo kërkesë është e përfunduar dhe nuk ndryshohet më. Për një çështje të re, anëtari hap një kërkesë të re."
+          : `Një kërkesë ${statusLabels[current.status] ?? "në këtë gjendje"} nuk mund të kalojë në «${statusLabels[status]}».`,
+        { code: "invalid_transition" },
       );
-    const result = await db
-      .prepare("UPDATE demo_privacy_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
-      .bind(status, now, requestId, current.status)
-      .run();
-    if (!result.meta.changes)
-      return NextResponse.json(
-        { error: "Kërkesa u ndryshua nga një përdorues tjetër. Rifresko të dhënat." },
-        { status: 409, headers: responseHeaders },
-      );
-    await recordAudit("privacy.request_updated", "privacy_request", requestId, {
-      fromStatus: current.status,
-      status,
-      role: adminRole,
-    });
+    // The change and its log entry are written together, and only from the
+    // status that was read.
+    const [changed] = await db.batch([
+      db
+        .prepare("UPDATE demo_privacy_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+        .bind(status, now, requestId, current.status),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'privacy.request_updated', 'privacy_request', ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = ? AND updated_at = ?)`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          requestId,
+          JSON.stringify({ fromStatus: current.status, status, role: adminRole }),
+          now,
+          requestId,
+          status,
+          now,
+        ),
+    ]);
+    if (!changed.meta.changes)
+      return fail(409, "Kërkesa u ndryshua nga një përdorues tjetër. Rifresko të dhënat.", {
+        code: "conflict",
+      });
     return NextResponse.json({ ok: true, demo: true, id: requestId, status }, { headers: responseHeaders });
   }
 
