@@ -33,6 +33,9 @@ type AdminPoll = {
   closes_at: number;
   results_released_at?: number | null;
   created_by_current_user?: number;
+  /** Set on a secret poll that closed with too few ballots to show a tally by option without revealing choices. */
+  results_withheld?: number;
+  ballots_cast?: number;
 };
 type PollOption = { id: string; poll_id: string; label: string; position: number };
 type PollVote = { poll_id: string; option_id: string; vote_count: number };
@@ -350,19 +353,24 @@ function PollDetail({
   const countsVisible = closed && (actorRole === "auditor" || !requiresAudit || released);
   const canRelease =
     actorRole === "auditor" && closed && requiresAudit && !released && poll.created_by_current_user !== 1;
-  const total = votes.reduce((sum, vote) => sum + Number(vote.vote_count || 0), 0);
+  const withheld = Boolean(poll.results_withheld);
+  const total = withheld
+    ? Number(poll.ballots_cast ?? 0)
+    : votes.reduce((sum, vote) => sum + Number(vote.vote_count || 0), 0);
   const resultState =
     poll.status === "draft"
       ? "Draft: votimi nuk është hapur dhe nuk ka rezultate."
       : !closed
         ? "Numrat mbeten të fshehur derisa votimi të mbyllet."
-        : requiresAudit && !released
-          ? actorRole === "auditor"
-            ? "Numrat janë të dukshëm për kontroll; anëtarët nuk i shohin ende."
-            : "Rezultatet presin lirimin nga auditori."
-          : requiresAudit
-            ? "Rezultatet u liruan pas auditit dhe anëtarët i shohin."
-            : "Rezultatet janë të dukshme për anëtarët pas mbylljes.";
+        : withheld
+          ? "Votimi u mbyll."
+          : requiresAudit && !released
+            ? actorRole === "auditor"
+              ? "Numrat janë të dukshëm për kontroll; anëtarët nuk i shohin ende."
+              : "Rezultatet presin lirimin nga auditori."
+            : requiresAudit
+              ? "Rezultatet u liruan pas auditit dhe anëtarët i shohin."
+              : "Rezultatet janë të dukshme për anëtarët pas mbylljes.";
 
   return (
     <>
@@ -381,7 +389,10 @@ function PollDetail({
       <div className="poll-results">
         <p className="detail-note" aria-live="polite">
           {resultState}
-          {countsVisible ? ` Gjithsej ${formatNumber(total)} vota.` : ""}
+          {countsVisible ? ` Gjithsej ${formatNumber(total)} ${total === 1 ? "votë" : "vota"}.` : ""}
+          {countsVisible && withheld
+            ? " Numërimi sipas alternativave nuk shfaqet për askënd, sepse me kaq pak vota të fshehta do të tregonte si votoi secili."
+            : ""}
         </p>
         <ul>
           {options.map((option) => {
@@ -390,7 +401,9 @@ function PollDetail({
             return (
               <li key={option.id}>
                 <span>{option.label}</span>
-                {countsVisible ? (
+                {countsVisible && withheld ? (
+                  <strong className="muted">Nuk shfaqet</strong>
+                ) : countsVisible ? (
                   <>
                     <span className="poll-bar" aria-hidden="true">
                       <i style={{ width: `${share}%` }} />

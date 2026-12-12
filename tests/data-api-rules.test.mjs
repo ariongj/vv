@@ -248,4 +248,15 @@ test("a secret ballot with fewer than five ballots shows only how many were cast
     /poll\.results_withheld \?[\s\S]*?poll\.ballots_cast[\s\S]*?: totalVotes === 0/,
     "the portal gives the number of ballots, not 'no votes', when the tally is held back",
   );
+  const console_ = readFileSync(new URL("../app/admin/VotingAdmin.tsx", import.meta.url), "utf8");
+  assert.match(
+    console_,
+    /withheld\s*\?\s*Number\(poll\.ballots_cast/,
+    "the console counts ballots from the server",
+  );
+  assert.match(
+    console_,
+    /countsVisible && withheld \?/,
+    "the console shows no count by option for a held-back tally",
+  );
 });
