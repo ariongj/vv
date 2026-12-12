@@ -1,135 +1,274 @@
 "use client";
+
 import { useCallback, useEffect, useRef, useState } from "react";
-type Role = "coordinator" | "finance" | "privacy" | "auditor";
-type Entry = {
-  id: string;
-  actor_user_id?: string;
-  action: string;
-  target_type: string;
-  target_id: string;
-  safe_metadata_json: string;
-  created_at: number;
-};
-export function AuditLog({ role }: { role: Role }) {
-  const [items, setItems] = useState<Entry[]>([]),
-    [cursor, setCursor] = useState<string | null>(null),
-    [query, setQuery] = useState(""),
-    [filter, setFilter] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(true),
-    [loaded, setLoaded] = useState(0),
-    [open, setOpen] = useState("");
+import { localToday } from "@/lib/birth-date";
+import { downloadText } from "@/lib/download-text";
+import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { adminRead } from "./adminApi";
+import { AUDIT_AREAS, auditActionLabel, auditDetails, auditTargetLabel } from "./adminText";
+import type { AdminRole, AuditEntry } from "./adminTypes";
+import {
+  AdminTable,
+  ModuleFailure,
+  ModuleLoading,
+  RecordFacts,
+  RecordName,
+  SectionHead,
+  TableToolbar,
+  type Column,
+} from "./AdminUi";
+
+type AuditPage = { entries?: AuditEntry[]; nextCursor?: string | null; checkedAt?: number };
+
+const LOAD_FAILED = "Gjurma e auditit nuk u lexua. Provo përsëri.";
+
+/** One CSV cell: quoted, with quotes doubled, so commas and line breaks stay inside it. */
+function csvCell(value: string) {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+/*
+ * The audit trail as a person reads it: what happened, to what and when, in
+ * words. The auditor reads the whole console; every other role reads its own
+ * actions. The loaded entries can be saved as a CSV file.
+ */
+export function AuditLog({ role }: { role: AdminRole }) {
+  const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [area, setArea] = useState("all");
+  const [query, setQuery] = useState("");
+  const [applied, setApplied] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [checkedAt, setCheckedAt] = useState(0);
+  const [opened, setOpened] = useState("");
   const sequence = useRef(0);
+  const filterText = applied || (AUDIT_AREAS.find((item) => item.id === area)?.query ?? "");
+
   const load = useCallback(
-    async (nextCursor?: string) => {
+    async (nextCursor?: string | null) => {
       const run = ++sequence.current;
-      setBusy(true);
+      setLoading(true);
       setError("");
-      try {
-        const params = new URLSearchParams({ scope: "audit", adminRole: role, query: filter });
-        if (nextCursor) params.set("cursor", nextCursor);
-        const response = await fetch(`/api/demo?${params}`, { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Auditi nuk u ngarkua.");
-        if (run !== sequence.current) return;
-        setItems((old) =>
-          nextCursor
-            ? [...old, ...data.entries.filter((row: Entry) => !old.some((item) => item.id === row.id))]
-            : data.entries,
-        );
-        setCursor(data.nextCursor);
-        setLoaded(data.checkedAt);
-      } catch (caught) {
-        if (run === sequence.current)
-          setError(caught instanceof Error ? caught.message : "Auditi nuk u ngarkua.");
-      } finally {
-        if (run === sequence.current) setBusy(false);
+      const params = new URLSearchParams({ scope: "audit", adminRole: role, query: filterText });
+      if (nextCursor) params.set("cursor", nextCursor);
+      const result = await adminRead<AuditPage>(params, LOAD_FAILED);
+      if (run !== sequence.current) return;
+      setLoading(false);
+      if (!result.ok) {
+        setError(result.error);
+        return;
       }
+      const page = result.data.entries ?? [];
+      setEntries((current) =>
+        nextCursor
+          ? [...current, ...page.filter((row) => !current.some((item) => item.id === row.id))]
+          : page,
+      );
+      setCursor(result.data.nextCursor ?? null);
+      setCheckedAt(result.data.checkedAt ?? Date.now());
     },
-    [role, filter],
+    [role, filterText],
   );
+
   useEffect(() => {
     const tracker = sequence;
     const timer = window.setTimeout(() => void load(), 0);
     return () => {
-      clearTimeout(timer);
-      tracker.current++;
+      window.clearTimeout(timer);
+      tracker.current += 1;
     };
   }, [load]);
+
+  function exportLoaded() {
+    const header = ["Koha", "Veprimi", "Objekti", "Identifikuesi i objektit", "Detajet"]
+      .map(csvCell)
+      .join(",");
+    const lines = entries.map((entry) =>
+      [
+        formatDateTime(entry.created_at, "numeric"),
+        auditActionLabel(entry.action),
+        auditTargetLabel(entry.target_type),
+        entry.target_id,
+        auditDetails(entry.safe_metadata_json)
+          .map(([label, value]) => `${label}: ${value}`)
+          .join("; "),
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+    downloadText(
+      `auditi-${role === "auditor" ? "i-plote" : "veprimet-e-mia"}-${localToday()}.csv`,
+      [header, ...lines].join("\n"),
+    );
+  }
+
+  const columns: Column<AuditEntry>[] = [
+    {
+      id: "time",
+      header: "Koha",
+      width: "minmax(130px, 0.8fr)",
+      cell: (entry) => (
+        <time dateTime={new Date(entry.created_at).toISOString()}>
+          {formatDate(entry.created_at, "short")}
+          <small>{formatTime(entry.created_at)}</small>
+        </time>
+      ),
+    },
+    {
+      id: "action",
+      header: "Veprimi",
+      primary: true,
+      width: "minmax(220px, 1.6fr)",
+      cell: (entry) => (
+        <RecordName name={auditActionLabel(entry.action)} note={auditTargetLabel(entry.target_type)} />
+      ),
+    },
+    {
+      id: "summary",
+      header: "Përmbledhje",
+      minor: true,
+      width: "minmax(0, 2fr)",
+      cell: (entry) => {
+        const details = auditDetails(entry.safe_metadata_json).slice(0, 2);
+        return details.length ? (
+          <span className="audit-summary">
+            {details.map(([label, value]) => `${label}: ${value}`).join(" · ")}
+          </span>
+        ) : (
+          <span className="audit-summary muted">Pa detaje të ruajtura</span>
+        );
+      },
+    },
+    {
+      id: "open",
+      header: "Veprimet",
+      actions: true,
+      cell: (entry) => (
+        <button
+          type="button"
+          className="admin-button"
+          aria-expanded={opened === entry.id}
+          onClick={() => setOpened((current) => (current === entry.id ? "" : entry.id))}
+        >
+          {opened === entry.id ? "Mbyll" : "Detajet"}
+          <span className="sr-only"> e veprimit {auditActionLabel(entry.action)}</span>
+        </button>
+      ),
+    },
+  ];
+
   return (
-    <section className="audit-log" aria-busy={busy}>
-      <div className="panel-heading">
-        <div>
-          <span>AUDITI I SISTEMIT</span>
-          <h2>Veprimet e regjistruara</h2>
-          <p>
-            {role === "auditor"
-              ? "Auditori sheh auditin e përgjithshëm."
-              : "Kjo pamje tregon vetëm veprimet e llogarisë tënde. Auditi i përgjithshëm kërkon rolin Auditor."}
-          </p>
-          <small>
-            {loaded
-              ? `Kontrolluar: ${new Date(loaded).toLocaleString("sq-AL")}. Kjo është koha e leximit, jo e veprimit.`
-              : "Duke kontrolluar gjurmën e ruajtur…"}
-          </small>
-        </div>
-        <button type="button" disabled={busy} onClick={() => void load()}>
-          Rifresko auditin
-        </button>
-      </div>
-      <form
-        className="audit-search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setFilter(query.trim());
-        }}
+    <section className="admin-section audit-view">
+      <SectionHead
+        title="Gjurma e auditit"
+        note={
+          role === "auditor"
+            ? "Të gjitha veprimet e regjistruara në konsolë dhe në portal, më e reja në krye."
+            : "Veprimet e kryera nga kjo llogari. Gjurmën e plotë e lexon roli Auditim."
+        }
       >
-        <label>
-          Kërko veprimin ose objektin
-          <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={80} />
-        </label>
-        <button type="submit" disabled={busy}>
-          Kërko
+        <button type="button" className="admin-button" disabled={loading} onClick={() => void load()}>
+          {loading ? "Duke lexuar…" : "Rifresko auditin"}
         </button>
-      </form>
-      {error && (
-        <p role="alert">
-          {error}{" "}
-          <button type="button" onClick={() => void load()}>
+        <button type="button" className="admin-button" disabled={!entries.length} onClick={exportLoaded}>
+          Shkarko si CSV
+        </button>
+      </SectionHead>
+      <TableToolbar
+        filterLabel="Fusha e veprimeve"
+        filters={AUDIT_AREAS.map((item) => ({ id: item.id, label: item.label }))}
+        filter={applied ? "" : area}
+        onFilter={(next) => {
+          setApplied("");
+          setQuery("");
+          setArea(next);
+        }}
+        busy={loading}
+        search={{
+          label: "Kërko në gjurmë",
+          placeholder: "Identifikuesi ose kodi i veprimit",
+          value: query,
+          onChange: setQuery,
+          onSubmit: () => setApplied(query.trim().slice(0, 80)),
+          applied,
+          onClear: () => {
+            setQuery("");
+            setApplied("");
+          },
+        }}
+      />
+      {loading && !entries.length ? (
+        <ModuleLoading label="Duke lexuar gjurmën e auditit…" />
+      ) : error && !entries.length ? (
+        <ModuleFailure
+          title="Gjurma nuk u lexua."
+          message={error}
+          onRetry={() => void load()}
+          busy={loading}
+        />
+      ) : (
+        <AdminTable
+          caption="Gjurma e auditit"
+          columns={columns}
+          rows={entries}
+          rowKey={(entry) => entry.id}
+          busy={loading}
+          detail={(entry) => {
+            if (opened !== entry.id) return null;
+            const details = auditDetails(entry.safe_metadata_json);
+            return (
+              <RecordFacts
+                facts={[
+                  ["Koha e saktë", formatDateTime(entry.created_at, "weekday")],
+                  ["Objekti", auditTargetLabel(entry.target_type)],
+                  ["Identifikuesi i objektit", <code key="target">{entry.target_id}</code>],
+                  ...details,
+                ]}
+              />
+            );
+          }}
+          empty={
+            <>
+              <strong>Asnjë veprim nuk përputhet.</strong>
+              <p>
+                {applied
+                  ? `Asnjë hyrje nuk përmban «${applied}».`
+                  : area !== "all"
+                    ? "Në këtë fushë nuk ka ende veprime të regjistruara."
+                    : "Veprimet shfaqen këtu sapo të kryhen."}
+              </p>
+            </>
+          }
+        />
+      )}
+      {error && entries.length > 0 && (
+        <div className="table-message failed" role="alert">
+          <span>{error}</span>
+          <button type="button" className="admin-button" onClick={() => void load(cursor)} disabled={loading}>
             Provo përsëri
           </button>
-        </p>
+        </div>
       )}
-      <div className="audit-list">
-        {items.map((item) => (
-          <article key={item.id}>
+      <div className="table-pagination">
+        <p aria-live="polite">
+          {formatNumber(entries.length)} hyrje të ngarkuara
+          {cursor ? " · ka edhe të tjera" : entries.length ? " · fundi i gjurmës" : ""}
+          {checkedAt ? ` · lexuar në ${formatTime(checkedAt)}` : ""}
+        </p>
+        {cursor && (
+          <div>
             <button
               type="button"
-              aria-expanded={open === item.id}
-              onClick={() => setOpen(open === item.id ? "" : item.id)}
+              className="admin-button"
+              disabled={loading}
+              onClick={() => void load(cursor)}
             >
-              <span>{new Date(item.created_at).toLocaleString("sq-AL")}</span>
-              <strong>{item.action}</strong>
-              <small>
-                {item.target_type} · {item.target_id}
-              </small>
-              <b>Detaje</b>
+              Ngarko më shumë
             </button>
-            {open === item.id && <pre>{item.safe_metadata_json}</pre>}
-          </article>
-        ))}
+          </div>
+        )}
       </div>
-      {!busy && !error && items.length === 0 && <p>Nuk ka hyrje për këtë fushë dhe kërkim.</p>}
-      {busy && <p role="status">Duke ngarkuar auditin…</p>}
-      <p>
-        {items.length} hyrje të ngarkuara
-        {cursor ? " · ka hyrje të tjera" : loaded ? " · fundi i rezultateve" : ""}
-      </p>
-      {cursor && (
-        <button type="button" disabled={busy} onClick={() => void load(cursor)}>
-          Ngarko më shumë
-        </button>
-      )}
     </section>
   );
 }

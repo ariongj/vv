@@ -175,7 +175,9 @@ export function ConfirmDialog({
       setProblem({ field: aboutReason, message: failure.error });
       if (aboutReason) document.getElementById(reasonId)?.focus();
       else window.requestAnimationFrame(() => summary.current?.focus());
+      return;
     }
+    onClose();
   }
 
   return (

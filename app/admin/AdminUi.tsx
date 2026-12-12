@@ -1,6 +1,6 @@
 "use client";
 
-import { CSSProperties, FormEvent, Fragment, ReactNode, useId } from "react";
+import { CSSProperties, FormEvent, Fragment, ReactNode, useEffect, useId, useState } from "react";
 import type { StateText } from "./adminText";
 
 /** A stored state as a word on a tinted pill; the colour repeats what the word says. */
@@ -357,4 +357,14 @@ export function Notice({
       <p>{children}</p>
     </div>
   );
+}
+
+/** The current time, refreshed every minute, so deadlines and "sot / nesër" stay true while a module is open. */
+export function useNow(interval = 60_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(timer);
+  }, [interval]);
+  return now;
 }

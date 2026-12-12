@@ -1,8 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { SECRET_BALLOT_MINIMUM_ELECTORATE } from "@/app/api/demo/rules";
+import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { FormErrorSummary, FormField } from "../components/FormField";
+import { adminRead, adminWrite } from "./adminApi";
+import { ConfirmDialog } from "./AdminDialog";
+import { ballotLabel, pollAudienceLabel, relativeDay, resultRuleLabel, unitName } from "./adminText";
+import type { AdminAccess, AdminRole, OrganizationUnitRow } from "./adminTypes";
+import {
+  AdminTable,
+  FilterChips,
+  ModuleFailure,
+  ModuleLoading,
+  Notice,
+  RecordFacts,
+  RecordName,
+  SectionHead,
+  StatePill,
+  useNow,
+  type Column,
+} from "./AdminUi";
 
-type AdminRole = "coordinator" | "finance" | "privacy" | "auditor";
 type AdminPoll = {
   id: string;
   title: string;
@@ -17,11 +36,25 @@ type AdminPoll = {
 };
 type PollOption = { id: string; poll_id: string; label: string; position: number };
 type PollVote = { poll_id: string; option_id: string; vote_count: number };
+type VotingRead = { polls?: AdminPoll[]; pollOptions?: PollOption[]; pollVotes?: PollVote[] };
 
-type AudienceRule = {
-  audience?: "center" | "all_active";
-  centerId?: string | null;
-};
+type AudienceRule = { audience?: "center" | "all_active"; centerId?: string | null };
+type Field =
+  "title" | "options" | "audience" | "centerId" | "ballotType" | "resultVisibility" | "durationDays";
+const FIELD_ORDER: Field[] = [
+  "title",
+  "options",
+  "audience",
+  "centerId",
+  "ballotType",
+  "resultVisibility",
+  "durationDays",
+];
+
+const ABSTAIN = "Abstenoj";
+/** Eight alternatives at most, one of them the abstention the system adds. */
+const MAXIMUM_OPTIONS = 7;
+const LOAD_FAILED = "Votimet nuk u lexuan. Provo përsëri.";
 
 function readAudienceRule(value: string): AudienceRule {
   try {
@@ -32,448 +65,730 @@ function readAudienceRule(value: string): AudienceRule {
   }
 }
 
-function centerName(centerId?: string | null) {
-  if (!centerId) return "qendrës së caktuar";
-  const label = centerId.replace(/^center-/, "").replaceAll("-", " ");
-  return label.charAt(0).toLocaleUpperCase("sq-AL") + label.slice(1);
-}
-
-function audienceLabel(rule: AudienceRule) {
-  if (rule.audience === "all_active") return "Të gjithë anëtarët aktivë · nivel kombëtar";
-  if (rule.audience === "center") return `Anëtarët aktivë · ${centerName(rule.centerId)}`;
-  return "Audiencë e përcaktuar në sistem";
-}
-
 function normalizeOption(value: string) {
-  return value.trim().normalize("NFKC").toLocaleLowerCase("sq-AL");
+  return value.trim().normalize("NFKC").toLocaleLowerCase("sq");
 }
 
+/** The state of a poll in words. Drafts are never counted, closed polls only when the rule allows it. */
+function pollState(poll: AdminPoll) {
+  if (poll.status === "draft") return { label: "Draft, pa votim", tone: "warning" } as const;
+  if (poll.status === "open") return { label: "Hapur", tone: "success" } as const;
+  if (poll.results_released_at) return { label: "Mbyllur, rezultate të liruara", tone: "neutral" } as const;
+  return { label: "Mbyllur", tone: "neutral" } as const;
+}
+
+/*
+ * Consultations of the members. A coordinator opens a poll with its rules
+ * fixed in advance: the audience, whether the ballot is secret, when results
+ * appear and how long it runs. The list of voters is frozen as a snapshot
+ * when the poll opens. The console only ever reads totals per alternative;
+ * who voted for what is never sent to it.
+ */
 export function VotingAdmin({
   actorRole,
+  access,
+  units = [],
   onDone,
 }: {
   actorRole: AdminRole;
+  access?: AdminAccess | null;
+  units?: OrganizationUnitRow[];
   onDone: (message: string, type?: "success" | "error") => void;
 }) {
+  const now = useNow();
   const [polls, setPolls] = useState<AdminPoll[]>([]);
   const [pollOptions, setPollOptions] = useState<PollOption[]>([]);
   const [pollVotes, setPollVotes] = useState<PollVote[]>([]);
-  const [question, setQuestion] = useState("Cilin prioritet duhet ta trajtojmë në konsultimin e radhës?");
-  const [options, setOptions] = useState([
-    "Qasshmëria në ngjarje",
-    "Konsultimet digjitale",
-    "Aktivitetet e qendrave lokale",
-  ]);
-  const [ballotType, setBallotType] = useState("secret");
-  const [audience, setAudience] = useState("center");
-  const [resultVisibility, setResultVisibility] = useState("after_close");
-  const [durationDays, setDurationDays] = useState(7);
-  const [managed, setManaged] = useState("");
-  const [busyAction, setBusyAction] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [loadedRole, setLoadedRole] = useState<AdminRole | null>(null);
-  const activeRoleRef = useRef(actorRole);
+  const [filter, setFilter] = useState("all");
+  const [opened, setOpened] = useState("");
+  const [releasing, setReleasing] = useState<AdminPoll | null>(null);
   const requestRef = useRef<{ id: number; controller: AbortController } | null>(null);
-  const requestSequenceRef = useRef(0);
+  const sequence = useRef(0);
 
   const load = useCallback(async () => {
-    const roleAtRequest = actorRole;
-    if (activeRoleRef.current !== roleAtRequest) return;
     requestRef.current?.controller.abort();
     const controller = new AbortController();
-    const requestId = ++requestSequenceRef.current;
-    requestRef.current = { id: requestId, controller };
+    const id = ++sequence.current;
+    requestRef.current = { id, controller };
     setLoading(true);
     setLoadError("");
-    try {
-      const response = await fetch(
-        `/api/demo?scope=voting&view=admin&adminRole=${encodeURIComponent(roleAtRequest)}`,
-        { signal: controller.signal },
-      );
-      const data = (await response.json().catch(() => ({}))) as {
-        polls?: AdminPoll[];
-        pollOptions?: PollOption[];
-        pollVotes?: PollVote[];
-        error?: string;
-      };
-      if (!response.ok) throw new Error(data.error || "Votimet nuk u ngarkuan.");
-      if (
-        controller.signal.aborted ||
-        requestId !== requestSequenceRef.current ||
-        activeRoleRef.current !== roleAtRequest
-      )
-        return;
-      setPolls(data.polls ?? []);
-      setPollOptions(data.pollOptions ?? []);
-      setPollVotes(data.pollVotes ?? []);
-      setLoadedRole(roleAtRequest);
-    } catch (error) {
-      if (
-        controller.signal.aborted ||
-        requestId !== requestSequenceRef.current ||
-        activeRoleRef.current !== roleAtRequest
-      )
-        return;
-      setLoadError(error instanceof Error ? error.message : "Votimet nuk u ngarkuan.");
-    } finally {
-      if (
-        !controller.signal.aborted &&
-        requestId === requestSequenceRef.current &&
-        activeRoleRef.current === roleAtRequest
-      )
-        setLoading(false);
+    const params = new URLSearchParams({ scope: "voting", view: "admin", adminRole: actorRole });
+    const result = await adminRead<VotingRead>(params, LOAD_FAILED, controller.signal);
+    if (id !== sequence.current) return;
+    setLoading(false);
+    if (!result.ok) {
+      setLoadError(result.error);
+      return;
     }
+    setPolls(result.data.polls ?? []);
+    setPollOptions(result.data.pollOptions ?? []);
+    setPollVotes(result.data.pollVotes ?? []);
   }, [actorRole]);
 
   useEffect(() => {
-    activeRoleRef.current = actorRole;
     const timer = window.setTimeout(() => void load(), 0);
     return () => {
       window.clearTimeout(timer);
+      sequence.current += 1;
       requestRef.current?.controller.abort();
     };
-  }, [actorRole, load]);
-
-  const trimmedQuestion = question.trim();
-  const trimmedOptions = options.map((option) => option.trim());
-  const normalizedOptions = trimmedOptions.map(normalizeOption);
-  const pollValidationError = !trimmedQuestion
-    ? "Shkruaj pyetjen e votimit."
-    : trimmedOptions.some((option) => !option)
-      ? "Secila alternativë duhet të ketë tekst."
-      : new Set(normalizedOptions).size !== normalizedOptions.length
-        ? "Alternativat duhet të jenë të ndryshme nga njëra-tjetra."
-        : normalizedOptions.includes(normalizeOption("Abstenoj"))
-          ? "Mos shto “Abstenoj” si alternativë; sistemi e shton automatikisht."
-          : "";
-
-  async function create() {
-    if (pollValidationError) {
-      onDone(pollValidationError, "error");
-      return;
-    }
-    setBusyAction("create");
-    try {
-      const response = await fetch("/api/demo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "create_poll",
-          adminRole: actorRole,
-          title: trimmedQuestion,
-          options: [...trimmedOptions, "Abstenoj"],
-          ballotType,
-          audience,
-          resultVisibility,
-          durationDays,
-        }),
-      });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(data.error || "Votimi nuk u krijua.");
-      await load();
-      onDone("Votimi QA u hap me rregullat e audiencës të ruajtura dhe veprimin të audituar.");
-    } catch (error) {
-      onDone(error instanceof Error ? error.message : "Votimi nuk u krijua.", "error");
-    } finally {
-      setBusyAction("");
-    }
-  }
-
-  async function release(pollId: string) {
-    setBusyAction(`release:${pollId}`);
-    try {
-      const response = await fetch("/api/demo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "release_poll_results", adminRole: actorRole, pollId }),
-      });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(data.error || "Rezultatet nuk u liruan.");
-      await load();
-      onDone("Rezultatet u liruan pas miratimit të auditorit.");
-    } catch (error) {
-      onDone(error instanceof Error ? error.message : "Rezultatet nuk u liruan.", "error");
-    } finally {
-      setBusyAction("");
-    }
-  }
+  }, [load]);
 
   const canCreate = actorRole === "coordinator";
-  const roleDataReady = loadedRole === actorRole;
+  const open = polls.filter((poll) => poll.status === "open");
+  const closedPolls = polls.filter((poll) => poll.status === "closed");
+  const awaitingRelease = closedPolls.filter(
+    (poll) => poll.result_visibility === "after_audit" && !poll.results_released_at,
+  );
+  const rows =
+    filter === "open"
+      ? open
+      : filter === "closed"
+        ? closedPolls
+        : filter === "release"
+          ? awaitingRelease
+          : polls;
+
+  const columns: Column<AdminPoll>[] = [
+    {
+      id: "question",
+      header: "Pyetja",
+      primary: true,
+      width: "minmax(240px, 2.2fr)",
+      cell: (poll) => (
+        <RecordName name={poll.title} note={pollAudienceLabel(readAudienceRule(poll.audience_rule_json))} />
+      ),
+    },
+    {
+      id: "ballot",
+      header: "Ballota",
+      minor: true,
+      width: "minmax(110px, 0.7fr)",
+      cell: (poll) => ballotLabel(poll.ballot_type),
+    },
+    {
+      id: "closes",
+      header: "Mbyllet",
+      width: "minmax(140px, 0.9fr)",
+      cell: (poll) => (
+        <span>
+          {formatDate(poll.closes_at, "short")}, {formatTime(poll.closes_at)}
+          <small>{relativeDay(poll.closes_at, now)}</small>
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Gjendja",
+      width: "minmax(150px, 1fr)",
+      cell: (poll) => <StatePill state={pollState(poll)} />,
+    },
+    {
+      id: "actions",
+      header: "Veprimet",
+      actions: true,
+      cell: (poll) => (
+        <button
+          type="button"
+          className="admin-button"
+          aria-expanded={opened === poll.id}
+          onClick={() => setOpened((current) => (current === poll.id ? "" : poll.id))}
+        >
+          {opened === poll.id ? "Mbyll" : "Rregullat dhe rezultatet"}
+          <span className="sr-only"> për {poll.title}</span>
+        </button>
+      ),
+    },
+  ];
+
   return (
-    <div className={`voting-admin${canCreate ? "" : " voting-readonly"}`}>
+    <div className="voting-view">
       {canCreate ? (
-        <section className="poll-builder">
-          <div className="poll-builder-heading">
-            <span>VOTIM I RI · QA</span>
-            <h2>Pyetje e qartë. Rregulla para hapjes.</h2>
-            <p>
-              Koordinatori hap votimin. Auditori mund të lirojë vetëm rezultatet që kërkojnë kontroll të dytë.
-            </p>
-          </div>
-          <label>
-            Pyetja e ballotës
-            <input
-              value={question}
-              maxLength={180}
-              disabled={!canCreate}
-              onChange={(event) => setQuestion(event.target.value)}
-            />
-          </label>
-          <div className="poll-options-editor">
-            <span>ALTERNATIVAT</span>
-            {options.map((option, index) => (
-              <label key={index}>
-                <input
-                  aria-label="Alternativë"
-                  placeholder="Shkruaj alternativën"
-                  value={option}
-                  maxLength={120}
-                  disabled={!canCreate}
-                  onChange={(event) =>
-                    setOptions((current) =>
-                      current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)),
-                    )
-                  }
-                />
-              </label>
-            ))}
-            <small>“Abstenoj” shtohet automatikisht si alternativë e veçantë.</small>
-          </div>
-          <div className="poll-rules">
-            <label>
-              Lloji i ballotës
-              <select
-                value={ballotType}
-                disabled={!canCreate}
-                onChange={(event) => setBallotType(event.target.value)}
-              >
-                <option value="secret">Sekrete</option>
-                <option value="identified">E identifikuar</option>
-              </select>
-            </label>
-            <label>
-              Audienca
-              <select
-                value={audience}
-                disabled={!canCreate}
-                onChange={(event) => setAudience(event.target.value)}
-              >
-                <option value="center">Anëtarë aktivë · qendra e rolit</option>
-                <option value="all_active">Anëtarë aktivë · nivel kombëtar</option>
-              </select>
-            </label>
-            <label>
-              Rezultatet
-              <select
-                value={resultVisibility}
-                disabled={!canCreate}
-                onChange={(event) => setResultVisibility(event.target.value)}
-              >
-                <option value="after_close">Vetëm pas mbylljes</option>
-                <option value="after_audit">Pas miratimit të auditit</option>
-              </select>
-            </label>
-            <label>
-              Kohëzgjatja
-              <select
-                value={durationDays}
-                disabled={!canCreate}
-                onChange={(event) => setDurationDays(Number(event.target.value))}
-              >
-                <option value={7}>7 ditë</option>
-                <option value={3}>3 ditë</option>
-                <option value={14}>14 ditë</option>
-              </select>
-            </label>
-          </div>
-          <div className="poll-approval">
-            <p>
-              <span>✓</span>
-              {audience === "center"
-                ? "Audienca kufizohet te qendra e caktuar për rolin koordinues."
-                : "Audienca përfshin anëtarët aktivë në nivel kombëtar."}
-            </p>
-            <p>
-              <span>✓</span>
-              {ballotType === "secret"
-                ? "Zgjedhja ndahet nga identiteti i votuesit."
-                : "Ballota e identifikuar ruan lidhjen me votuesin."}
-            </p>
-            <p>
-              <span>✓</span>
-              {resultVisibility === "after_audit"
-                ? "Rezultatet kërkojnë auditor tjetër pas mbylljes."
-                : "Rezultatet bëhen të disponueshme vetëm pas mbylljes."}
-            </p>
-            <p>
-              <span>✓</span>Audienca ngrihet si snapshot në çastin e hapjes.
-            </p>
-          </div>
-          {canCreate && pollValidationError && (
-            <p className="submodule-state error" role="alert">
-              {pollValidationError}
-            </p>
-          )}
-          <button
-            className="button"
-            type="button"
-            disabled={Boolean(busyAction) || !canCreate || Boolean(pollValidationError)}
-            onClick={create}
-          >
-            {canCreate ? (busyAction === "create" ? "Duke hapur…" : "Hap votimin QA →") : "Vetëm lexim"}
-          </button>
-        </section>
+        <PollBuilder
+          access={access}
+          units={units}
+          actorRole={actorRole}
+          onCreated={(message) => {
+            onDone(message);
+            void load();
+          }}
+        />
       ) : (
-        <section className="poll-builder">
-          <h2>Kontrolli i votimeve</h2>
-          <p>
-            Roli Auditor nuk krijon ose ndryshon votime. Kontrollo rregullat dhe rezultatet; miratimi kërkon
-            një krijues tjetër.
-          </p>
-        </section>
+        <Notice title="Kontrolli i votimeve">
+          Roli Auditim nuk hap dhe nuk ndryshon votime. Kontrollo rregullat dhe numrat pas mbylljes;
+          rezultatet që kërkojnë audit i liron një person tjetër nga ai që e hapi votimin.
+        </Notice>
       )}
-      <aside className="poll-list" aria-busy={loading}>
-        <span>VOTIMET</span>
-        {loading ? (
-          <div className="submodule-state" aria-live="polite">
-            Duke ngarkuar votimet…
-          </div>
-        ) : loadError ? (
-          <div className="submodule-state error" role="alert">
-            <strong>{loadError}</strong>
-            <button type="button" onClick={() => void load()}>
-              Provo përsëri
-            </button>
-          </div>
-        ) : !roleDataReady ? (
-          <div className="submodule-state">Duke përgatitur pamjen e rolit…</div>
-        ) : polls.length === 0 ? (
-          <p>Nuk ka votime në audiencën e këtij roli.</p>
+
+      <section className="admin-section">
+        <SectionHead
+          title="Votimet"
+          note="Konsola sheh vetëm numrin e votave për çdo alternativë, kurrë kush për çfarë votoi."
+        >
+          <button type="button" className="admin-button" disabled={loading} onClick={() => void load()}>
+            {loading ? "Duke lexuar…" : "Rifresko votimet"}
+          </button>
+        </SectionHead>
+        {loading && !polls.length ? (
+          <ModuleLoading label="Duke lexuar votimet…" />
+        ) : loadError && !polls.length ? (
+          <ModuleFailure
+            title="Votimet nuk u lexuan."
+            message={loadError}
+            onRetry={() => void load()}
+            busy={loading}
+          />
         ) : (
-          polls.map((poll) => {
-            const rule = readAudienceRule(poll.audience_rule_json);
-            const closed = poll.status === "closed";
-            const released = Boolean(poll.results_released_at);
-            const requiresAudit = poll.result_visibility === "after_audit";
-            const countsVisible = closed && (actorRole === "auditor" || !requiresAudit || released);
-            const canRelease =
-              actorRole === "auditor" &&
-              closed &&
-              requiresAudit &&
-              !released &&
-              poll.created_by_current_user !== 1;
-            const releaseBusy = busyAction === `release:${poll.id}`;
-            const resultState =
-              poll.status === "draft"
-                ? "Draft: votimi nuk është hapur dhe nuk ka rezultate."
-                : !closed
-                  ? "Numërimi mbetet i fshehur derisa votimi të mbyllet."
-                  : requiresAudit && !released
-                    ? actorRole === "auditor"
-                      ? "Numërimi është i disponueshëm për kontroll; rezultatet ende nuk u janë liruar anëtarëve."
-                      : "Rezultatet janë në pritje të miratimit nga auditori."
-                    : requiresAudit
-                      ? "Rezultatet janë liruar pas auditimit."
-                      : "Rezultatet janë të disponueshme pas mbylljes.";
-            return (
-              <article key={poll.id}>
-                <div>
-                  <i className={poll.status === "open" ? "open" : ""} />
+          <>
+            {loadError && (
+              <div className="table-message failed" role="alert">
+                <span>{loadError}</span>
+                <button type="button" className="admin-button" onClick={() => void load()} disabled={loading}>
+                  Provo përsëri
+                </button>
+              </div>
+            )}
+            <FilterChips
+              label="Cilat votime shfaqen"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { id: "all", label: "Të gjitha", count: polls.length },
+                { id: "open", label: "Të hapura", count: open.length },
+                { id: "closed", label: "Të mbyllura", count: closedPolls.length },
+                { id: "release", label: "Presin lirimin", count: awaitingRelease.length },
+              ]}
+            />
+            <AdminTable
+              caption="Votimet"
+              columns={columns}
+              rows={rows}
+              rowKey={(poll) => poll.id}
+              busy={loading}
+              detail={(poll) =>
+                opened === poll.id ? (
+                  <PollDetail
+                    poll={poll}
+                    actorRole={actorRole}
+                    options={pollOptions.filter((option) => option.poll_id === poll.id)}
+                    votes={pollVotes.filter((vote) => vote.poll_id === poll.id)}
+                    onRelease={() => setReleasing(poll)}
+                  />
+                ) : null
+              }
+              empty={
+                <>
                   <strong>
-                    {poll.status === "open" ? "HAPUR" : poll.status === "draft" ? "DRAFT" : "MBYLLUR"}
+                    {filter === "all" ? "Ende nuk ka votime në këtë fushë." : "Asnjë votim në këtë listë."}
                   </strong>
-                </div>
-                <h3>{poll.title}</h3>
-                <dl>
-                  <div>
-                    <dt>Audienca</dt>
-                    <dd>{audienceLabel(rule)}</dd>
-                  </div>
-                  <div>
-                    <dt>Ballota</dt>
-                    <dd>{poll.ballot_type === "secret" ? "Sekrete" : "E identifikuar"}</dd>
-                  </div>
-                  <div>
-                    <dt>Rezultatet</dt>
-                    <dd>
-                      {requiresAudit
-                        ? released
-                          ? "Të liruara pas auditit"
-                          : "Kërkojnë audit"
-                        : "Pas mbylljes"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Mbyllet</dt>
-                    <dd>
-                      {new Date(poll.closes_at).toLocaleString("sq-AL", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </dd>
-                  </div>
-                </dl>
+                  <p>
+                    {canCreate
+                      ? "Hap një votim me formularin më lart; ai shfaqet këtu menjëherë."
+                      : "Votimet që hapin koordinatorët shfaqen këtu."}
+                  </p>
+                </>
+              }
+            />
+          </>
+        )}
+      </section>
+
+      {releasing && (
+        <ConfirmDialog
+          title="Liro rezultatet"
+          subtitle={releasing.title}
+          confirmLabel="Liro rezultatet"
+          busyLabel="Duke liruar…"
+          onClose={() => setReleasing(null)}
+          onConfirm={async () => {
+            const poll = releasing;
+            const result = await adminWrite<{ existing?: boolean }>(
+              { action: "release_poll_results", adminRole: actorRole, pollId: poll.id },
+              "Rezultatet nuk u liruan. Provo përsëri.",
+            );
+            if (!result.ok) return result;
+            onDone(
+              result.data.existing
+                ? "Rezultatet e këtij votimi ishin liruar tashmë."
+                : `Rezultatet e «${poll.title}» u liruan; anëtarët e audiencës i shohin tani.`,
+            );
+            void load();
+            return null;
+          }}
+        >
+          <p>
+            Anëtarët e audiencës i shohin rezultatet menjëherë pas lirimit. Lirimi ruhet në audit si miratim
+            nga një person i dytë dhe nuk kthehet mbrapsht.
+          </p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+function PollDetail({
+  poll,
+  actorRole,
+  options,
+  votes,
+  onRelease,
+}: {
+  poll: AdminPoll;
+  actorRole: AdminRole;
+  options: PollOption[];
+  votes: PollVote[];
+  onRelease: () => void;
+}) {
+  const rule = readAudienceRule(poll.audience_rule_json);
+  const closed = poll.status === "closed";
+  const released = Boolean(poll.results_released_at);
+  const requiresAudit = poll.result_visibility === "after_audit";
+  // Drafts and open polls never show a number; a closed poll shows them to the
+  // auditor, and to others once its rule allows it.
+  const countsVisible = closed && (actorRole === "auditor" || !requiresAudit || released);
+  const canRelease =
+    actorRole === "auditor" && closed && requiresAudit && !released && poll.created_by_current_user !== 1;
+  const total = votes.reduce((sum, vote) => sum + Number(vote.vote_count || 0), 0);
+  const resultState =
+    poll.status === "draft"
+      ? "Draft: votimi nuk është hapur dhe nuk ka rezultate."
+      : !closed
+        ? "Numrat mbeten të fshehur derisa votimi të mbyllet."
+        : requiresAudit && !released
+          ? actorRole === "auditor"
+            ? "Numrat janë të dukshëm për kontroll; anëtarët nuk i shohin ende."
+            : "Rezultatet presin lirimin nga auditori."
+          : requiresAudit
+            ? "Rezultatet u liruan pas auditit dhe anëtarët i shohin."
+            : "Rezultatet janë të dukshme për anëtarët pas mbylljes.";
+
+  return (
+    <>
+      <RecordFacts
+        facts={[
+          ["Audienca", pollAudienceLabel(rule)],
+          ["Ballota", ballotLabel(poll.ballot_type)],
+          ["Rezultatet", resultRuleLabel(poll.result_visibility)],
+          ["Hapur më", formatDateTime(poll.opens_at)],
+          ["Mbyllet më", formatDateTime(poll.closes_at)],
+          ...(released
+            ? ([["Liruar më", formatDateTime(poll.results_released_at)]] as Array<[string, string]>)
+            : []),
+        ]}
+      />
+      <div className="poll-results">
+        <p className="detail-note" aria-live="polite">
+          {resultState}
+          {countsVisible ? ` Gjithsej ${formatNumber(total)} vota.` : ""}
+        </p>
+        <ul>
+          {options.map((option) => {
+            const count = Number(votes.find((vote) => vote.option_id === option.id)?.vote_count ?? 0);
+            const share = total ? Math.round((count / total) * 100) : 0;
+            return (
+              <li key={option.id}>
+                <span>{option.label}</span>
+                {countsVisible ? (
+                  <>
+                    <span className="poll-bar" aria-hidden="true">
+                      <i style={{ width: `${share}%` }} />
+                    </span>
+                    <strong>
+                      {formatNumber(count)} <small>{share}%</small>
+                    </strong>
+                  </>
+                ) : (
+                  <strong className="muted">Pa numra</strong>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {canRelease ? (
+        <div className="detail-actions">
+          <button type="button" className="admin-button primary" onClick={onRelease}>
+            Liro rezultatet
+          </button>
+          <p>Lirimi i bën rezultatet të dukshme për anëtarët e audiencës.</p>
+        </div>
+      ) : actorRole === "auditor" &&
+        closed &&
+        requiresAudit &&
+        !released &&
+        poll.created_by_current_user === 1 ? (
+        <p className="detail-note">
+          Ti e ke hapur këtë votim, ndaj rezultatet duhet t’i lirojë një auditor tjetër.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function PollBuilder({
+  access,
+  units,
+  actorRole,
+  onCreated,
+}: {
+  access?: AdminAccess | null;
+  units: OrganizationUnitRow[];
+  actorRole: AdminRole;
+  onCreated: (message: string) => void;
+}) {
+  const national = access?.scope === "national";
+  const centers = units.filter(
+    (unit) => unit.unit_type === "center" && (national || !access || access.centerIds.includes(unit.id)),
+  );
+  const [title, setTitle] = useState("");
+  const [options, setOptions] = useState(["", ""]);
+  const [ballotType, setBallotType] = useState("secret");
+  const [audience, setAudience] = useState("center");
+  const [centerId, setCenterId] = useState("");
+  const [resultVisibility, setResultVisibility] = useState("after_close");
+  const [durationDays, setDurationDays] = useState("7");
+  const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
+  const [failure, setFailure] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const summary = useRef<HTMLDivElement>(null);
+  const prefix = useId();
+  const fieldId = (field: Field) => `${prefix}-${field}`;
+  const chosenCenter = centers.length === 1 ? centers[0].id : centerId;
+  const chosenCenterRow = centers.find((unit) => unit.id === chosenCenter);
+  const audienceSize =
+    audience === "all_active"
+      ? units.find((unit) => unit.unit_type === "national")?.member_count
+      : chosenCenterRow?.member_count;
+
+  function clear(field: Field) {
+    if (problems[field]) setProblems((current) => ({ ...current, [field]: undefined }));
+  }
+  function show(found: Partial<Record<Field, string>>) {
+    setProblems(found);
+    const first = FIELD_ORDER.find((field) => found[field]);
+    window.requestAnimationFrame(() => {
+      const target =
+        first === "options"
+          ? document.querySelector<HTMLInputElement>(`[data-option-list="${prefix}"] input`)
+          : first
+            ? document.getElementById(fieldId(first))
+            : summary.current;
+      target?.focus();
+    });
+  }
+
+  function validate() {
+    const found: Partial<Record<Field, string>> = {};
+    const question = title.trim();
+    if (!question) found.title = "Shkruaj pyetjen e votimit.";
+    else if (question.length > 180) found.title = "Pyetja mund të ketë më së shumti 180 shenja.";
+    const filled = options.map((option) => option.trim());
+    const normalized = filled.map(normalizeOption);
+    if (filled.some((option) => !option))
+      found.options = "Plotëso çdo alternativë ose hiqe atë që nuk të duhet.";
+    else if (filled.length < 2) found.options = "Votimi kërkon së paku dy alternativa.";
+    else if (new Set(normalized).size !== normalized.length)
+      found.options = "Dy alternativa kanë të njëjtin tekst. Ndrysho njërën prej tyre.";
+    else if (normalized.includes(normalizeOption(ABSTAIN)))
+      found.options = "Mos e shto «Abstenoj»: sistemi e shton vetë si alternativë të veçantë.";
+    if (audience === "center" && !chosenCenter) found.centerId = "Zgjidh Qendrën për të cilën hapet votimi.";
+    return found;
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setFailure("");
+    const found = validate();
+    if (Object.values(found).some(Boolean)) {
+      show(found);
+      return;
+    }
+    setProblems({});
+    setConfirming(true);
+  }
+
+  async function create() {
+    const question = title.trim();
+    const result = await adminWrite<{ eligibilityCount?: number; existing?: boolean }>(
+      {
+        action: "create_poll",
+        adminRole: actorRole,
+        title: question,
+        options: [...options.map((option) => option.trim()), ABSTAIN],
+        ballotType,
+        audience,
+        ...(audience === "center" && chosenCenter ? { centerId: chosenCenter } : {}),
+        resultVisibility,
+        durationDays: Number(durationDays),
+      },
+      "Votimi nuk u hap. Provo përsëri.",
+    );
+    if (!result.ok) {
+      const field = result.field as Field | undefined;
+      if (field && FIELD_ORDER.includes(field)) {
+        // The rule concerns a field of the form: show it there, where it can be changed.
+        show({ [field]: result.error });
+        return null;
+      }
+      setFailure(result.error);
+      return result;
+    }
+    setTitle("");
+    setOptions(["", ""]);
+    onCreated(
+      `Votimi «${question}» u hap për ${formatNumber(result.data.eligibilityCount ?? 0)} anëtarë me të drejtë vote.`,
+    );
+    return null;
+  }
+
+  const listed = FIELD_ORDER.filter((field) => problems[field]).map((field) => ({
+    fieldId: field === "options" ? undefined : fieldId(field),
+    message: problems[field],
+  }));
+  const durations = ["3", "7", "14"];
+  return (
+    <section className="admin-panel poll-builder-panel">
+      <SectionHead
+        title="Votim i ri"
+        note="Rregullat vendosen para hapjes dhe nuk ndryshojnë më. Votimi hapet menjëherë pas konfirmimit."
+      />
+      <form className="admin-form" onSubmit={submit} noValidate>
+        <FormErrorSummary
+          title="Votimi nuk u hap."
+          problems={failure ? [{ message: failure }] : listed}
+          summaryRef={summary}
+        />
+        <FormField
+          label="Pyetja e ballotës"
+          required
+          id={fieldId("title")}
+          error={problems.title}
+          className="wide"
+        >
+          {(control) => (
+            <input
+              {...control}
+              value={title}
+              maxLength={180}
+              autoComplete="off"
+              placeholder="P.sh. Cilin prioritet të trajtojmë në konsultimin e radhës?"
+              onChange={(event) => {
+                setTitle(event.target.value);
+                clear("title");
+              }}
+            />
+          )}
+        </FormField>
+        <fieldset
+          className="wide poll-option-fields"
+          data-option-list={prefix}
+          aria-describedby={problems.options ? `${prefix}-options-error` : `${prefix}-options-hint`}
+        >
+          <legend>
+            Alternativat <span aria-hidden="true">*</span>
+          </legend>
+          {options.map((option, position) => (
+            <div key={position} className="poll-option-row">
+              <input
+                aria-label={`Alternativa ${option.trim() ? `«${option.trim()}»` : "e re"}`}
+                aria-invalid={problems.options && !option.trim() ? true : undefined}
+                value={option}
+                maxLength={120}
+                placeholder="Shkruaj alternativën"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setOptions((current) => current.map((item, at) => (at === position ? value : item)));
+                  clear("options");
+                }}
+              />
+              {options.length > 2 && (
                 <button
                   type="button"
-                  aria-expanded={managed === poll.id}
-                  onClick={() => setManaged((current) => (current === poll.id ? "" : poll.id))}
+                  className="admin-button quiet"
+                  onClick={() => setOptions((current) => current.filter((_, at) => at !== position))}
                 >
-                  {managed === poll.id ? "Mbyll detajet ↑" : "Shiko rregullat dhe rezultatet →"}
+                  Hiq<span className="sr-only"> alternativën {option.trim()}</span>
                 </button>
-                {canRelease && (
-                  <button type="button" disabled={Boolean(busyAction)} onClick={() => release(poll.id)}>
-                    {releaseBusy ? "Duke liruar…" : "Liro rezultatet →"}
-                  </button>
-                )}
-                {actorRole === "auditor" &&
-                  closed &&
-                  requiresAudit &&
-                  !released &&
-                  poll.created_by_current_user === 1 && (
-                    <p className="submodule-state">
-                      Kërkohet një auditor tjetër: krijuesi nuk mund t’i lirojë rezultatet e veta.
-                    </p>
-                  )}
-                {managed === poll.id && (
-                  <div className="poll-result-detail">
-                    <p>
-                      <strong>Audienca:</strong> {audienceLabel(rule)}. Snapshot-i i kualifikimit nuk ndryshon
-                      pas hapjes.
-                    </p>
-                    <p>
-                      <strong>Rregulli:</strong>{" "}
-                      {poll.ballot_type === "secret" ? "Ballotë sekrete" : "Ballotë e identifikuar"};{" "}
-                      {requiresAudit ? "publikim vetëm pas auditimit" : "publikim pas mbylljes"}.
-                    </p>
-                    {pollOptions
-                      .filter((option) => option.poll_id === poll.id)
-                      .map((option) => {
-                        const count = pollVotes.find(
-                          (vote) => vote.poll_id === poll.id && vote.option_id === option.id,
-                        )?.vote_count;
-                        return (
-                          <div key={option.id}>
-                            <span>{option.label}</span>
-                            <strong>
-                              {countsVisible ? Number(count ?? 0).toLocaleString("sq-AL") : "—"}
-                            </strong>
-                          </div>
-                        );
-                      })}
-                    <small aria-live="polite">{resultState}</small>
-                  </div>
-                )}
-              </article>
-            );
-          })
-        )}
-        <div className="poll-integrity">
-          <strong>Integriteti i votimit</strong>
-          <p>Pjesëmarrja dhe fatura e anëtarit nuk ndajnë identifikues me alternativën e ballotës sekrete.</p>
+              )}
+            </div>
+          ))}
+          <div className="poll-option-foot">
+            <button
+              type="button"
+              className="admin-button"
+              disabled={options.length >= MAXIMUM_OPTIONS}
+              onClick={() => setOptions((current) => [...current, ""])}
+            >
+              Shto alternativë
+            </button>
+            <p id={`${prefix}-options-hint`} className="form-field-hint">
+              «{ABSTAIN}» shtohet vetë si alternativë e veçantë. Deri në {MAXIMUM_OPTIONS} alternativa të
+              tjera.
+            </p>
+          </div>
+          {problems.options && (
+            <p className="form-field-error" id={`${prefix}-options-error`}>
+              {problems.options}
+            </p>
+          )}
+        </fieldset>
+        <FormField label="Audienca" required id={fieldId("audience")} error={problems.audience}>
+          {(control) => (
+            <select
+              {...control}
+              value={audience}
+              onChange={(event) => {
+                setAudience(event.target.value);
+                clear("audience");
+                clear("centerId");
+                clear("ballotType");
+              }}
+            >
+              <option value="center">
+                {centers.length > 1 ? "Anëtarët aktivë të një Qendre" : "Anëtarët aktivë të Qendrës së rolit"}
+              </option>
+              {(national || !access) && (
+                <option value="all_active">Të gjithë anëtarët aktivë, nivel kombëtar</option>
+              )}
+            </select>
+          )}
+        </FormField>
+        {audience === "center" &&
+          (centers.length > 1 ? (
+            <FormField label="Qendra" required id={fieldId("centerId")} error={problems.centerId}>
+              {(control) => (
+                <select
+                  {...control}
+                  value={centerId}
+                  onChange={(event) => {
+                    setCenterId(event.target.value);
+                    clear("centerId");
+                    clear("ballotType");
+                  }}
+                >
+                  <option value="">Zgjidh Qendrën</option>
+                  {centers.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name} · {formatNumber(Number(unit.member_count) || 0)} anëtarë aktivë
+                    </option>
+                  ))}
+                </select>
+              )}
+            </FormField>
+          ) : (
+            <div className="form-field">
+              <span className="form-field-label">Qendra</span>
+              <p className="poll-fixed-center" id={fieldId("centerId")}>
+                {centers[0]
+                  ? unitName(centers[0].id, centers[0].name)
+                  : "Asnjë Qendër e caktuar për këtë rol"}
+              </p>
+              {problems.centerId && <p className="form-field-error">{problems.centerId}</p>}
+            </div>
+          ))}
+        <FormField
+          label="Lloji i ballotës"
+          required
+          id={fieldId("ballotType")}
+          error={problems.ballotType}
+          hint={
+            ballotType === "secret"
+              ? `Zgjedhja ndahet nga votuesi. Kërkon së paku ${SECRET_BALLOT_MINIMUM_ELECTORATE} anëtarë me të drejtë vote.`
+              : "Vota ruan lidhjen me votuesin; përdore vetëm kur rregullorja e kërkon."
+          }
+        >
+          {(control) => (
+            <select
+              {...control}
+              value={ballotType}
+              onChange={(event) => {
+                setBallotType(event.target.value);
+                clear("ballotType");
+              }}
+            >
+              <option value="secret">Sekrete</option>
+              <option value="identified">E identifikuar</option>
+            </select>
+          )}
+        </FormField>
+        <FormField
+          label="Rezultatet"
+          required
+          id={fieldId("resultVisibility")}
+          error={problems.resultVisibility}
+          hint={
+            resultVisibility === "after_audit"
+              ? "Pas mbylljes, një auditor tjetër i liron rezultatet."
+              : "Anëtarët i shohin rezultatet sapo votimi mbyllet."
+          }
+        >
+          {(control) => (
+            <select
+              {...control}
+              value={resultVisibility}
+              onChange={(event) => setResultVisibility(event.target.value)}
+            >
+              <option value="after_close">Pas mbylljes</option>
+              <option value="after_audit">Pas miratimit të auditit</option>
+            </select>
+          )}
+        </FormField>
+        <FormField label="Kohëzgjatja" required id={fieldId("durationDays")} error={problems.durationDays}>
+          {(control) => (
+            <select
+              {...control}
+              value={durationDays}
+              onChange={(event) => setDurationDays(event.target.value)}
+            >
+              {durations.map((days) => (
+                <option key={days} value={days}>
+                  {days} ditë
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
+        <div className="admin-form-actions">
+          <p className="compose-reach">
+            {audienceSize !== undefined
+              ? `Rreth ${formatNumber(Number(audienceSize) || 0)} anëtarë aktivë në audiencë; lista e saktë ngrihet në çastin e hapjes.`
+              : "Lista e votuesve ngrihet në çastin e hapjes dhe nuk ndryshon më pas."}
+          </p>
+          <button type="submit" className="admin-button primary">
+            Hap votimin
+          </button>
         </div>
-      </aside>
-    </div>
+      </form>
+      {confirming && (
+        <ConfirmDialog
+          title="Hap votimin"
+          subtitle={title.trim()}
+          confirmLabel="Hap votimin tani"
+          busyLabel="Duke hapur…"
+          onClose={() => setConfirming(false)}
+          onConfirm={create}
+        >
+          <RecordFacts
+            facts={[
+              [
+                "Audienca",
+                audience === "all_active"
+                  ? "Të gjithë anëtarët aktivë, nivel kombëtar"
+                  : `Anëtarët aktivë · ${chosenCenterRow?.name ?? unitName(chosenCenter, "Qendra e rolit")}`,
+              ],
+              ["Ballota", ballotLabel(ballotType)],
+              ["Rezultatet", resultRuleLabel(resultVisibility)],
+              ["Kohëzgjatja", `${durationDays} ditë`],
+              ["Alternativat", [...options.map((option) => option.trim()), ABSTAIN].join(" · ")],
+            ]}
+          />
+          <p className="muted">
+            Pas hapjes rregullat dhe lista e votuesve nuk ndryshojnë. Votimi mbyllet vetë në fund të afatit.
+          </p>
+        </ConfirmDialog>
+      )}
+    </section>
   );
 }

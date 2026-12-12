@@ -1,0 +1,543 @@
+"use client";
+
+import { FormEvent, useId, useRef, useState } from "react";
+import { localToday } from "@/lib/birth-date";
+import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { FormErrorSummary, FormField } from "../components/FormField";
+import { AdminDialog, ConfirmDialog } from "./AdminDialog";
+import { eventState, kosovoTimestamp, relativeDay, unitName, visibilityLabel } from "./adminText";
+import type { AdminAction, AdminEvent, OrganizationUnitRow } from "./adminTypes";
+import {
+  AdminTable,
+  FilterChips,
+  Notice,
+  RecordFacts,
+  RecordName,
+  SectionHead,
+  StatePill,
+  useNow,
+  type Column,
+} from "./AdminUi";
+
+const DAY = 86_400_000;
+/** The server accepts events up to two years ahead. */
+const LATEST = 2 * 366 * DAY;
+
+type Draft = {
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+  visibility: string;
+  targetUnitId: string;
+  capacity: string;
+  description: string;
+};
+type Field = keyof Draft;
+const FIELD_ORDER: Field[] = [
+  "title",
+  "date",
+  "time",
+  "location",
+  "targetUnitId",
+  "visibility",
+  "capacity",
+  "description",
+];
+/** The name the server gives a field, mapped to the input that shows it. */
+const SERVER_FIELDS: Record<string, Field> = {
+  title: "title",
+  eventDate: "date",
+  location: "location",
+  visibility: "visibility",
+  targetUnitId: "targetUnitId",
+  capacity: "capacity",
+  description: "description",
+};
+
+function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent): Draft {
+  const fallbackUnit =
+    units.find((unit) => unit.unit_type === "national")?.id ??
+    units.find((unit) => unit.unit_type === "center")?.id ??
+    units[0]?.id ??
+    "national";
+  return {
+    title: from?.title ?? "",
+    // A week ahead of today in Kosovo: the server refuses a moment that has passed.
+    date: localToday(new Date(Date.now() + 7 * DAY)),
+    time: from ? formatTime(from.event_date) : "18:00",
+    location: from?.location ?? "",
+    visibility: from && from.visibility !== "private" ? from.visibility : "members",
+    targetUnitId:
+      from && units.some((unit) => unit.id === from.target_unit_id) ? from.target_unit_id : fallbackUnit,
+    capacity: String(from?.capacity ?? 100),
+    description: from?.description ?? "",
+  };
+}
+
+function validate(draft: Draft, now: number) {
+  const problems: Partial<Record<Field, string>> = {};
+  const title = draft.title.trim();
+  if (!title) problems.title = "Shkruaj titullin e ngjarjes.";
+  else if (title.length > 160) problems.title = "Titulli mund të ketë më së shumti 160 shenja.";
+  const moment = kosovoTimestamp(draft.date, draft.time);
+  if (!draft.date) problems.date = "Zgjidh datën e ngjarjes.";
+  else if (!draft.time) problems.time = "Zgjidh orën e fillimit.";
+  else if (moment === null) problems.date = "Data ose ora nuk është e vlefshme.";
+  else if (moment <= now) problems.date = "Zgjidh një datë dhe orë që nuk ka kaluar.";
+  else if (moment > now + LATEST) problems.date = "Data mund të jetë më së shumti dy vjet nga sot.";
+  const location = draft.location.trim();
+  if (!location) problems.location = "Shkruaj vendin ku mbahet ngjarja.";
+  else if (location.length > 120) problems.location = "Vendi mund të ketë më së shumti 120 shenja.";
+  if (!/^\d+$/.test(draft.capacity.trim()))
+    problems.capacity = "Shkruaj kapacitetin si numër të plotë, për shembull 100.";
+  else {
+    const capacity = Number(draft.capacity.trim());
+    if (capacity < 1 || capacity > 10000)
+      problems.capacity = "Kapaciteti duhet të jetë nga 1 deri në 10.000 vende.";
+  }
+  if (draft.description.trim().length > 500)
+    problems.description = "Përshkrimi mund të ketë më së shumti 500 shenja.";
+  return { problems, moment };
+}
+
+export function AdminEvents({
+  items,
+  units,
+  canAct,
+  action,
+}: {
+  items: AdminEvent[];
+  units: OrganizationUnitRow[];
+  canAct: boolean;
+  action: AdminAction;
+}) {
+  const now = useNow();
+  const upcoming = items.filter((row) => row.event_date >= now);
+  const [filter, setFilter] = useState("upcoming");
+  const [opened, setOpened] = useState("");
+  const [form, setForm] = useState<{ from?: AdminEvent } | null>(null);
+  const [publishing, setPublishing] = useState<AdminEvent | null>(null);
+
+  const rows =
+    filter === "upcoming"
+      ? upcoming
+      : filter === "draft"
+        ? upcoming.filter((row) => row.status === "draft")
+        : filter === "past"
+          ? items.filter((row) => row.event_date < now).reverse()
+          : items;
+  const publishable = (row: AdminEvent) =>
+    canAct && row.status === "draft" && row.visibility !== "private" && row.event_date > now;
+
+  const columns: Column<AdminEvent>[] = [
+    {
+      id: "event",
+      header: "Ngjarja",
+      primary: true,
+      width: "minmax(220px, 2fr)",
+      cell: (row) => <RecordName name={row.title} note={row.location || "Pa vend të shënuar"} />,
+    },
+    {
+      id: "date",
+      header: "Data",
+      width: "minmax(150px, 1fr)",
+      cell: (row) => (
+        <span>
+          {formatDate(row.event_date, "short")}, {formatTime(row.event_date)}
+          <small>{relativeDay(row.event_date, now)}</small>
+        </span>
+      ),
+    },
+    {
+      id: "audience",
+      header: "Audienca",
+      cell: (row) => (
+        <span>
+          {unitName(row.target_unit_id || "national", "Niveli kombëtar")}
+          <small>{visibilityLabel(row.visibility)}</small>
+        </span>
+      ),
+    },
+    {
+      id: "capacity",
+      header: "Vende",
+      align: "end",
+      minor: true,
+      width: "90px",
+      cell: (row) => formatNumber(row.capacity),
+    },
+    {
+      id: "status",
+      header: "Statusi",
+      width: "minmax(120px, 0.7fr)",
+      cell: (row) =>
+        row.status === "draft" && row.event_date < now ? (
+          <StatePill state={{ label: "Draft i skaduar", tone: "neutral" }} />
+        ) : (
+          <StatePill state={eventState(row.status)} />
+        ),
+    },
+    {
+      id: "actions",
+      header: "Veprimet",
+      actions: true,
+      cell: (row) => (
+        <>
+          {publishable(row) && (
+            <button type="button" className="admin-button primary" onClick={() => setPublishing(row)}>
+              Publiko<span className="sr-only"> {row.title}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="admin-button"
+            aria-expanded={opened === row.id}
+            onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
+          >
+            {opened === row.id ? "Mbyll" : "Hap"}
+            <span className="sr-only"> {row.title}</span>
+          </button>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <div className="events-view">
+      <SectionHead
+        title="Ngjarjet e organizatës"
+        note="Një ngjarje krijohet si draft dhe del te anëtarët vetëm pasi publikohet. Anëtari sheh vetëm ngjarjet e njësisë së tij."
+      >
+        {canAct && (
+          <button type="button" className="admin-button primary" onClick={() => setForm({})}>
+            Ngjarje e re
+          </button>
+        )}
+      </SectionHead>
+      {!canAct && <Notice>Pamje vetëm për lexim: ngjarjet i krijon dhe i publikon roli Koordinim.</Notice>}
+      <FilterChips
+        label="Cilat ngjarje shfaqen"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { id: "upcoming", label: "Të ardhshme", count: upcoming.length },
+          {
+            id: "draft",
+            label: "Drafte për publikim",
+            count: upcoming.filter((row) => row.status === "draft").length,
+          },
+          { id: "past", label: "Të kaluara", count: items.length - upcoming.length },
+          { id: "all", label: "Të gjitha", count: items.length },
+        ]}
+      />
+      <AdminTable
+        caption="Ngjarjet"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        detail={(row) =>
+          opened === row.id ? (
+            <>
+              {row.description ? <p className="detail-text">{row.description}</p> : null}
+              <RecordFacts
+                facts={[
+                  ["Data dhe ora", formatDateTime(row.event_date, "weekday")],
+                  ["Vendi", row.location || "Pa vend të shënuar"],
+                  ["Njësia", unitName(row.target_unit_id || "national", "Niveli kombëtar")],
+                  ["Dukshmëria", visibilityLabel(row.visibility)],
+                  ["Vende", formatNumber(row.capacity)],
+                  ["Statusi", eventState(row.status).label],
+                ]}
+              />
+              {canAct && (
+                <div className="detail-actions">
+                  <button type="button" className="admin-button" onClick={() => setForm({ from: row })}>
+                    Krijo një draft të ri nga kjo ngjarje
+                  </button>
+                  {row.visibility === "private" ? (
+                    <p>Ngjarjet me ftesë nuk publikohen derisa të ketë modul ftesash.</p>
+                  ) : row.status === "draft" && row.event_date <= now ? (
+                    <p>Data e këtij drafti ka kaluar; krijo një draft të ri me datë të ardhshme.</p>
+                  ) : row.status === "published" ? (
+                    <p>Një ngjarje e publikuar nuk ndryshohet; për ndryshime krijo një draft të ri.</p>
+                  ) : null}
+                </div>
+              )}
+            </>
+          ) : null
+        }
+        empty={
+          <>
+            <strong>
+              {filter === "past"
+                ? "Asnjë ngjarje e kaluar."
+                : filter === "draft"
+                  ? "Asnjë draft nuk pret publikimin."
+                  : "Asnjë ngjarje e ardhshme."}
+            </strong>
+            <p>
+              {canAct
+                ? "Krijo një ngjarje të re; ajo ruhet si draft derisa ta publikosh."
+                : "Ngjarjet e krijuara nga koordinatorët shfaqen këtu."}
+            </p>
+            {canAct && (
+              <button type="button" className="admin-button" onClick={() => setForm({})}>
+                Ngjarje e re
+              </button>
+            )}
+          </>
+        }
+      />
+      {form && <EventForm units={units} from={form.from} action={action} onClose={() => setForm(null)} />}
+      {publishing && (
+        <ConfirmDialog
+          title="Publiko ngjarjen"
+          subtitle={`${publishing.title} · ${formatDateTime(publishing.event_date)}`}
+          confirmLabel="Publiko ngjarjen"
+          busyLabel="Duke publikuar…"
+          onClose={() => setPublishing(null)}
+          onConfirm={async () => {
+            const row = publishing;
+            const result = await action<{ existing?: boolean }>(
+              `event-${row.id}`,
+              { action: "publish_event", eventId: row.id },
+              (data) =>
+                data.existing
+                  ? `«${row.title}» ishte publikuar tashmë.`
+                  : `«${row.title}» u publikua dhe tani shfaqet te ${unitName(row.target_unit_id || "national", "audienca")}.`,
+              { quietFailure: true },
+            );
+            return result.ok ? null : result;
+          }}
+        >
+          <p>
+            Ngjarja shfaqet menjëherë te {visibilityLabel(publishing.visibility).toLowerCase()} e{" "}
+            {unitName(publishing.target_unit_id || "national", "njësisë")}. Pas publikimit nuk mund të kthehet
+            në draft nga konsola.
+          </p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+function EventForm({
+  units,
+  from,
+  action,
+  onClose,
+}: {
+  units: OrganizationUnitRow[];
+  from?: AdminEvent;
+  action: AdminAction;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(() => emptyDraft(units, from));
+  const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const running = useRef(false);
+  const summary = useRef<HTMLDivElement>(null);
+  const prefix = useId();
+  const fieldId = (field: Field) => `${prefix}-${field}`;
+  const update = (field: Field) => (value: string) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    if (problems[field]) setProblems((current) => ({ ...current, [field]: undefined }));
+  };
+
+  function show(found: Partial<Record<Field, string>>) {
+    setProblems(found);
+    const first = FIELD_ORDER.find((field) => found[field]);
+    window.requestAnimationFrame(() => {
+      if (first) document.getElementById(fieldId(first))?.focus();
+      else summary.current?.focus();
+    });
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (running.current) return;
+    setFailure("");
+    const { problems: found, moment } = validate(draft, Date.now());
+    if (Object.values(found).some(Boolean) || moment === null) {
+      show(found);
+      return;
+    }
+    running.current = true;
+    setBusy(true);
+    const result = await action(
+      "event-create",
+      {
+        action: "create_event",
+        title: draft.title.trim(),
+        eventDate: moment,
+        visibility: draft.visibility,
+        capacity: Number(draft.capacity.trim()),
+        description: draft.description.trim(),
+        location: draft.location.trim(),
+        targetUnitId: draft.targetUnitId,
+      },
+      `Drafti «${draft.title.trim()}» u ruajt. Publikoje kur të jetë gati.`,
+      { quietFailure: true },
+    );
+    running.current = false;
+    setBusy(false);
+    if (result.ok) {
+      onClose();
+      return;
+    }
+    const field = result.field ? SERVER_FIELDS[result.field] : undefined;
+    if (field) show({ [field]: result.error });
+    else {
+      setFailure(result.error);
+      window.requestAnimationFrame(() => summary.current?.focus());
+    }
+  }
+
+  const listed = FIELD_ORDER.filter((field) => problems[field]).map((field) => ({
+    fieldId: fieldId(field),
+    message: problems[field],
+  }));
+  return (
+    <AdminDialog
+      title={from ? "Draft i ri nga një ngjarje ekzistuese" : "Ngjarje e re"}
+      subtitle="Ruhet si draft. Anëtarët e shohin vetëm pasi ta publikosh."
+      wide
+      busy={busy}
+      onClose={onClose}
+      onSubmit={submit}
+      actions={
+        <>
+          <button type="button" className="admin-button" onClick={onClose} disabled={busy}>
+            Anulo
+          </button>
+          <button type="submit" className="admin-button primary" disabled={busy}>
+            {busy ? "Duke ruajtur…" : "Ruaj draftin"}
+          </button>
+        </>
+      }
+    >
+      <div className="admin-form">
+        <FormErrorSummary
+          title="Drafti nuk u ruajt."
+          problems={failure ? [{ message: failure }] : listed}
+          summaryRef={summary}
+        />
+        <FormField label="Titulli" required id={fieldId("title")} error={problems.title} className="wide">
+          {(control) => (
+            <input
+              {...control}
+              value={draft.title}
+              maxLength={160}
+              autoComplete="off"
+              placeholder="P.sh. Takimi i anëtarëve të Qendrës"
+              onChange={(event) => update("title")(event.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField label="Data" required id={fieldId("date")} error={problems.date} hint="Ora e Kosovës.">
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={draft.date}
+              min={localToday()}
+              onChange={(event) => update("date")(event.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField label="Ora e fillimit" required id={fieldId("time")} error={problems.time}>
+          {(control) => (
+            <input
+              {...control}
+              type="time"
+              step={900}
+              value={draft.time}
+              onChange={(event) => update("time")(event.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField label="Vendi" required id={fieldId("location")} error={problems.location}>
+          {(control) => (
+            <input
+              {...control}
+              value={draft.location}
+              maxLength={120}
+              placeholder="P.sh. Salla e Qendrës, Prishtinë"
+              onChange={(event) => update("location")(event.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField
+          label="Njësia organizative"
+          required
+          id={fieldId("targetUnitId")}
+          error={problems.targetUnitId}
+          hint="Ngjarja shfaqet te anëtarët e kësaj njësie."
+        >
+          {(control) => (
+            <select
+              {...control}
+              value={draft.targetUnitId}
+              onChange={(event) => update("targetUnitId")(event.target.value)}
+            >
+              {units.map((unit) => (
+                <option value={unit.id} key={unit.id}>
+                  {unit.unit_type === "point" ? `Pika ${unit.name}` : unit.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
+        <FormField label="Kush e sheh" required id={fieldId("visibility")} error={problems.visibility}>
+          {(control) => (
+            <select
+              {...control}
+              value={draft.visibility}
+              onChange={(event) => update("visibility")(event.target.value)}
+            >
+              <option value="members">Vetëm anëtarët e njësisë</option>
+              <option value="public">Publike, edhe në faqen publike</option>
+            </select>
+          )}
+        </FormField>
+        <FormField
+          label="Vende"
+          required
+          id={fieldId("capacity")}
+          error={problems.capacity}
+          hint="Nga 1 deri në 10.000."
+        >
+          {(control) => (
+            <input
+              {...control}
+              inputMode="numeric"
+              value={draft.capacity}
+              maxLength={5}
+              onChange={(event) => update("capacity")(event.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField
+          label="Përshkrimi"
+          optional
+          id={fieldId("description")}
+          error={problems.description}
+          className="wide"
+          hint={<span className="admin-counter">{draft.description.trim().length} nga 500 shenja</span>}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              rows={4}
+              value={draft.description}
+              maxLength={500}
+              onChange={(event) => update("description")(event.target.value)}
+            />
+          )}
+        </FormField>
+      </div>
+    </AdminDialog>
+  );
+}

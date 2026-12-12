@@ -32,7 +32,11 @@ test("fictional runtime creates optimized indexes and durable 400K planning reco
 });
 
 test("admin reads are scoped, bounded, and keyset paginated", async () => {
-  const [api, admin] = await Promise.all([read("app/api/demo/route.ts"), read("app/admin/AdminClient.tsx")]);
+  const [api, admin, adminUi] = await Promise.all([
+    read("app/api/demo/route.ts"),
+    read("app/admin/AdminClient.tsx"),
+    read("app/admin/AdminUi.tsx"),
+  ]);
   for (const scope of ["activation", "voting", "cms", "admin", "member"])
     assert.match(api, new RegExp(`scope === ["']${scope}["']|scope !== ["']${scope}["']`));
   assert.match(api, /ORDER BY a\.submitted_at DESC, a\.id DESC LIMIT \?/);
@@ -41,7 +45,7 @@ test("admin reads are scoped, bounded, and keyset paginated", async () => {
   assert.match(api, /ORDER BY m\.updated_at DESC, m\.id DESC LIMIT \?/);
   assert.match(api, /memberCursor/);
   assert.match(admin, /scope: "admin"/);
-  assert.match(admin, /maksimumi.*për faqe/);
+  assert.match(adminUi, /maksimumi.*për faqe/);
 });
 
 test("400K is presented as a capacity assumption, never a verified population claim", async () => {

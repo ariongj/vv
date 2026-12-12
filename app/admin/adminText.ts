@@ -310,9 +310,9 @@ const AUDIT_FIELDS: Record<string, [label: string, read: (value: unknown) => str
 function anyState(code: string) {
   return (
     APPLICATION_STATES[code]?.label ??
-    [privacyState, activationState, eventState, suggestionState].map((read) => read(code).label).find(
-      (label) => label !== UNKNOWN.label,
-    ) ??
+    [privacyState, activationState, eventState, suggestionState]
+      .map((read) => read(code).label)
+      .find((label) => label !== UNKNOWN.label) ??
     UNKNOWN.label
   );
 }
