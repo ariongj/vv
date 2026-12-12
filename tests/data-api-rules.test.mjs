@@ -62,7 +62,14 @@ test("phone numbers are checked, and SMS or phone contact needs one", () => {
 });
 
 test("each identifier mistake has its own message", () => {
-  for (const value of ["", "TEST-ABCD", "test-qa2026", "VV-QA-1234", "TEST-ABCDEFGHIJKLMNOPQRST"])
+  for (const value of [
+    "",
+    "TEST-ABCD",
+    "test-qa2026",
+    "VV-QA-1234",
+    "VV-DEMO-1234",
+    "TEST-ABCDEFGHIJKLMNOPQRST",
+  ])
     assert.equal(rules.testIdentifierError(value), null, value);
   assert.match(rules.testIdentifierError("ABC-12345"), /duhet të fillojë me TEST- ose VV-QA-/);
   // A value that has the prefix must never be told to add the prefix.
@@ -86,6 +93,9 @@ test("names need letters and stay within the stored length", () => {
 
 test("activation inputs are normalised and explained per field", () => {
   assert.equal(rules.normalizeMemberNumber(" vv-qa-02481 "), "VV-QA-02481");
+  // The retired prefix leads to the record that was renamed with it.
+  assert.equal(rules.normalizeMemberNumber("vv-demo-02481"), "VV-QA-02481");
+  assert.equal(rules.memberNumberError(rules.normalizeMemberNumber("VV-DEMO-02481")), null);
   assert.equal(rules.normalizeMemberNumber(42), "");
   assert.equal(rules.memberNumberError("VV-QA-02481"), null);
   assert.equal(rules.memberNumberError("VV-QA-M-7K3M9XQ2"), null);

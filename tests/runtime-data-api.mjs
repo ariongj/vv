@@ -283,6 +283,12 @@ export async function runDataApiChecks(base) {
     reference: claim.reference,
   });
   await expect(
+    post(winner, activation(` ${registry[0].replace("VV-QA-", "vv-demo-")} `, registry[1].toUpperCase())),
+    200,
+    "same claim written with the retired prefix, other letter case and stray spaces",
+    { existing: true, reference: claim.reference },
+  );
+  await expect(
     post(winner, activation("VV-QA-01730", "besnik.rexha@demo.example.com")),
     409,
     "second number for one account",

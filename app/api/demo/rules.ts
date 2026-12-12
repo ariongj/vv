@@ -55,7 +55,8 @@ export function channelPhoneError(channels: readonly string[], phone: string): s
 /** Test identifier of the application: a known prefix, then a short code. Optional. */
 export function testIdentifierError(value: string): string | null {
   if (!value) return null;
-  const match = /^(TEST|VV-QA)-([\s\S]*)$/i.exec(value);
+  // VV-DEMO- is the retired spelling of VV-QA-; codes written with it stay valid.
+  const match = /^(TEST|VV-QA|VV-DEMO)-([\s\S]*)$/i.exec(value);
   if (!match)
     return `Identifikuesi i testimit duhet të fillojë me TEST- ose VV-QA-, për shembull ${IDENTIFIER_EXAMPLE}.`;
   const code = match[2];
@@ -100,9 +101,18 @@ export function contributionCents(value: unknown): number | null {
   return Math.abs(amount * 100 - cents) < 1e-6 ? cents : null;
 }
 
-/** Member numbers are compared without regard to letter case or stray spaces. */
+/**
+ * Member numbers are compared without regard to letter case or stray spaces.
+ * Numbers issued as VV-DEMO-… were renamed to VV-QA-… in the registry, so a
+ * member who still holds the old spelling reaches the same record.
+ */
 export function normalizeMemberNumber(value: unknown) {
-  return typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() : "";
+  return typeof value === "string"
+    ? value
+        .replace(/\s+/g, "")
+        .toUpperCase()
+        .replace(/^VV-DEMO-/, "VV-QA-")
+    : "";
 }
 
 export function memberNumberError(value: string): string | null {
