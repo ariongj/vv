@@ -149,3 +149,50 @@ test("new references are short, readable and collision-checked", () => {
   ])
     assert.match(api, new RegExp(`uniqueReference\\("${prefix}", "${table}"`));
 });
+
+test("a log entry depends on the record as it was read, never on the clock", () => {
+  const api = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const handler = (action) => {
+    const start = api.indexOf(`if (body.action === "${action}")`);
+    assert.ok(start > 0, action);
+    const next = api.indexOf("if (body.action ===", start + 1);
+    return api.slice(start, next === -1 ? undefined : next);
+  };
+  // Two requests can read the same record and carry the same millisecond. A
+  // condition that compares a timestamp then lets the request that changed
+  // nothing write its entry too, so no condition may rest on one.
+  assert.doesNotMatch(api, /EXISTS \(SELECT 1 FROM demo_\w+ WHERE[^)]*updated_at = \?/);
+  // The conditional entry is written before the record changes, under the
+  // condition of the change itself: inside one transaction both see the same
+  // record, so both happen or neither does.
+  for (const [action, entry, condition, change] of [
+    [
+      "publish_content",
+      "'cms.content_published'",
+      "WHERE id = ? AND version = ? AND status != 'published')",
+      "UPDATE demo_content_items SET status = 'published', updated_at = ? WHERE id = ? AND version = ? AND status != 'published'",
+    ],
+    [
+      "update_privacy_request",
+      "'privacy.request_updated'",
+      "WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = ?)",
+      "UPDATE demo_privacy_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
+    ],
+    [
+      "create_content_version",
+      "INSERT INTO demo_content_versions",
+      "WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ?)",
+      "version = ?, updated_at = ? WHERE id = ? AND version = ?",
+    ],
+  ]) {
+    const source = handler(action);
+    const written = source.indexOf(entry),
+      guarded = source.indexOf(condition),
+      changed = source.indexOf(change);
+    assert.ok(
+      written > 0 && guarded > 0 && changed > 0,
+      `${action}: entry, condition and change are present`,
+    );
+    assert.ok(written < changed, `${action}: the entry is written before the record changes`);
+  }
+});

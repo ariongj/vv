@@ -2861,17 +2861,15 @@ async function performAction(request: Request) {
     const version = current.version + 1;
     // The item moves to the next version only from the version that was read,
     // so two editors saving together cannot both become that next version.
-    const [moved] = await db.batch([
-      db
-        .prepare(
-          "UPDATE demo_content_items SET title = ?, language = ?, surface = ?, body = ?, status = 'draft', version = ?, updated_at = ? WHERE id = ? AND version = ?",
-        )
-        .bind(title, language, surface, contentBody, version, now, contentId, current.version),
+    // The version row is written first, under the same condition as the move:
+    // inside one transaction both see the item as it was, so either both
+    // happen or neither does. A timestamp would not tell two requests apart.
+    const [, moved] = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_content_versions (id, content_id, version, title, language, surface, body, target_unit_id, status, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?
-        WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND updated_at = ?)`,
+        WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ?)`,
         )
         .bind(
           safeId("content-version"),
@@ -2884,9 +2882,13 @@ async function performAction(request: Request) {
           current.target_unit_id,
           now,
           contentId,
-          version,
-          now,
+          current.version,
         ),
+      db
+        .prepare(
+          "UPDATE demo_content_items SET title = ?, language = ?, surface = ?, body = ?, status = 'draft', version = ?, updated_at = ? WHERE id = ? AND version = ?",
+        )
+        .bind(title, language, surface, contentBody, version, now, contentId, current.version),
     ]);
     if (!moved.meta.changes) return staleEdit();
     await recordAudit("cms.version_created", "content_item", contentId, {
@@ -2932,24 +2934,18 @@ async function performAction(request: Request) {
         { headers: responseHeaders },
       );
     // Exactly the version that was read becomes public: if a newer version was
-    // saved in the meantime nothing is published.
-    const [published] = await db.batch([
-      db
-        .prepare(
-          "UPDATE demo_content_items SET status = 'published', updated_at = ? WHERE id = ? AND version = ? AND status != 'published'",
-        )
-        .bind(now, contentId, current.version),
-      db
-        .prepare(
-          `UPDATE demo_content_versions SET status = 'published' WHERE content_id = ? AND version = ?
-          AND EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND status = 'published' AND updated_at = ?)`,
-        )
-        .bind(contentId, current.version, contentId, current.version, now),
+    // saved in the meantime nothing is published. The log entry and the
+    // version row come first and carry the same condition as the change of
+    // the item itself. Inside one transaction all three see the item as it
+    // was, so a request that publishes nothing also logs nothing, even when
+    // another request published in the same millisecond.
+    const unpublished =
+      "EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND status != 'published')";
+    const [, , published] = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-        SELECT ?, ?, 'cms.content_published', 'content_item', ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ? AND status = 'published' AND updated_at = ?)`,
+        SELECT ?, ?, 'cms.content_published', 'content_item', ?, ?, ? WHERE ${unpublished}`,
         )
         .bind(
           safeId("audit"),
@@ -2959,8 +2955,17 @@ async function performAction(request: Request) {
           now,
           contentId,
           current.version,
-          now,
         ),
+      db
+        .prepare(
+          `UPDATE demo_content_versions SET status = 'published' WHERE content_id = ? AND version = ? AND ${unpublished}`,
+        )
+        .bind(contentId, current.version, contentId, current.version),
+      db
+        .prepare(
+          "UPDATE demo_content_items SET status = 'published', updated_at = ? WHERE id = ? AND version = ? AND status != 'published'",
+        )
+        .bind(now, contentId, current.version),
     ]);
     if (!published.meta.changes) {
       const latest = await db
@@ -3343,16 +3348,16 @@ async function performAction(request: Request) {
         { code: "invalid_transition" },
       );
     // The change and its log entry are written together, and only from the
-    // status that was read.
-    const [changed] = await db.batch([
-      db
-        .prepare("UPDATE demo_privacy_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
-        .bind(status, now, requestId, current.status),
+    // status that was read. The log entry comes first and carries the same
+    // condition as the change: inside one transaction both see the request as
+    // it was, so a request that changes nothing logs nothing, even when
+    // another one made the same change in the same millisecond.
+    const [, changed] = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
         SELECT ?, ?, 'privacy.request_updated', 'privacy_request', ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = ? AND updated_at = ?)`,
+        WHERE EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = ?)`,
         )
         .bind(
           safeId("audit"),
@@ -3361,9 +3366,11 @@ async function performAction(request: Request) {
           JSON.stringify({ fromStatus: current.status, status, role: adminRole }),
           now,
           requestId,
-          status,
-          now,
+          current.status,
         ),
+      db
+        .prepare("UPDATE demo_privacy_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+        .bind(status, now, requestId, current.status),
     ]);
     if (!changed.meta.changes)
       return fail(409, "Kërkesa u ndryshua nga një përdorues tjetër. Rifresko të dhënat.", {
