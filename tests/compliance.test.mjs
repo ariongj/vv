@@ -1,32 +1,36 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { wizardSource } from "./support/source.mjs";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("voluntary contributions are separated from membership rights", async () => {
-  const [home, application, api] = await Promise.all([
-    read("app/page.tsx"),
-    read("app/apliko/ApplicationWizard.tsx"),
-    read("app/api/demo/route.ts"),
-  ]);
-  const combined = `${home}\n${application}`;
-  assert.match(combined, /vullnetar/i);
-  assert.match(combined, /€5/);
-  assert.match(combined, /€12/);
-  assert.match(combined, /€20/);
-  assert.match(combined, /të drejtat|drejta/i);
+  const [home, api] = await Promise.all([read("app/page.tsx"), read("app/api/demo/route.ts")]);
+  const application = wizardSource();
+  assert.match(home, /vullnetar/i);
+  assert.match(home, /€5/);
+  assert.match(home, /€12/);
+  assert.match(home, /€20/);
+  // The wizard offers the same amounts, starts from "no contribution" and
+  // says that rights do not depend on paying.
+  assert.match(application, /AMOUNT_CHOICES: AmountChoice\[\] = \["none", "5", "12", "20", "custom"\]/);
+  assert.match(application, /amount: "none"/);
+  assert.match(application, /vullnetar/i);
+  assert.match(application, /Të drejtat nuk varen nga pagesa/);
   assert.match(api, /2000/);
   assert.match(api, /anonymous|anonim/i);
 });
 
 test("communications use granular channel consent", async () => {
-  const wizard = await read("app/apliko/ApplicationWizard.tsx");
+  const wizard = wizardSource();
   const api = await read("app/api/demo/route.ts");
   assert.match(wizard, /Email/);
   assert.match(wizard, /SMS/);
   assert.match(wizard, /Telefon/);
   assert.match(wizard, /consent/i);
+  // Every outside channel starts switched off and is chosen one by one.
+  assert.match(wizard, /channels: \{ email: false, sms: false, phone: false, push: false \}/);
   assert.match(api, /optionalChannels\.includes\(channel\) \? 1 : 0/);
   assert.match(api, /\["email", "sms", "phone", "push"\]/);
 });

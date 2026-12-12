@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { compact } from "./support/source.mjs";
+import { compact, wizardSource } from "./support/source.mjs";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -58,7 +58,9 @@ test("landing enrollment starts empty and carries only QA prefill into account c
     assert.match(wizard, new RegExp(`prefill\\.${field}`));
   }
   assert.match(heroForm, /email/);
-  assert.match(wizard, /email: session\.email/);
+  // The account's email always comes from the session, never from the prefill.
+  assert.match(wizard, /applicationPayload\(form, session\.email\)/);
+  assert.doesNotMatch(wizard, /prefill\.email/);
 });
 
 test("every visible demo action is backed by the application API", async () => {
@@ -260,28 +262,49 @@ test("admin member registry and audit screen use durable database records", asyn
   assert.match(audit, /Rifresko auditin/);
 });
 
-test("enrollment is a six-part visual journey with rewarding and mobile-specific states", async () => {
-  const [wizard, desktop, mobile] = await Promise.all([
+test("enrollment is a journey of six named steps with announced progress and a phone-specific progress row", async () => {
+  const [wizard, model, styles, globals] = await Promise.all([
     read("app/apliko/ApplicationWizard.tsx"),
+    read("app/apliko/wizard-model.ts"),
     read("app/app-ui.css"),
-    read("app/mobile.css"),
+    read("app/globals.css"),
   ]);
-  for (const identity of ["Identiteti", "Qendra", "Besimi", "Lidhja", "Barazia", "Gati"]) {
-    assert.match(wizard, new RegExp(identity));
+  // One name per step, used by the list of steps, the heading and the review.
+  for (const label of ["Të dhënat", "Qendra", "Komunikimi", "Kontributi", "Deklaratat", "Rishikimi"]) {
+    assert.match(model, new RegExp(`label: "${label}"`));
   }
-  assert.match(wizard, /milestone-reward/);
+  // A completed step is said in words and announced politely, in the page and not in an overlay.
+  assert.match(model, /saved: "Të dhënat u ruajtën\."/);
   assert.match(wizard, /role="status" aria-live="polite"/);
-  assert.match(wizard, /JourneyPreview/);
-  assert.match(desktop, /Enrollment journey v23/);
-  assert.match(desktop, /journey-preview-6/);
-  assert.match(compact(desktop), /prefers-reduced-motion:reduce/);
-  assert.match(mobile, /intentional tablet and mobile composition/);
-  assert.match(mobile, /flow-progress-mobile ol/);
+  assert.doesNotMatch(compact(styles), /\.apply-kicker[^{]*\{[^}]*position:(fixed|absolute)/);
+  // The open step is marked for assistive technology; steps ahead are plain text, not disabled buttons.
+  assert.match(wizard, /aria-current="step"/);
+  assert.match(styles, /\.apply-steps li\[data-state="upcoming"\] > span/);
+  // Progress is shown by names and filled markers only: no counters, ordinals or percentages.
+  assert.doesNotMatch(
+    wizardSource(),
+    /index \+ 1|aria-valuenow|counter-(reset|increment)|Hapi \d|\d+ nga \d+/,
+  );
+  // Phones get a row of markers instead of the side list.
+  assert.match(styles, /\.apply-progress i\[data-state="current"\]/);
+  assert.match(compact(styles), /\.apply-sidebar,\.apply-header-note\{display:none;?\}/);
+  assert.match(compact(globals), /prefers-reduced-motion:reduce/);
 });
 
 test("continuing cannot submit the wizard before explicit final review", async () => {
   const wizard = await read("app/apliko/ApplicationWizard.tsx");
-  assert.match(compact(wizard), /event\.preventDefault\(\);next\(\);/);
+  const source = compact(wizard);
+  // The form's own submit event can only move on to the next step; it never sends.
+  assert.match(source, /onSubmit=\{\(event\)=>\{[^}]*event\.preventDefault\(\);next\(\);\}\}/);
+  assert.doesNotMatch(wizard, /type="submit"/);
+  // Sending is refused anywhere but on the review, right after a step appeared and while a request runs.
+  assert.match(
+    source,
+    /asyncfunctionsubmit\(\)\{if\(!isReview\|\|!settled\(\)\|\|sendingRef\.current\)return;/,
+  );
+  assert.match(source, /functionnext\(\)\{if\(!settled\(\)\|\|isReview\)return;/);
   assert.match(wizard, /Dorëzo aplikimin/);
-  assert.match(wizard, /errorRef/);
+  // Problems are listed with links to their fields and focus moves to the first one.
+  assert.match(wizard, /FormErrorSummary/);
+  assert.match(source, /document\.getElementById\(fieldId\(attempt\.field\)\)/);
 });

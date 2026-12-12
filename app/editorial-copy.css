@@ -49,11 +49,6 @@
 .landing-hero-copy .hero-lead {
   max-width: 640px;
 }
-.signal-art > p {
-  max-width: 310px;
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
 .public-footer .wordmark small {
   max-width: 240px;
   line-height: 1.5;
