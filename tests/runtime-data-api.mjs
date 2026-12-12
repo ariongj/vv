@@ -302,6 +302,20 @@ export async function runDataApiChecks(base) {
     "second number for one account",
     { code: "activation_pending" },
   );
+  // Contact details reach the coordinator, who acts on claims and applications, and never the auditor.
+  const contacts = async (adminRole) => {
+    const view = await expect(get(admin, { scope: "admin", adminRole }), 200, `${adminRole} admin read`);
+    const request = view.activationRequests?.find((row) => row.id === claim.id);
+    const filed = view.applications?.find((row) => row.reference_number === submitted.reference);
+    return { request, filed };
+  };
+  const coordinatorView = await contacts("coordinator");
+  assert.equal(coordinatorView.request?.claim_email, registry[1]);
+  assert.equal(coordinatorView.filed?.phone, "+383 44 000 000");
+  const auditorView = await contacts("auditor");
+  assert.ok(auditorView.request && auditorView.filed, "the auditor sees the same records");
+  assert.equal(auditorView.request.claim_email, null, "no claim email for the auditor");
+  assert.equal(auditorView.filed.phone, null, "no phone number for the auditor");
   const verify = () =>
     post(admin, {
       action: "review_activation",

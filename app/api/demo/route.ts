@@ -579,8 +579,12 @@ async function readData(request: Request) {
       where.push("(a.submitted_at < ? OR (a.submitted_at = ? AND a.id < ?))");
       bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
     }
+    // Contact details go only to the role that acts on applications and claims; the auditor reviews the process
+    // and gets the same rows without them.
+    const contactColumn = (column: string, name: string) =>
+      role === "coordinator" ? `${column} AS ${name}` : `NULL AS ${name}`;
     const applicationQuery = `SELECT a.id, a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
-      p.first_name, p.last_name, p.municipality, p.phone, p.personal_number_masked
+      p.first_name, p.last_name, p.municipality, ${contactColumn("p.phone", "phone")}, p.personal_number_masked
       FROM demo_membership_applications a
       LEFT JOIN demo_application_profiles p ON p.application_id = a.id
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
@@ -641,14 +645,14 @@ async function readData(request: Request) {
     const activationQuery = scopedCenters.length
       ? db
           .prepare(
-            `SELECT ar.id, ar.reference_number, ar.member_number, ar.claim_email, ar.user_id, ar.status, ar.review_reason, ar.created_at, ar.updated_at,
+            `SELECT ar.id, ar.reference_number, ar.member_number, ${contactColumn("ar.claim_email", "claim_email")}, ar.user_id, ar.status, ar.review_reason, ar.created_at, ar.updated_at,
           m.first_name, m.last_name, m.local_center_id
           FROM demo_activation_requests ar JOIN demo_members m ON m.membership_number = ar.member_number
           WHERE m.local_center_id IN (${centerPlaceholders}) ORDER BY ar.created_at DESC LIMIT 50`,
           )
           .bind(...scopedCenters)
       : db.prepare(
-          `SELECT ar.id, ar.reference_number, ar.member_number, ar.claim_email, ar.user_id, ar.status, ar.review_reason, ar.created_at, ar.updated_at,
+          `SELECT ar.id, ar.reference_number, ar.member_number, ${contactColumn("ar.claim_email", "claim_email")}, ar.user_id, ar.status, ar.review_reason, ar.created_at, ar.updated_at,
           m.first_name, m.last_name, m.local_center_id
           FROM demo_activation_requests ar JOIN demo_members m ON m.membership_number = ar.member_number
           ORDER BY ar.created_at DESC LIMIT 50`,

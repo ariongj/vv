@@ -60,6 +60,7 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 
 ### Data layer
 
+- Reads are cut to the role as well: the console's administration read sends an applicant's phone number and the email of an activation claim only to the coordinator who acts on them; the auditor gets the same records without them.
 - Every write to the data API checks the caller's role, centre scope and ownership on the server, validates its input field by field and answers a failure as JSON with an Albanian sentence; no stack trace or SQL text leaves the server.
 - A ballot in a secret poll is stored without any link to the voter. Whether a member has voted is kept separately from what was chosen, and a secret poll is refused for a group too small to hide a choice. When the results of a secret poll become visible with fewer than five ballots cast, only the number of ballots is shown, not the count by option.
 - Decisions that must not be half-applied (reviews, activations, votes, poll creation, publishing, privacy requests, contributions) are written together with their log entry in one transaction.
