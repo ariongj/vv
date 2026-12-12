@@ -1,249 +1,309 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { dateParts, formatDate, formatNumber, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
+import { errorText, MemberEvent, Rsvp, rsvpState } from "./portal-data";
+import { Chip, Note } from "./ui";
 
-type MemberEvent = {
-  id: string;
-  title: string;
-  description: string;
-  location: string;
-  event_date: number;
-  visibility: string;
-  capacity: number;
-  target_unit_id?: string | null;
-};
-const months = [
-  "janar",
-  "shkurt",
-  "mars",
-  "prill",
-  "maj",
-  "qershor",
-  "korrik",
-  "gusht",
-  "shtator",
-  "tetor",
-  "nëntor",
-  "dhjetor",
-];
-const shortMonths = ["JAN", "SHK", "MAR", "PRI", "MAJ", "QER", "KOR", "GUS", "SHT", "TET", "NËN", "DHJ"];
-const weekdays = ["E diel", "E hënë", "E martë", "E mërkurë", "E enjte", "E premte", "E shtunë"];
-const eventTime = (date: Date) =>
-  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-export type RsvpResult = { ok: boolean; message: string; status?: string };
+type Outcome = { tone: "success" | "warning" | "error"; message: string };
+type View = "upcoming" | "mine";
+
+const fold = (text: string) => text.toLocaleLowerCase("sq");
 
 export function MemberEvents({
   items,
-  eventStatus,
+  rsvps,
   onStatus,
+  onNavigate,
 }: {
   items: MemberEvent[];
-  eventStatus: Record<string, string>;
-  onStatus: (id: string, status: string) => Promise<RsvpResult>;
+  rsvps: Rsvp[];
+  /** Stores the registration and answers with the stored state; rejects with a PortalError. */
+  onStatus: (eventId: string, status: "going" | "cancelled") => Promise<string>;
+  onNavigate: (module: string) => void;
 }) {
-  const [filter, setFilter] = useState("all"),
-    [query, setQuery] = useState("");
+  const [view, setView] = useState<View>("upcoming");
+  const [query, setQuery] = useState("");
   const [pending, setPending] = useState("");
-  const [feedback, setFeedback] = useState<Record<string, RsvpResult>>({});
-  const submitting = useRef(false);
+  const [confirming, setConfirming] = useState("");
+  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
+  const [focusRequest, setFocusRequest] = useState<{ id: string; target: "action" | "keep" } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const sending = useRef(false);
+  const cards = useRef(new Map<string, HTMLLIElement>());
+
+  // Registration closes when the event starts, also while the page stays open.
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  const locations = [...new Set(items.map((item) => item.location.trim()).filter(Boolean))];
-  const events = items.filter(
-    (event) =>
-      (filter === "all" || event.location.trim() === filter) &&
-      `${event.title} ${event.location}`.toLocaleLowerCase("sq").includes(query.toLocaleLowerCase("sq")),
+  // The control that was pressed is replaced by another one; focus follows it
+  // instead of falling back to the top of the page.
+  useEffect(() => {
+    if (!focusRequest) return;
+    cards.current
+      .get(focusRequest.id)
+      ?.querySelector<HTMLElement>(`[data-focus="${focusRequest.target}"]`)
+      ?.focus();
+  }, [focusRequest]);
+
+  const statusOf = (id: string) => rsvps.find((item) => item.event_id === id)?.status ?? "";
+  const isMine = (id: string) => ["going", "waitlist"].includes(statusOf(id));
+  const mine = items.filter((item) => isMine(item.id));
+  const needle = fold(query.trim());
+  const visible = (view === "mine" ? mine : items).filter(
+    (item) => !needle || fold(`${item.title} ${item.location}`).includes(needle),
   );
-  const registered = Object.values(eventStatus).filter((status) => status === "going").length;
-  async function reserve(id: string, status: string) {
-    if (submitting.current) return;
-    submitting.current = true;
-    setPending(id);
+
+  function show(next: View) {
+    setView(next);
+    setConfirming("");
+  }
+
+  async function change(event: MemberEvent, status: "going" | "cancelled") {
+    if (sending.current) return;
+    sending.current = true;
+    const before = statusOf(event.id);
+    setPending(event.id);
+    setOutcomes((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)));
     try {
-      const result = await onStatus(id, status);
-      setFeedback((current) => ({ ...current, [id]: result }));
+      const saved = await onStatus(event.id, status);
+      const outcome: Outcome =
+        saved === "waitlist"
+          ? {
+              tone: "warning",
+              message:
+                "Vendet janë plotësuar, prandaj je në listën e pritjes. Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim në portal.",
+            }
+          : saved === "cancelled"
+            ? {
+                tone: "success",
+                message:
+                  before === "waitlist"
+                    ? "U hoqe nga lista e pritjes."
+                    : "Regjistrimi u anulua dhe vendi yt u lirua.",
+              }
+            : { tone: "success", message: "Pjesëmarrja jote u konfirmua. Të presim në takim." };
+      setOutcomes((current) => ({ ...current, [event.id]: outcome }));
+      setConfirming("");
+    } catch (caught) {
+      setOutcomes((current) => ({
+        ...current,
+        [event.id]: {
+          tone: "error",
+          message: errorText(
+            caught,
+            status === "going"
+              ? "Regjistrimi nuk u ruajt. Provo përsëri."
+              : "Anulimi nuk u ruajt. Regjistrimi yt mbetet siç ishte; provo përsëri.",
+          ),
+        },
+      }));
     } finally {
-      submitting.current = false;
+      sending.current = false;
       setPending("");
+      setFocusRequest({ id: event.id, target: "action" });
     }
   }
+
+  if (!items.length)
+    return (
+      <div className="empty-state">
+        <strong>Nuk ka asnjë ngjarje të ardhshme për ty.</strong>
+        <p>
+          Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe
+          mundësinë për t’u regjistruar. Për çdo ngjarje të re merr edhe njoftim.
+        </p>
+        <button className="pt-btn" type="button" onClick={() => onNavigate("notifications")}>
+          Shiko njoftimet
+        </button>
+      </div>
+    );
+
   return (
-    <div className="events-workspace">
-      <section className="module-brief">
-        <div>
-          <span className="section-kicker">TAKIMI I RADHËS</span>
-          <h2>Afër komunitetit tënd.</h2>
-          <p>Shiko detajet, zgjidh pjesëmarrjen dhe gjej konfirmimin këtu.</p>
-        </div>
-        <div className="brief-count">
-          <strong>{registered}</strong>
-          <span>regjistrime të konfirmuara</span>
-        </div>
-      </section>
-      <div className="filter-bar event-filters">
-        <div className="event-location-filters">
-          <button
-            type="button"
-            aria-pressed={filter === "all"}
-            className={filter === "all" ? "active" : ""}
-            onClick={() => setFilter("all")}
-          >
-            Të gjitha
+    <div className="pt-stack">
+      <div className="pt-toolbar pt-events-toolbar">
+        <div className="pt-segments" role="group" aria-label="Filtro ngjarjet">
+          <button type="button" aria-pressed={view === "upcoming"} onClick={() => show("upcoming")}>
+            Të ardhshmet
           </button>
-          {locations.map((location) => (
-            <button
-              type="button"
-              aria-pressed={filter === location}
-              className={filter === location ? "active" : ""}
-              onClick={() => setFilter(location)}
-              key={location}
-            >
-              {location}
-            </button>
-          ))}
+          <button type="button" aria-pressed={view === "mine"} onClick={() => show("mine")}>
+            Regjistrimet e mia
+            {mine.length > 0 && <span className="pt-count">{mine.length}</span>}
+          </button>
         </div>
-        <label>
-          <span className="sr-only">Kërko ngjarje</span>
+        <label className="pt-search">
+          <span className="sr-only">Kërko ngjarje sipas titullit ose vendit</span>
           <input
             type="search"
             value={query}
+            maxLength={80}
+            autoComplete="off"
+            placeholder="Kërko sipas titullit ose vendit"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Kërko ngjarje…"
           />
         </label>
       </div>
-      <div className="audit-event-grid">
-        {events.map((event) => {
-          const date = new Date(event.event_date),
-            status = eventStatus[event.id],
-            notice = feedback[event.id];
-          const going = status === "going",
-            waiting = status === "waitlist",
-            expired = event.event_date <= now;
-          return (
-            <article className={`audit-event ${going ? "is-registered" : ""}`} key={event.id}>
-              <header>
-                <time dateTime={date.toISOString()}>
-                  <strong>{String(date.getDate()).padStart(2, "0")}</strong>
-                  <span>{`${shortMonths[date.getMonth()]} ${date.getFullYear()}`}</span>
+      {visible.length ? (
+        <ul className="pt-events">
+          {visible.map((event) => {
+            const parts = dateParts(event.event_date);
+            const status = statusOf(event.id);
+            const going = status === "going";
+            const waiting = status === "waitlist";
+            const closed = event.event_date <= now;
+            const busy = pending === event.id;
+            const outcome = outcomes[event.id];
+            const state = rsvpState(status);
+            const organizer = organizationUnit(event.target_unit_id || "national")?.name;
+            return (
+              <li
+                className={`pt-card pt-event ${going ? "is-going" : ""}`}
+                key={event.id}
+                ref={(node) => {
+                  if (node) cards.current.set(event.id, node);
+                  else cards.current.delete(event.id);
+                }}
+              >
+                <time className="pt-event-date" dateTime={new Date(event.event_date).toISOString()}>
+                  <strong>{parts?.day ?? "—"}</strong>
+                  <span>
+                    {parts?.monthShort} {parts?.year}
+                  </span>
                 </time>
-                <span className="event-audience">
-                  {event.visibility === "public" ? "E hapur" : "Për anëtarë"}
-                </span>
-              </header>
-              <div className="audit-event-copy">
-                <h2>{event.title}</h2>
-                <p>
-                  {event.location || "Vendndodhja ende nuk është përcaktuar"}{" "}
-                  <span aria-hidden="true">·</span> {eventTime(date)}
-                </p>
-                <p className={`rsvp-state ${going || waiting ? "confirmed" : ""}`}>
-                  {going
-                    ? "✓ Pjesëmarrja jote është konfirmuar"
-                    : waiting
-                      ? "Je në listën e pritjes"
-                      : status === "cancelled"
-                        ? "Regjistrimi yt është anuluar"
-                        : expired
-                          ? "Regjistrimet janë mbyllur"
-                          : "Regjistrimi është i hapur"}
-                </p>
-              </div>
-              <details className="event-detail-panel">
-                <summary>
-                  Detajet e ngjarjes <span aria-hidden="true">+</span>
-                </summary>
-                <div>
-                  <p>
-                    {event.description?.trim() ||
-                      "Organizatori nuk ka shtuar ende një përshkrim. Të dhënat e disponueshme janë më poshtë."}
-                  </p>
+                <div className="pt-event-body">
+                  <div className="pt-chip-row">
+                    {state && <Chip tone={state.tone}>{state.label}</Chip>}
+                    <Chip>
+                      {event.visibility === "public" ? "E hapur për publikun" : "Vetëm për anëtarë"}
+                    </Chip>
+                    {closed && <Chip>Regjistrimet janë mbyllur</Chip>}
+                  </div>
+                  <h2>{event.title}</h2>
+                  {event.description?.trim() && <p className="pt-event-text">{event.description.trim()}</p>}
                   <dl>
                     <div>
                       <dt>Kur</dt>
-                      <dd>{`${weekdays[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()} · ${eventTime(date)}`}</dd>
-                    </div>
-                    <div>
-                      <dt>Ku</dt>
-                      <dd>{event.location || "Për t’u konfirmuar"}</dd>
-                    </div>
-                    <div>
-                      <dt>Organizimi</dt>
                       <dd>
-                        {organizationUnit(event.target_unit_id || "national")?.name || "Për t’u konfirmuar"}
+                        {formatDate(event.event_date, "weekday")}, ora {formatTime(event.event_date)}
                       </dd>
                     </div>
                     <div>
-                      <dt>Kapaciteti</dt>
-                      <dd>{event.capacity} pjesëmarrës</dd>
+                      <dt>Ku</dt>
+                      <dd>{event.location?.trim() || "Vendi njoftohet më vonë"}</dd>
+                    </div>
+                    {organizer && (
+                      <div>
+                        <dt>Organizon</dt>
+                        <dd>{organizer}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>Vende gjithsej</dt>
+                      <dd>{formatNumber(event.capacity)}</dd>
                     </div>
                   </dl>
-                  <small>
-                    Kur vendet plotësohen, kërkesa kalon në listën e pritjes. Anulimi liron vendin për
-                    personin e radhës.
-                  </small>
                 </div>
-              </details>
-              {notice && (
-                <p
-                  className={`inline-outcome ${notice.ok ? "success" : "error"}`}
-                  role={notice.ok ? "status" : "alert"}
-                >
-                  {notice.message}
-                </p>
-              )}
-              <footer>
-                <small>
-                  {waiting
-                    ? "Nuk ke nevojë të regjistrohesh përsëri."
-                    : "Pjesëmarrja jote nuk shfaqet publikisht."}
-                </small>
-                <button
-                  type="button"
-                  className={going || waiting ? "event-cancel" : "button"}
-                  disabled={Boolean(pending) || expired}
-                  onClick={() => void reserve(event.id, going || waiting ? "cancelled" : "going")}
-                >
-                  {pending === event.id
-                    ? "Duke ruajtur…"
-                    : going || waiting
-                      ? "Anulo regjistrimin"
-                      : expired
-                        ? "E përfunduar"
-                        : "Regjistrohu →"}
-                </button>
-              </footer>
-            </article>
-          );
-        })}
-      </div>
-      {!events.length && (
-        <section className="empty-state">
+                <div className="pt-event-action">
+                  {outcome && <Note tone={outcome.tone}>{outcome.message}</Note>}
+                  {confirming === event.id ? (
+                    <div className="pt-confirm" role="group" aria-label="Konfirmo anulimin">
+                      <p>
+                        {waiting
+                          ? "Të të heqim nga lista e pritjes? Nëse regjistrohesh sërish, hyn në fund të listës."
+                          : "Ta anulojmë regjistrimin tënd? Vendi i kalon personit të radhës në listën e pritjes."}
+                      </p>
+                      <div className="pt-actions">
+                        <button
+                          className="pt-btn"
+                          type="button"
+                          data-focus="keep"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirming("");
+                            setFocusRequest({ id: event.id, target: "action" });
+                          }}
+                        >
+                          {waiting ? "Qëndro në listë" : "Mbaje regjistrimin"}
+                        </button>
+                        <button
+                          className="pt-btn pt-btn-danger"
+                          type="button"
+                          data-focus="action"
+                          aria-disabled={busy}
+                          onClick={() => void change(event, "cancelled")}
+                        >
+                          {busy ? "Duke anuluar…" : waiting ? "Po, më hiq" : "Po, anuloje"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : going || waiting ? (
+                    <button
+                      className="pt-btn"
+                      type="button"
+                      data-focus="action"
+                      disabled={closed || (Boolean(pending) && !busy)}
+                      aria-label={`${waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}: ${event.title}`}
+                      onClick={() => {
+                        setOutcomes((current) =>
+                          Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)),
+                        );
+                        setConfirming(event.id);
+                        setFocusRequest({ id: event.id, target: "keep" });
+                      }}
+                    >
+                      {waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}
+                    </button>
+                  ) : (
+                    <button
+                      className="button"
+                      type="button"
+                      data-focus="action"
+                      disabled={closed || (Boolean(pending) && !busy)}
+                      aria-disabled={busy}
+                      aria-label={`Regjistrohu: ${event.title}`}
+                      onClick={() => void change(event, "going")}
+                    >
+                      {busy ? "Duke regjistruar…" : closed ? "Regjistrimet janë mbyllur" : "Regjistrohu"}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="empty-state" role="status">
           <strong>
-            {items.length ? "Asnjë ngjarje nuk përputhet me kërkimin." : "Takimi i ardhshëm shfaqet këtu."}
+            {needle
+              ? "Asnjë ngjarje nuk përputhet me kërkimin."
+              : "Nuk je regjistruar ende në asnjë ngjarje të ardhshme."}
           </strong>
           <p>
-            {items.length
-              ? "Provo një emër tjetër ose hiq filtrin."
-              : "Sapo organizatori të publikojë një ngjarje për audiencën tënde, do të shohësh detajet dhe mundësinë e regjistrimit."}
+            {needle
+              ? "Provo një fjalë tjetër nga titulli ose emri i vendit."
+              : "Regjistrimet e tua dhe vendet në listën e pritjes mblidhen këtu."}
           </p>
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilter("all");
-                setQuery("");
-              }}
-            >
-              Pastro filtrat
-            </button>
-          )}
-        </section>
+          <button
+            className="pt-btn"
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setView("upcoming");
+            }}
+          >
+            {needle ? "Pastro kërkimin" : "Shiko ngjarjet e ardhshme"}
+          </button>
+        </div>
       )}
+      <Note quiet>
+        <strong>Regjistrimi yt nuk shfaqet publikisht.</strong>
+        <p>
+          E sheh vetëm ekipi që organizon takimin. Kur vendet plotësohen, kërkesat e reja kalojnë në listën e
+          pritjes dhe një anulim ia liron vendin personit të radhës.
+        </p>
+      </Note>
     </div>
   );
 }

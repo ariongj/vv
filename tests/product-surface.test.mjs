@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { compact, wizardSource } from "./support/source.mjs";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+// The member portal keeps one file per module next to PortalClient.tsx, so
+// assertions about what the portal does read those files together.
+const readPortal = async () => {
+  const folder = new URL("../app/portal/", import.meta.url);
+  const names = (await readdir(folder)).filter((name) => /\.tsx?$/.test(name)).sort();
+  const sources = await Promise.all(names.map((name) => readFile(new URL(name, folder), "utf8")));
+  return sources.join("\n");
+};
 
 test("member, admin CRM, CMS, and legal routes exist", async () => {
   const [portal, admin, content, legal, favicon] = await Promise.all([
@@ -115,7 +123,7 @@ test("administrator writes are permission checked on both UI and API", async () 
 });
 
 test("member workflows rehydrate stored state and expose real controls", async () => {
-  const portal = await read("app/portal/PortalClient.tsx");
+  const portal = await readPortal();
   for (const record of [
     "rsvps",
     "suggestions",
@@ -238,7 +246,7 @@ test("submitted application identity persists and status flows from CRM back to 
   const [runtime, api, portal, admin] = await Promise.all([
     read("lib/demo-db.ts"),
     read("app/api/demo/route.ts"),
-    read("app/portal/PortalClient.tsx"),
+    readPortal(),
     read("app/admin/AdminClient.tsx"),
   ]);
   assert.match(runtime, /demo_application_profiles/);
