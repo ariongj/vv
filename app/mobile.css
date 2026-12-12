@@ -137,16 +137,12 @@
     font-size: var(--text-xs);
   }
 
-  .activation-form label,
-  .builder-fields label {
+  .activation-form label {
     gap: 7px;
     font-size: var(--text-sm);
   }
 
-  .activation-form input,
-  .builder-fields input,
-  .builder-fields select,
-  .builder-fields textarea {
+  .activation-form input {
     padding: 14px;
   }
 
@@ -201,10 +197,6 @@
 
   .panel {
     min-height: 188px;
-  }
-
-  .panel-heading span {
-    font-size: var(--text-xs);
   }
 
   .poll-selector-bar > button {
@@ -288,11 +280,6 @@
     padding: 16px 14px;
   }
 
-  .panel-heading > button {
-    min-height: 46px;
-    font-size: var(--text-xs);
-  }
-
   .privacy-score {
     align-items: start;
     padding: 20px 16px;
@@ -325,287 +312,30 @@
   }
 
   /* Mobile administration: replace wide tables with readable cards. */
-  .role-scope {
-    gap: 9px;
-    padding: 14px;
-  }
 
-  .role-scope > span {
-    font-size: var(--text-2xs);
-  }
-
-  .role-scope select {
-    min-height: 50px;
-    padding: 0 12px;
-    font-size: 16px;
-  }
-
-  .scope-warning {
-    gap: 8px;
-    padding: 14px;
-    font-size: var(--text-xs);
-    line-height: 1.45;
-  }
-
-  .admin-toolbar {
-    gap: 8px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    overflow: visible;
-  }
-
-  .admin-toolbar > div {
-    width: 100%;
-    padding: 5px;
-    border: 1px solid var(--line);
-    background: var(--paper);
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-
-  .admin-toolbar > div button {
-    min-height: 44px;
-    padding-inline: 13px;
-    font-size: var(--text-xs);
-  }
-
-  .admin-toolbar > label,
-  .admin-toolbar input,
-  .admin-search-button {
-    width: 100%;
-  }
-
-  .admin-search-button {
-    min-height: 50px;
-    font-size: var(--text-sm);
-  }
-
-  .admin-table,
-  .cms-workspace .admin-table,
-  .operation-table {
-    border: 0;
-    background: transparent;
-    overflow: visible;
-  }
-
-  .admin-table-head,
-  .cms-workspace .admin-table-head,
-  .operation-table .admin-table-head {
-    display: none;
-  }
-
-  .applications-table > article {
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 11px 14px;
-    margin-bottom: 10px;
-    padding: 17px 15px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    font-size: var(--text-sm);
-  }
-
-  .applications-table > article > div:first-child,
-  .applications-table .table-actions {
-    grid-column: 1 / -1;
-  }
-
-  .applications-table > article > span {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .applications-table > article > span:nth-child(2)::before,
-  .applications-table > article > span:nth-child(3)::before,
-  .applications-table > article > span:nth-child(5)::before {
-    display: block;
-    margin-bottom: 4px;
-    color: var(--muted);
-    font-size: var(--text-2xs);
-    font-weight: 850;
-    letter-spacing: 0.08em;
-  }
-
-  .applications-table > article > span:nth-child(2)::before {
-    content: "QENDRA";
-  }
-
-  .applications-table > article > span:nth-child(3)::before {
-    content: "DORËZUAR";
-  }
-
-  .applications-table > article > span:nth-child(5)::before {
-    content: "KONTAKTI";
-  }
-
-  .admin-table strong {
-    font-size: var(--text-md);
-    overflow-wrap: anywhere;
-  }
-
-  .admin-table small {
-    margin-top: 6px;
-    font-size: var(--text-2xs);
-    line-height: 1.4;
-  }
-
-  .status-chip {
-    min-height: 28px;
-    font-size: var(--text-xs) !important;
-  }
-
-  .table-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
-  .table-actions button,
-  .admin-table > article > button {
-    min-height: 48px;
-    font-size: var(--text-xs);
-  }
-
-  .admin-table.simple > article,
-  .admin-table.ledger > article,
-  .operation-table > article,
-  .cms-workspace .admin-table > article {
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px 14px;
-    margin-bottom: 10px;
-    padding: 16px 14px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    font-size: var(--text-xs);
-  }
-
-  .admin-table.simple > article > div,
-  .operation-table > article > div,
-  .cms-workspace .admin-table > article > div {
-    grid-column: 1 / -1;
-  }
-
-  .admin-table.simple > article > button,
-  .cms-workspace .admin-table > article > button {
-    grid-column: 1 / -1;
-    width: 100%;
-  }
-
-  .pagination-rail {
-    gap: 10px;
-    padding: 14px;
-    font-size: var(--text-xs);
-  }
-
-  .pagination-rail button {
-    min-height: 48px;
-  }
-
-  .admin-metrics button {
-    min-height: 116px;
-    padding: 15px;
-  }
-
-  .admin-metrics span,
-  .finance-metrics span,
-  .privacy-deadlines span,
-  .moderation-board span {
+  .privacy-deadlines span {
     font-size: var(--text-2xs);
     line-height: 1.35;
   }
 
-  .admin-metrics small,
-  .finance-metrics small,
   .privacy-deadlines small {
     font-size: var(--text-xs);
   }
 
-  .admin-queue,
-  .admin-activity,
-  .communication-builder > section,
-  .communication-builder > aside,
-  .scale-controls,
   .population-plan,
-  .operation-history,
   .poll-builder,
   .poll-list {
     padding: 18px 15px;
   }
 
-  .admin-queue > article {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .admin-queue > article > .priority {
-    grid-column: 1 / -1;
-  }
-
-  .admin-queue strong,
-  .admin-activity strong {
-    font-size: var(--text-sm);
-  }
-
-  .admin-queue small,
-  .admin-activity small {
-    font-size: var(--text-2xs);
-  }
-
-  .capacity-command,
-  .population-hero,
-  .production-topology,
-  .scope-map,
-  .security-overview {
-    padding: 20px 16px;
-  }
-
-  .security-overview {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 14px;
-  }
-
-  .capacity-command p,
-  .population-hero p,
-  .production-topology p,
-  .scope-map p,
-  .security-overview p {
-    font-size: var(--text-xs);
-    line-height: 1.5;
-  }
-
-  .population-metrics article,
-  .finance-metrics article,
-  .privacy-deadlines article,
-  .moderation-board article,
-  .translation-status div {
+  .privacy-deadlines article {
     padding: 16px 13px;
   }
 
-  .scale-control-list article {
-    grid-template-columns: 14px minmax(0, 1fr);
-  }
-
-  .scale-control-list article > b {
-    grid-column: 2;
-  }
-
-  .scale-control-list strong {
-    font-size: var(--text-sm);
-  }
-
-  .scale-control-list small {
-    font-size: var(--text-2xs);
-  }
-
-  .communication-builder h2,
   .poll-builder-heading h2 {
     font-size: 26px;
   }
 
-  .communication-builder > section > span,
-  .communication-builder > aside > span,
   .poll-builder-heading > span,
   .poll-list > span,
   .poll-options-editor > span {
@@ -642,23 +372,10 @@
     font-size: var(--text-xs);
   }
 
-  .finance-metrics,
-  .privacy-deadlines,
-  .moderation-board,
-  .translation-status {
+  .privacy-deadlines {
     grid-template-columns: 1fr 1fr;
   }
 
-  .security-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .security-grid section:last-child {
-    grid-column: auto;
-  }
-
-  .security-grid p,
-  .annual-compliance p,
   .reconciliation p {
     min-height: 0;
     font-size: var(--text-xs);
@@ -690,31 +407,16 @@
     font-size: var(--text-2xs);
   }
 
-  .admin-metrics,
-  .population-metrics,
-  .finance-metrics,
-  .privacy-deadlines,
-  .moderation-board,
-  .translation-status {
+  .privacy-deadlines {
     grid-template-columns: 1fr;
   }
 
-  .admin-metrics button,
-  .population-metrics article,
-  .finance-metrics article,
-  .privacy-deadlines article,
-  .moderation-board article,
-  .translation-status div {
+  .privacy-deadlines article {
     border-right: 0 !important;
     border-bottom: 1px solid var(--line) !important;
   }
 
-  .admin-metrics button:last-child,
-  .population-metrics article:last-child,
-  .finance-metrics article:last-child,
-  .privacy-deadlines article:last-child,
-  .moderation-board article:last-child,
-  .translation-status div:last-child {
+  .privacy-deadlines article:last-child {
     border-bottom: 0 !important;
   }
 }

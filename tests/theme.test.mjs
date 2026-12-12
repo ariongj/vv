@@ -33,7 +33,7 @@ test("headings use Manrope and body uses IBM Plex Sans with self-hosted font loa
   assert.match(compact(css), /body\{font-family:var\(--font-body\)/);
   assert.match(css, /font-family: var\(--font-heading\), Manrope/);
   // Text on a red fill keeps the label ink of the accent, in either theme.
-  assert.match(compact(css), /\.national-node:is\(small,span\),\.toast\.error\{color:var\(--on-accent\);\}/);
+  assert.match(compact(css), /\}\.toast\.error\{color:var\(--on-accent\);\}/);
 });
 test("action labels, muted text and red text retain readable contrast in both themes", () => {
   const luminance = (hex) => {

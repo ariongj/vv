@@ -1,80 +1,6 @@
 /* Shared readability and interaction layer for the institutional workspace. */
-@media (min-width: 360px) and (max-width: 760px) {
-  .product-shell .admin-metrics {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .product-shell .admin-metrics button {
-    min-width: 0;
-    padding: 18px 14px;
-  }
-  .product-shell .admin-metrics strong {
-    font-size: 34px;
-  }
-  .product-shell .admin-metrics span {
-    font-size: var(--text-2xs);
-    line-height: 1.5;
-  }
-  .product-shell .admin-metrics small {
-    font-size: var(--text-2xs);
-    line-height: 1.5;
-  }
-}
-.product-shell .role-scope {
-  padding: 18px 20px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  gap: 12px;
-}
-.product-shell .role-scope label {
-  font-size: var(--text-xs);
-}
-.product-shell .role-scope p {
-  font-size: var(--text-sm);
-}
-.product-shell .role-scope strong {
-  font-size: var(--text-xs);
-  padding: 8px 12px;
-  border-radius: 5px;
-  background: var(--paper);
-  color: var(--ink);
-}
 .product-shell .member-affiliation {
   padding: 0;
-}
-.product-shell .admin-queue,
-.product-shell .admin-activity,
-.product-shell .scope-map {
-  border-radius: 12px;
-}
-.product-shell .admin-queue strong,
-.product-shell .admin-activity strong {
-  font-size: var(--text-md);
-  overflow-wrap: anywhere;
-}
-.product-shell .admin-queue small,
-.product-shell .admin-activity small {
-  font-size: var(--text-xs);
-  line-height: 1.5;
-}
-.product-shell .admin-activity > .text-link {
-  padding: 16px 24px;
-}
-.product-shell .capacity-command {
-  border-radius: 12px;
-  margin-top: 24px;
-}
-.product-shell .capacity-command h2 {
-  font-size: 26px;
-  line-height: 1.2;
-}
-.product-shell .admin-metrics button {
-  border-radius: 12px;
-}
-.product-shell .admin-metrics small {
-  font-size: var(--text-xs);
 }
 .product-shell .member-affiliation {
   color: var(--ink);
@@ -100,15 +26,7 @@
   font-size: var(--text-xs);
 }
 .product-shell
-  :where(
-    .panel,
-    .cms-create-form,
-    .admin-event-grid > article,
-    .application-tracker,
-    .reconciliation,
-    .member-status-strip,
-    .member-affiliation
-  ) {
+  :where(.panel, .application-tracker, .reconciliation, .member-status-strip, .member-affiliation) {
   border-radius: 12px;
   border-color: var(--workspace-line);
   box-shadow: var(--shadow);
@@ -117,12 +35,10 @@
   font-size: 15px;
   line-height: 1.6;
 }
-.product-shell
-  :where(label, .status-chip, .text-link, .panel-heading > button, .admin-table article, .module-intro > p) {
+.product-shell :where(label, .text-link, .module-intro > p) {
   font-size: var(--text-md);
 }
-.product-shell
-  :where(small, .section-kicker, .panel-heading span, .member-status-strip small, .admin-data-status span) {
+.product-shell :where(small, .section-kicker, .member-status-strip small) {
   font-size: var(--text-xs);
   line-height: 1.5;
 }
@@ -139,38 +55,8 @@
 .product-shell :where(h2, h3) {
   letter-spacing: -0.025em;
 }
-.panel-heading h2,
 .module-intro h2 {
   line-height: 1.2;
-}
-.admin-data-status {
-  padding: 14px 20px;
-  border-radius: 10px;
-  margin-bottom: 24px;
-}
-.admin-data-status strong {
-  font-size: var(--text-sm);
-}
-.admin-data-status button {
-  min-height: 44px;
-  font-size: var(--text-sm);
-}
-.admin-table-head {
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-}
-.admin-table article {
-  min-height: 76px;
-}
-.admin-table article > strong {
-  overflow-wrap: anywhere;
-}
-.admin-table button {
-  min-height: 44px;
-  font-size: var(--text-sm);
-}
-.admin-table article:hover {
-  background: var(--paper);
 }
 .member-affiliation {
   border-left: 4px solid var(--concept-red);
@@ -190,19 +76,6 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .admin-data-status {
-    padding: 14px;
-    align-items: flex-start;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .admin-data-status > div {
-    min-width: 0;
-    flex: 1;
-  }
-  .admin-data-status button {
-    width: 100%;
-  }
   .product-shell .module-intro {
     gap: 16px;
     align-items: flex-start;

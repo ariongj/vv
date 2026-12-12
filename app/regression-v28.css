@@ -118,30 +118,6 @@
 .privacy-deadlines {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
-.audit-search {
-  display: flex;
-  align-items: end;
-  gap: 12px;
-}
-.audit-search label {
-  flex: 1;
-  min-width: 0;
-}
-.audit-list pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.audit-log .panel-heading {
-  flex-wrap: wrap;
-}
-.audit-log .panel-heading > div {
-  min-width: 0;
-  flex: 1;
-}
-.audit-log .panel-heading p {
-  line-height: 1.6;
-  max-width: 680px;
-}
 .audit-log small {
   line-height: 1.6;
 }
@@ -161,27 +137,6 @@
     white-space: normal;
     text-align: center;
   }
-  .audit-search {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .audit-log .panel-heading > div {
-    flex-basis: 100%;
-  }
-}
-.voting-admin.voting-readonly {
-  grid-template-columns: minmax(0, 1fr);
-}
-.voting-readonly > .poll-builder {
-  min-height: 0;
-  padding: 24px;
-}
-.voting-readonly > .poll-builder h2 {
-  margin-bottom: 10px;
-}
-.voting-readonly > .poll-builder p {
-  max-width: 760px;
-  line-height: 1.6;
 }
 /* The contribution document on paper: the document alone, in ink on white. */
 @media print {

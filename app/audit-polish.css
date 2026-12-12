@@ -1,33 +1,4 @@
 /* Audit release: clear actions, honest states, calm institutional workspaces. */
-@media (min-width: 360px) and (max-width: 760px) {
-  .product-shell .admin-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-  .product-shell .admin-metrics button {
-    padding: 18px 14px;
-    min-width: 0;
-  }
-}
-.product-shell .admin-metrics {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 16px;
-}
-.product-shell .admin-metrics span {
-  font-size: var(--text-xs);
-  line-height: 1.5;
-}
-.product-shell .admin-table-head {
-  font-size: var(--text-xs);
-  line-height: 1.5;
-}
-.product-shell .admin-table article {
-  font-size: var(--text-md);
-  line-height: 1.6;
-}
-.product-shell .admin-table article small {
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
 .product-shell .event-filters {
   background: transparent;
   border: 0;
@@ -162,24 +133,6 @@
 }
 .event-cancel:hover {
   background: var(--paper);
-}
-.inline-outcome {
-  padding: 14px 16px;
-  border-radius: 8px;
-  font-size: var(--text-md);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  margin: 18px 0 0;
-}
-.inline-outcome.success {
-  background: var(--paper);
-  color: var(--success-ink);
-  border: 1px solid var(--line);
-}
-.inline-outcome.error {
-  background: var(--paper);
-  color: var(--accent-ink);
-  border: 1px solid var(--line);
 }
 /*
  * Member portal. The pieces every portal module shares come first, then one
@@ -2285,18 +2238,6 @@
   border-radius: 8px;
   margin-top: 8px;
 }
-.product-shell .privacy-admin .admin-table article {
-  align-items: start;
-}
-.product-shell .role-scope select {
-  min-height: 48px;
-  font-size: var(--text-md);
-  max-width: 100%;
-}
-.product-shell .role-scope p {
-  font-size: var(--text-md);
-  line-height: 1.6;
-}
 @media (max-width: 640px) {
   .product-shell .module-brief {
     align-items: flex-start;
@@ -2325,13 +2266,6 @@
   .event-location-filters button {
     white-space: nowrap;
     flex-shrink: 0;
-  }
-  .product-shell .role-scope {
-    padding: 16px;
-  }
-  .product-shell .role-scope select {
-    width: 100%;
-    min-width: 0;
   }
   .event-detail-panel dl > div {
     grid-template-columns: 70px minmax(0, 1fr);

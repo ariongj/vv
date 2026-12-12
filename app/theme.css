@@ -132,11 +132,6 @@ textarea {
 .public-footer,
 .centers-section,
 .landing-v2 .contribution-section,
-.capacity-command,
-.scope-map,
-.security-overview,
-.population-hero,
-.organization-hero,
 .poll-integrity {
   --focus: var(--accent-on-inverse);
 }
@@ -157,7 +152,6 @@ textarea {
 .portal-copy .section-kicker.light {
   color: var(--on-accent);
 }
-.national-node :is(small, span),
 .toast.error {
   color: var(--on-accent);
 }
