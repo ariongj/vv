@@ -6,8 +6,8 @@ import { ProductShell, ShellNavItem } from "../components/ProductShell";
 import { useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents } from "./MemberEvents";
 import { PrivacyRequestComposer, PrivacyRequestType, SavedPrivacyRequest } from "./PrivacyRequestComposer";
-import { formatDate } from "@/lib/format";
 import { Home } from "./Home";
+import { Profile, ProfileFocus } from "./Profile";
 import {
   applicationState,
   ChannelPreferences,
@@ -16,11 +16,9 @@ import {
   initialsOf,
   isActiveStatus,
   isPendingStatus,
-  noChannels,
   PortalData,
   PortalError,
   postDemo,
-  PrivacyRequest,
   readDemo,
   VotingData,
 } from "./portal-data";
@@ -59,10 +57,8 @@ const titles: Record<string, [string, string]> = {
 const languageName = (code: string) =>
   ({ sr: "serbisht", en: "anglisht", sq: "shqip" })[code.toLowerCase()] ?? "gjuhën e zgjedhur";
 
-type Notice = { id: number; message: string; type: "success" | "error" };
 /** Data older than this is read again when the person comes back to the tab. */
 const STALE_AFTER_MS = 60_000;
-const SUCCESS_NOTICE_MS = 7000;
 
 export function MemberPortal({
   session,
@@ -73,16 +69,14 @@ export function MemberPortal({
 }) {
   const [active, setActive] = useModuleNavigation(moduleIds);
   const [data, setData] = useState<PortalData>(emptyPortalData);
-  const [notice, setNotice] = useState<Notice | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<PortalError | null>(null);
   const [voting, setVoting] = useState<VotingData | null>(null);
   const [votingError, setVotingError] = useState<PortalError | null>(null);
-  const [busy, setBusy] = useState("");
-  const [privacyType, setPrivacyType] = useState<PrivacyRequestType | "">("");
-  const [channels, setChannels] = useState<ChannelPreferences>(noChannels);
-  const noticeTimer = useRef(0);
-  const noticeCount = useRef(0);
+  const [requestDraft, setRequestDraft] = useState<{ type: PrivacyRequestType; details: string } | null>(
+    null,
+  );
+  const [profileFocus, setProfileFocus] = useState<ProfileFocus>(null);
   const loadedAt = useRef(0);
   const [configuredTitle, subtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
@@ -127,7 +121,6 @@ export function MemberPortal({
     }
     const next = memberResult.value;
     setData({ ...emptyPortalData, ...next });
-    setChannels(next.preferences?.channels ?? noChannels);
     setLoadError(null);
     setLoading(false);
     loadedAt.current = Date.now();
@@ -148,38 +141,11 @@ export function MemberPortal({
     document.addEventListener("visibilitychange", refreshWhenStale);
     return () => document.removeEventListener("visibilitychange", refreshWhenStale);
   }, [load]);
-  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
 
-  /** A confirmation leaves by itself; a failure stays until it is closed or replaced. */
-  function flash(message: string, type: "success" | "error" = "success") {
-    window.clearTimeout(noticeTimer.current);
-    noticeCount.current += 1;
-    setNotice({ id: noticeCount.current, message, type });
-    if (type === "success") noticeTimer.current = window.setTimeout(() => setNotice(null), SUCCESS_NOTICE_MS);
-  }
   function retryLoad() {
     setLoading(true);
     setLoadError(null);
     void load().catch(() => undefined);
-  }
-  async function act(key: string, body: Record<string, unknown>, success: string) {
-    if (busy) return false;
-    setBusy(key);
-    try {
-      await postDemo(body);
-      try {
-        await load({ quiet: true });
-        flash(success);
-      } catch {
-        flash(`${success} Pamja nuk u rifreskua vetë; rifresko faqen për të parë gjendjen e re.`);
-      }
-      return true;
-    } catch (error) {
-      flash(errorText(error, "Veprimi nuk u krye. Provo përsëri."), "error");
-      return false;
-    } finally {
-      setBusy("");
-    }
   }
   /** Stores a registration and answers with the state the server keeps: going, waitlist or cancelled. */
   async function changeRsvp(eventId: string, status: "going" | "cancelled") {
@@ -204,6 +170,21 @@ export function MemberPortal({
       throw new PortalError("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
     void load({ quiet: true }).catch(() => undefined);
     return { reference: result.reference, existing: result.existing === true };
+  }
+  async function savePreferences(channels: ChannelPreferences) {
+    // An answer with existing: true means these channels were stored already: a success too.
+    await postDemo({ action: "update_preferences", channels });
+    await load({ quiet: true }).catch(() => undefined);
+  }
+  /** Opens the privacy request form, from this module or from another one. */
+  function openRequest(type: PrivacyRequestType, details = "") {
+    setProfileFocus(null);
+    setRequestDraft({ type, details });
+    setActive("privacy");
+  }
+  function closeRequest(focus: ProfileFocus) {
+    setProfileFocus(focus);
+    setRequestDraft(null);
   }
   async function markNotificationsRead(id?: string): Promise<MarkReadResult> {
     const flipped = data.notifications
@@ -318,29 +299,6 @@ export function MemberPortal({
       notificationCount={unread}
       profile={{ initials: profileInitials, name: profileName, role: profileRole }}
     >
-      {/* Both regions exist from the start, so what appears in them is announced. */}
-      <div className="pt-notices" role="status" aria-live="polite">
-        {notice?.type === "success" && (
-          <div className="pt-toast" key={notice.id}>
-            <span aria-hidden="true">✓</span>
-            <p>{notice.message}</p>
-            <button type="button" aria-label="Mbyll njoftimin" onClick={() => setNotice(null)}>
-              ×
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="pt-notices" role="alert">
-        {notice?.type === "error" && (
-          <div className="pt-toast pt-toast-error" key={notice.id}>
-            <span aria-hidden="true">!</span>
-            <p>{notice.message}</p>
-            <button type="button" aria-label="Mbyll njoftimin" onClick={() => setNotice(null)}>
-              ×
-            </button>
-          </div>
-        )}
-      </div>
       {loading ? (
         <div className="pt-state pt-state-loading" role="status">
           <span className="pt-spinner" aria-hidden="true" />
@@ -377,7 +335,13 @@ export function MemberPortal({
             </div>
           )}
           {active === "dashboard" && (
-            <Home data={data} voting={voting} session={session} onNavigate={setActive} />
+            <Home
+              data={data}
+              voting={voting}
+              session={session}
+              onNavigate={setActive}
+              onRequest={openRequest}
+            />
           )}
           {active === "events" && (
             <MemberEvents
@@ -439,161 +403,28 @@ export function MemberPortal({
             />
           )}
           {active === "privacy" &&
-            (privacyType ? (
+            (requestDraft ? (
               <PrivacyRequestComposer
-                key={privacyType}
-                type={privacyType}
-                onBack={() => setPrivacyType("")}
+                key={requestDraft.type}
+                type={requestDraft.type}
+                initialDetails={requestDraft.details}
+                onBack={() => closeRequest({ kind: "action", type: requestDraft.type })}
+                onDone={(reference) => closeRequest({ kind: "requests", reference })}
                 onSave={createPrivacyRequest}
               />
             ) : (
-              <Privacy
-                channels={channels}
-                setChannels={setChannels}
+              <Profile
+                account={data.account}
+                session={session}
+                preferences={data.preferences}
                 requests={data.privacyRequests}
-                busy={busy}
-                onSave={() =>
-                  act(
-                    "preferences",
-                    { action: "update_preferences", channels },
-                    "Preferencat u ruajtën dhe u audituan.",
-                  )
-                }
-                onRequest={setPrivacyType}
+                focus={profileFocus}
+                onSavePreferences={savePreferences}
+                onRequest={openRequest}
               />
             ))}
         </div>
       )}
     </ProductShell>
-  );
-}
-
-function Privacy({
-  channels,
-  setChannels,
-  requests,
-  busy,
-  onSave,
-  onRequest,
-}: {
-  channels: ChannelPreferences;
-  setChannels: (v: ChannelPreferences) => void;
-  requests: PrivacyRequest[];
-  busy: string;
-  onSave: () => void;
-  onRequest: (type: PrivacyRequestType) => void;
-}) {
-  return (
-    <div className="privacy-layout">
-      <section className="privacy-score">
-        <div>
-          <span>QENDRA E PRIVATËSISË</span>
-          <h2>Zgjedhjet e tua, në një vend.</h2>
-          <p>Preferencat dhe kërkesat ruhen me audit.</p>
-        </div>
-        <strong aria-label="Preferenca të menaxhueshme">✓</strong>
-      </section>
-      <section className="settings-panel">
-        <div className="panel-heading">
-          <div>
-            <span>KOMUNIKIMI OPSIONAL</span>
-            <h2>Preferencat e kanaleve</h2>
-          </div>
-        </div>
-        {(["email", "sms", "phone", "push"] as const).map((key) => (
-          <label className="setting-row" key={key}>
-            <div>
-              <strong>{key === "phone" ? "Telefon" : key.toUpperCase()}</strong>
-              <small>{channels[key] ? "Aktiv" : "I çaktivizuar"}</small>
-            </div>
-            <span className="switch">
-              <input
-                type="checkbox"
-                checked={channels[key]}
-                onChange={(event) => setChannels({ ...channels, [key]: event.target.checked })}
-              />
-              <i />
-            </span>
-          </label>
-        ))}
-        <button
-          className="button button-small"
-          type="button"
-          disabled={busy === "preferences"}
-          onClick={onSave}
-        >
-          Ruaj preferencat
-        </button>
-      </section>
-      <section className="settings-panel">
-        <div className="panel-heading">
-          <div>
-            <span>SIGURIA</span>
-            <h2>Seancat dhe hyrja</h2>
-          </div>
-        </div>
-        <div className="session-row">
-          <span>PAJISJA AKTUALE</span>
-          <div>
-            <strong>Shfletuesi aktual</strong>
-            <small>Seancë aktive në mjedisin QA</small>
-          </div>
-          <b>AKTIVE</b>
-        </div>
-        <div className="field-note">
-          <strong>Verifikimi me dy hapa: i pakonfiguruar</strong>
-          <p>
-            MFA nuk është aktiv në këtë mjedis. Kërkohet konfigurimi i shërbimit të identitetit para
-            përdorimit real.
-          </p>
-        </div>
-      </section>
-      <section className="privacy-actions">
-        {[
-          ["export", "Kërko kopjen e të dhënave", "Eksport me shqyrtim njerëzor"],
-          ["correction", "Kërko korrigjim", "Raporto të dhëna të pasakta"],
-          ["withdrawal", "Tërhiq anëtarësimin", "Proces njerëzor"],
-          ["contact", "Kontakto privatësinë", "Dërgo kërkesë te DPO"],
-        ].map(([type, label, meta]) => (
-          <button
-            type="button"
-            disabled={busy === `privacy-${type}`}
-            onClick={() => onRequest(type as PrivacyRequestType)}
-            key={type}
-          >
-            <div>
-              <strong>{label}</strong>
-              <small>{meta}</small>
-            </div>
-            <i>→</i>
-          </button>
-        ))}
-      </section>
-      {requests.length > 0 && (
-        <section className="settings-panel">
-          <div className="panel-heading">
-            <div>
-              <span>KËRKESAT E MIA</span>
-              <h2>Status i përcjellshëm</h2>
-            </div>
-          </div>
-          {requests.map((request) => (
-            <div className="session-row" key={request.id}>
-              <span>{request.request_type.toUpperCase()}</span>
-              <div>
-                <strong>{request.reference_number}</strong>
-                {request.details && <p className="privacy-request-description">{request.details}</p>}
-                <small>{formatDate(request.created_at)}</small>
-              </div>
-              <b>{request.status}</b>
-            </div>
-          ))}
-        </section>
-      )}
-      <section className="retention-note">
-        <strong>Jo çdo rekord fshihet menjëherë.</strong>
-        <p>Ruajtja mund të kërkohet nga detyrime ligjore ose legal hold.</p>
-      </section>
-    </div>
   );
 }

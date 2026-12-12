@@ -52,12 +52,15 @@ export function PrivacyRequestComposer({
   type,
   initialDetails = "",
   onBack,
+  onDone,
   onSave,
 }: {
   type: PrivacyRequestType;
   /** Text the form starts with, when the request follows from another screen. */
   initialDetails?: string;
   onBack: () => void;
+  /** Leaves the confirmation for the list that holds the request. */
+  onDone: (reference: string) => void;
   /** Stores the request; rejects with a PortalError. */
   onSave: (type: PrivacyRequestType, details: string) => Promise<SavedPrivacyRequest>;
 }) {
@@ -123,7 +126,12 @@ export function PrivacyRequestComposer({
   return (
     <div className="pt-split pt-request">
       <section className="pt-card" aria-labelledby="pt-request-title">
-        <button className="pt-link pt-back" type="button" onClick={onBack} disabled={busy}>
+        <button
+          className="pt-link pt-back"
+          type="button"
+          onClick={() => (saved ? onDone(saved.reference) : onBack())}
+          disabled={busy}
+        >
           <span aria-hidden="true">←</span> Profili dhe privatësia
         </button>
         {saved ? (
@@ -148,7 +156,7 @@ export function PrivacyRequestComposer({
               </div>
             </dl>
             <div className="pt-actions">
-              <button className="button" type="button" onClick={onBack}>
+              <button className="button" type="button" onClick={() => onDone(saved.reference)}>
                 Shiko kërkesat e mia
               </button>
             </div>

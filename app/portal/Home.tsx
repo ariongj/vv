@@ -18,9 +18,11 @@ import {
   suggestionState,
   VotingData,
 } from "./portal-data";
+import type { PrivacyRequestType } from "./PrivacyRequestComposer";
 import { Chip } from "./ui";
 
 type Navigate = (module: string) => void;
+type OpenRequest = (type: PrivacyRequestType, details?: string) => void;
 
 /** How many rows a list on the home screen shows before it points to its module. */
 const HOME_ROWS = 3;
@@ -32,17 +34,22 @@ export function Home({
   voting,
   session,
   onNavigate,
+  onRequest,
 }: {
   data: PortalData;
   voting: VotingData | null;
   session: { displayName: string; email: string };
   onNavigate: Navigate;
+  /** Opens a request to the team, for example to send what the administration asked for. */
+  onRequest: OpenRequest;
 }) {
   const { account } = data;
   const member = data.hasActiveMembership;
   return (
     <div className="pt-home">
-      {!member && <ApplicationStatus data={data} email={session.email} onNavigate={onNavigate} />}
+      {!member && (
+        <ApplicationStatus data={data} email={session.email} onNavigate={onNavigate} onRequest={onRequest} />
+      )}
       <div className="pt-home-main">
         <Attention data={data} voting={voting} onNavigate={onNavigate} />
         <Upcoming data={data} onNavigate={onNavigate} />
@@ -66,10 +73,12 @@ function ApplicationStatus({
   data,
   email,
   onNavigate,
+  onRequest,
 }: {
   data: PortalData;
   email: string;
   onNavigate: Navigate;
+  onRequest: OpenRequest;
 }) {
   const { account, applicationHistory: history } = data;
   if (!account)
@@ -158,13 +167,23 @@ function ApplicationStatus({
         </div>
       )}
       <div className="pt-actions">
-        {needsInformation || !pending ? (
-          <button className="button" type="button" onClick={() => onNavigate("privacy")}>
-            Shkruaji ekipit
+        {needsInformation ? (
+          <button
+            className="button"
+            type="button"
+            onClick={() =>
+              onRequest("correction", `Të dhënat shtesë për aplikimin ${account.reference_number}: `)
+            }
+          >
+            Dërgo të dhënat e kërkuara
           </button>
-        ) : (
+        ) : pending ? (
           <button className="pt-btn" type="button" onClick={() => onNavigate("notifications")}>
             Shiko njoftimet
+          </button>
+        ) : (
+          <button className="button" type="button" onClick={() => onRequest("contact")}>
+            Bëj një pyetje
           </button>
         )}
         <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>

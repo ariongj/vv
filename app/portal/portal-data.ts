@@ -95,7 +95,7 @@ export type PortalData = {
   notifications: PortalNotification[];
   volunteerInterests: VolunteerInterest[];
   privacyRequests: PrivacyRequest[];
-  preferences: { channels: ChannelPreferences; mfaEnabled: boolean } | null;
+  preferences: { channels: ChannelPreferences; mfaEnabled: boolean; updatedAt?: number } | null;
   events: MemberEvent[];
   content: PublishedContent[];
 };
