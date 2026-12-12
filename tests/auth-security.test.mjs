@@ -86,6 +86,9 @@ test("the visitor address is only believed when the Node entry vouches for it", 
   assert.match(entry, /process\.env\.VV_CLIENT_ADDRESS_TOKEN = clientAddressToken/);
   assert.match(entry, /chain\.at\(-trustedProxyHops\)/);
   assert.match(entry, /if \(name === CLIENT_ADDRESS_HEADER\) continue/);
+  // Addresses reach the log only on request, and only for the health probe.
+  assert.match(entry, /const forwardingCheck = process\.env\.VV_LOG_FORWARDING === "1"/);
+  assert.match(entry, /if \(forwardingCheck && String\(incomingRequest\.url\)\.startsWith\(HEALTH_PATH\)\)/);
 });
 
 test("the Node entry cannot fall into the identity-header runtime by omission", async () => {

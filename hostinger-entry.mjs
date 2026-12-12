@@ -21,6 +21,9 @@ const port = Number.parseInt(process.env.PORT || "3000", 10);
 const listenAddress = process.env.HOST || "0.0.0.0";
 const trustedProxyHops = readTrustedProxyHops(process.env.VV_TRUSTED_PROXY_HOPS);
 const publicUrlIsHttps = (process.env.PUBLIC_APP_URL || "").startsWith("https://");
+// Opt-in aid for confirming VV_TRUSTED_PROXY_HOPS on a new host. It writes
+// addresses to the log, so it is limited to requests for the health probe.
+const forwardingCheck = process.env.VV_LOG_FORWARDING === "1";
 
 // The application believes a visitor address only when it carries this token,
 // so a header typed by a visitor (or sent straight to the inner port) is void.
@@ -29,6 +32,7 @@ process.env.VV_CLIENT_ADDRESS_TOKEN = clientAddressToken;
 
 const CLIENT_ADDRESS_HEADER = "x-vv-client-address";
 const IDENTITY_HEADER_PREFIX = "oai-authenticated-user-";
+const HEALTH_PATH = "/api/health";
 const STRICT_TRANSPORT_SECURITY = "max-age=31536000; includeSubDomains";
 
 let vinextPort = null;
@@ -113,7 +117,15 @@ function forwardedRequestHeaders(incomingRequest) {
     if (!identityHeadersTrusted && name.startsWith(IDENTITY_HEADER_PREFIX)) continue;
     headers[name] = value;
   }
-  headers[CLIENT_ADDRESS_HEADER] = `${clientAddressToken}:${clientAddress(incomingRequest)}`;
+  const address = clientAddress(incomingRequest);
+  headers[CLIENT_ADDRESS_HEADER] = `${clientAddressToken}:${address}`;
+  if (forwardingCheck && String(incomingRequest.url).startsWith(HEALTH_PATH)) {
+    console.log(
+      `[hostinger-proxy] forwarding check: connection from ${incomingRequest.socket.remoteAddress}; ` +
+        `X-Forwarded-For ${JSON.stringify(incomingRequest.headers["x-forwarded-for"] ?? null)}; ` +
+        `trusted hops ${trustedProxyHops}; visitor address ${address}`,
+    );
+  }
   return headers;
 }
 
@@ -216,5 +228,9 @@ function configurationProblems() {
       "PUBLIC_APP_URL is missing; links in metadata, robots and the sitemap use the default address",
     );
   else if (!URL.canParse(publicUrl)) problems.push("PUBLIC_APP_URL is not a valid URL");
+  if (forwardingCheck)
+    problems.push(
+      "VV_LOG_FORWARDING=1 writes the address of health-probe requests to this log; remove it once the proxy hop count is confirmed",
+    );
   return problems;
 }
