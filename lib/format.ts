@@ -182,7 +182,8 @@ export function formatCents(cents: number | null | undefined, options: { cents?:
  */
 export function parseAmount(text: string | null | undefined) {
   if (typeof text !== "string") return null;
-  const cleaned = text.replace(/[\s  ]/g, "").replace(/€|eur(o)?/gi, "");
+  // \s also covers the no-break spaces that phones and copied text contain.
+  const cleaned = text.replace(/\s/g, "").replace(/€|eur(o)?/gi, "");
   if (!/^\d[\d.,]*$/.test(cleaned) || /[.,]$/.test(cleaned)) return null;
 
   const lastDot = cleaned.lastIndexOf(".");
