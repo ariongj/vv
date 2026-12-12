@@ -17,6 +17,10 @@ const credentials = {
       roles: ["coordinator", "finance", "privacy", "auditor"],
       centerIds: ["center-prishtina"],
     },
+    // A role that covers every Center and the coordinator of a second Center,
+    // so the checks can prove what each may and may not do.
+    "national@demo.example.com": { roles: ["coordinator"], centerIds: ["*"] },
+    "prizren@demo.example.com": { roles: ["coordinator"], centerIds: ["center-prizren"] },
   }),
 };
 

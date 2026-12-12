@@ -420,6 +420,59 @@ export async function runDataApiChecks(base) {
     await expect(post(admin, { ...pollRequest, centerId }), 422, `poll for ${centerId}`, {
       field: "centerId",
     });
+  // A role that covers every Center has no Center of its own, so a Center
+  // poll must name one; the Center it names is the one the poll belongs to.
+  const staff = (name) => ({
+    "Content-Type": "application/json",
+    "oai-authenticated-user-id": `data-api-${name}-coordinator`,
+    "oai-authenticated-user-email": `${name}@demo.example.com`,
+  });
+  const national = staff("national");
+  const prizren = staff("prizren");
+  await expect(post(national, pollRequest), 422, "Center poll without a Center by a role that covers all", {
+    field: "centerId",
+    code: "center_required",
+  });
+  // The Center the request names is the one whose members are frozen as the
+  // electorate. (The refusal of a secret ballot below five voters is proven
+  // in tests/data-api-rules.test.mjs: every seeded Center has more.)
+  const namedCenter = await expect(
+    post(national, { ...pollRequest, centerId: "center-prizren" }),
+    201,
+    "secret ballot for a named Center",
+    { centerId: "center-prizren", audience: "center" },
+  );
+  assert.ok(Number(namedCenter.eligibilityCount) >= 5, JSON.stringify(namedCenter));
+  assert.ok(Number(namedCenter.eligibilityFrozenAt) > 0);
+  // The coordinator of a second Center acts inside it and nowhere else.
+  await expect(
+    post(prizren, { ...pollRequest, ballotType: "identified" }),
+    201,
+    "poll by the coordinator of another Center, in their own Center",
+    { centerId: "center-prizren" },
+  );
+  await expect(
+    post(prizren, { ...pollRequest, centerId: "center-prishtina" }),
+    403,
+    "poll outside the second coordinator's Center",
+    { field: "centerId" },
+  );
+  await expect(
+    post(prizren, { ...pollRequest, audience: "all_active" }),
+    403,
+    "national poll by the second Center's role",
+  );
+  await expect(
+    post(prizren, {
+      action: "review_application",
+      actorRole: "coordinator",
+      applicationId: prizrenApplication.id,
+      status: "approved",
+      reason: "Miratim nga koordinatori i Qendrës së vet.",
+    }),
+    200,
+    "the second coordinator decides inside their own Center",
+  );
   const future = Date.now() + 3 * 86_400_000;
   await expect(
     post(admin, {
