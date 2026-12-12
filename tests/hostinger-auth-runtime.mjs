@@ -109,6 +109,19 @@ await assetResponse.arrayBuffer();
 assert.match(assetResponse.headers.get("cache-control") || "", /max-age=31536000, immutable/);
 assert.equal(assetResponse.headers.get("x-content-type-options"), "nosniff");
 
+// Stylesheets and scripts must travel compressed: the build writes the
+// compressed files and the server picks the one the browser asked for.
+const stylesheet = loginHtml.match(/\/_next\/static\/[^"']+\.css/)?.[0];
+assert.ok(stylesheet, "the page is expected to reference a stylesheet");
+for (const asset of [buildAsset, stylesheet]) {
+  for (const encoding of ["br", "gzip"]) {
+    const compressed = await fetch(`${base}${asset}`, { headers: { "accept-encoding": encoding } });
+    await compressed.arrayBuffer();
+    assert.equal(compressed.headers.get("content-encoding"), encoding, `${asset} as ${encoding}`);
+    assert.match(compressed.headers.get("vary") || "", /accept-encoding/i, asset);
+  }
+}
+
 const publicApi = await request("/api/demo?scope=public");
 assert.equal(publicApi.response.headers.get("cache-control"), "no-store");
 assert.match(publicApi.response.headers.get("content-security-policy") || "", /default-src 'none'/);

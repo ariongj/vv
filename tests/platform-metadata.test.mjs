@@ -85,3 +85,7 @@ test("every icon named by the manifest and the layout exists at its declared siz
   assert.match(layout, /themeColor/);
   assert.ok(statSync(fileUrl("public/apple-touch-icon.png")).size > 0);
 });
+
+test("the Node build writes compressed copies of its stylesheets and scripts", () => {
+  assert.match(read("scripts/build-hostinger.mjs"), /\[cli, "build", "--precompress"\]/);
+});
