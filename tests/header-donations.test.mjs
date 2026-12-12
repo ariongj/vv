@@ -20,7 +20,7 @@ test("Donacione opens its dedicated page with a subtitle on desktop and mobile",
     compact(mobile),
     /className="mobile-donations"href="\/donacione"onClick=\{\(\)=>setOpen\(false\)\}><span>Donacione<\/span><small>Kontriboedheti/,
   );
-  assert.match(styles, /color: var\(--concept-red\)/);
+  assert.match(styles, /color: var\(--accent-ink\)/);
   assert.match(styles, /border: 2px solid var\(--concept-red\)/);
   assert.match(styles, /min-height: 48px/);
   assert.match(compact(styles), /min-height:72px;gap:24px;justify-content:flex-start/);

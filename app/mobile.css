@@ -18,7 +18,9 @@
     touch-action: manipulation;
   }
 
-  input,
+  /* Text fields are tall enough for a thumb; a checkbox keeps its own size
+     and is reached through its label row. */
+  input:where(:not([type="checkbox"], [type="radio"])),
   select,
   textarea {
     min-height: 52px;
@@ -58,7 +60,8 @@
   }
 
   .wordmark {
-    min-width: 0;
+    min-width: 44px;
+    min-height: 44px;
     gap: 10px;
   }
 
@@ -289,6 +292,17 @@
     line-height: 1.55;
   }
 
+  /* Footer navigation: every link is a full-height row for a thumb. */
+  .footer-top > div:not(:first-child) {
+    gap: 0;
+  }
+
+  .footer-top > div:not(:first-child) a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   /* Login and enrollment */
   .flow-header {
     height: 64px;
@@ -296,6 +310,7 @@
   }
 
   .flow-header > a:last-child {
+    min-width: 44px;
     min-height: 44px;
     display: grid;
     place-items: center;
@@ -417,7 +432,7 @@
   }
 
   .check-row input {
-    width: 22px !important;
+    width: 22px;
     height: 22px;
   }
 
@@ -1550,7 +1565,7 @@
   }
 
   .flow-progress-mobile > div > span {
-    color: var(--concept-red);
+    color: var(--accent-ink);
     font-size: var(--text-2xs);
     font-weight: 850;
     letter-spacing: 0.11em;

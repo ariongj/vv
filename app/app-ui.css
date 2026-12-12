@@ -86,13 +86,15 @@
   gap: 14px;
   border: 0;
   background: transparent;
-  color: var(--inverse-muted);
+  color: var(--muted);
   text-align: left;
   font-weight: 650;
   cursor: pointer;
 }
+/* Steps still ahead stay readable: dimmed, not faded out. */
 .flow-sidebar button:disabled {
   cursor: default;
+  opacity: 0.75;
 }
 .flow-sidebar button span {
   position: relative;
@@ -168,12 +170,12 @@
   font-size: var(--text-xs);
   font-weight: 750;
 }
-.form-section input,
+.form-section input:where(:not([type="checkbox"], [type="radio"])),
 .form-section select,
 .form-section textarea,
 .activation-form input,
 .contribution-simulator input,
-.builder-fields input,
+.builder-fields input:where(:not([type="checkbox"], [type="radio"])),
 .builder-fields select,
 .builder-fields textarea {
   width: 100%;
@@ -181,15 +183,13 @@
   background: var(--surface);
   color: var(--ink);
   padding: 14px 15px;
-  outline: 0;
   border-radius: 0;
 }
 .form-section input:focus,
 .form-section select:focus,
 .form-section textarea:focus,
 .activation-form input:focus {
-  border-color: var(--concept-red);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--concept-red) 12%, transparent);
+  border-color: var(--focus);
 }
 .form-section label small {
   color: var(--muted);
@@ -232,11 +232,10 @@
   cursor: pointer;
 }
 .check-row input {
-  width: 20px !important;
+  width: 20px;
   height: 20px;
   margin: 2px 0 0;
   accent-color: var(--concept-red);
-  box-shadow: none !important;
 }
 .check-row span strong,
 .check-row span small {
@@ -418,7 +417,7 @@
 .amount-grid button.active {
   border: 2px solid var(--concept-red);
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .limit-meter {
   padding: 22px;
@@ -479,7 +478,7 @@
   transform: translateY(-50%);
   border: 0;
   background: transparent;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 750;
   cursor: pointer;
 }
@@ -488,7 +487,7 @@
   padding: 14px 16px;
   border: 1px solid var(--concept-red);
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-xs);
   font-weight: 700;
 }
@@ -827,7 +826,7 @@
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--soft-red);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-sm);
   line-height: 1.45;
 }
@@ -997,7 +996,7 @@
 }
 .product-breadcrumb {
   display: block;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1114,7 +1113,7 @@
 }
 .mobile-more-menu > button[aria-current="page"] {
   background: var(--soft-red);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .mobile-more-menu > button[aria-current="page"] .shell-icon {
   color: inherit;
@@ -1251,7 +1250,7 @@
   background: var(--paper);
 }
 .palette-option[aria-selected="true"] > .shell-icon {
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .palette-option[aria-selected="true"] .palette-enter {
   visibility: visible;
@@ -1482,7 +1481,7 @@
   }
   .mobile-product-nav button[aria-current] .bar-icon {
     background: var(--soft-red);
-    color: var(--concept-red);
+    color: var(--accent-ink);
   }
   .palette-backdrop {
     padding: 0;
@@ -1677,7 +1676,7 @@
 .week-line article.next .week-node i {
   border: 1px solid var(--concept-red);
   background: var(--surface);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .week-time strong,
 .week-time span {
@@ -1742,7 +1741,7 @@
 }
 .panel-title > b {
   font-size: 40px;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   line-height: 0.6;
   text-align: center;
 }
@@ -1942,7 +1941,7 @@
 }
 .quick-actions span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .quick-actions b {
   font-size: var(--text-2xs);
@@ -1981,7 +1980,7 @@
 }
 .filter-bar input,
 .admin-toolbar input {
-  min-height: 38px;
+  min-height: 44px;
   border: 0;
   background: var(--surface);
   padding: 0 14px;
@@ -2013,7 +2012,7 @@
 }
 .event-card-date span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
   text-transform: uppercase;
 }
@@ -2118,7 +2117,7 @@
 }
 .inbox article span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .inbox article h2 {
@@ -2304,7 +2303,7 @@
 }
 .volunteer-grid > article > span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .volunteer-grid h2 {
@@ -2325,7 +2324,7 @@
 }
 .volunteer-grid button {
   margin-top: 18px;
-  min-height: 42px;
+  min-height: 44px;
   border: 1px solid var(--ink);
   background: var(--surface);
   font-weight: 750;
@@ -2368,8 +2367,11 @@
 .settings-panel .panel-heading span {
   font-size: var(--text-2xs);
   letter-spacing: 0.11em;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
+}
+.privacy-score span {
+  color: var(--accent-on-inverse);
 }
 .annual-limit h2 {
   margin: 13px 0 5px;
@@ -2419,7 +2421,7 @@
   display: inline-block !important;
   padding: 5px 8px;
   background: var(--paper);
-  color: var(--concept-red) !important;
+  color: var(--accent-ink) !important;
 }
 .contribution-simulator h2 {
   font-size: 27px;
@@ -2490,7 +2492,7 @@
 }
 .history-table i {
   font-style: normal;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .history-table button {
   border: 0;
@@ -2601,7 +2603,7 @@
 }
 .privacy-actions span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .privacy-actions strong,
 .privacy-actions small {
@@ -2728,7 +2730,7 @@
 }
 .priority.high {
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .admin-queue strong,
 .admin-queue small,
@@ -2760,7 +2762,7 @@
 }
 .admin-activity article > span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .admin-activity strong {
   font-size: var(--text-xs);
@@ -2803,7 +2805,7 @@
   margin: 7px 0;
 }
 .scope-visual small {
-  color: var(--muted);
+  color: var(--inverse-muted);
 }
 .scope-map button {
   border: 1px solid var(--inverse-line);
@@ -2878,7 +2880,7 @@
 }
 .table-actions button,
 .admin-table > article > button {
-  min-height: 32px;
+  min-height: 44px;
   border: 1px solid var(--line);
   background: var(--surface);
   padding: 0 9px;
@@ -2952,7 +2954,7 @@
 }
 .admin-event-grid > article > span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .admin-event-grid h2 {
@@ -3058,7 +3060,7 @@
 }
 .reconciliation > div:first-child > span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .reconciliation h2 {
   margin: 8px 0 5px;
@@ -3093,7 +3095,7 @@
 .communication-builder > section > span,
 .communication-builder > aside > span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   letter-spacing: 0.1em;
 }
 .communication-builder h2 {
@@ -3243,7 +3245,7 @@
 }
 .translation-status span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .translation-status strong {
   font-size: 28px;
@@ -3331,7 +3333,7 @@
 }
 .incident-list > button span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .incident-list > button b {
   font-size: var(--text-xs);
@@ -3779,15 +3781,15 @@
   }
 }
 .switch input:focus-visible + i {
-  outline: 3px solid color-mix(in srgb, var(--concept-red) 30%, transparent);
-  outline-offset: 3px;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 .toast.error {
   background: var(--concept-red);
 }
 .toast.error span {
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .role-scope > label {
   flex: none;
@@ -3984,7 +3986,7 @@
 .member-affiliation span,
 .member-affiliation small {
   display: block;
-  color: var(--accent-on-inverse);
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.12em;
@@ -4020,9 +4022,14 @@
 .organization-hero > div:first-child {
   align-self: end;
 }
+.statutory-board > .panel-heading span {
+  color: var(--accent-ink);
+}
+.organization-hero > div:first-child > span {
+  color: var(--accent-on-inverse);
+}
 .organization-hero > div:first-child > span,
 .statutory-board > .panel-heading span {
-  color: var(--accent-on-inverse);
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.13em;
@@ -4092,7 +4099,6 @@
 .national-node small {
   font-size: var(--text-2xs);
   letter-spacing: 0.12em;
-  opacity: 0.75;
 }
 .national-node strong {
   margin-top: 4px;
@@ -4162,7 +4168,7 @@
 }
 .point-row > span {
   font-size: var(--text-2xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .point-row b,
@@ -4212,7 +4218,7 @@
   border-right: 0;
 }
 .statutory-board article > span {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
   font-weight: 850;
 }
@@ -4372,7 +4378,7 @@
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.14em;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .flow-sidebar-head > div:last-child strong {
   margin-top: 4px;
@@ -4481,7 +4487,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--surface);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 900;
 }
 .flow-help > div > strong {
@@ -4706,8 +4712,20 @@
   overflow-wrap: anywhere;
 }
 
-.journey-preview-2 {
-  background: linear-gradient(145deg, var(--concept-red) 0 36%, var(--concept-red) 36% 100%);
+.journey-preview-2,
+.journey-preview-6 {
+  background: var(--concept-red);
+  color: var(--on-accent);
+}
+.journey-preview-2 .journey-preview-top span,
+.journey-preview-2 .journey-preview-foot span,
+.journey-preview-6 .journey-preview-top span,
+.journey-preview-6 .journey-preview-foot span {
+  color: var(--on-accent);
+}
+.journey-preview-2 .journey-preview-foot i,
+.journey-preview-6 .journey-preview-foot i {
+  background: color-mix(in srgb, var(--on-accent) 30%, transparent);
 }
 .member-card-art {
   height: 240px;
@@ -4726,7 +4744,7 @@
   display: grid;
   place-items: center;
   background: var(--surface);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: 23px;
 }
 .member-card-mark span,
@@ -4735,7 +4753,6 @@
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.12em;
-  opacity: 0.72;
 }
 .member-card-name {
   margin: 32px 0 23px;
@@ -4766,13 +4783,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.journey-preview-2 .journey-preview-top span,
-.journey-preview-2 .journey-preview-top strong {
-  color: var(--inverse-ink);
-}
-.journey-preview-2 .journey-preview-foot i {
-  background: color-mix(in srgb, var(--surface) 28.000000000000004%, transparent);
 }
 
 .journey-preview-3 {
@@ -4820,7 +4830,7 @@
   gap: 9px;
   padding: 9px 0;
   border-bottom: 1px solid var(--inverse-line);
-  color: var(--muted);
+  color: var(--inverse-muted);
   font-size: var(--text-xs);
   font-weight: 750;
 }
@@ -5008,9 +5018,6 @@
   line-height: 1.45;
 }
 
-.journey-preview-6 {
-  background: linear-gradient(145deg, var(--concept-red), var(--concept-red));
-}
 .passport-art {
   height: 238px;
   display: grid;
@@ -5050,7 +5057,6 @@
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.14em;
-  opacity: 0.73;
 }
 .passport-copy strong {
   margin: 10px 0 6px;
@@ -5058,7 +5064,6 @@
 }
 .passport-copy small {
   font-size: var(--text-xs);
-  opacity: 0.72;
 }
 .passport-code {
   position: absolute;
@@ -5067,13 +5072,6 @@
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.18em;
-}
-.journey-preview-6 .journey-preview-top span,
-.journey-preview-6 .journey-preview-top strong {
-  color: var(--inverse-ink);
-}
-.journey-preview-6 .journey-preview-foot i {
-  background: color-mix(in srgb, var(--surface) 30%, transparent);
 }
 
 .milestone-reward {
@@ -5190,7 +5188,7 @@
   font-size: var(--text-xs);
   line-height: 1.4;
 }
-.flow-page[class*="flow-step-"] .form-section input,
+.flow-page[class*="flow-step-"] .form-section input:where(:not([type="checkbox"], [type="radio"])),
 .flow-page[class*="flow-step-"] .form-section select,
 .flow-page[class*="flow-step-"] .form-section textarea {
   min-height: 50px;
@@ -5238,7 +5236,7 @@
   display: block;
 }
 .signed-account span {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.13em;
@@ -5279,12 +5277,12 @@
   background: var(--paper);
 }
 .flow-page[class*="flow-step-"] .check-row > b {
-  color: var(--inverse-muted);
+  color: var(--muted);
   font-size: var(--text-2xs);
   letter-spacing: 0.11em;
 }
 .flow-page[class*="flow-step-"] .check-row.checked > b {
-  color: var(--muted);
+  color: var(--success-ink);
 }
 .flow-page[class*="flow-step-"] .legal-summary {
   display: grid;
@@ -5334,7 +5332,7 @@
   background: var(--paper);
 }
 .consent-audit span {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: 17px;
 }
 .flow-page[class*="flow-step-"] .channel-card {
@@ -5382,7 +5380,7 @@
 }
 .channel-card.essential .channel-icon {
   background: var(--success-surface);
-  color: var(--inverse-ink);
+  color: var(--success-ink);
 }
 .flow-page[class*="flow-step-"] .equal-rights,
 .flow-page[class*="flow-step-"] .submit-confirm {
@@ -5525,7 +5523,7 @@
   display: block;
 }
 .flow-actions > div:first-child span {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.12em;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { compact } from "./support/source.mjs";
 const css = readFileSync(new URL("../app/theme.css", import.meta.url), "utf8");
@@ -10,9 +10,10 @@ test("approved palette is shared; dark mode requires both a phone viewport and O
     "F3F5F9",
     "FFFFFF",
     "E2E6EE",
-    "6A7284",
+    "5C6476",
     "C5CCD9",
     "D92831",
+    "C81E27",
     "EEF1F7",
     "0F1420",
     "171E2E",
@@ -33,7 +34,7 @@ test("headings use Manrope and body uses IBM Plex Sans with self-hosted font loa
   assert.match(css, /font-family: var\(--font-heading\), Manrope/);
   assert.match(compact(css), /\.metric-panel\.accent:is\(span,p,small\)/);
 });
-test("primary action labels retain readable contrast in both themes", () => {
+test("action labels, muted text and red text retain readable contrast in both themes", () => {
   const luminance = (hex) => {
     const channels = hex
       .match(/../g)
@@ -44,10 +45,39 @@ test("primary action labels retain readable contrast in both themes", () => {
   for (const [fg, bg] of [
     ["FFFFFF", "D92831"],
     ["141B2D", "FF5C60"],
-    ["6A7284", "FFFFFF"],
+    // Muted and red text are measured on the page tint and on the tinted
+    // status surfaces, which are darker than white.
+    ["5C6476", "F3F5F9"],
+    ["5C6476", "FCEAEC"],
+    ["5C6476", "F4EAC9"],
+    ["5C6476", "E5F2E9"],
+    ["C81E27", "F3F5F9"],
+    ["C81E27", "FCEAEC"],
     ["A2ABBE", "171E2E"],
+    ["FF5C60", "171E2E"],
   ]) {
     const values = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
     assert.ok((values[0] + 0.05) / (values[1] + 0.05) >= 4.5, `Contrast ${fg}/${bg}`);
   }
+});
+test("no stylesheet sets text below the floor of the type scale", () => {
+  assert.match(css, /--text-2xs: 11px;/);
+  const directory = new URL("../app/", import.meta.url);
+  for (const file of readdirSync(directory).filter((name) => name.endsWith(".css"))) {
+    const source = readFileSync(new URL(file, directory), "utf8");
+    for (const [declaration, value] of source.matchAll(/(?<![\w-])font(?:-size)?\s*:\s*([^;}]+)/g)) {
+      // The leading length is the size itself, or the minimum of a clamp().
+      const size = value.match(/(\d*\.?\d+)(px|rem)\b/);
+      if (!size) continue;
+      const pixels = Number(size[1]) * (size[2] === "rem" ? 16 : 1);
+      assert.ok(pixels >= 11, `${file}: ${declaration.trim()}`);
+    }
+  }
+});
+test("focus ring and empty states are defined once and follow their surface", () => {
+  const globals = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(compact(globals), /:focus-visible\{outline:3pxsolidvar\(--focus\);outline-offset:2px;?\}/);
+  assert.match(compact(globals), /\.empty-state\{[^}]*background:var\(--surface\);color:var\(--ink\)/);
+  assert.match(compact(css), /--focus:var\(--accent-on-inverse\)/);
+  assert.match(compact(css), /--focus:var\(--on-accent\)/);
 });

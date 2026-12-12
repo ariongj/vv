@@ -1,13 +1,18 @@
-/* Approved palette. Desktop is always light; phones follow their OS preference. */
+/* Approved palette. Desktop is always light; phones follow their OS preference.
+   Text colours are checked against the page tint, not only against white:
+   --muted and --accent-ink both clear 4.5:1 on --paper and on the tinted
+   status surfaces. --concept-red stays the fill and border accent; red text
+   on a light surface uses --accent-ink. */
 :root {
   color-scheme: light;
   --ink: #141b2d;
   --paper: #f3f5f9;
   --surface: #ffffff;
   --line: #e2e6ee;
-  --muted: #6a7284;
+  --muted: #5c6476;
   --field: #c5ccd9;
   --concept-red: #d92831;
+  --accent-ink: #c81e27;
   --white: #ffffff;
   --inverse: #141b2d;
   --inverse-raised: #171e2e;
@@ -89,16 +94,13 @@ textarea {
   background-color: var(--surface);
   border-color: var(--field);
 }
-:where(button, a, input, select, textarea):focus-visible {
-  outline-color: var(--concept-red);
-}
 .landing-v2 {
   --landing-red: var(--concept-red);
   --landing-dark: var(--inverse);
 }
 .site-header .header-donations,
 .site-header .public-mobile-navigation .mobile-donations {
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .button,
 .flow-sidebar li.active span {
@@ -126,6 +128,35 @@ textarea {
 .ballot-confirm,
 .poll-integrity {
   color: var(--inverse-ink);
+}
+/* The focus ring follows its surface: the lighter accent on inverse panels,
+   the label ink on accent fills, and the page accent again on a light card
+   that sits inside one of them. */
+.public-footer,
+.centers-section,
+.landing-v2 .contribution-section,
+.legal-summary,
+.guideline-card,
+.capacity-command,
+.scope-map,
+.security-overview,
+.population-hero,
+.organization-hero,
+.poll-integrity,
+.ballot-trust,
+.ballot-confirm,
+.digital-card,
+.trust-strip {
+  --focus: var(--accent-on-inverse);
+}
+.portal-story,
+.metric-panel.accent,
+.vote-banner,
+.toast.error {
+  --focus: var(--on-accent);
+}
+.empty-state {
+  --focus: var(--concept-red);
 }
 .trust-strip p,
 .legal-summary p,
@@ -171,6 +202,7 @@ textarea {
     --muted: #a2abbe;
     --field: #5d6980;
     --concept-red: #ff5c60;
+    --accent-ink: #ff5c60;
     --inverse: #0f1420;
     --inverse-raised: #171e2e;
     --on-accent: #141b2d;
@@ -190,9 +222,10 @@ textarea {
     --paper: #f3f5f9;
     --surface: #ffffff;
     --line: #e2e6ee;
-    --muted: #6a7284;
+    --muted: #5c6476;
     --field: #c5ccd9;
     --concept-red: #d92831;
+    --accent-ink: #c81e27;
     --on-accent: #ffffff;
   }
 }

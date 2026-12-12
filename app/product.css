@@ -24,7 +24,7 @@
   font-size: var(--text-2xs);
   letter-spacing: 0.13em;
   font-weight: 850;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   margin-bottom: 20px;
 }
 .section-kicker.light {
@@ -41,6 +41,11 @@
   font-size: clamp(40px, 5.4vw, 78px);
   line-height: 0.98;
   letter-spacing: -0.055em;
+}
+/* A heading set this tight needs air before the text that follows it. */
+.centers-copy h2 + p,
+.contribution-copy h2 + p {
+  margin-top: 18px;
 }
 .section-intro > p {
   max-width: 700px;
@@ -65,7 +70,7 @@
 .process-grid span,
 .capability-grid > article > span {
   font-size: var(--text-xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .process-grid h3,
@@ -140,6 +145,11 @@
   color: var(--ink);
   outline: 0;
 }
+/* The field has no border of its own, so the ring is drawn around the whole search box. */
+.search-field:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
 .search-field button {
   border: 0;
   background: var(--concept-red);
@@ -167,7 +177,7 @@
   margin: 0 0 7px;
   font-size: 20px;
 }
-.center-list p {
+.center-list article p {
   margin: 0;
   color: var(--inverse-muted);
   font-size: var(--text-sm);
@@ -209,7 +219,7 @@
   font-size: var(--text-2xs);
   font-weight: 850;
   letter-spacing: 0.1em;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .public-events h3 {
   margin: 7px 0;
@@ -245,7 +255,7 @@
   margin-top: 24px;
   background: var(--surface);
   border-color: var(--line);
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .button-white:hover {
   background: var(--inverse);
@@ -314,7 +324,7 @@
   display: none;
 }
 .faq-list summary b {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: 24px;
 }
 .faq-list p {
@@ -341,7 +351,7 @@
 .footer-top h2 {
   font-size: var(--text-2xs);
   letter-spacing: 0.12em;
-  color: var(--muted);
+  color: var(--inverse-muted);
   text-transform: uppercase;
 }
 .footer-top > div:not(:first-child) {
@@ -361,13 +371,13 @@
   padding-top: 20px;
   border-top: 1px solid var(--inverse-line);
   font-size: var(--text-xs);
-  color: var(--muted);
+  color: var(--inverse-muted);
 }
 .public-footer .wordmark-mark {
   background: var(--inverse-raised);
 }
 .public-footer .wordmark small {
-  color: var(--muted);
+  color: var(--inverse-muted);
 }
 @media (max-width: 980px) {
   .process-grid {

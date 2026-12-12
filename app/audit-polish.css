@@ -141,7 +141,7 @@
   display: grid;
   border-left: 3px solid var(--concept-red);
   padding-left: 14px;
-  color: var(--concept-red);
+  color: var(--accent-ink);
 }
 .audit-event time strong {
   font-size: 42px;
@@ -289,7 +289,7 @@
 }
 .inline-outcome.error {
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   border: 1px solid var(--line);
 }
 .download-outcome {
@@ -422,7 +422,7 @@
 }
 .request-guide li b {
   font-size: var(--text-xs);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   padding-top: 3px;
 }
 .request-guide strong {
@@ -515,7 +515,7 @@
 }
 .privacy-case-summary summary {
   font-size: var(--text-sm);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   cursor: pointer;
   min-height: 32px;
 }

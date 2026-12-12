@@ -27,7 +27,7 @@
   min-height: 44px;
   border: 1px solid var(--line);
   background: var(--surface);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
   cursor: pointer;
 }
@@ -50,7 +50,7 @@
 .ballot-header > span {
   font-size: var(--text-2xs);
   letter-spacing: 0.12em;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .ballot-header > div {
@@ -117,7 +117,7 @@
   display: grid;
   place-items: center;
   border-right: 1px solid var(--line);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-xs);
 }
 .ballot-card fieldset label strong {
@@ -247,15 +247,6 @@
   font-size: var(--text-xs);
   line-height: 1.5;
 }
-.empty-state {
-  padding: 50px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  text-align: center;
-}
-.empty-state p {
-  color: var(--muted);
-}
 .voting-admin {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -272,7 +263,7 @@
 .poll-options-editor > span {
   font-size: var(--text-2xs);
   letter-spacing: 0.11em;
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-weight: 850;
 }
 .poll-builder-heading h2 {
@@ -316,7 +307,7 @@
   display: grid;
   place-items: center;
   background: var(--paper);
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
 }
 .poll-rules {

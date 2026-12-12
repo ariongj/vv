@@ -17,11 +17,6 @@
   min-width: 0;
   max-width: 100%;
 }
-:root {
-  --workspace-surface: #fff;
-  --workspace-line: #deded8;
-  --workspace-muted: #62645e;
-}
 @media (min-width: 360px) and (max-width: 760px) {
   .product-shell .admin-metrics {
     display: grid;
@@ -130,10 +125,6 @@
 .product-shell .member-affiliation > div > span {
   font-size: var(--text-xs);
 }
-:where(button, a, input, select, textarea):focus-visible {
-  outline: 3px solid var(--concept-red);
-  outline-offset: 4px;
-}
 .product-shell
   :where(
     .panel,
@@ -183,7 +174,7 @@
   font-size: var(--text-xs);
   line-height: 1.5;
 }
-.product-shell :where(input, select, textarea) {
+.product-shell :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   font-size: 16px;
   min-height: 46px;
   border-radius: 7px;
@@ -225,7 +216,7 @@
   font-size: var(--text-sm);
 }
 .admin-data-status button {
-  min-height: 40px;
+  min-height: 44px;
   font-size: var(--text-sm);
 }
 .admin-table-head {
@@ -239,7 +230,7 @@
   overflow-wrap: anywhere;
 }
 .admin-table button {
-  min-height: 40px;
+  min-height: 44px;
   font-size: var(--text-sm);
 }
 .admin-table article:hover {
@@ -250,7 +241,7 @@
   flex-wrap: wrap;
 }
 .filter-bar button {
-  min-height: 42px;
+  min-height: 44px;
   border-radius: 7px;
 }
 .member-affiliation {
@@ -293,7 +284,7 @@
 .flow-page :where(label, .check-row strong, .section-label strong) {
   font-size: var(--text-md);
 }
-.flow-page :where(input, select, textarea) {
+.flow-page :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   font-size: 16px;
   min-height: 48px;
 }

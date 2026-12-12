@@ -1,6 +1,6 @@
 .site-header .header-donations,
 .site-header .public-mobile-navigation .mobile-donations {
-  color: var(--concept-red);
+  color: var(--accent-ink);
   font-size: 16px;
   font-weight: 750;
   min-height: 48px;
