@@ -15,6 +15,7 @@
     "test:runtime": "node tests/runtime-smoke.mjs",
     "test:hostinger-auth": "node tests/hostinger-auth-runtime.mjs",
     "test:integration": "node scripts/audit-runtime.mjs",
+    "test:worker": "node scripts/audit-worker.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",

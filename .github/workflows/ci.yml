@@ -34,6 +34,8 @@ jobs:
         run: pnpm test
       - name: Build (worker)
         run: pnpm run build
+      - name: Data API on the worker with a local D1 database
+        run: pnpm run test:worker
       - name: Build (Node)
         run: pnpm run build:hostinger
       - name: End-to-end workflow and authentication suites
