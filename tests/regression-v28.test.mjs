@@ -26,6 +26,29 @@ function load(file, stubs = {}, append = "") {
   return mod.exports;
 }
 const deadline = load("lib/privacy-deadline.ts").privacyDeadline;
+/* The console's modules render with their real shared pieces, so the markup checked is the markup shown. */
+function adminStubs() {
+  const format = load("lib/format.ts");
+  const organization = load("lib/organization.ts");
+  const formField = load("app/components/FormField.tsx");
+  return {
+    "@/lib/format": format,
+    "@/lib/organization": organization,
+    "@/lib/privacy-deadline": { privacyDeadline: deadline },
+    "@/app/api/demo/rules": load("app/api/demo/rules.ts"),
+    "../components/FormField": formField,
+    "./adminText": load("app/admin/adminText.ts", {
+      "@/lib/organization": organization,
+      "@/lib/format": format,
+    }),
+    "./adminApi": load("app/admin/adminApi.ts"),
+    "./AdminUi": load("app/admin/AdminUi.tsx"),
+    "./AdminDialog": load("app/admin/AdminDialog.tsx", {
+      "../components/FormField": formField,
+      "../components/useModalOverlay": load("app/components/useModalOverlay.ts"),
+    }),
+  };
+}
 test("privacy deadline is derived from due date, current time and terminal state", () => {
   const now = Date.UTC(2026, 8, 13);
   for (const status of ["open", "in_progress"])
@@ -71,7 +94,7 @@ test("initial member shell never flashes a fallback identity or membership statu
     assert.ok(!html.includes(forbidden), forbidden);
 });
 test("auditor sees review context and no poll creation inputs", () => {
-  const { VotingAdmin } = load("app/admin/VotingAdmin.tsx");
+  const { VotingAdmin } = load("app/admin/VotingAdmin.tsx", adminStubs());
   const html = renderToStaticMarkup(
     React.createElement(VotingAdmin, { actorRole: "auditor", onDone: () => {} }),
   );
@@ -118,11 +141,7 @@ test("receipt text is truthful and retains reference amount and time", () => {
   );
 });
 test("privacy rows label the actual overdue case and not just its process status", () => {
-  const { PrivacyAdmin } = load(
-    "app/admin/AdminClient.tsx",
-    { "@/lib/privacy-deadline": { privacyDeadline: deadline } },
-    "\nexport { PrivacyAdmin };\n",
-  );
+  const { PrivacyAdmin } = load("app/admin/PrivacyAdmin.tsx", adminStubs());
   const html = renderToStaticMarkup(
     React.createElement(PrivacyAdmin, {
       items: [
@@ -135,10 +154,9 @@ test("privacy rows label the actual overdue case and not just its process status
         },
       ],
       canAct: false,
-      busy: "",
-      onUpdate: () => {},
+      action: async () => ({ ok: true, status: 200, data: {} }),
     }),
   );
-  assert.ok(html.includes("deadline-overdue"));
-  assert.ok(html.includes("Me vonesë"));
+  // The row's own deadline says it is late, not only a filter or a total.
+  assert.match(html, /class="deadline-overdue">Me vonesë/);
 });

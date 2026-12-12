@@ -9,7 +9,7 @@ import { DEMO_CENTERS } from "../lib/organization.ts";
 test("admin distinguishes drafts from closed polls and keeps draft counts hidden", async () => {
   const source = await readFile(new URL("../app/admin/VotingAdmin.tsx", import.meta.url), "utf8");
   assert.match(source, /const closed = poll\.status === "closed"/);
-  assert.match(source, /poll\.status === "draft" \? "DRAFT"/);
+  assert.match(source, /if \(poll\.status === "draft"\) return \{ label: "Draft, pa votim"/);
   assert.match(source, /const countsVisible = closed &&/);
 });
 

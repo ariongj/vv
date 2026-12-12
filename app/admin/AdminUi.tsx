@@ -1,0 +1,372 @@
+"use client";
+
+import { CSSProperties, FormEvent, Fragment, ReactNode, useEffect, useId, useState } from "react";
+import type { StateText } from "./adminText";
+
+/** A stored state as a word on a tinted pill; the colour repeats what the word says. */
+export function StatePill({ state }: { state: StateText }) {
+  return <span className={`state-pill ${state.tone}`}>{state.label}</span>;
+}
+
+export type Column<Row> = {
+  id: string;
+  header: string;
+  cell: (row: Row) => ReactNode;
+  /** The cell that names the record: first and unlabelled when rows become cards on a phone. */
+  primary?: boolean;
+  /** Amounts and dates that are compared down the column. */
+  align?: "end";
+  /** The buttons of the row. */
+  actions?: boolean;
+  /** Left out on narrow desk screens, where the remaining columns need the room. */
+  minor?: boolean;
+  /** A grid track size; columns without one share what is left. */
+  width?: string;
+};
+
+type AdminTableProps<Row> = {
+  /** Names the table for assistive technology. */
+  caption: string;
+  columns: Column<Row>[];
+  rows: Row[];
+  rowKey: (row: Row) => string;
+  /** An opened row: content shown directly under it, across the table. */
+  detail?: (row: Row) => ReactNode;
+  /** Shown instead of the table when there are no rows. */
+  empty: ReactNode;
+  /** A reload is running: the rows stay readable and are marked as busy. */
+  busy?: boolean;
+  className?: string;
+};
+
+/*
+ * The one table of the console. A grid with a header that stays under the top
+ * bar while the list scrolls; on a phone every row becomes a card and each
+ * value carries its column name. The table roles are written out because the
+ * layout is a grid, so assistive technology still reads rows and columns.
+ */
+export function AdminTable<Row>({
+  caption,
+  columns,
+  rows,
+  rowKey,
+  detail,
+  empty,
+  busy,
+  className,
+}: AdminTableProps<Row>) {
+  if (rows.length === 0) return <div className="empty-state table-none">{empty}</div>;
+  const tracks = (minor: boolean) =>
+    columns
+      .filter((column) => minor || !column.minor)
+      .map((column) => column.width ?? (column.actions ? "max-content" : "minmax(0, 1fr)"))
+      .join(" ");
+  const style = { "--tracks": tracks(true), "--tracks-narrow": tracks(false) } as CSSProperties;
+  return (
+    <div className={["data-table-wrap", className].filter(Boolean).join(" ")} aria-busy={busy || undefined}>
+      <div className="data-table" role="table" aria-label={caption} style={style}>
+        <div className="data-head" role="rowgroup">
+          <div role="row">
+            {columns.map((column) => (
+              <span key={column.id} role="columnheader" className={cellClass(column)}>
+                {column.actions ? <span className="sr-only">Veprimet</span> : column.header}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="data-body" role="rowgroup">
+          {rows.map((row) => {
+            const opened = detail?.(row);
+            return (
+              <Fragment key={rowKey(row)}>
+                <div role="row" className={opened ? "data-row opened" : "data-row"}>
+                  {columns.map((column) => (
+                    <div
+                      key={column.id}
+                      role="cell"
+                      className={cellClass(column)}
+                      data-label={column.primary || column.actions ? undefined : column.header}
+                    >
+                      {column.cell(row)}
+                    </div>
+                  ))}
+                </div>
+                {opened ? (
+                  <div role="row" className="detail-row">
+                    <div role="cell">{opened}</div>
+                  </div>
+                ) : null}
+              </Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function cellClass<Row>(column: Column<Row>) {
+  return (
+    [
+      column.primary ? "primary" : "",
+      column.align === "end" ? "end" : "",
+      column.actions ? "actions" : "",
+      column.minor ? "minor" : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
+
+/** The name of a record with a second line under it: a reference, a place, a short note. */
+export function RecordName({ name, note }: { name: ReactNode; note?: ReactNode }) {
+  return (
+    <span className="record-name">
+      <strong>{name}</strong>
+      {note ? <small>{note}</small> : null}
+    </span>
+  );
+}
+
+export type FilterOption = { id: string; label: string; count?: number };
+
+type FilterChipsProps = {
+  /** Names the group of filter buttons, for example "Statusi i aplikimit". */
+  label: string;
+  options: FilterOption[];
+  value: string;
+  onChange: (id: string) => void;
+  /** Inside the toolbar of a table the chips have no frame of their own. */
+  inToolbar?: boolean;
+};
+
+/* One choice out of a few: which part of the list is shown. The totals are real record counts. */
+export function FilterChips({ label, options, value, onChange, inToolbar }: FilterChipsProps) {
+  return (
+    <div className={inToolbar ? "filter-chips" : "filter-chips standalone"} role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          type="button"
+          key={option.id}
+          aria-pressed={value === option.id}
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+          {option.count !== undefined && <span className="filter-count">{option.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type TableToolbarProps = {
+  filterLabel: string;
+  filters: FilterOption[];
+  filter: string;
+  onFilter: (id: string) => void;
+  search?: {
+    label: string;
+    placeholder: string;
+    value: string;
+    onChange: (value: string) => void;
+    onSubmit: () => void;
+    /** The text the list is filtered by right now; a clear button appears while there is one. */
+    applied: string;
+    onClear: () => void;
+  };
+  busy?: boolean;
+};
+
+/* Filters and search of a list. It stays under the top bar while the list scrolls. */
+export function TableToolbar({ filterLabel, filters, filter, onFilter, search, busy }: TableToolbarProps) {
+  const inputId = useId();
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    search?.onSubmit();
+  }
+  return (
+    <div className="table-toolbar">
+      <FilterChips label={filterLabel} options={filters} value={filter} onChange={onFilter} inToolbar />
+      {search && (
+        <form className="table-search" role="search" onSubmit={submit}>
+          <label className="sr-only" htmlFor={inputId}>
+            {search.label}
+          </label>
+          <input
+            id={inputId}
+            type="search"
+            value={search.value}
+            placeholder={search.placeholder}
+            maxLength={50}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => search.onChange(event.target.value)}
+          />
+          {search.applied && (
+            <button type="button" className="admin-button quiet" onClick={search.onClear}>
+              Pastro
+            </button>
+          )}
+          <button type="submit" className="admin-button primary" disabled={busy}>
+            Kërko
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+type PaginationProps = {
+  /** What the rows are, for the sentence under the list: "aplikime", "anëtarë". */
+  noun: string;
+  shown: number;
+  limit: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+  busy?: boolean;
+};
+
+/* Keyset paging: the list moves a page at a time and never loads the whole register. */
+export function Pagination({
+  noun,
+  shown,
+  limit,
+  hasPrevious,
+  hasNext,
+  onPrevious,
+  onNext,
+  busy,
+}: PaginationProps) {
+  return (
+    <nav className="table-pagination" aria-label={`Faqet e listës: ${noun}`}>
+      <p aria-live="polite">
+        {shown} {noun} në këtë faqe · maksimumi {limit} për faqe
+        {!hasNext && hasPrevious ? " · fundi i listës" : ""}
+      </p>
+      {(hasPrevious || hasNext) && (
+        <div>
+          <button type="button" className="admin-button" disabled={busy || !hasPrevious} onClick={onPrevious}>
+            Faqja e mëparshme
+          </button>
+          <button type="button" className="admin-button" disabled={busy || !hasNext} onClick={onNext}>
+            Faqja tjetër
+          </button>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+/* A module that is still reading its data: the shape of the list, not a blank area. */
+export function ModuleLoading({ label }: { label: string }) {
+  return (
+    <div className="module-state loading" role="status">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+    </div>
+  );
+}
+
+/* A module whose data could not be read: what happened and a way to try again. */
+export function ModuleFailure({
+  title,
+  message,
+  onRetry,
+  busy,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <div className="module-state failed" role="alert">
+      <strong>{title}</strong>
+      <p>{message}</p>
+      <button type="button" className="admin-button primary" onClick={onRetry} disabled={busy}>
+        {busy ? "Duke provuar…" : "Provo përsëri"}
+      </button>
+    </div>
+  );
+}
+
+/* Label and value pairs of one record, in the opened row or in a dialog. */
+export function RecordFacts({ facts }: { facts: Array<[label: string, value: ReactNode]> }) {
+  return (
+    <dl className="record-facts">
+      {facts.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/* The heading of a module section, with room for its main action on the right. */
+export function SectionHead({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="section-head">
+      <div>
+        <h2>{title}</h2>
+        {note ? <p>{note}</p> : null}
+      </div>
+      {children ? <div className="section-head-actions">{children}</div> : null}
+    </div>
+  );
+}
+
+/* A total that is real data, with the words that say what was counted. */
+export function Figure({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="figure">
+      <span>{label}</span>
+      <strong>{value}</strong>
+      {note ? <small>{note}</small> : null}
+    </div>
+  );
+}
+
+/* A notice inside a module: what this role can do here, or what to know before acting. */
+export function Notice({
+  tone = "neutral",
+  title,
+  children,
+}: {
+  tone?: "neutral" | "warning";
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`admin-notice ${tone}`}>
+      {title ? <strong>{title}</strong> : null}
+      <p>{children}</p>
+    </div>
+  );
+}
+
+/** The current time, refreshed every minute, so deadlines and "sot / nesër" stay true while a module is open. */
+export function useNow(interval = 60_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(timer);
+  }, [interval]);
+  return now;
+}

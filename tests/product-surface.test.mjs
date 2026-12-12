@@ -243,11 +243,13 @@ test("public entry points open the correct enrollment, member, and admin journey
 });
 
 test("submitted application identity persists and status flows from CRM back to the member", async () => {
-  const [runtime, api, portal, admin] = await Promise.all([
+  const [runtime, api, portal, admin, applications, dashboard] = await Promise.all([
     read("lib/demo-db.ts"),
     read("app/api/demo/route.ts"),
     readPortal(),
     read("app/admin/AdminClient.tsx"),
+    read("app/admin/Applications.tsx"),
+    read("app/admin/Dashboard.tsx"),
   ]);
   assert.match(runtime, /demo_application_profiles/);
   assert.match(runtime, /demo_application_status_history/);
@@ -256,29 +258,32 @@ test("submitted application identity persists and status flows from CRM back to 
   assert.match(api, /applicationHistory/);
   assert.match(portal, /account\.reference_number/);
   assert.match(portal, /application-tracker/);
-  assert.match(admin, /item\.first_name/);
+  assert.match(applications, /row\.first_name/);
   assert.match(admin, /data\.members/);
-  assert.match(admin, /data\.audits/);
-  assert.match(admin, /BAZA E LIDHUR/);
+  assert.match(dashboard, /data\.audits/);
+  assert.match(admin, /Baza e lidhur/);
 });
 
 test("admin member registry and audit screen use durable database records", async () => {
-  const [runtime, api, admin] = await Promise.all([
+  const [runtime, api, members, security, adminApi] = await Promise.all([
     read("lib/demo-db.ts"),
     read("app/api/demo/route.ts"),
-    read("app/admin/AdminClient.tsx"),
+    read("app/admin/Members.tsx"),
+    read("app/admin/Security.tsx"),
+    read("app/admin/adminApi.ts"),
   ]);
   assert.match(runtime, /CREATE TABLE IF NOT EXISTS demo_members/);
   assert.match(runtime, /idx_demo_members_status_updated/);
   assert.match(api, /members: memberPageRows/);
   assert.match(api, /memberPage:/);
   assert.match(api, /INSERT INTO demo_members/);
-  assert.doesNotMatch(admin, /const rows = \[\["VV-DEMO-02481"/);
-  assert.match(compact(admin), /functionMembers\(\{rows,page,onLoad,?\}/);
-  assert.match(admin, /<AuditLog role=\{role\}/);
+  assert.doesNotMatch(members, /const rows = \[\["VV-DEMO-02481"/);
+  assert.match(compact(members), /functionMembers\(\{rows,page,onLoad,?\}/);
+  assert.match(security, /<AuditLog role=\{role\}/);
   const audit = await read("app/admin/AuditLog.tsx");
   assert.match(audit, /scope: "audit"/);
-  assert.match(audit, /cache: "no-store"/);
+  assert.match(audit, /adminRead</);
+  assert.match(adminApi, /cache: "no-store"/);
   assert.match(audit, /Rifresko auditin/);
 });
 
