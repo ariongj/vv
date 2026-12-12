@@ -1,6 +1,10 @@
 // Regression checks for the data API, run against a real server by
 // tests/runtime-smoke.mjs. Every check sends real requests; the checks at the
 // end also read the throwaway database the audit runner created.
+//
+// The activation checks link a member of the seeded registry to an account,
+// so they expect the fresh database that `pnpm run test:integration` starts
+// with. The administrator is the Prishtina coordinator the runner configures.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
