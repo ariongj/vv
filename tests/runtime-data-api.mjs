@@ -936,6 +936,45 @@ export async function runDataApiChecks(base) {
   await expect(post(member.headers, { action: "mark_notifications_read" }), 200, "nothing left", {
     updated: 0,
   });
+  // A notification read long ago is let go the next time the person reads; a recently read one stays, and an old
+  // one that was never read is kept until it is read. The ages are set in the throwaway database when it can be.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const { DatabaseSync } = await import("node:sqlite");
+    const day = 86400000;
+    const owner = member.headers["oai-authenticated-user-id"];
+    const ages = { longRead: [400, 200], recentlyRead: [30, 10], neverRead: [300, null] };
+    const writer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      writer.exec("PRAGMA busy_timeout = 5000");
+      const insert = writer.prepare(
+        `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+         VALUES (?, ?, 'Prova', 'Njoftim prove', 'Njoftim për kontrollin e ruajtjes.', ?, ?)`,
+      );
+      for (const [name, [createdDaysAgo, readDaysAgo]] of Object.entries(ages))
+        insert.run(
+          `retention-${name}-${run}`,
+          owner,
+          Date.now() - createdDaysAgo * day,
+          readDaysAgo === null ? null : Date.now() - readDaysAgo * day,
+        );
+    } finally {
+      writer.close();
+    }
+    await expect(post(member.headers, { action: "mark_notifications_read" }), 200, "read after a long time", {
+      updated: 1,
+    });
+    const reader = new DatabaseSync(process.env.VV_DATA_PATH, { readOnly: true });
+    try {
+      const kept = reader
+        .prepare("SELECT id FROM demo_notifications WHERE id LIKE ?")
+        .all(`retention-%-${run}`)
+        .map((row) => row.id)
+        .sort();
+      assert.deepEqual(kept, [`retention-neverRead-${run}`, `retention-recentlyRead-${run}`]);
+    } finally {
+      reader.close();
+    }
+  }
   const channels = { email: true, sms: true, phone: false, push: false };
   await expect(
     post(member.headers, { action: "update_preferences", channels }),

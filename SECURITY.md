@@ -79,7 +79,7 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 - Profile fields are stored in plaintext; column names containing `encrypted` describe a production design, not the QA runtime.
 - The content security policy still allows inline `style` attributes.
 - The data API smoke suite runs on both runtimes: `pnpm run test:integration` on Node with SQLite, and `pnpm run test:worker` on the worker build with a local D1 database through wrangler's local mode. The local D1 is the same SQLite engine as Cloudflare's, but it is not the hosted service, so limits and timing of the hosted D1 are not tested.
-- The audit log and read notifications are kept without a retention rule.
+- The audit log is kept for the life of a deployment; a retention period for it is a legal decision for a production service. A notification is deleted 180 days after it was read, the next time its owner reads notifications; unread notifications are kept until they are read.
 - `pnpm audit` reports advisories in build and development tooling (the Cloudflare local runtime, the bundler and the migration generator). They are not part of the deployed server code, and clearing them requires upgrading those tools together.
 
 ## Reporting

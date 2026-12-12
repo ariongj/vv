@@ -19,6 +19,7 @@ import {
   phoneError,
   pledgeAmount,
   pledgeError,
+  READ_NOTIFICATION_RETENTION_DAYS,
   registryEmailError,
   secretBallotElectorateError,
   testIdentifierError,
@@ -1935,6 +1936,11 @@ async function performAction(request: Request) {
           .bind(now, userId)
           .run();
     const updated = Number(marked.meta.changes ?? 0);
+    // Reading is also when this person's long-read notifications are let go, so the table does not grow forever.
+    await db
+      .prepare("DELETE FROM demo_notifications WHERE user_id = ? AND read_at IS NOT NULL AND read_at < ?")
+      .bind(userId, now - READ_NOTIFICATION_RETENTION_DAYS * 86400000)
+      .run();
     // Reading is logged when something was actually marked.
     if (updated)
       await recordAudit("notifications.read", "notification", notificationId || "all", {
