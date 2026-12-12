@@ -74,7 +74,8 @@ export function AccountMenu({
         ref={trigger}
         className="header-avatar"
         type="button"
-        aria-label={`Llogaria: ${profile.name}`}
+        // The name begins with the initials the button shows, so speech input can reach it by what it says.
+        aria-label={`${profile.initials} — llogaria e ${profile.name}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

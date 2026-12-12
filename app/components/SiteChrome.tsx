@@ -16,23 +16,32 @@ export type PublicSession = {
 export function ConceptBar() {
   // Phones get a shorter wording that stays on one line; exactly one of the two is rendered at a time.
   return (
-    <div className="concept-ribbon">
+    <aside className="concept-ribbon" aria-label="Mjedisi i testimit">
       <span className="concept-ribbon-full">MJEDIS PUBLIK QA · MOS PËRDOR TË DHËNA PERSONALE REALE</span>
       <span className="concept-ribbon-short">MJEDIS QA · PA TË DHËNA REALE</span>
-    </div>
+    </aside>
   );
 }
 
 export function ProvisionalMark({ compact = false }: { compact?: boolean }) {
   return (
-    <a className="wordmark" href="/" aria-label="Kreu — Platforma e Anëtarësimit">
+    // The name starts with the visible words, so speech input finds the link by what it shows; narrow screens hide the
+    // words, so the name cannot rely on them.
+    <a
+      className="wordmark"
+      href="/"
+      aria-label={
+        compact
+          ? "Platforma e Anëtarësimit — kreu"
+          : "Platforma e Anëtarësimit — koncept për Lëvizjen VETËVENDOSJE! — kreu"
+      }
+    >
       <span aria-hidden="true" className="wordmark-mark vv-logo-mark">
         <img src="/vv-logo.png" alt="" width="42" height="42" />
       </span>
       {!compact && (
         <span>
-          <strong>Platforma e Anëtarësimit</strong>
-          <small>Koncept për Lëvizjen VETËVENDOSJE!</small>
+          <strong>Platforma e Anëtarësimit</strong> <small>Koncept për Lëvizjen VETËVENDOSJE!</small>
         </span>
       )}
     </a>
