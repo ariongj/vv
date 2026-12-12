@@ -34,8 +34,10 @@ const UNREADABLE = "Shërbimi nuk u përgjigj si duhet. Provo përsëri pas pak.
 const SESSION_ENDED = "Seanca ka skaduar. Kyçu përsëri për të vazhduar.";
 /** Refusals about the member record itself, which the person settles with the team through the portal. */
 const PORTAL_CODES = new Set(["member_suspended", "member_inactive", "member_already_linked"]);
-/** How long the button rests after the server reports too many attempts. */
+/** How long the button rests after the server reports too many attempts: what
+    the server asks for when it says so, within these bounds. */
 const REST_MS = 60_000;
+const REST_MAX_MS = 10 * 60_000;
 
 const BLOCKS: Record<ActivationBlock["kind"], { title: string; body: string; href: string }> = {
   member: {
@@ -90,7 +92,8 @@ export function ActivationDemo({
   const [result, setResult] = useState<ActivationRecord | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [resting, setResting] = useState(false);
+  /** Milliseconds the button still rests; zero when it is ready. */
+  const [resting, setResting] = useState(0);
   const [loading, setLoading] = useState(!initialBlock);
   const [loadError, setLoadError] = useState("");
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -166,7 +169,7 @@ export function ActivationDemo({
 
   useEffect(() => {
     if (!resting) return;
-    const timer = window.setTimeout(() => setResting(false), REST_MS);
+    const timer = window.setTimeout(() => setResting(0), resting);
     return () => window.clearTimeout(timer);
   }, [resting]);
 
@@ -176,7 +179,7 @@ export function ActivationDemo({
     setTurn((current) => current + 1);
   }
 
-  function refuse(status: number, data: Refusal | null) {
+  function refuse(status: number, data: Refusal | null, retryAfterSeconds = 0) {
     if (status === 401) return fail({}, { message: SESSION_ENDED, signIn: true });
     if (!data || typeof data.error !== "string") return fail({}, { message: UNREADABLE });
     const message = data.error;
@@ -191,7 +194,8 @@ export function ActivationDemo({
     // The account already waits for a decision: show that request instead of the form.
     if (data.code === "activation_pending") return void load();
     if (data.code === "claim_pending") return void showOwnRequestOr(message);
-    if (data.code === "too_many_attempts") setResting(true);
+    if (data.code === "too_many_attempts")
+      setResting(Math.min(REST_MAX_MS, Math.max(REST_MS, retryAfterSeconds * 1000)));
     if (data.field === "memberNumber" || data.field === "email") return fail({ [data.field]: message });
     // These refusals end with "write to Privacy in the portal": offer the way there.
     fail({}, { message, portal: PORTAL_CODES.has(data.code ?? "") });
@@ -238,7 +242,7 @@ export function ActivationDemo({
           status: data.status || "human_review",
           created_at: Date.now(),
         });
-      else refuse(response.status, data);
+      else refuse(response.status, data, Number(response.headers.get("Retry-After")) || 0);
     } catch {
       fail({}, { message: SEND_FAILED });
     } finally {
@@ -432,13 +436,13 @@ export function ActivationDemo({
                 )}
               </FormField>
               <div className="activation-submit">
-                <button className="button" type="submit" disabled={busy || resting}>
+                <button className="button" type="submit" disabled={busy || resting > 0}>
                   {busy ? "Duke dërguar…" : "Dërgo për verifikim"}
                   {busy ? null : <span aria-hidden="true">→</span>}
                 </button>
                 <p role="status">
                   {resting
-                    ? "Pas shumë përpjekjeve butoni pushon për një minutë. Kontrollo ndërkohë numrin dhe emailin."
+                    ? "Pas shumë përpjekjeve butoni pushon për pak. Mesazhi më lart tregon kur mund të provosh përsëri."
                     : "Anëtarësia lidhet vetëm pasi një person i autorizuar ta miratojë kërkesën."}
                 </p>
               </div>
