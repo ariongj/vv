@@ -47,13 +47,13 @@ export function Home({
         <Attention data={data} voting={voting} onNavigate={onNavigate} />
         <Upcoming data={data} onNavigate={onNavigate} />
         {member && <InProgress data={data} onNavigate={onNavigate} />}
+        {data.content.length > 0 && <Materials items={data.content} />}
       </div>
       <div className="pt-home-side">
         {member && account && <DigitalCard account={account} />}
         <MemberAffiliation account={account} />
         {member ? <Shortcuts onNavigate={onNavigate} /> : <WhatOpens onNavigate={onNavigate} />}
       </div>
-      {data.content.length > 0 && <Materials items={data.content} />}
     </div>
   );
 }
@@ -247,7 +247,6 @@ function Attention({
         <ul className="pt-tasks">
           {tasks.map((task) => (
             <li key={task.key}>
-              <span className="pt-task-mark" aria-hidden="true" />
               <div>
                 <strong>{task.title}</strong>
                 <p>{task.meta}</p>

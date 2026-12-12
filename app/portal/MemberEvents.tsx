@@ -200,7 +200,7 @@ export function MemberEvents({
                       </div>
                     )}
                     <div>
-                      <dt>Vende</dt>
+                      <dt>Vende gjithsej</dt>
                       <dd>{formatNumber(event.capacity)}</dd>
                     </div>
                   </dl>
@@ -246,6 +246,9 @@ export function MemberEvents({
                       disabled={closed || (Boolean(pending) && !busy)}
                       aria-label={`${waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}: ${event.title}`}
                       onClick={() => {
+                        setOutcomes((current) =>
+                          Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)),
+                        );
                         setConfirming(event.id);
                         setFocusRequest({ id: event.id, target: "keep" });
                       }}
