@@ -58,6 +58,14 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 
 `/api/health` answers `{"status":"ok"}` or, with status 503, `{"status":"unavailable"}`. It needs no sign-in, reveals no version, configuration or record counts, and caches its database check for a few seconds so it cannot be used to load the database.
 
+### Data layer
+
+- Every write to the data API checks the caller's role, centre scope and ownership on the server, validates its input field by field and answers a failure as JSON with an Albanian sentence; no stack trace or SQL text leaves the server.
+- A ballot in a secret poll is stored without any link to the voter. Whether a member has voted is kept separately from what was chosen, and a secret poll is refused for a group too small to hide a choice.
+- Decisions that must not be half-applied (reviews, activations, votes, poll creation, publishing, privacy requests, contributions) are written together with their log entry in one transaction.
+- Actions a single account can repeat (applications, RSVP changes, preference changes, exports and similar) have hourly or daily budgets per account.
+- On the Node runtime the SQLite file is opened in write-ahead mode with full synchronisation, foreign keys, a busy timeout and secure deletion; the database and its snapshot files are readable by the owner only, and the file is closed cleanly when the server receives a stop signal.
+
 ## Trust model
 
 - **Node runtime.** The entry strips every incoming `oai-authenticated-user-*` header and forces the password runtime, so identity comes only from the signed session cookie. The application server listens on a loopback port that only the entry reaches.
@@ -70,6 +78,8 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 - Rate-limit counters live in the application database, so they are per deployment and are not a defence against a distributed attack.
 - Profile fields are stored in plaintext; column names containing `encrypted` describe a production design, not the QA runtime.
 - The content security policy still allows inline `style` attributes.
+- The data API is exercised on the Node runtime only. The same SQL is standard SQLite, but no test runs it against a Cloudflare D1 binding.
+- The audit log and read notifications are kept without a retention rule.
 - `pnpm audit` reports advisories in build and development tooling (the Cloudflare local runtime, the bundler and the migration generator). They are not part of the deployed server code, and clearing them requires upgrading those tools together.
 
 ## Reporting

@@ -63,6 +63,8 @@ Use a new high-entropy session secret for deployment. The v24 server-backed sess
 
 Passwords stored with the earlier hashing work factor keep working and are re-hashed the first time their owner signs in; no migration step is needed. The sign-in endpoint now accepts only same-origin JSON requests, so any external script that posted to `/api/hostinger-auth` must send `Content-Type: application/json` and an `Origin` header matching the site.
 
+The first start after this upgrade rebuilds the ballot table so that a stored ballot no longer names its voter. No snapshot is taken for that step on purpose, because a copy would keep the link being removed. Snapshot files written by earlier upgrades, named `<database>.pre-v7-*.sqlite` and `<database>.pre-v25-*.sqlite` beside the database, still contain that link: delete them once the upgraded deployment is confirmed to work.
+
 For the existing Git archive-wrapper setup, its build command is `node hostinger-bootstrap.mjs`; that file is not part of this repository. It extracts the selected source ZIP and runs `scripts/build-hostinger.mjs`. This differs from direct-source deployment above. Keep the proxy entry, the external SQLite path, environment and domain unchanged. Save the previous archive/commit for rollback. The schema migration is additive (session table and CMS scope columns); rolling back code does not require dropping those additions.
 
 ## Readiness boundary
