@@ -70,7 +70,7 @@ function eventReach(row: Pick<AdminEvent, "visibility" | "target_unit_id">) {
   return `në portal, për ${readers} e njësisë ${unitName(unit, "Niveli kombëtar")}`;
 }
 
-function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent): Draft {
+function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent, editing = false): Draft {
   const fallbackUnit =
     units.find((unit) => unit.unit_type === "national")?.id ??
     units.find((unit) => unit.unit_type === "center")?.id ??
@@ -78,8 +78,12 @@ function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent): Draft {
     "national";
   return {
     title: from?.title ?? "",
-    // A week ahead of today in Kosovo: the server refuses a moment that has passed.
-    date: localToday(new Date(Date.now() + 7 * DAY)),
+    // A draft being edited keeps its own day while it is still ahead; otherwise a week ahead
+    // of today in Kosovo, because the server refuses a moment that has passed.
+    date:
+      editing && from && from.event_date > Date.now()
+        ? localToday(new Date(from.event_date))
+        : localToday(new Date(Date.now() + 7 * DAY)),
     time: from ? formatTime(from.event_date) : "18:00",
     location: from?.location ?? "",
     visibility: from && from.visibility !== "private" ? from.visibility : "members",
@@ -131,7 +135,7 @@ export function AdminEvents({
   const upcoming = items.filter((row) => row.event_date >= now);
   const [filter, setFilter] = useState("upcoming");
   const [opened, setOpened] = useState("");
-  const [form, setForm] = useState<{ from?: AdminEvent } | null>(null);
+  const [form, setForm] = useState<{ from?: AdminEvent; editing?: boolean } | null>(null);
   const [publishing, setPublishing] = useState<AdminEvent | null>(null);
 
   const rows =
@@ -267,13 +271,22 @@ export function AdminEvents({
               />
               {canAct && (
                 <div className="detail-actions">
+                  {row.status === "draft" && (
+                    <button
+                      type="button"
+                      className="admin-button primary"
+                      onClick={() => setForm({ from: row, editing: true })}
+                    >
+                      Ndrysho draftin
+                    </button>
+                  )}
                   <button type="button" className="admin-button" onClick={() => setForm({ from: row })}>
                     Krijo një draft të ri nga kjo ngjarje
                   </button>
                   {row.visibility === "private" ? (
                     <p>Ngjarjet me ftesë nuk publikohen derisa të ketë modul ftesash.</p>
                   ) : row.status === "draft" && row.event_date <= now ? (
-                    <p>Data e këtij drafti ka kaluar; krijo një draft të ri me datë të ardhshme.</p>
+                    <p>Data e këtij drafti ka kaluar; ndrysho draftin me një datë të ardhshme.</p>
                   ) : row.status === "published" ? (
                     <p>Një ngjarje e publikuar nuk ndryshohet; për ndryshime krijo një draft të ri.</p>
                   ) : null}
@@ -304,7 +317,15 @@ export function AdminEvents({
           </>
         }
       />
-      {form && <EventForm units={units} from={form.from} action={action} onClose={() => setForm(null)} />}
+      {form && (
+        <EventForm
+          units={units}
+          from={form.from}
+          editing={form.editing}
+          action={action}
+          onClose={() => setForm(null)}
+        />
+      )}
       {publishing && (
         <ConfirmDialog
           title="Publiko ngjarjen"
@@ -339,15 +360,19 @@ export function AdminEvents({
 function EventForm({
   units,
   from,
+  editing = false,
   action,
   onClose,
 }: {
   units: OrganizationUnitRow[];
   from?: AdminEvent;
+  /** Change this draft in place instead of saving a new one from it. */
+  editing?: boolean;
   action: AdminAction;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(() => emptyDraft(units, from));
+  const target = editing ? from : undefined;
+  const [draft, setDraft] = useState(() => emptyDraft(units, from, editing));
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -381,9 +406,10 @@ function EventForm({
     running.current = true;
     setBusy(true);
     const result = await action(
-      "event-create",
+      target ? `event-${target.id}` : "event-create",
       {
-        action: "create_event",
+        action: target ? "edit_event" : "create_event",
+        ...(target ? { eventId: target.id } : {}),
         title: draft.title.trim(),
         eventDate: moment,
         visibility: draft.visibility,
@@ -392,7 +418,9 @@ function EventForm({
         location: draft.location.trim(),
         targetUnitId: draft.targetUnitId,
       },
-      `Drafti «${draft.title.trim()}» u ruajt. Publikoje kur të jetë gati.`,
+      target
+        ? `Ndryshimet në draftin «${draft.title.trim()}» u ruajtën.`
+        : `Drafti «${draft.title.trim()}» u ruajt. Publikoje kur të jetë gati.`,
       { quietFailure: true },
     );
     running.current = false;
@@ -415,8 +443,12 @@ function EventForm({
   }));
   return (
     <AdminDialog
-      title={from ? "Draft i ri nga një ngjarje ekzistuese" : "Ngjarje e re"}
-      subtitle="Ruhet si draft. Anëtarët e shohin vetëm pasi ta publikosh."
+      title={target ? "Ndrysho draftin" : from ? "Draft i ri nga një ngjarje ekzistuese" : "Ngjarje e re"}
+      subtitle={
+        target
+          ? "Mbetet draft. Anëtarët e shohin vetëm pasi ta publikosh."
+          : "Ruhet si draft. Anëtarët e shohin vetëm pasi ta publikosh."
+      }
       wide
       busy={busy}
       onClose={onClose}
@@ -427,7 +459,7 @@ function EventForm({
             Anulo
           </button>
           <button type="submit" className="admin-button primary" disabled={busy}>
-            {busy ? "Duke ruajtur…" : "Ruaj draftin"}
+            {busy ? "Duke ruajtur…" : target ? "Ruaj ndryshimet" : "Ruaj draftin"}
           </button>
         </>
       }

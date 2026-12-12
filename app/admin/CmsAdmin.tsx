@@ -72,6 +72,7 @@ export function CmsAdmin({
   const [opened, setOpened] = useState("");
   const [editing, setEditing] = useState<{ source: ContentItem | null } | null>(null);
   const [publishing, setPublishing] = useState<ContentItem | null>(null);
+  const [withdrawing, setWithdrawing] = useState<ContentItem | null>(null);
   const sequence = useRef(0);
   const controller = useRef<AbortController | null>(null);
 
@@ -266,6 +267,16 @@ export function CmsAdmin({
                       >
                         {item.status === "published" ? "Shkruaj një version të ri" : "Redakto draftin"}
                       </button>
+                      {/* A draft above version one may sit on top of a published version that members still read. */}
+                      {(item.status === "published" || (item.status === "draft" && item.version > 1)) && (
+                        <button
+                          type="button"
+                          className="admin-button danger"
+                          onClick={() => setWithdrawing(item)}
+                        >
+                          Tërhiq nga publikimi
+                        </button>
+                      )}
                     </div>
                   )}
                 </>
@@ -348,6 +359,42 @@ export function CmsAdmin({
           <p>
             Versioni v{publishing.version} shfaqet menjëherë {whereShown(publishing)}. Versionet e mëparshme
             mbeten në histori.
+          </p>
+        </ConfirmDialog>
+      )}
+      {withdrawing && (
+        <ConfirmDialog
+          title="Tërhiq nga publikimi"
+          subtitle={withdrawing.title}
+          confirmLabel="Tërhiq nga publikimi"
+          busyLabel="Duke tërhequr…"
+          danger
+          reason={{
+            label: "Arsyeja e tërheqjes",
+            hint: "Ruhet në auditim bashkë me emrin e rolit tënd.",
+            minLength: 10,
+            maxLength: 300,
+          }}
+          onClose={() => setWithdrawing(null)}
+          onConfirm={async (reason) => {
+            const item = withdrawing;
+            const result = await adminWrite<{ existing?: boolean }>(
+              { action: "unpublish_content", adminRole: actorRole, contentId: item.id, reason },
+              "Përmbajtja nuk u tërhoq. Provo përsëri.",
+            );
+            if (!result.ok) return result;
+            await load();
+            onDone(
+              result.data.existing
+                ? `«${item.title}» nuk kishte asnjë version të publikuar.`
+                : `«${item.title}» u tërhoq dhe nuk shfaqet më ${whereShown(item)}.`,
+            );
+            return null;
+          }}
+        >
+          <p>
+            Çdo version i publikuar i kësaj përmbajtjeje hiqet menjëherë {whereShown(withdrawing)}. Teksti
+            mbetet në histori dhe mund ta publikosh përsëri më vonë.
           </p>
         </ConfirmDialog>
       )}

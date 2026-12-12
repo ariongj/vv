@@ -107,6 +107,7 @@ export function VotingAdmin({
   const [filter, setFilter] = useState("all");
   const [opened, setOpened] = useState("");
   const [releasing, setReleasing] = useState<AdminPoll | null>(null);
+  const [closingEarly, setClosingEarly] = useState<AdminPoll | null>(null);
   const requestRef = useRef<{ id: number; controller: AbortController } | null>(null);
   const sequence = useRef(0);
 
@@ -278,6 +279,7 @@ export function VotingAdmin({
                     options={pollOptions.filter((option) => option.poll_id === poll.id)}
                     votes={pollVotes.filter((vote) => vote.poll_id === poll.id)}
                     onRelease={() => setReleasing(poll)}
+                    onCloseEarly={() => setClosingEarly(poll)}
                   />
                 ) : null
               }
@@ -327,6 +329,42 @@ export function VotingAdmin({
           </p>
         </ConfirmDialog>
       )}
+      {closingEarly && (
+        <ConfirmDialog
+          title="Mbyll votimin para kohe"
+          subtitle={`${closingEarly.title} · mbyllet ${formatDateTime(closingEarly.closes_at)}`}
+          confirmLabel="Mbyll votimin"
+          busyLabel="Duke mbyllur…"
+          danger
+          reason={{
+            label: "Arsyeja e mbylljes së hershme",
+            hint: "Ruhet në auditim bashkë me orën e planifikuar të mbylljes.",
+            minLength: 10,
+            maxLength: 300,
+          }}
+          onClose={() => setClosingEarly(null)}
+          onConfirm={async (reason) => {
+            const poll = closingEarly;
+            const result = await adminWrite<{ existing?: boolean }>(
+              { action: "close_poll", adminRole: actorRole, pollId: poll.id, reason },
+              "Votimi nuk u mbyll. Provo përsëri.",
+            );
+            if (!result.ok) return result;
+            onDone(
+              result.data.existing
+                ? `«${poll.title}» ishte mbyllur tashmë.`
+                : `«${poll.title}» u mbyll. Vota të reja nuk pranohen më.`,
+            );
+            void load();
+            return null;
+          }}
+        >
+          <p>
+            Anëtarët nuk mund të votojnë më nga ky çast, edhe pse votimi ishte planifikuar të mbyllej më vonë.
+            Rezultatet ndjekin rregullin e votimit pas mbylljes. Mbyllja nuk kthehet mbrapsht.
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
@@ -337,12 +375,14 @@ function PollDetail({
   options,
   votes,
   onRelease,
+  onCloseEarly,
 }: {
   poll: AdminPoll;
   actorRole: AdminRole;
   options: PollOption[];
   votes: PollVote[];
   onRelease: () => void;
+  onCloseEarly: () => void;
 }) {
   const rule = readAudienceRule(poll.audience_rule_json);
   const closed = poll.status === "closed";
@@ -420,6 +460,14 @@ function PollDetail({
           })}
         </ul>
       </div>
+      {actorRole === "coordinator" && poll.status === "open" && (
+        <div className="detail-actions">
+          <button type="button" className="admin-button danger" onClick={onCloseEarly}>
+            Mbyll para kohe
+          </button>
+          <p>Votimi mbyllet menjëherë; vota të reja nuk pranohen më.</p>
+        </div>
+      )}
       {canRelease ? (
         <div className="detail-actions">
           <button type="button" className="admin-button primary" onClick={onRelease}>

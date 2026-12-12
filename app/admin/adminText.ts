@@ -57,6 +57,7 @@ export const eventState = reader({
 export const contentState = reader({
   draft: { label: "Draft", tone: "warning" },
   published: { label: "Publikuar", tone: "success" },
+  withdrawn: { label: "Tërhequr", tone: "neutral" },
 });
 
 export const contributionState = reader({
@@ -202,15 +203,18 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "cms.draft_created": "Draft përmbajtjeje i krijuar",
   "cms.version_created": "Version i ri i përmbajtjes",
   "cms.content_published": "Përmbajtje e publikuar",
+  "cms.content_withdrawn": "Përmbajtje e tërhequr nga publikimi",
   "contribution.simulated": "Kontribut i simuluar",
   "event.draft_created": "Draft ngjarjeje i krijuar",
   "event.published": "Ngjarje e publikuar",
+  "event.draft_edited": "Draft ngjarjeje i ndryshuar",
   "event.rsvp_changed": "Regjistrim në ngjarje i ndryshuar",
   "finance.export_generated": "Eksport financiar i gjeneruar",
   "notifications.read": "Njoftime të shënuara si të lexuara",
   "poll.created": "Votim i hapur",
   "poll.ballot_cast": "Votë e regjistruar",
   "poll.results_released": "Rezultate votimi të liruara",
+  "poll.closed_early": "Votim i mbyllur para kohe",
   "population.plan_created": "Plan i thatë i të dhënave",
   "preferences.updated": "Preferenca të ndryshuara",
   "privacy.request_created": "Kërkesë privatësie e hapur",

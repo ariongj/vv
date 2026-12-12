@@ -260,3 +260,32 @@ test("a secret ballot with fewer than five ballots shows only how many were cast
     "the console shows no count by option for a held-back tally",
   );
 });
+
+test("the console offers the corrective coordinator actions with a recorded reason", () => {
+  const source = (file) => readFileSync(new URL(`../app/admin/${file}`, import.meta.url), "utf8");
+  const cms = source("CmsAdmin.tsx");
+  assert.match(cms, /action: "unpublish_content"/, "content can be withdrawn from the console");
+  assert.match(
+    cms,
+    /reason=\{\{\s*label: "Arsyeja e tërheqjes",\s*hint: [^\n]*\s*minLength: 10/,
+    "a withdrawal asks for its reason",
+  );
+  const voting = source("VotingAdmin.tsx");
+  assert.match(voting, /action: "close_poll"/, "a poll can be closed early from the console");
+  assert.match(
+    voting,
+    /reason=\{\{\s*label: "Arsyeja e mbylljes së hershme",\s*hint: [^\n]*\s*minLength: 10/,
+    "an early close asks for its reason",
+  );
+  const events = source("Events.tsx");
+  assert.match(
+    events,
+    /action: target \? "edit_event" : "create_event"/,
+    "a draft event is edited in place; a copy is still a new draft",
+  );
+  assert.match(
+    events,
+    /row\.status === "draft" &&[^}]*\}[^}]*\}[^}]*Ndrysho draftin/,
+    "only drafts offer editing",
+  );
+});
