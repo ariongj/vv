@@ -27,7 +27,11 @@ const centers = DEMO_CENTERS.map((center) => ({
   id: center.id,
   municipality: center.municipality,
   name: `Qendra ${center.municipality}`,
-  points: center.points.map((point) => ({ id: point.id, name: point.name, folded: fold(point.name) })),
+  points: center.points.map((point) => ({
+    id: point.id,
+    name: point.name,
+    folded: fold(point.name.replace(/^Pika\s+/u, "")),
+  })),
   // Matching also covers the place name without the bare "ë" ending people often type: Peja, Prishtina.
   place: fold(`${center.municipality} ${center.municipality.replace(/ë$/u, "a")}`),
 }));
@@ -44,7 +48,8 @@ export function CenterFinder({ signedIn = false }: { signedIn?: boolean }) {
   const [query, setQuery] = useState("");
   const [openCenter, setOpenCenter] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
-  const needle = fold(query);
+  // "Pika Dardani" and "Qendra Pejë" are searched by the place they name.
+  const needle = fold(query).replace(/^(?:pika|qendra)(?:\s+|$)/u, "");
   const matches = useMemo(
     () =>
       needle
@@ -92,7 +97,7 @@ export function CenterFinder({ signedIn = false }: { signedIn?: boolean }) {
             enterKeyHint="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="P.sh. Pejë ose Dardani"
+            placeholder="Pejë ose Dardani"
             aria-describedby="center-status"
           />
           <button type="submit">Kërko</button>
@@ -116,7 +121,7 @@ export function CenterFinder({ signedIn = false }: { signedIn?: boolean }) {
                     onClick={() => setOpenCenter(open ? "" : center.id)}
                   >
                     <span>{center.name}</span>
-                    {point ? <small>Pika {point.name}</small> : <span />}
+                    {point ? <small>{point.name}</small> : <span />}
                     <i aria-hidden="true" />
                   </button>
                 </h3>
@@ -131,11 +136,11 @@ export function CenterFinder({ signedIn = false }: { signedIn?: boolean }) {
                     regjistri zyrtar.
                   </p>
                   {signedIn ? (
-                    <Link className="text-link" href="/apliko">
+                    <Link className="lp-link" href="/apliko">
                       Vazhdo te aplikimi <span aria-hidden="true">→</span>
                     </Link>
                   ) : (
-                    <a className="text-link" href="#fillo" onClick={() => chooseCenter(center.municipality)}>
+                    <a className="lp-link" href="#fillo" onClick={() => chooseCenter(center.municipality)}>
                       Fillo aplikimin për komunën {center.municipality} <span aria-hidden="true">↑</span>
                     </a>
                   )}

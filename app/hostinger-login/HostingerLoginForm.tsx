@@ -318,7 +318,7 @@ export function HostingerLoginForm({
                     maxLength={NAME_MAX_LENGTH}
                     value={displayName}
                     onChange={(event) => update("displayName", event.target.value)}
-                    placeholder="P.sh. Arta Berisha"
+                    placeholder="Emër Mbiemër"
                   />
                 )}
               </FormField>

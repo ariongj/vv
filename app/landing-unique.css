@@ -833,10 +833,20 @@
 }
 .center-detail p {
   max-width: 56ch;
-  margin: 0 0 12px;
+  margin: 0 0 4px;
   color: var(--inverse-muted);
   font-size: var(--text-sm);
   line-height: 1.6;
+}
+.center-detail .lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: var(--text-md);
+}
+.center-detail .lp-link:hover {
+  color: var(--accent-on-inverse);
 }
 .lp-center-list .empty-state {
   margin-top: 16px;
@@ -1293,7 +1303,9 @@
   grid-template-areas:
     "intro card"
     "assure card";
-  gap: 28px clamp(32px, 6vw, 96px);
+  /* The reassurances follow the introduction directly, however tall the card grows. */
+  grid-template-rows: auto 1fr;
+  gap: 40px clamp(32px, 6vw, 96px);
   align-items: start;
   padding: clamp(28px, 5vw, 72px) var(--lp-gutter) 80px;
 }
@@ -1464,9 +1476,10 @@
 .session-gateway {
   display: grid;
   gap: 24px;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: clamp(40px, 8vw, 96px) var(--lp-edge) 80px;
+  padding: clamp(40px, 8vw, 96px) var(--lp-gutter) 80px;
+}
+.session-gateway > * {
+  max-width: 680px;
 }
 .session-identity h1 {
   max-width: none;
@@ -1509,6 +1522,8 @@
       "intro"
       "card"
       "assure";
+    grid-template-rows: none;
+    gap: 28px;
     max-width: 680px;
     margin-inline: auto;
   }
