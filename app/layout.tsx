@@ -11,7 +11,6 @@ import "./mobile.css";
 import "./landing-unique.css";
 import "./experience.css";
 import "./audit-polish.css";
-import "./editorial-copy.css";
 import "./regression-v28.css";
 import "./header-donations.css";
 import "./donations.css";

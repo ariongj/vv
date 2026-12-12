@@ -13,12 +13,12 @@ test("Donacione opens its dedicated page with a subtitle on desktop and mobile",
   ]);
   assert.match(
     compact(header),
-    /<aclassName="header-donations"href="\/donacione"><span>Donacione<\/span><small>Kontriboedheti<\/small><\/a>/,
+    /<aclassName="header-donations"href="\/donacione"><span>Donacione<\/span><small>Kontribuoedheti<\/small><\/a>/,
   );
   assert.ok(header.indexOf('className="header-donations"') < header.indexOf('className="header-actions"'));
   assert.match(
     compact(mobile),
-    /className="mobile-donations"href="\/donacione"onClick=\{\(\)=>setOpen\(false\)\}><span>Donacione<\/span><small>Kontriboedheti/,
+    /className="mobile-donations"href="\/donacione"onClick=\{\(\)=>setOpen\(false\)\}><span>Donacione<\/span><small>Kontribuoedheti/,
   );
   assert.match(styles, /color: var\(--accent-ink\)/);
   assert.match(styles, /border: 2px solid var\(--concept-red\)/);

@@ -6,12 +6,18 @@ import { wizardSource } from "./support/source.mjs";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("voluntary contributions are separated from membership rights", async () => {
-  const [home, api] = await Promise.all([read("app/page.tsx"), read("app/api/demo/route.ts")]);
+  const [home, api, content] = await Promise.all([
+    read("app/page.tsx"),
+    read("app/api/demo/route.ts"),
+    read("lib/content.ts"),
+  ]);
   const application = wizardSource();
   assert.match(home, /vullnetar/i);
-  assert.match(home, /€5/);
-  assert.match(home, /€12/);
-  assert.match(home, /€20/);
+  // The three suggested amounts are written through the shared money format ("5 €"), not hard-coded.
+  assert.match(home, /SUGGESTED_AMOUNTS = \[5, 12, 20\]/);
+  assert.match(home, /SUGGESTED_AMOUNTS\.map\(\(amount\) => \([\s\S]*?formatMoney\(amount\)/);
+  assert.match(content, /5 €, 12 € dhe 20 €/);
+  assert.match(home, /shuma nuk i ndryshon të drejtat/);
   // The wizard offers the same amounts, starts from "no contribution" and
   // says that rights do not depend on paying.
   assert.match(application, /AMOUNT_CHOICES: AmountChoice\[\] = \["none", "5", "12", "20", "custom"\]/);

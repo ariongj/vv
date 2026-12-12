@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import test from "node:test";
+import ts from "typescript";
+import { compact } from "./support/source.mjs";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const run = (source) => {
+  const compiled = { exports: {} };
+  new Function(
+    "exports",
+    ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+  )(compiled.exports);
+  return compiled.exports;
+};
+/** One top-level function of a file, compiled on its own so it can be called. */
+const pick = (path, name) => {
+  const source = read(path).match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n}\\n`))?.[0];
+  assert.ok(source, `${name} not found in ${path}`);
+  return run(`export ${source.trim()}`)[name];
+};
+
+test("public pages share one frame with a skip link and landmarks beside the main content", () => {
+  const chrome = compact(read("app/components/SiteChrome.tsx"));
+  // Skip link, ribbon, header, main and footer are siblings, in that order.
+  assert.match(
+    chrome,
+    /<aclassName="skip-to-content"href="#main-content">Kalotepërmbajtja<\/a><ConceptBar\/><PublicHeadersession=\{session\}\/><mainid="main-content"tabIndex=\{-1\}className=\{mainClassName\}>\{children\}<\/main><PublicFootersession=\{session\}\/>/,
+  );
+  for (const page of ["app/page.tsx", "app/legal/page.tsx", "app/donacione/page.tsx", "app/not-found.tsx"]) {
+    const source = read(page);
+    assert.match(source, /<PublicFrame\b/, page);
+    assert.match(source, /getPublicSession\(/, page);
+    assert.doesNotMatch(source, /<main\b/, page);
+  }
+  const login = compact(read("app/login/page.tsx"));
+  assert.match(login, /<aclassName="skip-to-content"href="#main-content">/);
+  assert.match(login, /<\/header><mainid="main-content"tabIndex=\{-1\}>/);
+});
+
+test("the header and the phone menu show who is signed in and where their account leads", () => {
+  const chrome = read("app/components/SiteChrome.tsx");
+  const mobile = read("app/components/PublicMobileNavigation.tsx");
+  assert.match(chrome, /Je kyçur si/);
+  assert.match(chrome, /\{ href: "\/admin", label: "Administrata" \}/);
+  assert.match(chrome, /\{ href: "\/portal", label: "Portali im" \}/);
+  assert.match(chrome, /<LogoutControl className="header-login" href=\{session\.signOutHref\}>/);
+  assert.match(mobile, /session/);
+  assert.match(mobile, /LogoutControl/);
+  // The menu closes on Escape and on a press outside it, and gives the page its scroll back.
+  assert.match(mobile, /event\.key === "Escape"/);
+  assert.match(mobile, /pointerdown/);
+  assert.match(mobile, /root\.style\.overflow = "hidden"/);
+  assert.match(mobile, /root\.style\.overflow = previousOverflow/);
+});
+
+test("the landing page shows no counting labels and tells the structure once", () => {
+  const sources = [
+    "app/page.tsx",
+    "app/components/HeroEnrollmentForm.tsx",
+    "app/components/PublicInteractiveSections.tsx",
+    "app/components/SiteChrome.tsx",
+    "app/donacione/page.tsx",
+    "app/donacione/GuestDonationPreview.tsx",
+    "app/hostinger-login/HostingerLoginForm.tsx",
+    "lib/content.ts",
+  ].map((path) => [path, read(path)]);
+  for (const [path, source] of sources) {
+    assert.doesNotMatch(source, /padStart|index \+ 1|counter-increment/, path);
+    assert.doesNotMatch(source, /Hapi\s+\d|HAPI I (PARË|DYTË|TRETË)|\d+\s*\/\s*\d+\s*</, path);
+    assert.doesNotMatch(source, />\s*0\d\s*</, path);
+  }
+  const home = read("app/page.tsx");
+  assert.equal(home.match(/id="qendrat"/g)?.length, 1);
+  assert.doesNotMatch(home, /organization-story|platform-spine|movement-context/);
+  // What the site is and that its data is fictional is said in the first screen.
+  assert.match(home, /KONCEPT DEMONSTRUES · TË DHËNA FIKTIVE/);
+  assert.match(home, /nuk të bën anëtar/);
+});
+
+test("the root has no loading page, so the landing page arrives complete", () => {
+  // A root loading page wraps every page in a boundary; the landing page was then
+  // served as the fallback and needed script to reveal its content.
+  assert.equal(existsSync(new URL("../app/loading.tsx", import.meta.url)), false);
+});
+
+test("failed pages speak Albanian and never print the technical error", () => {
+  for (const path of ["app/error.tsx", "app/global-error.tsx"]) {
+    const source = read(path);
+    assert.match(source, /^"use client";/, path);
+    assert.match(source, /Provo përsëri/, path);
+    assert.match(source, /onClick=\{\(\) => reset\(\)\}/, path);
+    assert.doesNotMatch(source, /error\.(message|digest|stack|name)|\{error\}|String\(error\)/, path);
+  }
+  const missing = read("app/not-found.tsx");
+  assert.match(missing, /Kjo adresë nuk të çon askund\./);
+  assert.match(missing, /index: false/);
+});
+
+test("sign-in tabs are real tabs with keyboard support and a tab in the address", () => {
+  const form = read("app/hostinger-login/HostingerLoginForm.tsx");
+  assert.match(form, /role="tablist"/);
+  assert.match(form, /role="tab"/);
+  assert.match(form, /aria-controls="access-panel"/);
+  assert.match(form, /tabIndex=\{mode === tab\.id \? 0 : -1\}/);
+  assert.match(form, /<div id="access-panel" role="tabpanel" aria-labelledby=\{`access-tab-\$\{mode\}`\}>/);
+  for (const key of ["ArrowRight", "ArrowLeft", "Home", "End"]) assert.match(form, new RegExp(`"${key}"`));
+  assert.match(form, /url\.searchParams\.set\("mode", nextMode\)/);
+  // The browser's own English validation bubbles are off; the form speaks for itself.
+  assert.match(form, /noValidate/);
+  assert.match(form, /<FormErrorSummary/);
+  // The show and hide button is not part of the password's label.
+  assert.doesNotMatch(compact(form), /<label[^>]*>[^<]*<input[^>]*type=\{showPassword/);
+  // A member is never sent to the administration, whatever link brought them to sign-in.
+  assert.match(
+    form,
+    /mode !== "admin" && \/\^\\\/admin\(\?:\[\/\?#\]\|\$\)\/u\.test\(returnTo\) \? "\/login" : returnTo/,
+  );
+  // No password recovery exists in the QA phase, and the form says so instead of hiding it.
+  assert.match(form, /Ke harruar fjalëkalimin\?/);
+  assert.match(form, /platforma nuk dërgon email/);
+});
+
+test("the sign-in page only follows return paths inside this site", () => {
+  const safeReturnTo = pick("app/login/page.tsx", "safeReturnTo");
+  for (const [input, expected] of [
+    [undefined, "/login"],
+    ["/portal", "/portal"],
+    ["/portal#events", "/portal#events"],
+    ["/apliko?step=review", "/apliko?step=review"],
+    ["https://example.org/portal", "/login"],
+    ["//example.org", "/login"],
+    ["/\\example.org", "/login"],
+    // Dot segments collapse into a leading "//", which a browser reads as another host.
+    ["/a/..//example.org", "/login"],
+    ["/login?return_to=/portal", "/login"],
+    ["/api/hostinger-auth", "/login"],
+  ])
+    assert.equal(safeReturnTo(input), expected, String(input));
+  const page = read("app/login/page.tsx");
+  // A signed-in person goes straight on, unless the page asked for belongs to the other kind of account.
+  assert.match(page, /if \(user && returnTo !== "\/login" && !mismatch\) redirect\(returnTo\);/);
+});
+
+test("the account forms apply the server's rules and never show engine text", async () => {
+  const access = run(read("app/components/accountAccess.ts"));
+  const strongPassword = pick("app/api/hostinger-auth/route.ts", "strongPassword");
+  for (const password of [
+    "",
+    "short1!A",
+    "alllowercase-123",
+    "ALLUPPERCASE-123",
+    "NoDigitsHere-!!",
+    "NoSymbol12345Ab",
+    "Seed-Password-2026!x",
+    "Çelës i gjatë 2026 A",
+  ])
+    assert.equal(access.newPasswordError(password) === null, strongPassword(password), password);
+  assert.equal(access.emailError("  Emri@Example.com "), null);
+  assert.equal(access.emailError("emri@demo.example.com"), null);
+  assert.match(access.emailError("emri@gmail.com"), /@example\.com/);
+  assert.equal(access.emailError("admin@gmail.com", false), null);
+  assert.match(access.emailError("pa-adrese"), /nuk duket si adresë/);
+  assert.equal(access.displayNameError("Arta Testuesja"), null);
+  assert.match(access.displayNameError("A"), /2 deri në 80/);
+  assert.match(access.displayNameError("Arta 2"), /pa shifra/);
+
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const offline = await access.requestAccount({});
+    assert.equal(offline.ok, false);
+    assert.equal(offline.kind, "network");
+    assert.doesNotMatch(offline.message, /fetch|TypeError/i);
+
+    globalThis.fetch = async () =>
+      new Response("<html><body>Bad gateway</body></html>", {
+        status: 502,
+        headers: { "content-type": "text/html" },
+      });
+    const proxy = await access.requestAccount({});
+    assert.equal(proxy.kind, "unavailable");
+    assert.doesNotMatch(proxy.message, /gateway|JSON|Unexpected/i);
+
+    globalThis.fetch = async () =>
+      Response.json({ error: "Emaili ose fjalëkalimi nuk është i saktë." }, { status: 401 });
+    const refused = await access.requestAccount({});
+    assert.equal(refused.kind, "rejected");
+    assert.equal(refused.message, "Emaili ose fjalëkalimi nuk është i saktë.");
+
+    globalThis.fetch = async () => Response.json({ redirectTo: "https://example.org/" });
+    assert.equal((await access.requestAccount({})).ok, false);
+    globalThis.fetch = async () => Response.json({ redirectTo: "/apliko", userId: "user-1" });
+    assert.deepEqual(await access.requestAccount({}), { ok: true, redirectTo: "/apliko", userId: "user-1" });
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("sign-in refusals keep one wording whether or not the account exists", () => {
+  const route = read("app/api/hostinger-auth/route.ts");
+  // Member sign-in: the same sentence for a wrong password and for an unknown address.
+  assert.equal(route.match(/"Emaili ose fjalëkalimi nuk është i saktë\."/g)?.length >= 1, true);
+  // Administration tab: one sentence for every refusal.
+  assert.equal(route.match(/nuk është i saktë për administratën/g)?.length, 1);
+  assert.match(route, /Provo përsëri \$\{waitPhrase\(rate\.retryAfterSeconds\)\}/);
+  const waitPhrase = pick("app/api/hostinger-auth/route.ts", "waitPhrase");
+  assert.equal(waitPhrase(1), "pas rreth një minute");
+  assert.equal(waitPhrase(60), "pas rreth një minute");
+  assert.equal(waitPhrase(61), "pas rreth 2 minutash");
+  assert.equal(waitPhrase(900), "pas rreth 15 minutash");
+});
+
+test("the landing account card reads its fields when it is sent", () => {
+  const card = read("app/components/HeroEnrollmentForm.tsx");
+  // What the browser restores after "back" is what is on screen, so that is what is read and saved.
+  assert.match(card, /new FormData\(event\.currentTarget\)/);
+  assert.doesNotMatch(card, /value=\{values?\./);
+  assert.match(card, /defaultValue=\{emptyValues\.municipality\}/);
+  assert.match(card, /DEMO_CENTERS\.map\(\(center\) => center\.municipality\)/);
+  // Where the app keeps password accounts the card creates the account; elsewhere it hands over to sign-in.
+  assert.match(card, /requestAccount\(\{\s*action: "register",\s*mode: "member"/);
+  assert.match(card, /if \(!passwordAccounts\) \{/);
+  assert.match(read("app/page.tsx"), /passwordAccounts=\{isHostingerRuntime\(\)\}/);
+});
+
+test("the centre search ignores diacritics and stray spaces and covers every test centre", () => {
+  const finder = read("app/components/PublicInteractiveSections.tsx");
+  assert.match(finder, /\.normalize\("NFD"\)/);
+  assert.match(finder, /\.replace\(\/\\p\{M\}\/gu, ""\)/);
+  assert.match(finder, /\.trim\(\)/);
+  assert.match(finder, /DEMO_CENTERS\.map\(/);
+  assert.match(finder, /role="search"/);
+  assert.match(finder, /role="status"/);
+  // A failed load is one sentence and a retry; the reason stays out of the page.
+  assert.doesNotMatch(finder, /error\.message|String\(error\)|setError\(/);
+  assert.match(finder, /Provo përsëri/);
+  // Dates carry the weekday and the year.
+  assert.match(finder, /formatDateTime\(event\.event_date, "weekday"\)/);
+  assert.match(finder, /parts\.year/);
+});
+
+test("the donation preview keeps its review step in the browser history", () => {
+  const preview = read("app/donacione/GuestDonationPreview.tsx");
+  assert.match(
+    preview,
+    /window\.history\.pushState\(\{ donationReview: cents, donationAmount: amount \}, ""\)/,
+  );
+  assert.match(preview, /addEventListener\("popstate", onHistory\)/);
+  assert.match(preview, /<FormField\s+id="guest-amount"/);
+  // The contribution button of the landing page opens the donation page, not the sign-in wall.
+  assert.match(read("app/page.tsx"), /<Link href="\/donacione" className="button button-white">/);
+});

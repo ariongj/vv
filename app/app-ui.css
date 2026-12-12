@@ -3288,9 +3288,6 @@
   .incident-list {
     padding: 16px;
   }
-  .public-footer {
-    margin-bottom: 0;
-  }
 }
 .switch input:focus-visible + i {
   outline: 3px solid var(--focus);
