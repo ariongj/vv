@@ -16,14 +16,37 @@ type ContentItem = {
 
 type OrganizationUnit = { id: string; name: string; type: string; parentId?: string | null };
 
+/** A refusal of the data API: the sentence for the editor and the machine-readable code. */
+class CmsRefusal extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function cmsAction(body: Record<string, unknown>) {
-  const response = await fetch("/api/demo", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await response.json()) as { error?: string; item?: ContentItem };
-  if (!response.ok) throw new Error(data.error || "Veprimi i CMS-it nuk u krye.");
+  let response: Response;
+  try {
+    response = await fetch("/api/demo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new CmsRefusal("Lidhja me serverin dështoi. Kontrollo internetin dhe provo përsëri.");
+  }
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    code?: string;
+    item?: ContentItem;
+    version?: number;
+  };
+  if (!response.ok)
+    throw new CmsRefusal(
+      typeof data.error === "string" && data.error ? data.error : "Veprimi i CMS-it nuk u krye.",
+      data.code,
+    );
   return data;
 }
 
@@ -56,6 +79,7 @@ export function CmsAdmin({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [resolvedRole, setResolvedRole] = useState<AdminRole | null>(null);
+  const [conflict, setConflict] = useState("");
   const loadSequence = useRef(0);
   const loadController = useRef<AbortController | null>(null);
 
@@ -77,13 +101,15 @@ export function CmsAdmin({
       };
       if (!response.ok) throw new Error(data.error || "Përmbajtja nuk u ngarkua.");
       if (controller.signal.aborted || requestId !== loadSequence.current) return;
-      setItems(data.contentItems ?? []);
+      const nextItems = data.contentItems ?? [];
+      setItems(nextItems);
       const units = data.organizationUnits ?? [];
       setOrganizationUnits(units);
       setTargetUnitId((current) =>
         units.some((unit) => unit.id === current) ? current : (units[0]?.id ?? "national"),
       );
       setResolvedRole(actorRole);
+      return nextItems;
     } catch (error) {
       if (controller.signal.aborted || requestId !== loadSequence.current) return;
       setItems([]);
@@ -104,6 +130,7 @@ export function CmsAdmin({
   }, [load]);
 
   function resetEditor() {
+    setConflict("");
     setShowForm(false);
     setVersionSource(null);
     setTitle("");
@@ -121,6 +148,7 @@ export function CmsAdmin({
   }
 
   function openVersionEditor(item: ContentItem) {
+    setConflict("");
     setVersionSource(item);
     setTitle(item.title);
     setLanguage(item.language);
@@ -132,6 +160,7 @@ export function CmsAdmin({
 
   async function saveDraft(event: FormEvent) {
     event.preventDefault();
+    setConflict("");
     const busyKey = versionSource ? `version:${versionSource.id}` : "create";
     setBusy(busyKey);
     try {
@@ -140,6 +169,9 @@ export function CmsAdmin({
           action: "create_content_version",
           adminRole: actorRole,
           contentId: versionSource.id,
+          // The version the editor was opened on: the server refuses the save
+          // when someone else has saved a newer one in the meantime.
+          baseVersion: versionSource.version,
           title,
           language,
           surface,
@@ -165,7 +197,18 @@ export function CmsAdmin({
           : "Drafti u ruajt në CMS dhe u auditua.",
       );
     } catch (error) {
-      onDone(error instanceof Error ? error.message : "Gabim në CMS.", "error");
+      if (error instanceof CmsRefusal && error.code === "version_conflict" && versionSource) {
+        // Keep what the editor wrote, show the newer version in the list and
+        // let the next save be made against it.
+        const latest = (await load())?.find((item) => item.id === versionSource.id);
+        if (latest) setVersionSource(latest);
+        setConflict(
+          latest
+            ? `Dikush tjetër e ka ruajtur ndërkohë versionin v${latest.version} të kësaj përmbajtjeje. Teksti yt është ende në redaktor: krahasoje me versionin e ri në listë dhe ruaje përsëri.`
+            : "Dikush tjetër e ka ndryshuar këtë përmbajtje ndërkohë. Lista u rifreskua; teksti yt është ende në redaktor.",
+        );
+        onDone("Ndryshimi nuk u ruajt: përmbajtja ka një version më të ri.", "error");
+      } else onDone(error instanceof CmsRefusal ? error.message : "Veprimi i CMS-it nuk u krye.", "error");
     } finally {
       setBusy("");
     }
@@ -174,11 +217,23 @@ export function CmsAdmin({
   async function publish(item: ContentItem) {
     setBusy(`publish:${item.id}`);
     try {
-      await cmsAction({ action: "publish_content", adminRole: actorRole, contentId: item.id });
+      // Exactly the version shown in the list is published, never a newer one nobody here has read.
+      await cmsAction({
+        action: "publish_content",
+        adminRole: actorRole,
+        contentId: item.id,
+        version: item.version,
+      });
       await load();
       onDone("Versioni u publikua dhe historia u ruajt.");
     } catch (error) {
-      onDone(error instanceof Error ? error.message : "Gabim në CMS.", "error");
+      if (error instanceof CmsRefusal && error.code === "version_conflict") {
+        await load();
+        onDone(
+          "Nuk u publikua: përmbajtja ka një version më të ri. Lista u rifreskua; lexoje versionin e fundit para publikimit.",
+          "error",
+        );
+      } else onDone(error instanceof CmsRefusal ? error.message : "Veprimi i CMS-it nuk u krye.", "error");
     } finally {
       setBusy("");
     }
@@ -268,6 +323,11 @@ export function CmsAdmin({
               required
             />
           </label>
+          {conflict && (
+            <p className="submodule-state error full-row" role="alert">
+              {conflict}
+            </p>
+          )}
           <button className="button button-small" type="submit" disabled={Boolean(busy)}>
             {busy ? "Duke ruajtur…" : versionSource ? "Ruaj si version të ri →" : "Ruaj draftin →"}
           </button>

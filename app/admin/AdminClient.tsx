@@ -10,6 +10,7 @@ import { useModuleNavigation } from "../components/useModuleNavigation";
 import { AuditLog } from "./AuditLog";
 import { privacyDeadline } from "@/lib/privacy-deadline";
 import { downloadText } from "@/lib/download-text";
+import { localToday } from "@/lib/birth-date";
 
 type AdminRole = "coordinator" | "finance" | "privacy" | "auditor";
 const roles: Record<AdminRole, { label: string; description: string; modules: string[] }> = {
@@ -1569,7 +1570,8 @@ function AdminEvents({
     "national";
   const [show, setShow] = useState(false),
     [title, setTitle] = useState("Forum i ri i Qendrës"),
-    [date, setDate] = useState("2026-09-30"),
+    // A week ahead of today in Kosovo: the server refuses a date that has passed.
+    [date, setDate] = useState(() => localToday(new Date(Date.now() + 7 * 86_400_000))),
     [visibility, setVisibility] = useState("members"),
     [capacity, setCapacity] = useState(100),
     [description, setDescription] = useState("Takim për kontrollin QA të publikimit dhe regjistrimit."),
@@ -1612,7 +1614,13 @@ function AdminEvents({
           </label>
           <label>
             Data
-            <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+            <input
+              type="date"
+              value={date}
+              min={localToday(new Date(Date.now() + 86_400_000))}
+              onChange={(event) => setDate(event.target.value)}
+              required
+            />
           </label>
           <label>
             Vendi
