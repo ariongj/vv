@@ -297,7 +297,7 @@ export function HeroEnrollmentForm({
           id={fieldId("email")}
           className="account-card-wide"
           label="Emaili i testimit"
-          hint="Një adresë që mbaron me @example.com. Mos përdor emailin tënd të vërtetë."
+          hint="Vetëm adresë @example.com, jo emaili yt i vërtetë."
           error={errors.email}
           required
         >
@@ -360,7 +360,7 @@ export function HeroEnrollmentForm({
           id={fieldId("municipality")}
           className="account-card-wide"
           label="Komuna"
-          hint="Përcakton Qendrën që të propozohet në aplikim. Mund ta ndryshosh aty."
+          hint="Propozon Qendrën e aplikimit; mund ta ndryshosh aty."
           error={errors.municipality}
           required
         >
