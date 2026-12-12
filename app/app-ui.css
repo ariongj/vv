@@ -4197,7 +4197,8 @@
 /* Contribution: amounts are radio buttons shown as cards. */
 .apply-amounts > div {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* The two named choices at the ends are wider, so their names stay on one line. */
+  grid-template-columns: 1.45fr repeat(3, minmax(0, 1fr)) 1.45fr;
   gap: 8px;
 }
 .apply-amount {
