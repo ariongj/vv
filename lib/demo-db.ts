@@ -7,7 +7,7 @@ export const DEMO_USER_ID = "demo-member-001";
 const DEMO_SCHEMA_STATE_ID = "demo-schema";
 // Runtime compatibility gate for the demo only. Bump with schema changes; production
 // deployments should still run explicit, reviewed migrations before serving traffic.
-const DEMO_SCHEMA_VERSION = 7;
+const DEMO_SCHEMA_VERSION = 8;
 const DEMO_MIGRATION_LEASE_MS = 30_000;
 const DEMO_MIGRATION_POLL_MS = 250;
 const DEMO_MIGRATION_MAX_POLLS = 140;
@@ -122,10 +122,12 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
       consumption_token TEXT,
       UNIQUE(poll_id, user_id)
     )`),
+    // Stored by its random identifier, so the table keeps no trace of the
+    // order in which ballots arrived (see the ballot rebuild further down).
     db.prepare(`CREATE TABLE IF NOT EXISTS demo_poll_votes (
       id TEXT PRIMARY KEY, poll_id TEXT NOT NULL, option_id TEXT NOT NULL, ballot_receipt_hash TEXT NOT NULL UNIQUE,
       voter_user_id TEXT, cast_at INTEGER NOT NULL
-    )`),
+    ) WITHOUT ROWID`),
     db.prepare(`CREATE TABLE IF NOT EXISTS demo_poll_receipts (
       id TEXT PRIMARY KEY, poll_id TEXT NOT NULL, user_id TEXT NOT NULL, receipt_code TEXT NOT NULL UNIQUE,
       created_at INTEGER NOT NULL, UNIQUE(poll_id, user_id)
@@ -741,6 +743,7 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
   await addMissingColumns("demo_polls", { results_released_at: "INTEGER", creator_user_id: "TEXT" });
   await addMissingColumns("demo_poll_eligibility", { consumption_token: "TEXT" });
   await addMissingColumns("demo_poll_votes", { voter_user_id: "TEXT" });
+  await detachSecretBallotsFromVoters(db);
   await addMissingColumns("demo_content_items", {
     surface: "TEXT NOT NULL DEFAULT 'resources'",
     body: "TEXT NOT NULL DEFAULT ''",
@@ -811,6 +814,28 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
       "CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_user_expires ON demo_auth_sessions(user_id, expires_at DESC)",
     ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_expires ON demo_auth_sessions(expires_at)"),
+    // Paths the API reads on every portal or console load.
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_notifications_user_created ON demo_notifications(user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_privacy_user_created ON demo_privacy_requests(user_id, created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_privacy_created ON demo_privacy_requests(created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_volunteer_user_updated ON demo_volunteer_interests(user_id, updated_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_contributions_created ON demo_contributions(created_at DESC)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_activations_member_status ON demo_activation_requests(member_number, status)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_content_versions_status_content ON demo_content_versions(status, content_id, version DESC)",
+    ),
     db.prepare(`UPDATE demo_content_versions SET target_unit_id = COALESCE(
       (SELECT target_unit_id FROM demo_content_items i WHERE i.id = demo_content_versions.content_id),
       target_unit_id, 'national')`),
@@ -873,6 +898,42 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
     // idempotent, and only touches the known seed record.
     db.prepare(
       "UPDATE demo_admin_events SET event_date = (event_date / 86400000) * 86400000 + 57600000 WHERE id = 'event-admin-forum' AND event_date % 86400000 != 57600000",
+    ),
+  ]);
+}
+
+// A secret ballot must not be traceable to its voter by anyone who can read
+// the database. Three traces existed: the ballot carried the same millisecond
+// as the voter's eligibility, receipt and audit entry; the table kept ballots
+// in arrival order; and fixture ballots shared a counter with their receipts.
+// The rebuild stores ballots by a fresh random identifier and proof, drops the
+// time of secret ballots (the poll's opening time stands in for it) and keeps
+// identified ballots as they are. It runs once: afterwards the table is
+// declared WITHOUT ROWID. No snapshot is taken first, because a copy of the
+// old table would preserve exactly the link being removed.
+async function detachSecretBallotsFromVoters(db: typeof env.DB) {
+  const table = await db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'demo_poll_votes'")
+    .first<{ sql: string }>();
+  if (!table || /WITHOUT\s+ROWID/i.test(table.sql)) return;
+  await db.batch([
+    db.prepare("DROP TABLE IF EXISTS demo_poll_votes_rebuilt"),
+    db.prepare(`CREATE TABLE demo_poll_votes_rebuilt (
+      id TEXT PRIMARY KEY, poll_id TEXT NOT NULL, option_id TEXT NOT NULL, ballot_receipt_hash TEXT NOT NULL UNIQUE,
+      voter_user_id TEXT, cast_at INTEGER NOT NULL
+    ) WITHOUT ROWID`),
+    db.prepare(`INSERT INTO demo_poll_votes_rebuilt (id, poll_id, option_id, ballot_receipt_hash, voter_user_id, cast_at)
+      SELECT
+        CASE WHEN p.ballot_type = 'identified' THEN v.id ELSE 'ballot-' || lower(hex(randomblob(16))) END,
+        v.poll_id, v.option_id,
+        CASE WHEN p.ballot_type = 'identified' THEN v.ballot_receipt_hash ELSE 'BALLOT-PROOF-' || upper(hex(randomblob(16))) END,
+        CASE WHEN p.ballot_type = 'identified' THEN v.voter_user_id ELSE NULL END,
+        CASE WHEN p.ballot_type = 'identified' THEN v.cast_at ELSE COALESCE(p.opens_at, 0) END
+      FROM demo_poll_votes v LEFT JOIN demo_polls p ON p.id = v.poll_id`),
+    db.prepare("DROP TABLE demo_poll_votes"),
+    db.prepare("ALTER TABLE demo_poll_votes_rebuilt RENAME TO demo_poll_votes"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_poll_votes_poll_option ON demo_poll_votes(poll_id, option_id)",
     ),
   ]);
 }

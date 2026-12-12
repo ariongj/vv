@@ -2416,7 +2416,9 @@ async function performAction(request: Request) {
           optionId,
           ballotProof,
           poll.ballot_type === "identified" ? userId : null,
-          now,
+          // A secret ballot does not record when it was cast: the voter's
+          // eligibility, receipt and audit entry all carry that moment.
+          poll.ballot_type === "identified" ? now : poll.opens_at,
           pollId,
           userId,
           consumptionToken,
