@@ -323,6 +323,11 @@ async function readData(request: Request) {
   const userId = user.userId;
   const adminAccess = getAdminAccess(user);
 
+  // Which account this browser is signed in as, so a page filled in for one
+  // account notices when another tab signed in as someone else.
+  if (scope === "session")
+    return NextResponse.json({ demo: true, userId, email: user.email }, { headers: responseHeaders });
+
   if (["admin", "cms"].includes(scope) && !isAdminUser(user)) {
     return NextResponse.json(
       { error: "Kjo llogari nuk ka qasje administrative." },

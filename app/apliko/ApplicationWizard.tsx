@@ -396,18 +396,44 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
     return () => summary.removeEventListener("click", onClick);
   }, [result]);
 
+  // Another tab may have signed out or signed in as someone else. Check when
+  // this tab comes back into view, so the person learns it before sending.
+  useEffect(() => {
+    if (result) return;
+    let checking = false;
+    async function checkSession() {
+      if (document.visibilityState !== "visible" || checking) return;
+      checking = true;
+      try {
+        const response = await fetch("/api/demo?scope=session", { cache: "no-store" });
+        if (response.status === 401) return setFailure(sessionFailure(session.email));
+        if (!response.ok) return;
+        const current = (await response.json()) as { userId?: unknown };
+        if (typeof current.userId !== "string") return;
+        if (current.userId !== session.userId) setFailure(accountFailure(session.email));
+        // Signed back in as the right account: the warning no longer applies.
+        else setFailure((shown) => (shown?.kind === "account" || shown?.kind === "session" ? null : shown));
+      } catch {
+        // Offline for a moment; sending will say so if it is still the case.
+      } finally {
+        checking = false;
+      }
+    }
+    document.addEventListener("visibilitychange", checkSession);
+    window.addEventListener("focus", checkSession);
+    return () => {
+      document.removeEventListener("visibilitychange", checkSession);
+      window.removeEventListener("focus", checkSession);
+    };
+  }, [result, session.email, session.userId]);
+
   function refuse(status: number, data: Refusal | null) {
     if (!data || typeof data.error !== "string") {
       setFailure(status === 401 ? sessionFailure(session.email) : FAILURES.unreadable);
       return;
     }
     if (status === 401) return setFailure(sessionFailure(session.email));
-    if (data.code === "account_mismatch")
-      return setFailure({
-        kind: "account",
-        title: "Në këtë shfletues është kyçur një llogari tjetër.",
-        message: `Aplikimi u plotësua si ${session.email}, por seanca i përket tani një llogarie tjetër. Asgjë nuk u dërgua. Kyçu përsëri si ${session.email} në një skedë tjetër dhe provo përsëri këtu, ose rifreskoje faqen për të vazhduar me llogarinë e kyçur tani.`,
-      });
+    if (data.code === "account_mismatch") return setFailure(accountFailure(session.email));
     if (data.code === "already_member")
       return setFailure({ kind: "member", title: "Kjo llogari është tashmë anëtare.", message: data.error });
     if (data.code === "activation_pending")
@@ -631,7 +657,8 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
                   <a className="button" href="/aktivizo">
                     Shiko kërkesën <span aria-hidden="true">→</span>
                   </a>
-                ) : (
+                ) : failure.kind === "account" && !isReview ? null /* Nothing was sent yet: signing back in
+                    as this account in another tab clears the warning when the person returns. */ : (
                   <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
                     {sending ? "Duke dërguar…" : "Provo përsëri"}
                   </button>
@@ -665,6 +692,14 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
       </div>
     </main>
   );
+}
+
+function accountFailure(email: string): Failure {
+  return {
+    kind: "account",
+    title: "Në këtë shfletues është kyçur një llogari tjetër.",
+    message: `Aplikimi po plotësohet si ${email}, por seanca i përket tani një llogarie tjetër. Asgjë nuk u dërgua. Kyçu përsëri si ${email} në një skedë tjetër dhe kthehu këtu, ose rifreskoje faqen për të vazhduar me llogarinë e kyçur tani.`,
+  };
 }
 
 function sessionFailure(email: string): Failure {

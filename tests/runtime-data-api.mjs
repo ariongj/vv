@@ -132,9 +132,13 @@ export async function runDataApiChecks(base) {
     { code: "payload_too_large" },
   );
   await expect(post({ "Content-Type": "application/json" }, { action: "rsvp" }), 401, "no session");
-  for (const scope of ["member", "admin", "cms", "audit", "voting", "activation"])
+  for (const scope of ["member", "admin", "cms", "audit", "voting", "activation", "session"])
     await expect(get({}, { scope }), 401, `scope ${scope} without a session`);
   await expect(get(visitor, { scope: "everything" }), 400, "unknown scope");
+  // The session read names the signed-in account and nothing else.
+  const signedIn = await expect(get(visitor, { scope: "session" }), 200, "session read");
+  assert.deepEqual(Object.keys(signedIn).sort(), ["demo", "email", "userId"]);
+  assert.equal(signedIn.email, visitor["oai-authenticated-user-email"]);
   // Names that exist on every JavaScript object are not actions.
   for (const action of [
     "constructor",
