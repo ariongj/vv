@@ -37,7 +37,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!isHostingerRuntime()) {
-    return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Hyrja me fjalëkalim nuk është aktive në këtë mjedis." },
+      { status: 404 },
+    );
   }
 
   // Signing in, registering and signing out all change the visitor's session,
@@ -93,18 +96,18 @@ export async function POST(request: NextRequest) {
       );
     if (!QA_EMAIL.test(email))
       return NextResponse.json(
-        { error: "Për QA përdor një adresë që mbaron me @example.com ose @demo.example.com." },
+        { error: "Llogaritë e testimit përdorin vetëm adresa që mbarojnë me @example.com." },
         { status: 422 },
       );
     if (isReservedHostingerAdminEmail(email))
       return NextResponse.json({ error: "Kjo adresë është e rezervuar për administratën." }, { status: 403 });
     if (!DISPLAY_NAME.test(displayName))
-      return NextResponse.json({ error: "Shkruaj emrin e testuesit me 2–80 karaktere." }, { status: 422 });
+      return NextResponse.json({ error: displayNameProblem(displayName) }, { status: 422 });
     if (!strongPassword(password))
       return NextResponse.json(
         {
           error:
-            "Fjalëkalimi duhet të ketë të paktën 12 karaktere, shkronjë të madhe, shkronjë të vogël, numër dhe simbol.",
+            "Fjalëkalimi duhet të ketë së paku 12 shenja, një shkronjë të madhe, një të vogël, një shifër dhe një simbol.",
         },
         { status: 422 },
       );
@@ -148,7 +151,7 @@ export async function POST(request: NextRequest) {
   const rate = await loginRateStatus(email, clientMarker);
   if (rate.blocked) {
     return NextResponse.json(
-      { error: "Shumë tentime hyrjeje. Provo përsëri pas pak minutash." },
+      { error: `Shumë tentime hyrjeje. Provo përsëri ${waitPhrase(rate.retryAfterSeconds)}.` },
       { status: 429, headers: { "retry-after": String(rate.retryAfterSeconds) } },
     );
   }
@@ -164,7 +167,14 @@ export async function POST(request: NextRequest) {
     ]);
     if (!adminEmail || !expectedPassword || !emailMatches || !passwordMatches) {
       await recordLoginFailure(email, clientMarker);
-      return NextResponse.json({ error: "Emaili ose fjalëkalimi nuk është i saktë." }, { status: 401 });
+      // The same sentence for every refusal on this tab, so it says nothing about which accounts exist.
+      return NextResponse.json(
+        {
+          error:
+            "Emaili ose fjalëkalimi nuk është i saktë për administratën. Llogaritë e anëtarëve hyjnë te skeda “Hyr si anëtar”.",
+        },
+        { status: 401 },
+      );
     }
     await clearLoginFailures(email, clientMarker);
     return sessionResponse(
@@ -269,6 +279,19 @@ function requestClientMarker(request: NextRequest) {
   const vouched = request.headers.get("x-vv-client-address");
   if (!token || !vouched || !vouched.startsWith(`${token}:`)) return UNKNOWN_CLIENT;
   return vouched.slice(token.length + 1).trim() || UNKNOWN_CLIENT;
+}
+
+/** Says which of the two name rules was broken: the length or the allowed characters. */
+function displayNameProblem(displayName: string) {
+  const length = [...displayName].length;
+  if (length < 2 || displayName.length > 80) return "Emri duhet të ketë nga 2 deri në 80 shenja.";
+  return "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.";
+}
+
+/** The real wait before another attempt, in words: "pas rreth 20 minutash". */
+function waitPhrase(seconds: number) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return minutes === 1 ? "pas rreth një minute" : `pas rreth ${minutes} minutash`;
 }
 
 function strongPassword(password: string) {
