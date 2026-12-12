@@ -19,4 +19,59 @@ The repository is a private fictional-data demonstration. Do not enter real memb
 - Raw card data, CVV, authentication tokens or full identity numbers in logs.
 - Automated final membership decisions.
 
+## Implemented controls
+
+These describe what the code does today. They are QA-grade controls for fictional data, verified by `pnpm test` and `pnpm run test:integration`, and are not a certification.
+
+### Response headers
+
+`proxy.ts` runs before every page, API route and public file in both runtimes.
+
+- Pages receive a content security policy built around a fresh nonce for each response: scripts run only from this origin with that nonce, there is no `unsafe-inline` or `unsafe-eval` for scripts, framing is refused, `base-uri` and `object-src` are `none`, and forms may post only to this origin. Inline `style` attributes remain allowed because several components size progress bars that way. Development mode uses a relaxed policy so hot reloading works.
+- API responses receive `default-src 'none'`, `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`.
+- Both receive `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that switches off camera, microphone, geolocation, payment and similar features, `Cross-Origin-Opener-Policy: same-origin` and, outside development mode, `X-Frame-Options: DENY`.
+- `Strict-Transport-Security` is sent whenever the request arrived over HTTPS or `PUBLIC_APP_URL` is an HTTPS address. The Node entry adds it, with `nosniff`, to build assets as well.
+- Pages are served `no-store`. Fingerprinted build assets under `/_next/static/` are served `immutable` for a year. On Cloudflare the asset store answers those files before the worker runs, so their headers come from the generated `dist/client/_headers` file.
+
+### Cross-site requests
+
+- The proxy refuses any request with a write method that a browser marks as coming from another site (`Sec-Fetch-Site`) or whose `Origin` does not match the deployment. Clients that send neither header, such as command-line tools, are not browsers carrying a victim's cookie and are let through.
+- The sign-in endpoint is stricter: it requires positive same-origin evidence, a JSON content type and a small body before it reads anything. A page on another site therefore cannot sign a visitor into an account of the attacker's choosing or sign them out.
+- The session cookie is `SameSite=Strict`.
+- A return path after sign-in must be a path inside this site. It is normalised before it is checked, so a value such as `/.//other.example` or one containing a backslash cannot become a redirect to another host.
+
+### Accounts and sessions on the Node runtime
+
+- Passwords are stored as PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt for each account. Hashes created with the earlier work factor are upgraded the next time their owner signs in. New passwords need at least twelve characters with mixed character classes.
+- A sign-in attempt for an unknown address performs the same derivation as a wrong password and returns the same message and status, so neither the answer nor its timing reveals whether an account exists. Registration does say when an address is already taken; it is limited as described below.
+- Failed sign-ins are counted in a fifteen-minute window and block for twenty minutes: 7 for one account from one visitor address, 30 for one account from all addresses together, and 40 from one visitor address across all accounts. A visitor who guesses the administrator's password therefore blocks themselves long before they block the administrator.
+- Registration accepts fictional `@example.com` and `@demo.example.com` addresses only and is limited to 12 new accounts an hour for one visitor address, 80 an hour overall and 1,000 accounts in total. The limit is charged before any existence check or password hashing.
+- A session is a server-side record with a random identifier plus a cookie holding an HMAC-SHA256 signed payload that refers to it. The cookie is named `__Host-vv_session` and is `HttpOnly`, `Secure`, `SameSite=Strict`, host-only and valid for twelve hours. Signing out revokes the server record, so a copied cookie stops working, and a cookie whose signature does not verify is ignored. Administrator sessions are additionally bound to the current administrator password and end when it changes.
+- The administrator is the single address in `VV_QA_ADMIN_EMAIL`; it cannot be registered publicly. Roles and centre scope come from `QA_ADMIN_ROLE_ASSIGNMENTS` on the server and never from the browser.
+- Secrets are compared in constant time.
+
+### Visitor address
+
+Rate limits need an address the visitor cannot choose. The Node entry (`hostinger-entry.mjs`) is the only component that sees the network connection, so it decides the address and passes it to the application in a header prefixed with a token minted at startup; the application ignores any address without that token. With `VV_TRUSTED_PROXY_HOPS=1` (the default) the address is the last entry of `X-Forwarded-For`, which is the one the hosting proxy appended; entries further left are supplied by the visitor and are ignored. IPv6 addresses are grouped by their /64 network. If the hop count is set higher than the real number of proxies, visitors can choose their own address again, so set it to the real topology.
+
+### Health probe
+
+`/api/health` answers `{"status":"ok"}` or, with status 503, `{"status":"unavailable"}`. It needs no sign-in, reveals no version, configuration or record counts, and caches its database check for a few seconds so it cannot be used to load the database.
+
+## Trust model
+
+- **Node runtime.** The entry strips every incoming `oai-authenticated-user-*` header and forces the password runtime, so identity comes only from the signed session cookie. The application server listens on a loopback port that only the entry reaches.
+- **Cloudflare/Sites runtime.** There is no password sign-in. The application believes the `oai-authenticated-user-*` headers because the Sites edge authenticates the visitor, removes any copy the visitor sent and sets its own. This is safe only while the worker is reachable exclusively through that edge. Deploying the same worker to a plain Cloudflare route, or putting any other proxy in front of it, would let anyone claim any identity. The worker cannot verify this from the inside.
+- **Local preview.** `scripts/preview-audit.mjs` uses public fixture credentials and must never be used as a deployment command.
+
+## Known limits
+
+- No email ownership verification, password recovery or multi-factor sign-in. There is one administrator credential rather than individually provisioned staff accounts.
+- Rate-limit counters live in the application database, so they are per deployment and are not a defence against a distributed attack.
+- Profile fields are stored in plaintext; column names containing `encrypted` describe a production design, not the QA runtime.
+- The content security policy still allows inline `style` attributes.
+- `pnpm audit` reports advisories in build and development tooling (the Cloudflare local runtime, the bundler and the migration generator). They are not part of the deployed server code, and clearing them requires upgrading those tools together.
+
+## Reporting
+
 Report suspected issues privately to the designated security owner after one is appointed. Do not include real member data in a report.

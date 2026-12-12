@@ -6,12 +6,13 @@ A responsive membership, CRM, CMS, civic participation, and leadership voting we
 
 - `/` — public information and onboarding
 - `/login` — one test entry hub for application, member portal, and authorized administration
-- `/apliko` — six-step membership application with granular consent
+- `/apliko` — stepped membership application with granular consent
 - `/aktivizo` — fictional membership activation and human-review demo
 - `/portal` — member dashboard, civic timeline, events, ideas, volunteering, voluntary contributions, privacy, and voting
 - `/admin` — role-aware operations dashboard, CRM, application review, member management, communications, finance, CMS, privacy, audit, and poll creation
 - `/legal` — privacy, communications, contributions, terms, accessibility, and cookie information
-- `/api/demo` — D1-backed fictional demo actions and poll workflow
+- `/api/demo` — fictional demo actions and poll workflow, stored in D1 on Sites or SQLite on Hostinger
+- `/api/health` — unauthenticated liveness probe for uptime checks; it reports only `ok` or `unavailable`
 
 ## Test access
 
@@ -37,20 +38,31 @@ The admin CRM is dimensioned around a 400,000-record engineering target without 
 
 ## Local development
 
-Requirements: Node.js 22.13 or later and pnpm.
+Requirements: Node.js 22.18 or later (the tests import TypeScript sources directly) and pnpm.
 
 ```bash
 pnpm install
 pnpm run dev
-pnpm run typecheck
+pnpm run format:check
 pnpm run lint
-pnpm run build
+pnpm run typecheck
 pnpm test
+pnpm run build
+pnpm run build:hostinger
+pnpm run test:integration
 ```
 
-Use the registered project port **3002** (see `C:\Users\A\Documents\PROJECT_PORTS.md`). Never automatically take another project's port. `node scripts/preview-audit.mjs` runs an isolated local-only Hostinger preview after `pnpm run build:hostinger`; its fixture credentials must never become deployed environment values.
+`pnpm run dev` serves the Cloudflare variant against a local D1 database, where identity comes from request headers that only the Sites edge sets; the member and administration screens therefore cannot be entered locally. To exercise the whole product, use the Node variant: `pnpm run build:hostinger`, then `node scripts/preview-audit.mjs` (port 3002 by default; pass another port as the argument). The preview runs the same entry a deployment uses, bound to this machine only, with a throwaway session secret, its own database file under `.data/` and the public fixture credentials written in the script. Open it as `http://localhost:<port>` rather than by IP address: the session cookie is `Secure`, which browsers and command-line clients accept over plain HTTP for `localhost`. The fixture credentials must never become deployed environment values.
 
-`node scripts/audit-runtime.mjs` runs end-to-end workflow and authentication checks against disposable local SQLite databases on port 3002. Stop the owned preview first. It must not be pointed at the public deployment: concurrency/rate-limit cases are deliberately local-only.
+`pnpm run test:integration` starts the Node build against disposable SQLite databases and runs the workflow suite and the authentication suite, each against its own server. It uses port 3002 unless `AUDIT_PORT` names another free port, so stop a preview on that port first. It must not be pointed at a public deployment: its concurrency, lockout and rate-limit cases are deliberately local-only.
+
+`pnpm start` runs the Node entry (`hostinger-entry.mjs`) and expects the environment described in `HOSTINGER_DEPLOYMENT.md`. `.env.example` lists every variable the code reads.
+
+Continuous integration (`.github/workflows/ci.yml`) runs formatting, lint, types, the unit and source tests, both builds and the integration suites.
+
+## Security posture
+
+`SECURITY.md` describes the controls that are implemented and the limits that remain. In short: pages and API responses carry a restrictive header set, pages use a per-request nonce content security policy, writes from another site are refused, sign-in is throttled per account and per visitor, and Hostinger sessions are signed, server-revocable and bound to a `__Host-` cookie. None of this makes the build suitable for real personal data.
 
 ## Data and deployment
 

@@ -333,7 +333,7 @@ function decodeBase64Url(value: string): Uint8Array {
 }
 
 function safeRelativeReturnPath(value: string): string {
-  if (!value.startsWith("/") || value.startsWith("//")) return "/";
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/";
 
   let url: URL;
   try {
@@ -342,6 +342,9 @@ function safeRelativeReturnPath(value: string): string {
     return "/";
   }
   if (url.origin !== "https://app.local") return "/";
+  // Dot segments can collapse into a leading "//", which a browser reads as
+  // another host.
+  if (url.pathname.startsWith("//")) return "/";
   if (isReservedAuthPath(url.pathname)) return "/";
 
   return `${url.pathname}${url.search}${url.hash}`;
