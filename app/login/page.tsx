@@ -8,7 +8,7 @@ import {
   isAdminUser,
   isHostingerRuntime,
 } from "../chatgpt-auth";
-import { HostingerLoginForm } from "../hostinger-login/HostingerLoginForm";
+import { HostingerLoginForm, type AddressedProblem } from "../hostinger-login/HostingerLoginForm";
 import { LogoutControl } from "../components/LogoutControl";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,13 @@ const PORTAL_SECTIONS: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ return_to?: string; mode?: string; email?: string }>;
+  searchParams: Promise<{
+    return_to?: string;
+    mode?: string;
+    email?: string;
+    problem?: string;
+    wait?: string;
+  }>;
 }) {
   const params = await searchParams;
   const user = await getChatGPTUser();
@@ -109,12 +115,80 @@ export default async function LoginPage({
             returnTo={returnTo}
             initialMode={initialMode}
             initialEmail={initialEmail}
+            initialProblem={addressedProblem(params.problem, params.wait, initialMode)}
             destination={params.return_to ? destinationName(returnTo) : null}
           />
         )}
       </main>
     </div>
   );
+}
+
+/**
+ * The refusal of a form sent without script, named by its kind in the address.
+ * Only fixed sentences are shown, so a link cannot put its own words on this page.
+ */
+function addressedProblem(
+  problem: string | undefined,
+  wait: string | undefined,
+  mode: "login" | "register" | "admin",
+): AddressedProblem | null {
+  const title = mode === "register" ? "Llogaria nuk u krye." : "Hyrja nuk u krye.";
+  const minutes = Math.min(Math.max(Math.trunc(Number(wait) || 0), 0), 1440);
+  const later =
+    minutes > 1
+      ? `pas rreth ${minutes} minutash`
+      : minutes === 1
+        ? "pas rreth një minute"
+        : "pas pak minutash";
+  switch (problem) {
+    case "credentials":
+      return {
+        title,
+        message:
+          mode === "admin"
+            ? "Emaili ose fjalëkalimi nuk është i saktë për administratën. Llogaritë e anëtarëve hyjnë te skeda “Hyr si anëtar”."
+            : "Emaili ose fjalëkalimi nuk është i saktë.",
+      };
+    case "exists":
+      return {
+        title: "Kjo llogari ekziston.",
+        message: "Hyr me fjalëkalimin që zgjodhe kur e krijove, ose përdor një adresë tjetër testimi.",
+        offerSignIn: true,
+      };
+    case "invalid":
+      return {
+        title,
+        message:
+          mode === "register"
+            ? "Kontrollo fushat: emri me shkronja, një adresë që mbaron me @example.com dhe një fjalëkalim me së paku 12 shenja, me shkronjë të madhe e të vogël, shifër dhe simbol."
+            : "Plotëso emailin dhe fjalëkalimin.",
+      };
+    case "limited":
+      return { title, message: `Shumë tentime nga ky shfletues. Provo përsëri ${later}.` };
+    case "locked":
+      return {
+        title,
+        message: `Kjo llogari është mbyllur përkohësisht pas disa tentimeve. Provo përsëri ${later}.`,
+      };
+    case "refused":
+      return {
+        title,
+        message:
+          mode === "register"
+            ? "Kjo adresë nuk mund të përdoret për një llogari anëtari."
+            : "Kërkesa nuk u pranua. Hap faqen e hyrjes nga kjo platformë dhe provo përsëri.",
+      };
+    case "busy":
+      return {
+        title,
+        message: "Kapaciteti i llogarive të testimit është plotësuar. Kontakto ekipin e testimit.",
+      };
+    case "failed":
+      return { title, message: "Kërkesa nuk përfundoi. Provo përsëri." };
+    default:
+      return null;
+  }
 }
 
 function isAdministrationPath(path: string) {

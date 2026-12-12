@@ -27,6 +27,15 @@ const LEGACY_QA_MEMBER_EMAIL = "member01@demo.example.com";
 const MAX_BODY_BYTES = 8_192;
 const UNKNOWN_CLIENT = "unknown-client";
 
+type AuthBody = {
+  action?: unknown;
+  email?: unknown;
+  password?: unknown;
+  displayName?: unknown;
+  mode?: unknown;
+  returnTo?: unknown;
+} | null;
+
 export async function GET(request: NextRequest) {
   void request;
   return NextResponse.json(
@@ -52,21 +61,25 @@ export async function POST(request: NextRequest) {
       { status: 403 },
     );
   }
-  if (!jsonRequest(request)) {
-    return NextResponse.json({ error: "Kërkesa duhet të dërgohet si JSON." }, { status: 415 });
+  const kind = bodyKind(request);
+  if (!kind) {
+    return NextResponse.json(
+      { error: "Kërkesa duhet të dërgohet si JSON ose si formular." },
+      { status: 415 },
+    );
   }
   if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
     return NextResponse.json({ error: "Kërkesa është shumë e madhe." }, { status: 413 });
   }
 
-  const body = (await request.json().catch(() => null)) as {
-    action?: unknown;
-    email?: unknown;
-    password?: unknown;
-    displayName?: unknown;
-    mode?: unknown;
-    returnTo?: unknown;
-  } | null;
+  // Pages send JSON from script. A browser without script sends the same form
+  // fields as a plain form post and gets a redirect instead of JSON.
+  if (kind === "json") return answer(request, (await request.json().catch(() => null)) as AuthBody);
+  const body = await formBody(request);
+  return browserRedirect(await answer(request, body), body);
+}
+
+async function answer(request: NextRequest, body: AuthBody): Promise<NextResponse> {
   const action = body?.action === "register" ? "register" : body?.action === "logout" ? "logout" : "login";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
@@ -266,9 +279,69 @@ function sameOriginRequest(request: NextRequest) {
   }
 }
 
-function jsonRequest(request: NextRequest) {
+function bodyKind(request: NextRequest): "json" | "form" | null {
   const mediaType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  return mediaType === "application/json";
+  if (mediaType === "application/json") return "json";
+  if (mediaType === "application/x-www-form-urlencoded") return "form";
+  return null;
+}
+
+/** The fields of a plain form post. The landing card asks for first and last name separately. */
+async function formBody(request: NextRequest): Promise<AuthBody> {
+  const text = await request.text().catch(() => "");
+  if (!text || text.length > MAX_BODY_BYTES) return null;
+  const fields = new URLSearchParams(text);
+  const field = (name: string) => fields.get(name) ?? undefined;
+  const fullName = [field("firstName"), field("lastName")]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(" ");
+  return {
+    action: field("action"),
+    email: field("email"),
+    password: field("password"),
+    displayName: field("displayName") ?? (fullName || undefined),
+    mode: field("mode"),
+    returnTo: field("returnTo"),
+  };
+}
+
+/** The kind of refusal, named in the address of the sign-in page that explains it. */
+const PROBLEM_BY_STATUS: Record<number, string> = {
+  401: "credentials",
+  403: "refused",
+  409: "exists",
+  422: "invalid",
+  423: "locked",
+  429: "limited",
+  503: "busy",
+};
+
+/**
+ * Turns the JSON answer into what a browser without script can follow: the
+ * page to open next, with the session cookie, or the sign-in page again with
+ * the kind of refusal. Nothing the visitor typed is put in the address.
+ */
+async function browserRedirect(response: NextResponse, body: AuthBody): Promise<NextResponse> {
+  let location: string;
+  if (response.ok) {
+    const payload = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { redirectTo?: unknown } | null;
+    location = safeReturnTo(typeof payload?.redirectTo === "string" ? payload.redirectTo : "/login");
+  } else {
+    const mode = body?.action === "register" ? "register" : body?.mode === "admin" ? "admin" : "login";
+    const query = new URLSearchParams({ mode, problem: PROBLEM_BY_STATUS[response.status] ?? "failed" });
+    const returnTo = safeReturnTo(typeof body?.returnTo === "string" ? body.returnTo : "/login");
+    if (returnTo !== "/login") query.set("return_to", returnTo);
+    const wait = Number(response.headers.get("retry-after"));
+    if (wait > 0) query.set("wait", String(Math.max(1, Math.ceil(wait / 60))));
+    location = `/login?${query}`;
+  }
+  const redirect = new NextResponse(null, { status: 303, headers: { location } });
+  for (const cookie of response.headers.getSetCookie()) redirect.headers.append("set-cookie", cookie);
+  return redirect;
 }
 
 // The visitor's address is only believed when hostinger-entry.mjs vouches for

@@ -62,15 +62,20 @@ const FIELD_IDS: Record<FieldName, string> = {
 
 type Failure = { title: string; message: string; offerSignIn?: boolean; retry?: boolean };
 
+/** A refusal that reached the page through its address, after a form was sent without script. */
+export type AddressedProblem = { title: string; message: string; offerSignIn?: boolean };
+
 export function HostingerLoginForm({
   returnTo,
   initialMode = "login",
   initialEmail = "",
+  initialProblem = null,
   destination = null,
 }: {
   returnTo: string;
   initialMode?: AccessMode;
   initialEmail?: string;
+  initialProblem?: AddressedProblem | null;
   /** The page that asked for sign-in, in words; shown so the card explains why it appeared. */
   destination?: string | null;
 }) {
@@ -80,7 +85,7 @@ export function HostingerLoginForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(initialProblem);
   const [pending, setPending] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -284,8 +289,16 @@ export function HostingerLoginForm({
             noValidate
             aria-busy={pending}
             method="post"
-            action="/login"
+            action="/api/hostinger-auth"
           >
+            {/* Read only when script is off: the form is then sent as it is and the server answers with a redirect. */}
+            <input type="hidden" name="action" value={mode === "register" ? "register" : "login"} />
+            <input type="hidden" name="mode" value={mode === "admin" ? "admin" : "member"} />
+            <input
+              type="hidden"
+              name="returnTo"
+              value={mode !== "admin" && /^\/admin(?:[/?#]|$)/u.test(returnTo) ? "/login" : returnTo}
+            />
             <header>
               <h2>{copy.heading}</h2>
               <p>{copy.help}</p>
@@ -346,16 +359,17 @@ export function HostingerLoginForm({
                 />
               )}
             </FormField>
-            <FormField id={FIELD_IDS.password} label="Fjalëkalimi" error={errors.password} required>
+            <FormField
+              id={FIELD_IDS.password}
+              label="Fjalëkalimi"
+              error={errors.password}
+              required
+              describedBy={mode === "register" ? "signin-password-rules" : undefined}
+            >
               {(control) => (
                 <div className="password-field">
                   <input
                     {...control}
-                    aria-describedby={
-                      [control["aria-describedby"], mode === "register" ? "signin-password-rules" : null]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
                     name="password"
                     type={showPassword ? "text" : "password"}
                     autoComplete={mode === "register" ? "new-password" : "current-password"}

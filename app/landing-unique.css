@@ -52,13 +52,6 @@
   font-size: var(--text-xs);
   line-height: 1.4;
 }
-/* Labels and help text of the public forms are read on a phone at arm's length. */
-:is(.public-page, .login-page) .form-field-label {
-  font-size: var(--text-md);
-}
-:is(.public-page, .login-page) :is(.form-field-hint, .form-field-error) {
-  font-size: var(--text-sm);
-}
 .concept-ribbon-short {
   display: none;
 }

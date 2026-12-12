@@ -66,6 +66,42 @@ test("a field without a problem carries no error markup and no invalid state", (
   }
 });
 
+test("help rendered elsewhere is read with the control, after its error and hint", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      FormField,
+      {
+        id: "signin-password",
+        label: "Fjalëkalimi",
+        hint: "Së paku 12 shenja.",
+        error: "Shkruaj fjalëkalimin.",
+        describedBy: "signin-password-rules",
+      },
+      input,
+    ),
+  );
+  assert.match(html, /aria-describedby="signin-password-error signin-password-hint signin-password-rules"/);
+  const quiet = renderToStaticMarkup(
+    createElement(FormField, { label: "Fjalëkalimi", describedBy: "signin-password-rules" }, input),
+  );
+  assert.match(quiet, /aria-describedby="signin-password-rules"/);
+});
+
+test("an invalid control is marked over the theme's field colours, which load later", () => {
+  const globals = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../app/theme.css", import.meta.url), "utf8");
+  // The theme colours every field with a selector of specificity (0,2,1); the
+  // invalid rule needs more, or an invalid field keeps the ordinary border.
+  assert.match(
+    theme,
+    /input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\),\s*select,\s*textarea \{[^}]*border-color/,
+  );
+  assert.match(
+    globals,
+    /\.form-field\[data-invalid\] :is\(input, select, textarea\)\[aria-invalid="true"\] \{[^}]*border-color: var\(--accent-ink\)/,
+  );
+});
+
 test("the summary announces every problem and links to its field", () => {
   const empty = renderToStaticMarkup(
     createElement(FormErrorSummary, { title: "Kontrollo fushat.", problems: [] }),

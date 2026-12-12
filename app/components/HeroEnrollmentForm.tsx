@@ -240,8 +240,16 @@ export function HeroEnrollmentForm({
       aria-busy={pending}
       aria-labelledby="account-card-title"
       method="post"
-      action="/login?mode=register&return_to=%2Fapliko"
+      action={passwordAccounts ? "/api/hostinger-auth" : "/login?mode=register&return_to=%2Fapliko"}
     >
+      {/* Read only when script is off: the account is then created by a plain form post. */}
+      {passwordAccounts && (
+        <>
+          <input type="hidden" name="action" value="register" />
+          <input type="hidden" name="mode" value="member" />
+          <input type="hidden" name="returnTo" value="/apliko" />
+        </>
+      )}
       <p className="account-card-topline">
         <span>Fillo këtu</span>
         <span className="account-card-pill">Vetëm të dhëna fiktive</span>
@@ -311,15 +319,18 @@ export function HeroEnrollmentForm({
         </FormField>
         {passwordAccounts && (
           <div className="account-card-wide account-card-password">
-            <FormField id={fieldId("password")} label="Fjalëkalimi" error={errors.password} required>
+            <FormField
+              id={fieldId("password")}
+              label="Fjalëkalimi"
+              error={errors.password}
+              required
+              describedBy="hero-password-rules"
+            >
               {(control) => (
                 <div className="password-field">
                   <input
                     {...control}
                     ref={passwordRef}
-                    aria-describedby={[control["aria-describedby"], "hero-password-rules"]
-                      .filter(Boolean)
-                      .join(" ")}
                     name="password"
                     type={showPassword ? "text" : "password"}
                     autoComplete="new-password"

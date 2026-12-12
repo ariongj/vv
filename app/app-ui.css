@@ -4070,9 +4070,6 @@
 .apply-page legend {
   margin-bottom: 8px;
 }
-.apply-page :is(.form-field-hint, .form-field-error) {
-  font-size: var(--text-sm);
-}
 .apply-page .form-field :is(input, select) {
   width: 100%;
   min-height: 48px;
