@@ -254,6 +254,8 @@ function Attention({
     })),
   ];
 
+  // Without an application the next step is applying, said in the card above.
+  if (!tasks.length && !data.account) return null;
   return (
     <section className="pt-card pt-attention" aria-labelledby="pt-attention-title">
       <div className="pt-head">

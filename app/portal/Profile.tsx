@@ -111,7 +111,10 @@ export function Profile({
             </Note>
           )}
           <ul className="pt-request-actions">
-            {REQUEST_ACTIONS.map((action) => (
+            {/* Correcting or withdrawing needs an application to act on. */}
+            {REQUEST_ACTIONS.filter(
+              (action) => account || (action.type !== "correction" && action.type !== "withdrawal"),
+            ).map((action) => (
               <li key={action.type}>
                 <button
                   type="button"

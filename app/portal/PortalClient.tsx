@@ -78,8 +78,16 @@ export function MemberPortal({
   );
   const [profileFocus, setProfileFocus] = useState<ProfileFocus>(null);
   const loadedAt = useRef(0);
-  const [configuredTitle, subtitle] = titles[active] ?? titles.dashboard;
+  const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
+  const subtitle =
+    active !== "dashboard" || !profileReady
+      ? configuredSubtitle
+      : data.hasActiveMembership
+        ? "Ajo që pret veprim nga ti, takimet e ardhshme dhe materialet e ekipit."
+        : data.account
+          ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
+          : "Hapi i parë është aplikimi për anëtarësim.";
   const title = !profileReady
     ? "Portali yt"
     : active === "dashboard"
