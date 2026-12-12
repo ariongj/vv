@@ -32,7 +32,8 @@ test("headings use Manrope and body uses IBM Plex Sans with self-hosted font loa
   assert.ok(layout.indexOf('import "./theme.css"') > layout.indexOf('import "./header-donations.css"'));
   assert.match(compact(css), /body\{font-family:var\(--font-body\)/);
   assert.match(css, /font-family: var\(--font-heading\), Manrope/);
-  assert.match(compact(css), /\.metric-panel\.accent:is\(span,p,small\)/);
+  // Text on a red fill keeps the label ink of the accent, in either theme.
+  assert.match(compact(css), /\.national-node:is\(small,span\),\.toast\.error\{color:var\(--on-accent\);\}/);
 });
 test("action labels, muted text and red text retain readable contrast in both themes", () => {
   const luminance = (hex) => {

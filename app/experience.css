@@ -76,10 +76,6 @@
 .product-shell .admin-metrics small {
   font-size: var(--text-xs);
 }
-.product-shell .notification-list p {
-  font-size: var(--text-md);
-  line-height: 1.6;
-}
 .product-shell .member-affiliation {
   color: var(--ink);
 }
@@ -97,10 +93,6 @@
   line-height: 1.3;
   max-width: 850px;
 }
-.product-shell .status-led > div {
-  display: grid;
-  gap: 6px;
-}
 .product-shell .application-tracker > span {
   font-size: var(--text-xs);
 }
@@ -110,14 +102,10 @@
 .product-shell
   :where(
     .panel,
-    .settings-panel,
     .cms-create-form,
     .admin-event-grid > article,
     .application-tracker,
-    .portal-onboarding,
-    .civic-week,
     .reconciliation,
-    .voting-card,
     .member-status-strip,
     .member-affiliation
   ) {
@@ -125,34 +113,16 @@
   border-color: var(--workspace-line);
   box-shadow: var(--shadow);
 }
-.product-shell :where(p, .setting-row strong, .review-card strong, .session-row strong) {
+.product-shell :where(p) {
   font-size: 15px;
   line-height: 1.6;
 }
 .product-shell
-  :where(
-    label,
-    .status-chip,
-    .text-link,
-    .panel-heading > button,
-    .admin-table article,
-    .filter-bar button,
-    .module-intro > p
-  ) {
+  :where(label, .status-chip, .text-link, .panel-heading > button, .admin-table article, .module-intro > p) {
   font-size: var(--text-md);
 }
 .product-shell
-  :where(
-    small,
-    .section-kicker,
-    .panel-heading span,
-    .metric-panel > span,
-    .member-status-strip small,
-    .card-top,
-    .card-bottom small,
-    .role-context label,
-    .admin-data-status span
-  ) {
+  :where(small, .section-kicker, .panel-heading span, .member-status-strip small, .admin-data-status span) {
   font-size: var(--text-xs);
   line-height: 1.5;
 }
@@ -161,7 +131,7 @@
   min-height: 46px;
   border-radius: 7px;
 }
-.product-shell :where(.button, .secondary-action) {
+.product-shell :where(.button) {
   border-radius: 7px;
   min-height: 46px;
   font-size: var(--text-md);
@@ -172,22 +142,6 @@
 .panel-heading h2,
 .module-intro h2 {
   line-height: 1.2;
-}
-.role-context {
-  padding: 16px 22px;
-  gap: 14px;
-  align-items: center;
-  background: var(--surface);
-  border-color: var(--line);
-  border-radius: 10px;
-  margin-bottom: 14px;
-}
-.role-context p {
-  font-size: var(--text-sm);
-  max-width: 760px;
-}
-.role-context strong {
-  font-size: var(--text-xs);
 }
 .admin-data-status {
   padding: 14px 20px;
@@ -218,14 +172,6 @@
 .admin-table article:hover {
   background: var(--paper);
 }
-.filter-bar {
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.filter-bar button {
-  min-height: 44px;
-  border-radius: 7px;
-}
 .member-affiliation {
   border-left: 4px solid var(--concept-red);
   background: var(--surface);
@@ -243,33 +189,7 @@
 .member-status-strip strong {
   overflow-wrap: anywhere;
 }
-.digital-card {
-  border-radius: 16px;
-  background: linear-gradient(125deg, var(--inverse), var(--inverse-raised));
-  box-shadow: var(--shadow);
-}
-.digital-card small,
-.digital-card p {
-  color: var(--inverse-muted);
-}
-.digital-card p {
-  font-size: var(--text-xs);
-}
-.metric-panel > strong {
-  font-size: 48px;
-}
 @media (max-width: 760px) {
-  .role-context {
-    padding: 16px;
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  .role-context select {
-    width: 100%;
-  }
-  .role-context p {
-    margin: 0;
-  }
   .admin-data-status {
     padding: 14px;
     align-items: flex-start;
@@ -297,18 +217,4 @@
   .member-affiliation h2 {
     font-size: 23px;
   }
-}
-.card-qa-label {
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  color: var(--inverse-muted);
-  text-align: right;
-}
-.week-time strong {
-  font-size: var(--text-xs) !important;
-  line-height: 1.5;
-}
-.week-line article h3 {
-  font-size: 18px;
-  line-height: 1.35;
 }

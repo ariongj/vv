@@ -110,13 +110,6 @@
 .receipt-document > p.receipt-note {
   font-size: var(--text-sm);
 }
-.receipt-link {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  font-weight: 700;
-  text-decoration: underline;
-}
 .deadline-overdue {
   display: block;
   color: var(--accent-ink);
@@ -151,9 +144,6 @@
 }
 .audit-log small {
   line-height: 1.6;
-}
-.history-table article .receipt-link {
-  white-space: nowrap;
 }
 @media (max-width: 540px) {
   .receipt-page {

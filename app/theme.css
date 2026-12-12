@@ -104,8 +104,7 @@ textarea {
 .site-header .public-mobile-navigation .mobile-donations {
   color: var(--accent-ink);
 }
-.button,
-.flow-sidebar li.active span {
+.button {
   color: var(--on-accent);
 }
 .button.button-white {
@@ -123,11 +122,7 @@ textarea {
 
 /* Inverse editorial panels retain readable text in either theme. */
 .concept-ribbon,
-.trust-strip,
-.legal-summary,
 .public-footer,
-.ballot-trust,
-.ballot-confirm,
 .poll-integrity {
   color: var(--inverse-ink);
 }
@@ -137,60 +132,33 @@ textarea {
 .public-footer,
 .centers-section,
 .landing-v2 .contribution-section,
-.legal-summary,
-.guideline-card,
 .capacity-command,
 .scope-map,
 .security-overview,
 .population-hero,
 .organization-hero,
-.poll-integrity,
-.ballot-trust,
-.ballot-confirm,
-.digital-card,
-.trust-strip {
+.poll-integrity {
   --focus: var(--accent-on-inverse);
 }
 .portal-story,
-.metric-panel.accent,
-.vote-banner,
 .toast.error {
   --focus: var(--on-accent);
 }
 .empty-state {
   --focus: var(--concept-red);
 }
-.trust-strip p,
-.legal-summary p,
-.ballot-trust p,
-.ballot-confirm > p,
 .poll-integrity p {
   color: var(--inverse-muted);
-}
-.trust-strip strong {
-  color: var(--inverse-ink);
-}
-.trust-strip span,
-.legal-summary button {
-  color: var(--accent-on-inverse);
 }
 .landing-v2 .contribution-section {
   color: var(--inverse-ink);
 }
 .portal-copy > p,
-.portal-copy .section-kicker.light,
-.portal-copy .capability-list b {
+.portal-copy .section-kicker.light {
   color: var(--on-accent);
 }
-.portal-copy .capability-list,
-.portal-copy .capability-list span {
-  border-color: color-mix(in srgb, var(--on-accent) 35%, transparent);
-}
-.product-shell .metric-panel.accent :is(span, p, small),
-.vote-banner :is(p, span),
 .national-node :is(small, span),
-.toast.error,
-.identity-orbit b {
+.toast.error {
   color: var(--on-accent);
 }
 
