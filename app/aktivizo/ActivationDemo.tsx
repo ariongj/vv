@@ -32,6 +32,8 @@ const SEND_FAILED =
   "Kërkesa nuk u dërgua: lidhja me serverin dështoi. Ajo që shkrove është ende këtu; provo përsëri.";
 const UNREADABLE = "Shërbimi nuk u përgjigj si duhet. Provo përsëri pas pak.";
 const SESSION_ENDED = "Seanca ka skaduar. Kyçu përsëri për të vazhduar.";
+/** Refusals about the member record itself, which the person settles with the team through the portal. */
+const PORTAL_CODES = new Set(["member_suspended", "member_inactive", "member_already_linked"]);
 /** How long the button rests after the server reports too many attempts. */
 const REST_MS = 60_000;
 
@@ -92,7 +94,9 @@ export function ActivationDemo({
   const [loading, setLoading] = useState(!initialBlock);
   const [loadError, setLoadError] = useState("");
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [formError, setFormError] = useState<{ message: string; signIn?: boolean } | null>(null);
+  const [formError, setFormError] = useState<{ message: string; signIn?: boolean; portal?: boolean } | null>(
+    null,
+  );
   const [turn, setTurn] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -186,9 +190,23 @@ export function ActivationDemo({
     }
     // The account already waits for a decision: show that request instead of the form.
     if (data.code === "activation_pending") return void load();
+    if (data.code === "claim_pending") return void showOwnRequestOr(message);
     if (data.code === "too_many_attempts") setResting(true);
     if (data.field === "memberNumber" || data.field === "email") return fail({ [data.field]: message });
-    fail({}, { message });
+    // These refusals end with "write to Privacy in the portal": offer the way there.
+    fail({}, { message, portal: PORTAL_CODES.has(data.code ?? "") });
+  }
+
+  /* A number that already has a request in verification: when the request is
+     this account's own, show it; otherwise say what the server said. */
+  async function showOwnRequestOr(message: string) {
+    try {
+      const record = await fetchActivation();
+      if (record?.status === "human_review") return showResult(record);
+    } catch {
+      /* The refusal itself is still worth showing. */
+    }
+    fail({}, { message, portal: true });
   }
 
   async function submit(event: FormEvent) {
@@ -355,6 +373,10 @@ export function ActivationDemo({
                 {formError?.signIn ? (
                   <a className="apply-quiet-link" href="/login?mode=login&return_to=%2Faktivizo">
                     Kyçu përsëri →
+                  </a>
+                ) : formError?.portal ? (
+                  <a className="apply-quiet-link" href="/portal#privacy">
+                    Hap portalin →
                   </a>
                 ) : null}
               </div>
