@@ -312,6 +312,19 @@ export async function runDataApiChecks(base) {
     `repeated decisions never fail: ${JSON.stringify(verdicts.map((result) => result.data))}`,
   );
   assert.equal(verdicts.filter((result) => result.status === 200 && !result.data.existing).length, 1);
+  // A decision that was taken is not overturned, and not acknowledged, by asking for the opposite one.
+  await expect(
+    post(admin, {
+      action: "review_activation",
+      actorRole: "coordinator",
+      requestId: claim.id,
+      status: "rejected",
+      reason: "Refuzim i vonuar pas verifikimit.",
+    }),
+    409,
+    "opposite decision on a decided request",
+    { code: "already_decided" },
+  );
   await expect(get(winner, { scope: "member" }), 200, "claimant is linked", { hasActiveMembership: true });
   const latecomer = identity("latecomer");
   await expect(post(latecomer, activation(...registry)), 409, "number already linked", {
@@ -403,7 +416,7 @@ export async function runDataApiChecks(base) {
     403,
     "national poll by a Center role",
   );
-  for (const centerId of ["center-nowhere", "point-prishtina-dardani", "national"])
+  for (const centerId of ["center-nowhere", "point-prishtina-dardani", "national", 7, ["center-prizren"]])
     await expect(post(admin, { ...pollRequest, centerId }), 422, `poll for ${centerId}`, {
       field: "centerId",
     });

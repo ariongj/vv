@@ -2286,11 +2286,22 @@ async function performAction(request: Request) {
       return fail(403, "Vendimin për kërkesën tënde duhet ta marrë një shqyrtues tjetër.", {
         code: "own_record",
       });
-    if (activation.status !== "human_review")
-      return NextResponse.json(
-        { ok: true, demo: true, id: requestId, status: activation.status, existing: true },
-        { headers: responseHeaders },
+    if (activation.status !== "human_review") {
+      // Repeating the decision that was taken changes nothing. Asking for the
+      // opposite one must not be answered as if it had been recorded.
+      if (activation.status === status)
+        return NextResponse.json(
+          { ok: true, demo: true, id: requestId, status: activation.status, existing: true },
+          { headers: responseHeaders },
+        );
+      return fail(
+        409,
+        activation.status === "verified"
+          ? "Kjo kërkesë është verifikuar tashmë dhe anëtari është lidhur me llogarinë; vendimi nuk ndryshohet më. Rifresko listën."
+          : "Kjo kërkesë është mbyllur tashmë pa lidhje dhe vendimi nuk ndryshohet më. Për një verifikim, anëtari dërgon një kërkesë të re aktivizimi.",
+        { code: "already_decided" },
       );
+    }
     if (status === "verified") {
       if (!activation.user_id)
         return fail(409, "Rekordi i vjetër nuk ka pronar dhe nuk mund të lidhet automatikisht.", {
@@ -2466,8 +2477,11 @@ async function performAction(request: Request) {
     if (audience === "center") {
       const requested =
         body.centerId === undefined || body.centerId === null || body.centerId === ""
-          ? null
+          ? ""
           : textInput(body.centerId);
+      // A value that is not text names no Center; it is not a reason to fall
+      // back to the role's own Center.
+      if (requested === null) return fail(422, "Qendra e zgjedhur nuk ekziston.", { field: "centerId" });
       if (requested) {
         if (organizationUnit(requested)?.type !== "center")
           return fail(422, "Qendra e zgjedhur nuk ekziston.", { field: "centerId" });
