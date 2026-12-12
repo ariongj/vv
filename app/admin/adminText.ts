@@ -142,6 +142,11 @@ export function unitName(unitId: string | null | undefined, fallback = "Njësi e
   return organizationUnit(unitId)?.name ?? fallback;
 }
 
+/** A unit in a choice list: Points read "Pika …" once, whatever the stored name already says. */
+export function unitOptionName(name: string, type?: string | null) {
+  return type === "point" && !/^pika\b/i.test(name.trim()) ? `Pika ${name}` : name;
+}
+
 export function municipalityName(centerId: string | null | undefined, fallback = "Pa qendër") {
   if (!centerId) return fallback;
   return organizationUnit(centerId)?.municipality ?? unitName(centerId, fallback);

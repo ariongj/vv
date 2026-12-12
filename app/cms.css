@@ -1566,3 +1566,16 @@ button.figure:hover {
   flex: 1;
   min-height: 0;
 }
+
+/* Seven figures, the widest role, sit in two full rows instead of six and one. */
+.figure-row:has(> :nth-child(7):last-child) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.figure-row > :nth-child(7):last-child {
+  grid-column: span 2;
+}
+@media (max-width: 760px) {
+  .figure-row:has(> :nth-child(7):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

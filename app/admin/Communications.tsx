@@ -4,7 +4,7 @@ import { FormEvent, useId, useRef, useState } from "react";
 import { formatDate, formatNumber, formatTime } from "@/lib/format";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { ConfirmDialog } from "./AdminDialog";
-import { campaignState, channelLabel, languageLabel, unitName } from "./adminText";
+import { campaignState, channelLabel, languageLabel, unitName, unitOptionName } from "./adminText";
 import type { AdminAction, CampaignTest, OrganizationUnitRow } from "./adminTypes";
 import { AdminTable, Notice, RecordName, SectionHead, StatePill, type Column } from "./AdminUi";
 
@@ -250,7 +250,7 @@ export function Communications({
                 >
                   {units.map((unit) => (
                     <option value={unit.id} key={unit.id}>
-                      {unit.unit_type === "point" ? `Pika ${unit.name}` : unit.name} ·{" "}
+                      {unitOptionName(unit.name, unit.unit_type)} ·{" "}
                       {formatNumber(Number(unit.member_count) || 0)} anëtarë aktivë
                     </option>
                   ))}
@@ -329,8 +329,12 @@ export function Communications({
           onConfirm={send}
         >
           <p>
-            Njoftimi del menjëherë në portalin e anëtarëve aktivë të {selectedUnit?.name ?? "audiencës"} që
-            kanë zgjedhur gjuhën {languageLabel(draft.language)}. Një njoftim i dërguar nuk mund të tërhiqet.
+            Njoftimi del menjëherë në portalin e anëtarëve aktivë të njësisë{" "}
+            <strong>
+              {selectedUnit ? unitOptionName(selectedUnit.name, selectedUnit.unit_type) : "së zgjedhur"}
+            </strong>{" "}
+            që kanë zgjedhur gjuhën {languageLabel(draft.language)}. Një njoftim i dërguar nuk mund të
+            tërhiqet.
           </p>
         </ConfirmDialog>
       )}

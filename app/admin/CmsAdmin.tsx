@@ -5,7 +5,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { adminRead, adminWrite, type ApiFailure } from "./adminApi";
 import { AdminDialog, ConfirmDialog } from "./AdminDialog";
-import { contentState, languageLabel, surfaceLabel, unitName } from "./adminText";
+import { contentState, languageLabel, surfaceLabel, unitName, unitOptionName } from "./adminText";
 import type { AdminRole } from "./adminTypes";
 import {
   AdminTable,
@@ -114,6 +114,15 @@ export function CmsAdmin({
   const rows = filter === "draft" ? drafts : filter === "published" ? published : items;
   const unitLabel = (id: string) =>
     units.find((unit) => unit.id === id)?.name ?? unitName(id, "Njësi e panjohur");
+  /** Where a published version is read: only national public content reaches the public site. */
+  const whereShown = (item: ContentItem) => {
+    const unit = item.target_unit_id || "national";
+    if (item.surface === "public" && unit === "national") return "në faqen publike dhe në portal";
+    const place = item.surface === "resources" ? "te burimet në portal" : "në portalin e anëtarit";
+    return unit === "national"
+      ? `${place}, për të gjithë anëtarët`
+      : `${place}, për anëtarët e njësisë ${unitLabel(unit)}`;
+  };
 
   const columns: Column<ContentItem>[] = [
     {
@@ -315,12 +324,15 @@ export function CmsAdmin({
             );
             if (!result.ok) {
               if (result.code === "version_conflict") {
-                void load();
-                return {
-                  ...result,
-                  error:
-                    "Nuk u publikua: dikush ruajti ndërkohë një version më të ri. Lista u rifreskua; lexoje versionin e fundit para publikimit.",
-                };
+                // Never offer the newer version in this dialog: nobody here has read it yet.
+                // Close, reload and open the row so its text can be read first.
+                await load();
+                setOpened(item.id);
+                onDone(
+                  `«${item.title}» nuk u publikua: dikush ruajti ndërkohë një version më të ri. Lexoje versionin e hapur në listë para se ta publikosh.`,
+                  "error",
+                );
+                return null;
               }
               return result;
             }
@@ -328,15 +340,14 @@ export function CmsAdmin({
             onDone(
               result.data.existing
                 ? `«${item.title}» ishte publikuar tashmë.`
-                : `«${item.title}» v${item.version} u publikua në ${surfaceLabel(item.surface).toLowerCase()}.`,
+                : `«${item.title}» v${item.version} u publikua dhe shfaqet ${whereShown(item)}.`,
             );
             return null;
           }}
         >
           <p>
-            Versioni v{publishing.version} shfaqet menjëherë në{" "}
-            {surfaceLabel(publishing.surface).toLowerCase()} për {unitLabel(publishing.target_unit_id)}.
-            Versionet e mëparshme mbeten në histori.
+            Versioni v{publishing.version} shfaqet menjëherë {whereShown(publishing)}. Versionet e mëparshme
+            mbeten në histori.
           </p>
         </ConfirmDialog>
       )}
@@ -545,7 +556,7 @@ function ContentEditor({
             >
               {units.map((unit) => (
                 <option value={unit.id} key={unit.id}>
-                  {unit.type === "point" ? `Pika ${unit.name}` : unit.name}
+                  {unitOptionName(unit.name, unit.type)}
                 </option>
               ))}
             </select>

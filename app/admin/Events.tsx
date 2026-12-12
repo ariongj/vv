@@ -5,7 +5,14 @@ import { localToday } from "@/lib/birth-date";
 import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { AdminDialog, ConfirmDialog } from "./AdminDialog";
-import { eventState, kosovoTimestamp, relativeDay, unitName, visibilityLabel } from "./adminText";
+import {
+  eventState,
+  kosovoTimestamp,
+  relativeDay,
+  unitName,
+  unitOptionName,
+  visibilityLabel,
+} from "./adminText";
 import type { AdminAction, AdminEvent, OrganizationUnitRow } from "./adminTypes";
 import {
   AdminTable,
@@ -492,7 +499,7 @@ function EventForm({
             >
               {units.map((unit) => (
                 <option value={unit.id} key={unit.id}>
-                  {unit.unit_type === "point" ? `Pika ${unit.name}` : unit.name}
+                  {unitOptionName(unit.name, unit.unit_type)}
                 </option>
               ))}
             </select>
