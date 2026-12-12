@@ -116,10 +116,20 @@ export function Contributions({
     }
   }
 
-  function downloadRecords() {
+  async function downloadRecords() {
     try {
-      downloadText(`kontributet-${year}.csv`, recordsCsv(records));
-      setDownload({ message: "Shkarkimi u nis. Skedarin e gjen te dosja e shkarkimeve.", failed: false });
+      const outcome = await downloadText(`kontributet-${year}.csv`, recordsCsv(records));
+      setDownload(
+        outcome === "cancelled"
+          ? null
+          : {
+              message:
+                outcome === "shared"
+                  ? "Skedari u përgatit. Zgjidh te paneli ku ta ruash ose kujt t'ia dërgosh."
+                  : "Shkarkimi u nis. Skedarin e gjen te dosja e shkarkimeve.",
+              failed: false,
+            },
+      );
     } catch {
       setDownload({
         message: "Shkarkimi nuk u nis. Provo përsëri ose kontrollo lejet e shfletuesit.",

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="sq">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Anëtari QA</title>
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Anëtari QA</h1>
+      <p>Aplikacioni po hap mjedisin e testimit.</p>
+    </main>
+    <script src="app-origin.js"></script>
+    <script>
+      if (window.ANETARI_ORIGIN) window.location.replace(`${window.ANETARI_ORIGIN}/`);
+    </script>
+  </body>
+</html>

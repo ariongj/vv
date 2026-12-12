@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ANNUAL_CONTRIBUTION_CEILING_EUR } from "@/app/api/demo/rules";
-import { downloadText } from "@/lib/download-text";
+import { downloadText, type DownloadOutcome } from "@/lib/download-text";
 import { formatCents, formatDate, formatDateTime, formatMoney, formatNumber, formatTime } from "@/lib/format";
 import { contributionState, exportTypeLabel, paymentTypeLabel } from "./adminText";
 import type { AdminAction, AdminData, Contribution } from "./adminTypes";
@@ -16,7 +16,23 @@ type ExportResult = {
   rowCount?: number;
   complete?: boolean;
 };
-type ExportRecord = ExportResult & { type: string; at: number; downloaded: boolean };
+type ExportRecord = ExportResult & { type: string; at: number; outcome: DownloadOutcome | "failed" };
+
+/** What happened to the file, in the words of the place it went: a download, or the share sheet of the iOS app. */
+const OUTCOME_TEXT: Record<ExportRecord["outcome"], string> = {
+  downloaded: "Shkarkimi nisi. I njëjti skedar mund të shkarkohet përsëri pa krijuar eksport të ri.",
+  shared: "Skedari u hap te paneli i ndarjes. Mund ta hapësh përsëri pa krijuar eksport të ri.",
+  cancelled: "Paneli i ndarjes u mbyll pa e ruajtur skedarin; hape përsëri me këtë buton.",
+  failed: "Skedari nuk u shkarkua; provo përsëri me këtë buton.",
+};
+
+async function saveExport(filename: string, content: string): Promise<ExportRecord["outcome"]> {
+  try {
+    return await downloadText(filename, content);
+  } catch {
+    return "failed";
+  }
+}
 
 /** The moment an export was received, read outside of rendering. */
 const currentTime = () => Date.now();
@@ -58,16 +74,11 @@ export function Finance({
         `${exportTypeLabel(type)} u gjenerua me ${formatNumber(data.rowCount ?? 0)} rreshta dhe u ruajt në audit.`,
     );
     if (!result.ok) return;
-    let downloaded = false;
-    if (result.data.filename && result.data.content) {
-      try {
-        downloadText(result.data.filename, result.data.content);
-        downloaded = true;
-      } catch {
-        downloaded = false;
-      }
-    }
-    setLastExport({ ...result.data, type, at: currentTime(), downloaded });
+    const outcome =
+      result.data.filename && result.data.content
+        ? await saveExport(result.data.filename, result.data.content)
+        : "failed";
+    setLastExport({ ...result.data, type, at: currentTime(), outcome });
   }
 
   const columns: Column<Contribution>[] = [
@@ -171,19 +182,18 @@ export function Finance({
                 <button
                   type="button"
                   className="admin-button"
-                  onClick={() => {
-                    if (!lastExport.filename || !lastExport.content) return;
-                    downloadText(lastExport.filename, lastExport.content);
-                    setLastExport({ ...lastExport, downloaded: true });
+                  onClick={async () => {
+                    const record = lastExport;
+                    if (!record.filename || !record.content) return;
+                    const outcome = await saveExport(record.filename, record.content);
+                    setLastExport({ ...record, outcome });
                   }}
                 >
-                  Shkarko përsëri
+                  {lastExport.outcome === "shared" || lastExport.outcome === "cancelled"
+                    ? "Hape përsëri te paneli i ndarjes"
+                    : "Shkarko përsëri"}
                 </button>
-                <p>
-                  {lastExport.downloaded
-                    ? "Shkarkimi nisi. I njëjti skedar mund të shkarkohet përsëri pa krijuar eksport të ri."
-                    : "Shfletuesi nuk e nisi shkarkimin; provo përsëri me këtë buton."}
-                </p>
+                <p>{OUTCOME_TEXT[lastExport.outcome]}</p>
               </div>
             )}
           </div>

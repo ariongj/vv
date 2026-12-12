@@ -97,7 +97,7 @@ export function AuditLog({ role }: { role: AdminRole }) {
         .map(csvCell)
         .join(","),
     );
-    downloadText(
+    void downloadText(
       `auditi-${role === "auditor" ? "i-plote" : "veprimet-e-mia"}-${localToday()}.csv`,
       [header, ...lines].join("\n"),
     );
