@@ -247,6 +247,13 @@ export const isPendingStatus = (status: string | null | undefined) =>
     status ?? "",
   );
 
+/** The member's own registration for an event; nothing to say when there is none. */
+export function rsvpState(status: string | null | undefined): StateWords | null {
+  if (status === "going") return { label: "Je regjistruar", tone: "success" };
+  if (status === "waitlist") return { label: "Në listën e pritjes", tone: "warning" };
+  return null;
+}
+
 const SUGGESTION_STATES: Record<string, StateWords> = {
   submitted: { label: "Dorëzuar", tone: "warning" },
   in_review: { label: "Në shqyrtim", tone: "warning" },
