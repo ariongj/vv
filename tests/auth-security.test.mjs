@@ -63,15 +63,22 @@ test("unknown accounts cost as much to refuse as wrong passwords", async () => {
   assert.match(route, /equalSecret\(email, adminEmail\)/);
 });
 
-test("every sign-in action requires a same-origin JSON request", async () => {
+test("every sign-in action requires a same-origin JSON or form request", async () => {
   const route = await read("app/api/hostinger-auth/route.ts");
   const guard = route.indexOf("if (!sameOriginRequest(request))");
-  const contentType = route.indexOf("if (!jsonRequest(request))");
+  const contentType = route.indexOf("if (!kind)");
   const parse = route.indexOf("request.json()");
+  const parseForm = route.indexOf("await formBody(request)");
   assert.ok(
-    guard > 0 && contentType > guard && parse > contentType,
+    guard > 0 && contentType > guard && parse > contentType && parseForm > contentType,
     "guards must run before the body is read",
   );
+  // Only the two kinds a page of this site sends: JSON from script, a plain
+  // form without it. Text and multipart bodies stay refused.
+  const kinds = route.slice(route.indexOf("function bodyKind"), route.indexOf("async function formBody"));
+  assert.match(kinds, /mediaType === "application\/json"\) return "json"/);
+  assert.match(kinds, /mediaType === "application\/x-www-form-urlencoded"\) return "form"/);
+  assert.doesNotMatch(kinds, /text\/plain|multipart/);
   assert.match(route, /if \(fetchSite\) return fetchSite === "same-origin"/);
   assert.match(route, /if \(!origin\) return false/);
 });

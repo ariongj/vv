@@ -654,8 +654,11 @@ assert.equal(
 const receiptPage = await fetch(`${base}/portal/receipt?id=${contributionA.id}`, { headers: memberHeaders });
 assert.equal(receiptPage.status, 200);
 assert.match(await receiptPage.text(), /Regjistri i kontributit/);
-const applyPage = await fetch(`${base}/apliko`, { headers: memberHeaders });
-assert.match(await applyPage.text(), /Hap aplikimin ekzistues/);
+// An account that already applied is told where it stands and gets no second form.
+const applyPage = await (await fetch(`${base}/apliko`, { headers: memberHeaders })).text();
+assert.match(applyPage, /apply-status-card/);
+assert.match(applyPage, /Hap portalin/);
+assert.doesNotMatch(applyPage, /apliko-step-title|Dorëzo aplikimin/);
 await get({ scope: "audit", adminRole: "auditor" }, 403, memberHeaders, "member audit access denied");
 const auditFresh = await get(
   { scope: "audit", adminRole: "finance", query: auditedExport.exportId },

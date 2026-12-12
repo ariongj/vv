@@ -138,6 +138,7 @@ assert.equal((await fetch(`${base}/api/health`, { method: "HEAD" })).status, 200
 // --- Sign-out and method handling -------------------------------------------
 
 const getLogout = await request("/api/hostinger-auth?action=logout");
+// A sign-out link opens a page that asks for the POST, so it works without script.
 assert.equal(getLogout.response.status, 405);
 assert.equal(getLogout.response.headers.get("allow"), "POST");
 
@@ -243,7 +244,7 @@ const formEncoded = await request(
   "/api/hostinger-auth",
   authBody(credentials, { "content-type": "text/plain" }),
 );
-assert.equal(formEncoded.response.status, 415, "only JSON bodies are accepted");
+assert.equal(formEncoded.response.status, 415, "a body that is neither JSON nor a form is refused");
 const crossSiteWrite = await request("/api/demo", {
   method: "POST",
   headers: {
@@ -347,6 +348,85 @@ if (process.env.VV_DATA_PATH) {
   );
   assert.equal(afterUpgrade.response.status, 200, "the upgraded hash must verify the same password");
 }
+
+// --- Without script --------------------------------------------------------
+// The sign-in, registration and sign-out forms post their fields as a plain
+// form when script is off, and the browser is redirected instead of reading JSON.
+
+const formClientAddress = "198.51.100.61";
+function formPost(fields, headers = {}) {
+  return fetch(`${base}/api/hostinger-auth`, {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      origin: base,
+      "sec-fetch-site": "same-origin",
+      "x-forwarded-for": formClientAddress,
+      ...headers,
+    },
+    body: new URLSearchParams(fields).toString(),
+  });
+}
+const crossSitePlainForm = await formPost(
+  { action: "login", mode: "member", email: memberEmail, password: memberPassword },
+  { origin: "https://attacker.example", "sec-fetch-site": "cross-site" },
+);
+assert.equal(crossSitePlainForm.status, 403, "a cross-site form post must not sign the visitor in");
+assert.equal(setCookies(crossSitePlainForm).length, 0);
+const formRefusal = await formPost({
+  action: "login",
+  mode: "member",
+  email: `nobody-form-${tag}@example.com`,
+  password: `${memberPassword}-wrong`,
+  returnTo: "/portal#privacy",
+});
+assert.equal(formRefusal.status, 303);
+assert.equal(
+  formRefusal.headers.get("location"),
+  "/login?mode=login&problem=credentials&return_to=%2Fportal%23privacy",
+  "a refusal returns to the sign-in page with its kind, never with what was typed",
+);
+assert.equal(setCookies(formRefusal).length, 0);
+const refusalPage = await fetch(`${base}${formRefusal.headers.get("location")}`);
+assert.match(await refusalPage.text(), /Emaili ose fjalëkalimi nuk është i saktë\./);
+const formLogin = await formPost({
+  action: "login",
+  mode: "member",
+  email: memberEmail,
+  password: memberPassword,
+  returnTo: "/portal",
+});
+assert.equal(formLogin.status, 303);
+assert.equal(formLogin.headers.get("location"), "/portal");
+const formCookie = sessionCookie(formLogin);
+const formSession = await request("/api/demo?scope=member", { headers: { cookie: formCookie } });
+assert.equal(formSession.response.status, 200, "the session from a form sign-in is a real session");
+const formRegistration = await formPost({
+  action: "register",
+  mode: "member",
+  firstName: "Formë",
+  lastName: "Pa Skript",
+  email: `form-${tag}@example.com`,
+  password: memberPassword,
+  returnTo: "/apliko",
+});
+assert.equal(formRegistration.status, 303);
+assert.equal(formRegistration.headers.get("location"), "/apliko");
+sessionCookie(formRegistration);
+const signOutPage = await fetch(`${base}/dil?return_to=%2Flogin`, { headers: { cookie: formCookie } });
+assert.equal(signOutPage.status, 200);
+const signOutHtml = await signOutPage.text();
+const signOutForm = signOutHtml.match(/<form[^>]*>/)?.[0] ?? "";
+assert.match(signOutForm, /action="\/api\/hostinger-auth"/, "the sign-out page posts to the auth route");
+assert.match(signOutForm, /method="post"/);
+assert.match(signOutHtml, /name="action" value="logout"/);
+const formLogout = await formPost({ action: "logout", returnTo: "/login" }, { cookie: formCookie });
+assert.equal(formLogout.status, 303);
+assert.equal(formLogout.headers.get("location"), "/login");
+assert.ok(setCookies(formLogout).some((cookie) => /__Host-vv_session=;/.test(cookie)));
+const afterFormLogout = await request("/api/demo?scope=member", { headers: { cookie: formCookie } });
+assert.equal(afterFormLogout.response.status, 401, "a form sign-out revokes the session");
 
 // --- Sign-out -----------------------------------------------------------------
 

@@ -20,6 +20,8 @@ type FormFieldProps = {
   optional?: boolean;
   /** A fixed id, needed when an error summary links to the control. Generated when left out. */
   id?: string;
+  /** Ids of further help that belongs to the control, such as a list of password rules rendered elsewhere. */
+  describedBy?: string;
   className?: string;
   /** Receives the attributes to spread on the input, select or textarea. */
   children: (control: FieldControlProps) => ReactNode;
@@ -41,6 +43,7 @@ export function FormField({
   required,
   optional,
   id,
+  describedBy: extraDescription,
   className,
   children,
 }: FormFieldProps) {
@@ -49,7 +52,9 @@ export function FormField({
   const hintId = `${controlId}-hint`;
   const errorId = `${controlId}-error`;
   const invalid = error !== undefined && error !== null && error !== false && error !== "";
-  const describedBy = [invalid ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ");
+  const describedBy = [invalid ? errorId : null, hint ? hintId : null, extraDescription || null]
+    .filter(Boolean)
+    .join(" ");
 
   const control: FieldControlProps = { id: controlId };
   if (describedBy) control["aria-describedby"] = describedBy;

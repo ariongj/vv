@@ -107,9 +107,13 @@ export async function authenticateMemberAccount(
     return null;
   }
   if (account.locked_until && account.locked_until > Date.now()) {
+    // The message names the real wait instead of an open-ended "later".
+    const minutes = Math.max(1, Math.ceil((account.locked_until - Date.now()) / 60_000));
     throw new AccountAuthError(
       "account_locked",
-      "Hyrja është bllokuar përkohësisht pas disa tentimeve. Provo përsëri më vonë.",
+      `Hyrja është bllokuar përkohësisht pas disa tentimeve të pasakta. Provo përsëri ${
+        minutes === 1 ? "pas rreth një minute" : `pas rreth ${minutes} minutash`
+      }.`,
     );
   }
   const valid = await verifyPassword(

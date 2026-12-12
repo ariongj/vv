@@ -1,0 +1,576 @@
+"use client";
+
+import { useState } from "react";
+import { SafeLink as Link } from "../components/SafeLink";
+import { dateParts, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { organizationUnit } from "@/lib/organization";
+import {
+  applicationState,
+  initialsOf,
+  isOpenPrivacyRequest,
+  isPendingStatus,
+  MemberAccount,
+  plural,
+  PortalData,
+  privacyTypeLabel,
+  PublishedContent,
+  rsvpState,
+  suggestionState,
+  VotingData,
+} from "./portal-data";
+import type { PrivacyRequestType } from "./PrivacyRequestComposer";
+import { Chip } from "./ui";
+
+type Navigate = (module: string) => void;
+type OpenRequest = (type: PrivacyRequestType, details?: string) => void;
+
+/** How many rows a list on the home screen shows before it points to its module. */
+const HOME_ROWS = 3;
+/** Material longer than this opens on request, so the home screen stays short. */
+const LONG_TEXT = 220;
+
+export function Home({
+  data,
+  voting,
+  session,
+  onNavigate,
+  onRequest,
+}: {
+  data: PortalData;
+  voting: VotingData | null;
+  session: { displayName: string; email: string };
+  onNavigate: Navigate;
+  /** Opens a request to the team, for example to send what the administration asked for. */
+  onRequest: OpenRequest;
+}) {
+  const { account } = data;
+  const member = data.hasActiveMembership;
+  return (
+    <div className="pt-home">
+      {!member && (
+        <ApplicationStatus data={data} email={session.email} onNavigate={onNavigate} onRequest={onRequest} />
+      )}
+      <div className="pt-home-main">
+        <Attention data={data} voting={voting} onNavigate={onNavigate} />
+        <Upcoming data={data} onNavigate={onNavigate} />
+        {member && <InProgress data={data} onNavigate={onNavigate} />}
+        {data.content.length > 0 && <Materials items={data.content} />}
+      </div>
+      <div className="pt-home-side">
+        {member && account && <DigitalCard account={account} />}
+        <MemberAffiliation account={account} />
+        {member ? <Shortcuts onNavigate={onNavigate} /> : <WhatOpens onNavigate={onNavigate} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What an account without active membership reads first: where the
+ * application stands, what the administration wrote and what comes next.
+ */
+function ApplicationStatus({
+  data,
+  email,
+  onNavigate,
+  onRequest,
+}: {
+  data: PortalData;
+  email: string;
+  onNavigate: Navigate;
+  onRequest: OpenRequest;
+}) {
+  const { account, applicationHistory: history } = data;
+  if (!account)
+    return (
+      <section className="pt-card pt-home-status" aria-labelledby="pt-status-title">
+        <span className="pt-eyebrow">Anëtarësimi</span>
+        <h2 id="pt-status-title">Kjo llogari nuk ka ende një aplikim për anëtarësim.</h2>
+        <p>
+          Plotëso aplikimin për t’u bërë anëtar. Pasi ta dorëzosh, këtu ndjek ecurinë e tij dhe lexon vendimin
+          e administratës.
+        </p>
+        <div className="pt-actions">
+          <Link className="button" href="/apliko">
+            Fillo aplikimin
+          </Link>
+          <Link className="pt-btn" href="/aktivizo">
+            Jam anëtar: lidhe anëtarësinë time
+          </Link>
+        </div>
+        <small>Je kyçur si {email}.</small>
+      </section>
+    );
+
+  const state = applicationState(account.status);
+  const pending = isPendingStatus(account.status);
+  const needsInformation = account.status === "additional_information_requested";
+  const heading = needsInformation
+    ? "Administrata kërkon të dhëna shtesë për aplikimin tënd."
+    : pending
+      ? "Aplikimi yt është në shqyrtim."
+      : account.status === "declined"
+        ? "Aplikimi yt nuk u aprovua."
+        : account.status === "suspended"
+          ? "Anëtarësia jote është pezulluar."
+          : account.status === "withdrawn"
+            ? "Aplikimi yt është tërhequr."
+            : "Anëtarësia jote nuk është aktive.";
+  const next = needsInformation
+    ? "Lexo shënimin e administratës më poshtë dhe dërgoja të dhënat e kërkuara ekipit. Aplikimi vazhdon sapo t’i marrë."
+    : pending
+      ? "Aplikimin e shqyrton një person i administratës, jo një sistem automatik. Sapo të merret vendimi, merr njoftim këtu dhe portali hapet vetë."
+      : "Arsyen e gjen te shënimi i administratës më poshtë. Për çdo paqartësi mund t’i shkruash ekipit.";
+  const center = account.assigned_center_id ? organizationUnit(account.assigned_center_id)?.name : null;
+  return (
+    <section className="pt-card pt-home-status application-tracker" aria-labelledby="pt-status-title">
+      <div className="pt-chip-row">
+        <span className="pt-eyebrow">Aplikimi yt</span>
+        <Chip tone={state.tone}>{state.label}</Chip>
+      </div>
+      <h2 id="pt-status-title">{heading}</h2>
+      <p>{next}</p>
+      <dl className="pt-facts">
+        <div>
+          <dt>Referenca</dt>
+          <dd className="pt-reference">{account.reference_number}</dd>
+        </div>
+        {account.submitted_at ? (
+          <div>
+            <dt>Dorëzuar më</dt>
+            <dd>{formatDate(account.submitted_at)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>Qendra</dt>
+          <dd>{center ?? account.municipality}</dd>
+        </div>
+        <div>
+          <dt>Ndryshimi i fundit</dt>
+          <dd>{formatDateTime(account.updated_at, "short")}</dd>
+        </div>
+      </dl>
+      {history.length > 0 && (
+        <div className="pt-timeline-wrap">
+          <h3>Ecuria e aplikimit</h3>
+          <ul className="pt-timeline">
+            {history.map((entry, index) => (
+              <li key={entry.id} className={index === 0 ? "is-current" : undefined}>
+                <strong>{applicationState(entry.to_status).label}</strong>
+                <time dateTime={new Date(entry.created_at).toISOString()}>
+                  {formatDateTime(entry.created_at, "short")}
+                </time>
+                {entry.public_reason && <p>{entry.public_reason}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="pt-actions">
+        {needsInformation ? (
+          <button
+            className="button"
+            type="button"
+            onClick={() =>
+              onRequest("correction", `Të dhënat shtesë për aplikimin ${account.reference_number}: `)
+            }
+          >
+            Dërgo të dhënat e kërkuara
+          </button>
+        ) : pending ? (
+          <button className="pt-btn" type="button" onClick={() => onNavigate("notifications")}>
+            Shiko njoftimet
+          </button>
+        ) : (
+          <button className="button" type="button" onClick={() => onRequest("contact")}>
+            Bëj një pyetje
+          </button>
+        )}
+        <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
+          Kontrollo të dhënat e profilit
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** subject names the thing the action concerns, for the button's accessible name. */
+type Task = { key: string; title: string; subject: string; meta: string; action: string; target: string };
+
+/** Things that wait for the person: open ballots and unread messages. */
+function Attention({
+  data,
+  voting,
+  onNavigate,
+}: {
+  data: PortalData;
+  voting: VotingData | null;
+  onNavigate: Navigate;
+}) {
+  const member = data.hasActiveMembership;
+  const unread = data.notifications.filter((item) => !item.read_at);
+  const openPolls = member
+    ? (voting?.polls ?? []).filter((poll) => poll.status === "open" && !poll.has_voted)
+    : [];
+  const promoted = data.events.filter(
+    (event) => data.rsvps.find((item) => item.event_id === event.id)?.status === "waitlist",
+  );
+
+  const tasks: Task[] = [
+    ...openPolls.slice(0, HOME_ROWS).map((poll) => ({
+      key: `poll-${poll.id}`,
+      title: `Voto: ${poll.title}`,
+      subject: poll.title,
+      meta: `Votimi mbyllet më ${formatDateTime(poll.closes_at, "short")}.`,
+      action: "Voto",
+      target: "voting",
+    })),
+    ...(openPolls.length > HOME_ROWS
+      ? [
+          {
+            key: "polls-more",
+            title: "Ke edhe votime të tjera të hapura",
+            subject: "votimet e tjera të hapura",
+            meta: "Të gjitha i gjen te votimet dhe konsultimet.",
+            action: "Shiko votimet",
+            target: "voting",
+          },
+        ]
+      : []),
+    ...(unread.length
+      ? [
+          {
+            key: "unread",
+            title: `${unread.length} ${plural(unread.length, "njoftim i palexuar", "njoftime të palexuara")}`,
+            subject: plural(unread.length, "njoftimi i palexuar", "njoftimet e palexuara"),
+            meta: `Më i fundit: ${unread[0].title}`,
+            action: "Lexo njoftimet",
+            target: "notifications",
+          },
+        ]
+      : []),
+    ...promoted.slice(0, 1).map((event) => ({
+      key: `wait-${event.id}`,
+      title: `Je në listën e pritjes: ${event.title}`,
+      subject: event.title,
+      meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
+      action: "Shiko ngjarjen",
+      target: "events",
+    })),
+  ];
+
+  // Without an application the next step is applying, said in the card above.
+  if (!tasks.length && !data.account) return null;
+  return (
+    <section className="pt-card pt-attention" aria-labelledby="pt-attention-title">
+      <div className="pt-head">
+        <div>
+          <h2 id="pt-attention-title">Kërkon vëmendjen tënde</h2>
+          <p>Votimet e hapura dhe mesazhet që nuk i ke lexuar ende.</p>
+        </div>
+      </div>
+      {tasks.length ? (
+        <ul className="pt-tasks">
+          {tasks.map((task) => (
+            <li key={task.key}>
+              <div>
+                <strong>{task.title}</strong>
+                <p>{task.meta}</p>
+              </div>
+              <button
+                className="pt-btn"
+                type="button"
+                aria-label={`${task.action}: ${task.subject}`}
+                onClick={() => onNavigate(task.target)}
+              >
+                {task.action}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="pt-clear">
+          <span aria-hidden="true">✓</span>
+          <div>
+            <strong>Asgjë nuk pret veprim nga ti.</strong>
+            <p>
+              {member
+                ? "Nuk ke votime të hapura dhe i ke lexuar të gjitha njoftimet. Kur të ketë diçka të re, shfaqet këtu."
+                : "I ke lexuar të gjitha njoftimet. Vendimi për aplikimin dhe çdo mesazh i ri shfaqen këtu."}
+            </p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The next events for this account, each with the person's own registration. */
+function Upcoming({ data, onNavigate }: { data: PortalData; onNavigate: Navigate }) {
+  const events = data.events.slice(0, HOME_ROWS);
+  return (
+    <section className="pt-card" aria-labelledby="pt-upcoming-title">
+      <div className="pt-head">
+        <div>
+          <h2 id="pt-upcoming-title">Takimet e ardhshme</h2>
+          <p>Ngjarjet e publikuara për ty, nga më e afërta.</p>
+        </div>
+        {data.events.length > 0 && (
+          <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
+            Të gjitha ngjarjet
+          </button>
+        )}
+      </div>
+      {events.length ? (
+        <ul className="pt-rows pt-agenda">
+          {events.map((event) => {
+            const parts = dateParts(event.event_date);
+            const state = rsvpState(data.rsvps.find((item) => item.event_id === event.id)?.status);
+            return (
+              <li key={event.id}>
+                <time dateTime={new Date(event.event_date).toISOString()}>
+                  <strong>{parts?.day ?? "—"}</strong>
+                  <span>{parts?.monthShort}</span>
+                </time>
+                <div>
+                  <strong>{event.title}</strong>
+                  <p>
+                    {parts ? `${parts.weekdayName}, ora ${formatTime(event.event_date)}` : ""}
+                    {event.location?.trim() ? ` · ${event.location.trim()}` : ""}
+                  </p>
+                </div>
+                {state ? (
+                  <Chip tone={state.tone}>{state.label}</Chip>
+                ) : (
+                  <button
+                    className="pt-link"
+                    type="button"
+                    aria-label={`Regjistrohu: ${event.title}`}
+                    onClick={() => onNavigate("events")}
+                  >
+                    Regjistrohu
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="empty-state">
+          <strong>Nuk ka takime të publikuara për ty.</strong>
+          <p>Sapo Qendra jote ose niveli kombëtar të publikojë një ngjarje, e gjen këtu dhe merr njoftim.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the person has sent and the team is still handling. */
+function InProgress({ data, onNavigate }: { data: PortalData; onNavigate: Navigate }) {
+  const requests = data.privacyRequests.filter((item) => isOpenPrivacyRequest(item.status));
+  const ideas = data.suggestions.filter((item) => !["completed", "closed"].includes(item.status));
+  if (!requests.length && !ideas.length) return null;
+  return (
+    <section className="pt-card" aria-labelledby="pt-progress-title">
+      <div className="pt-head">
+        <div>
+          <h2 id="pt-progress-title">Në trajtim nga ekipi</h2>
+          <p>Ajo që ke dërguar dhe ku ndodhet tani.</p>
+        </div>
+      </div>
+      <ul className="pt-rows pt-progress">
+        {requests.slice(0, HOME_ROWS).map((request) => (
+          <li key={request.id}>
+            <div>
+              <strong>{privacyTypeLabel(request.request_type)}</strong>
+              <p>
+                {request.due_at
+                  ? `Përgjigjja pritet deri më ${formatDate(request.due_at)}.`
+                  : `Dërguar më ${formatDate(request.created_at)}.`}
+              </p>
+            </div>
+            <button
+              className="pt-link"
+              type="button"
+              aria-label={`Shiko kërkesën: ${privacyTypeLabel(request.request_type)}`}
+              onClick={() => onNavigate("privacy")}
+            >
+              Shiko kërkesën
+            </button>
+          </li>
+        ))}
+        {ideas.slice(0, HOME_ROWS).map((idea) => {
+          const state = suggestionState(idea.status);
+          return (
+            <li key={idea.id}>
+              <div>
+                <strong>{idea.title}</strong>
+                <p>Ide e dërguar më {formatDate(idea.created_at ?? idea.updated_at)}.</p>
+              </div>
+              <Chip tone={state.tone}>{state.label}</Chip>
+            </li>
+          );
+        })}
+      </ul>
+      {ideas.length > 0 && (
+        <button className="pt-link" type="button" onClick={() => onNavigate("ideas")}>
+          Shiko idetë e tua
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** The Center and Point the account belongs to; they decide what the portal shows. */
+export function MemberAffiliation({ account }: { account: MemberAccount | null }) {
+  if (!account?.assigned_center_id) return null;
+  const center = organizationUnit(account.assigned_center_id)?.name ?? account.municipality;
+  const point = account.assigned_point_id ? organizationUnit(account.assigned_point_id)?.name : null;
+  return (
+    <section className="pt-card pt-affiliation" aria-labelledby="pt-affiliation-title">
+      <span className="pt-eyebrow">Qendra jote</span>
+      <h2 id="pt-affiliation-title">{center}</h2>
+      <p className="pt-affiliation-point">
+        {point ?? "Pika caktohet pasi një person ta verifikojë aplikimin."}
+      </p>
+      <p>Sheh ngjarjet, njoftimet dhe votimet e nivelit kombëtar, të Qendrës dhe të Pikës tënde.</p>
+    </section>
+  );
+}
+
+function DigitalCard({ account }: { account: MemberAccount }) {
+  const center = account.assigned_center_id
+    ? (organizationUnit(account.assigned_center_id)?.name ?? account.municipality)
+    : account.municipality;
+  return (
+    <section className="pt-member-card" aria-label="Kartela digjitale e anëtarit">
+      <div className="pt-member-card-top">
+        <span>Kartelë anëtari</span>
+        <b>Mjedis testimi</b>
+      </div>
+      <div className="pt-member-card-identity">
+        <span aria-hidden="true">{initialsOf(`${account.first_name} ${account.last_name}`)}</span>
+        <div>
+          <strong>
+            {account.first_name} {account.last_name}
+          </strong>
+          <small className="pt-reference">{account.reference_number}</small>
+        </div>
+      </div>
+      <dl>
+        <div>
+          <dt>Statusi</dt>
+          <dd>Aktive</dd>
+        </div>
+        <div>
+          <dt>Qendra</dt>
+          <dd>{center}</dd>
+        </div>
+      </dl>
+      <p>Kartelë testimi. Nuk vlen si dëshmi zyrtare anëtarësimi.</p>
+    </section>
+  );
+}
+
+function Shortcuts({ onNavigate }: { onNavigate: Navigate }) {
+  const links = [
+    ["ideas", "Dërgo një ide", "Propozo një përmirësim për Qendrën ose lagjen."],
+    ["volunteer", "Shpreh interes vullnetar", "Shiko ku mund të ndihmosh."],
+    ["contributions", "Kontributet", "Historia dhe dokumentet e tua."],
+    ["privacy", "Profili dhe privatësia", "Të dhënat, preferencat dhe kërkesat e tua."],
+  ];
+  return (
+    <nav className="pt-card pt-shortcuts" aria-labelledby="pt-shortcuts-title">
+      <h2 id="pt-shortcuts-title">Shko te</h2>
+      <ul>
+        {links.map(([target, label, hint]) => (
+          <li key={target}>
+            <button type="button" onClick={() => onNavigate(target)}>
+              <strong>{label}</strong>
+              <span>{hint}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** For an account without active membership: what works already and what waits. */
+function WhatOpens({ onNavigate }: { onNavigate: Navigate }) {
+  return (
+    <section className="pt-card pt-opens" aria-labelledby="pt-opens-title">
+      <h2 id="pt-opens-title">Çfarë mund të bësh tani</h2>
+      <ul className="pt-opens-now">
+        <li>
+          <button className="pt-link" type="button" onClick={() => onNavigate("events")}>
+            Regjistrohu në ngjarjet e hapura për publikun
+          </button>
+        </li>
+        <li>
+          <button className="pt-link" type="button" onClick={() => onNavigate("notifications")}>
+            Lexo njoftimet për aplikimin tënd
+          </button>
+        </li>
+        <li>
+          <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
+            Menaxho preferencat dhe kërkesat e privatësisë
+          </button>
+        </li>
+      </ul>
+      <h3>Hapet me anëtarësi aktive</h3>
+      <ul className="pt-opens-later">
+        <li>Votimet dhe konsultimet e Qendrës</li>
+        <li>Idetë dhe propozimet për ekipin</li>
+        <li>Mundësitë vullnetare</li>
+        <li>Kartela digjitale e anëtarit</li>
+      </ul>
+      <small>Anëtarësimi nuk varet nga asnjë kontribut financiar.</small>
+    </section>
+  );
+}
+
+/** What the team has published for members of this Center. */
+function Materials({ items }: { items: PublishedContent[] }) {
+  const [all, setAll] = useState(false);
+  const visible = all ? items : items.slice(0, HOME_ROWS);
+  return (
+    <section className="pt-card pt-materials" aria-labelledby="pt-materials-title">
+      <div className="pt-head">
+        <div>
+          <h2 id="pt-materials-title">Materiale për anëtarët</h2>
+          <p>Udhëzues dhe njoftime të publikuara nga ekipi për Qendrën tënde.</p>
+        </div>
+      </div>
+      <ul className="pt-rows">
+        {visible.map((item) => {
+          const body = item.body?.trim() ?? "";
+          return (
+            <li key={item.id}>
+              <h3>{item.title}</h3>
+              {body.length > LONG_TEXT ? (
+                <details>
+                  <summary>Lexo materialin</summary>
+                  <p>{body}</p>
+                </details>
+              ) : (
+                body && <p>{body}</p>
+              )}
+              <small>Përditësuar më {formatDate(item.updated_at)}</small>
+            </li>
+          );
+        })}
+      </ul>
+      {items.length > HOME_ROWS && (
+        <button
+          className="pt-btn"
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll((value) => !value)}
+        >
+          {all ? "Shfaq më pak" : "Shfaq të gjitha materialet"}
+        </button>
+      )}
+    </section>
+  );
+}

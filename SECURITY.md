@@ -61,7 +61,7 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 ### Data layer
 
 - Every write to the data API checks the caller's role, centre scope and ownership on the server, validates its input field by field and answers a failure as JSON with an Albanian sentence; no stack trace or SQL text leaves the server.
-- A ballot in a secret poll is stored without any link to the voter. Whether a member has voted is kept separately from what was chosen, and a secret poll is refused for a group too small to hide a choice.
+- A ballot in a secret poll is stored without any link to the voter. Whether a member has voted is kept separately from what was chosen, and a secret poll is refused for a group too small to hide a choice. When the results of a secret poll become visible with fewer than five ballots cast, only the number of ballots is shown, not the count by option.
 - Decisions that must not be half-applied (reviews, activations, votes, poll creation, publishing, privacy requests, contributions) are written together with their log entry in one transaction.
 - Actions a single account can repeat have a budget per account: ideas sent in a day, and registration changes for events, preference changes, polls opened and test notifications sent in an hour.
 - On the Node runtime the SQLite file is opened in write-ahead mode with full synchronisation, foreign keys, a busy timeout and secure deletion; the database and its snapshot files are readable by the owner only, and the file is closed cleanly when the server receives a stop signal.
@@ -78,8 +78,8 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 - Rate-limit counters live in the application database, so they are per deployment and are not a defence against a distributed attack.
 - Profile fields are stored in plaintext; column names containing `encrypted` describe a production design, not the QA runtime.
 - The content security policy still allows inline `style` attributes.
-- The data API is exercised on the Node runtime only. The same SQL is standard SQLite, but no test runs it against a Cloudflare D1 binding.
-- The audit log and read notifications are kept without a retention rule.
+- The data API smoke suite runs on both runtimes: `pnpm run test:integration` on Node with SQLite, and `pnpm run test:worker` on the worker build with a local D1 database through wrangler's local mode. The local D1 is the same SQLite engine as Cloudflare's, but it is not the hosted service, so limits and timing of the hosted D1 are not tested.
+- The audit log is kept for the life of a deployment; a retention period for it is a legal decision for a production service. A notification is deleted 180 days after it was read, the next time its owner reads notifications; unread notifications are kept until they are read.
 - `pnpm audit` reports advisories in build and development tooling (the Cloudflare local runtime, the bundler and the migration generator). They are not part of the deployed server code, and clearing them requires upgrading those tools together.
 
 ## Reporting

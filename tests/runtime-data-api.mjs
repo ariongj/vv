@@ -132,9 +132,13 @@ export async function runDataApiChecks(base) {
     { code: "payload_too_large" },
   );
   await expect(post({ "Content-Type": "application/json" }, { action: "rsvp" }), 401, "no session");
-  for (const scope of ["member", "admin", "cms", "audit", "voting", "activation"])
+  for (const scope of ["member", "admin", "cms", "audit", "voting", "activation", "session"])
     await expect(get({}, { scope }), 401, `scope ${scope} without a session`);
   await expect(get(visitor, { scope: "everything" }), 400, "unknown scope");
+  // The session read names the signed-in account and nothing else.
+  const signedIn = await expect(get(visitor, { scope: "session" }), 200, "session read");
+  assert.deepEqual(Object.keys(signedIn).sort(), ["demo", "email", "userId"]);
+  assert.equal(signedIn.email, visitor["oai-authenticated-user-email"]);
   // Names that exist on every JavaScript object are not actions.
   for (const action of [
     "constructor",
@@ -337,6 +341,7 @@ export async function runDataApiChecks(base) {
     guesses.push(await post(guesser, activation(`VV-QA-7${String(attempt).padStart(4, "0")}`, registry[1])));
   assert.deepEqual(tally(guesses), { 404: 10, 429: 2 }, "activation attempts are limited");
   assert.equal(guesses.at(-1).data.code, "too_many_attempts");
+  assert.equal(guesses.at(-1).headers.get("retry-after"), "3600", "the refusal says how long to wait");
 
   // Administrative actions and read scopes need a role the server assigned.
   const adminActions = [
@@ -420,6 +425,59 @@ export async function runDataApiChecks(base) {
     await expect(post(admin, { ...pollRequest, centerId }), 422, `poll for ${centerId}`, {
       field: "centerId",
     });
+  // A role that covers every Center has no Center of its own, so a Center
+  // poll must name one; the Center it names is the one the poll belongs to.
+  const staff = (name) => ({
+    "Content-Type": "application/json",
+    "oai-authenticated-user-id": `data-api-${name}-coordinator`,
+    "oai-authenticated-user-email": `${name}@demo.example.com`,
+  });
+  const national = staff("national");
+  const prizren = staff("prizren");
+  await expect(post(national, pollRequest), 422, "Center poll without a Center by a role that covers all", {
+    field: "centerId",
+    code: "center_required",
+  });
+  // The Center the request names is the one whose members are frozen as the
+  // electorate. (The refusal of a secret ballot below five voters is proven
+  // in tests/data-api-rules.test.mjs: every seeded Center has more.)
+  const namedCenter = await expect(
+    post(national, { ...pollRequest, centerId: "center-prizren" }),
+    201,
+    "secret ballot for a named Center",
+    { centerId: "center-prizren", audience: "center" },
+  );
+  assert.ok(Number(namedCenter.eligibilityCount) >= 5, JSON.stringify(namedCenter));
+  assert.ok(Number(namedCenter.eligibilityFrozenAt) > 0);
+  // The coordinator of a second Center acts inside it and nowhere else.
+  await expect(
+    post(prizren, { ...pollRequest, ballotType: "identified" }),
+    201,
+    "poll by the coordinator of another Center, in their own Center",
+    { centerId: "center-prizren" },
+  );
+  await expect(
+    post(prizren, { ...pollRequest, centerId: "center-prishtina" }),
+    403,
+    "poll outside the second coordinator's Center",
+    { field: "centerId" },
+  );
+  await expect(
+    post(prizren, { ...pollRequest, audience: "all_active" }),
+    403,
+    "national poll by the second Center's role",
+  );
+  await expect(
+    post(prizren, {
+      action: "review_application",
+      actorRole: "coordinator",
+      applicationId: prizrenApplication.id,
+      status: "approved",
+      reason: "Miratim nga koordinatori i Qendrës së vet.",
+    }),
+    200,
+    "the second coordinator decides inside their own Center",
+  );
   const future = Date.now() + 3 * 86_400_000;
   await expect(
     post(admin, {
@@ -650,6 +708,43 @@ export async function runDataApiChecks(base) {
     "release of an unknown poll",
   );
 
+  // A closed secret ballot with a single ballot shows that one ballot was
+  // cast, never which option it chose. Closing needs time to pass, so the
+  // check moves the closing time back in the throwaway database when it can.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const small = await expect(
+      post(admin, { ...pollRequest, resultVisibility: "after_close", title: `Pak vota ${run}` }),
+      201,
+      "secret poll for a small tally",
+    );
+    const smallPaper = await expect(get(member.headers, { scope: "voting" }), 200, "small ballot paper");
+    const smallOption = smallPaper.pollOptions.find((option) => option.poll_id === small.id);
+    await expect(
+      post(member.headers, { action: "vote", pollId: small.id, optionId: smallOption.id }),
+      201,
+      "one ballot",
+    );
+    const { DatabaseSync } = await import("node:sqlite");
+    const writer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      writer.exec("PRAGMA busy_timeout = 5000");
+      writer.prepare("UPDATE demo_polls SET closes_at = ? WHERE id = ?").run(Date.now() - 1000, small.id);
+    } finally {
+      writer.close();
+    }
+    for (const [headers, query] of [
+      [member.headers, { scope: "voting" }],
+      [admin, { scope: "voting", view: "admin", adminRole: "coordinator" }],
+      [admin, { scope: "voting", view: "admin", adminRole: "auditor" }],
+    ]) {
+      const view = await expect(get(headers, query), 200, "closed small secret ballot");
+      const row = view.polls.find((entry) => entry.id === small.id);
+      assert.equal(row.results_withheld, 1, `${JSON.stringify(query)}: the tally is held back`);
+      assert.equal(row.ballots_cast, 1);
+      assert.ok(!view.pollVotes.some((vote) => vote.poll_id === small.id), "no count by option");
+    }
+  }
+
   // Content: versions never collide and exactly the reviewed version is published.
   const draft = await expect(
     post(admin, {
@@ -841,6 +936,45 @@ export async function runDataApiChecks(base) {
   await expect(post(member.headers, { action: "mark_notifications_read" }), 200, "nothing left", {
     updated: 0,
   });
+  // A notification read long ago is let go the next time the person reads; a recently read one stays, and an old
+  // one that was never read is kept until it is read. The ages are set in the throwaway database when it can be.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const { DatabaseSync } = await import("node:sqlite");
+    const day = 86400000;
+    const owner = member.headers["oai-authenticated-user-id"];
+    const ages = { longRead: [400, 200], recentlyRead: [30, 10], neverRead: [300, null] };
+    const writer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      writer.exec("PRAGMA busy_timeout = 5000");
+      const insert = writer.prepare(
+        `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+         VALUES (?, ?, 'Prova', 'Njoftim prove', 'Njoftim për kontrollin e ruajtjes.', ?, ?)`,
+      );
+      for (const [name, [createdDaysAgo, readDaysAgo]] of Object.entries(ages))
+        insert.run(
+          `retention-${name}-${run}`,
+          owner,
+          Date.now() - createdDaysAgo * day,
+          readDaysAgo === null ? null : Date.now() - readDaysAgo * day,
+        );
+    } finally {
+      writer.close();
+    }
+    await expect(post(member.headers, { action: "mark_notifications_read" }), 200, "read after a long time", {
+      updated: 1,
+    });
+    const reader = new DatabaseSync(process.env.VV_DATA_PATH, { readOnly: true });
+    try {
+      const kept = reader
+        .prepare("SELECT id FROM demo_notifications WHERE id LIKE ?")
+        .all(`retention-%-${run}`)
+        .map((row) => row.id)
+        .sort();
+      assert.deepEqual(kept, [`retention-neverRead-${run}`, `retention-recentlyRead-${run}`]);
+    } finally {
+      reader.close();
+    }
+  }
   const channels = { email: true, sms: true, phone: false, push: false };
   await expect(
     post(member.headers, { action: "update_preferences", channels }),
@@ -880,6 +1014,25 @@ export async function runDataApiChecks(base) {
     );
   }
   assert.equal((await lookup("ZZZZ-ZZZZ")).length, 0);
+  // Names that begin with Ë or Ç are found whichever case is typed.
+  const accented = identity("accented");
+  const accentedApplication = await expect(
+    post(accented, application({ firstName: "Ëndrra", lastName: `Çela${run.replace(/\d/g, "")}` })),
+    201,
+    "application with accented names",
+  );
+  await expect(approve(accentedApplication.id), 200, "accented member approved");
+  for (const memberQuery of ["ëndr", "ËNDR", "Ëndrra", "çela", "ÇELA"]) {
+    const found = await expect(
+      get(admin, { scope: "admin", adminRole: "coordinator", memberQuery }),
+      200,
+      `member search ${memberQuery}`,
+    );
+    assert.ok(
+      found.members.some((row) => row.application_id === accentedApplication.id),
+      `member search ${memberQuery} finds the accented name`,
+    );
+  }
   for (const query of ["%", "_", "*", "?", "[A-Z]*", "' OR 1=1 --", '"', "\\", "😀"]) {
     await lookup(query);
     await expect(

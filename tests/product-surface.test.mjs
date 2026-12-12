@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
-import { compact } from "./support/source.mjs";
+import { compact, wizardSource } from "./support/source.mjs";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+// The member portal keeps one file per module next to PortalClient.tsx, so
+// assertions about what the portal does read those files together.
+const readPortal = async () => {
+  const folder = new URL("../app/portal/", import.meta.url);
+  const names = (await readdir(folder)).filter((name) => /\.tsx?$/.test(name)).sort();
+  const sources = await Promise.all(names.map((name) => readFile(new URL(name, folder), "utf8")));
+  return sources.join("\n");
+};
 
 test("member, admin CRM, CMS, and legal routes exist", async () => {
   const [portal, admin, content, legal, favicon] = await Promise.all([
@@ -34,20 +42,24 @@ test("mobile navigation, reduced motion, and visible focus states are defined", 
   assert.match(combined, /focus-visible/);
   assert.match(mobile, /min-height:\s*48px/);
   assert.match(mobile, /font-size:\s*16px/);
-  const experience = await read("app/experience.css");
-  assert.match(compact(experience), /\.password-field\{grid-template-columns:minmax\(0,1fr\)auto;?\}/);
-  assert.match(compact(experience), /\.password-fieldinput\{width:100%;min-width:0;?\}/);
-  assert.match(compact(experience), /\.hostinger-auth-form\{grid-template-columns:minmax\(0,1fr\);?\}/);
+  // The sign-in rules live with the other public pages; a password field and the form can shrink on a narrow phone.
+  const publicPages = compact(await read("app/landing-unique.css"));
+  assert.match(publicPages, /\.password-field\{display:grid;grid-template-columns:minmax\(0,1fr\)auto;/);
+  assert.match(publicPages, /\.password-fieldinput\{width:100%;min-width:0;/);
+  assert.match(publicPages, /\.hostinger-auth-form\{display:grid;grid-template-columns:minmax\(0,1fr\);/);
 });
 
 test("landing enrollment starts empty and carries only QA prefill into account creation", async () => {
-  const [home, heroForm, wizard] = await Promise.all([
+  const [home, heroForm, wizard, accountAccess] = await Promise.all([
     read("app/page.tsx"),
     read("app/components/HeroEnrollmentForm.tsx"),
     read("app/apliko/ApplicationWizard.tsx"),
+    read("app/components/accountAccess.ts"),
   ]);
-  assert.match(home, /<HeroEnrollmentForm\s*\/>/);
-  assert.match(heroForm, /vv-enrollment-prefill-v2/);
+  assert.match(home, /<HeroEnrollmentForm\b[^>]*\/>/);
+  // The key is shared with the sign-in form, so both hand the same prefill to the wizard.
+  assert.match(accountAccess, /PREFILL_KEY = "vv-enrollment-prefill-v2"/);
+  assert.match(heroForm, /sessionStorage\.setItem\(PREFILL_KEY/);
   assert.match(heroForm, /firstName: ""/);
   assert.match(heroForm, /lastName: ""/);
   assert.match(heroForm, /email: ""/);
@@ -58,7 +70,9 @@ test("landing enrollment starts empty and carries only QA prefill into account c
     assert.match(wizard, new RegExp(`prefill\\.${field}`));
   }
   assert.match(heroForm, /email/);
-  assert.match(wizard, /email: session\.email/);
+  // The account's email always comes from the session, never from the prefill.
+  assert.match(wizard, /applicationPayload\(form, session\.email\)/);
+  assert.doesNotMatch(wizard, /prefill\.email/);
 });
 
 test("every visible demo action is backed by the application API", async () => {
@@ -109,7 +123,7 @@ test("administrator writes are permission checked on both UI and API", async () 
 });
 
 test("member workflows rehydrate stored state and expose real controls", async () => {
-  const portal = await read("app/portal/PortalClient.tsx");
+  const portal = await readPortal();
   for (const record of [
     "rsvps",
     "suggestions",
@@ -127,12 +141,20 @@ test("member workflows rehydrate stored state and expose real controls", async (
 });
 
 test("public QA accounts require example domains and forms do not expose seeded personal data", async () => {
-  const [hero, activation, authApi] = await Promise.all([
+  const [hero, accountAccess, activation, authApi] = await Promise.all([
     read("app/components/HeroEnrollmentForm.tsx"),
+    read("app/components/accountAccess.ts"),
     read("app/aktivizo/ActivationDemo.tsx"),
     read("app/api/hostinger-auth/route.ts"),
   ]);
-  assert.match(hero, /@\(demo\\\.\)\?example\\\.com/);
+  // The landing card and the sign-in form check addresses with one shared rule, the same one the server applies.
+  assert.match(accountAccess, /@\(demo\\\.\)\?example\\\.com/);
+  assert.match(hero, /emailError\(values\.email\)/);
+  const rule = (source, name) => source.match(new RegExp(`const ${name} = (.+);`))?.[1];
+  for (const name of ["QA_EMAIL", "DISPLAY_NAME"]) {
+    assert.ok(rule(authApi, name));
+    assert.equal(rule(accountAccess, name), rule(authApi, name));
+  }
   assert.match(authApi, /const QA_EMAIL/);
   assert.match(authApi, /@example\.com/);
   assert.match(activation, /useState\(""\)/);
@@ -210,7 +232,7 @@ test("public entry points open the correct enrollment, member, and admin journey
     read("app/components/LogoutControl.tsx"),
   ]);
   assert.match(compact(chrome), /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
-  assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Portali/);
+  assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Hyr/);
   assert.match(compact(chrome), /href="\/login\?mode=admin&return_to=\/admin">Admin/);
   assert.match(mobile, /Apliko \/ krijo llogari/);
   assert.match(mobile, /Portali i anëtarit/);
@@ -224,7 +246,7 @@ test("submitted application identity persists and status flows from CRM back to 
   const [runtime, api, portal, admin, applications, dashboard] = await Promise.all([
     read("lib/demo-db.ts"),
     read("app/api/demo/route.ts"),
-    read("app/portal/PortalClient.tsx"),
+    readPortal(),
     read("app/admin/AdminClient.tsx"),
     read("app/admin/Applications.tsx"),
     read("app/admin/Dashboard.tsx"),
@@ -265,28 +287,49 @@ test("admin member registry and audit screen use durable database records", asyn
   assert.match(audit, /Rifresko auditin/);
 });
 
-test("enrollment is a six-part visual journey with rewarding and mobile-specific states", async () => {
-  const [wizard, desktop, mobile] = await Promise.all([
+test("enrollment is a journey of six named steps with announced progress and a phone-specific progress row", async () => {
+  const [wizard, model, styles, globals] = await Promise.all([
     read("app/apliko/ApplicationWizard.tsx"),
+    read("app/apliko/wizard-model.ts"),
     read("app/app-ui.css"),
-    read("app/mobile.css"),
+    read("app/globals.css"),
   ]);
-  for (const identity of ["Identiteti", "Qendra", "Besimi", "Lidhja", "Barazia", "Gati"]) {
-    assert.match(wizard, new RegExp(identity));
+  // One name per step, used by the list of steps, the heading and the review.
+  for (const label of ["Të dhënat", "Qendra", "Komunikimi", "Kontributi", "Deklaratat", "Rishikimi"]) {
+    assert.match(model, new RegExp(`label: "${label}"`));
   }
-  assert.match(wizard, /milestone-reward/);
+  // A completed step is said in words and announced politely, in the page and not in an overlay.
+  assert.match(model, /saved: "Të dhënat u ruajtën\."/);
   assert.match(wizard, /role="status" aria-live="polite"/);
-  assert.match(wizard, /JourneyPreview/);
-  assert.match(desktop, /Enrollment journey v23/);
-  assert.match(desktop, /journey-preview-6/);
-  assert.match(compact(desktop), /prefers-reduced-motion:reduce/);
-  assert.match(mobile, /intentional tablet and mobile composition/);
-  assert.match(mobile, /flow-progress-mobile ol/);
+  assert.doesNotMatch(compact(styles), /\.apply-kicker[^{]*\{[^}]*position:(fixed|absolute)/);
+  // The open step is marked for assistive technology; steps ahead are plain text, not disabled buttons.
+  assert.match(wizard, /aria-current="step"/);
+  assert.match(styles, /\.apply-steps li\[data-state="upcoming"\] > span/);
+  // Progress is shown by names and filled markers only: no counters, ordinals or percentages.
+  assert.doesNotMatch(
+    wizardSource(),
+    /index \+ 1|aria-valuenow|counter-(reset|increment)|Hapi \d|\d+ nga \d+/,
+  );
+  // Phones get a row of markers instead of the side list.
+  assert.match(styles, /\.apply-progress i\[data-state="current"\]/);
+  assert.match(compact(styles), /\.apply-sidebar,\.apply-header-note\{display:none;?\}/);
+  assert.match(compact(globals), /prefers-reduced-motion:reduce/);
 });
 
 test("continuing cannot submit the wizard before explicit final review", async () => {
   const wizard = await read("app/apliko/ApplicationWizard.tsx");
-  assert.match(compact(wizard), /event\.preventDefault\(\);next\(\);/);
+  const source = compact(wizard);
+  // The form's own submit event can only move on to the next step; it never sends.
+  assert.match(source, /onSubmit=\{\(event\)=>\{[^}]*event\.preventDefault\(\);next\(\);\}\}/);
+  assert.doesNotMatch(wizard, /type="submit"/);
+  // Sending is refused anywhere but on the review, right after a step appeared and while a request runs.
+  assert.match(
+    source,
+    /asyncfunctionsubmit\(\)\{if\(!isReview\|\|!settled\(\)\|\|sendingRef\.current\)return;/,
+  );
+  assert.match(source, /functionnext\(\)\{if\(!settled\(\)\|\|isReview\)return;/);
   assert.match(wizard, /Dorëzo aplikimin/);
-  assert.match(wizard, /errorRef/);
+  // Problems are listed with links to their fields and focus moves to the first one.
+  assert.match(wizard, /FormErrorSummary/);
+  assert.match(source, /document\.getElementById\(fieldId\(attempt\.field\)\)/);
 });

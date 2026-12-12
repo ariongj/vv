@@ -8,6 +8,7 @@ import {
   ADDRESS_MAX_LENGTH,
   ANNUAL_CONTRIBUTION_CEILING_EUR,
   CONTACT_CHANNELS,
+  caseVariants,
   PREFERRED_LANGUAGES,
   channelPhoneError,
   contributionCents,
@@ -18,9 +19,11 @@ import {
   phoneError,
   pledgeAmount,
   pledgeError,
+  READ_NOTIFICATION_RETENTION_DAYS,
   registryEmailError,
   secretBallotElectorateError,
   testIdentifierError,
+  withholdSmallSecretTallies,
 } from "./rules";
 
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
@@ -321,6 +324,11 @@ async function readData(request: Request) {
   const userId = user.userId;
   const adminAccess = getAdminAccess(user);
 
+  // Which account this browser is signed in as, so a page filled in for one
+  // account notices when another tab signed in as someone else.
+  if (scope === "session")
+    return NextResponse.json({ demo: true, userId, email: user.email }, { headers: responseHeaders });
+
   if (["admin", "cms"].includes(scope) && !isAdminUser(user)) {
     return NextResponse.json(
       { error: "Kjo llogari nuk ka qasje administrative." },
@@ -428,8 +436,9 @@ async function readData(request: Request) {
           )
           .bind(Date.now(), ...votingCenters),
       ]);
+      const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
       return NextResponse.json(
-        { demo: true, polls: polls.results, pollOptions: pollOptions.results, pollVotes: pollVotes.results },
+        { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
         { headers: responseHeaders },
       );
     }
@@ -467,8 +476,9 @@ async function readData(request: Request) {
         )
         .bind(userId, Date.now()),
     ]);
+    const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
     return NextResponse.json(
-      { demo: true, polls: polls.results, pollOptions: pollOptions.results, pollVotes: pollVotes.results },
+      { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
       { headers: responseHeaders },
     );
   }
@@ -586,14 +596,18 @@ async function readData(request: Request) {
       memberBindings.push(memberStatus);
     }
     if (memberSearch) {
+      // LIKE ignores case only for ASCII letters, so the beginnings of a name
+      // are also tried with Ë and Ç (and any other letter outside ASCII) in
+      // the other case: "ëndr" finds "Ëndrra".
+      const prefixes = caseVariants(memberSearch).map((variant) => `${variant}%`);
+      const nameClauses = prefixes.flatMap(() => ["m.first_name LIKE ?", "m.last_name LIKE ?"]);
       memberWhere.push(
-        "(m.membership_number GLOB ? OR m.membership_number GLOB ? OR m.first_name LIKE ? COLLATE NOCASE OR m.last_name LIKE ? COLLATE NOCASE)",
+        `(m.membership_number GLOB ? OR m.membership_number GLOB ? OR ${nameClauses.join(" OR ")})`,
       );
       memberBindings.push(
         `${memberSearch.toUpperCase()}*`,
         `VV-QA-${memberSearch.toUpperCase()}*`,
-        `${memberSearch}%`,
-        `${memberSearch}%`,
+        ...prefixes.flatMap((prefix) => [prefix, prefix]),
       );
     }
     if (memberCursor) {
@@ -1411,11 +1425,11 @@ async function performAction(request: Request) {
         { code: "activation_pending" },
       );
     // Guessing number and email pairs must not turn into a way to read the registry.
+    // The answer names its wait like every other budget, so the page can say when to try again.
     if (!(await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000)))
-      return fail(
-        429,
+      return overBudget(
         "Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri pas një ore.",
-        { code: "too_many_attempts" },
+        60 * 60,
       );
     const member = await db
       .prepare("SELECT id, status, activation_email FROM demo_members WHERE membership_number = ? LIMIT 1")
@@ -1922,6 +1936,11 @@ async function performAction(request: Request) {
           .bind(now, userId)
           .run();
     const updated = Number(marked.meta.changes ?? 0);
+    // Reading is also when this person's long-read notifications are let go, so the table does not grow forever.
+    await db
+      .prepare("DELETE FROM demo_notifications WHERE user_id = ? AND read_at IS NOT NULL AND read_at < ?")
+      .bind(userId, now - READ_NOTIFICATION_RETENTION_DAYS * 86400000)
+      .run();
     // Reading is logged when something was actually marked.
     if (updated)
       await recordAudit("notifications.read", "notification", notificationId || "all", {

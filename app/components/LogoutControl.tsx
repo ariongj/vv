@@ -4,9 +4,12 @@ import { AnchorHTMLAttributes, MouseEvent, ReactNode, useState } from "react";
 
 const LOGOUT_FAILED = "Dalja nuk përfundoi.";
 
-/** True when the session lives in this app and has to be revoked with a POST. */
+/**
+ * True when the session lives in this app and has to be revoked with a POST.
+ * Such links point to /dil, which asks for the same POST when script is off.
+ */
 function revokesHere(href: string) {
-  return href.startsWith("/api/hostinger-auth");
+  return href.startsWith("/dil") || href.startsWith("/api/hostinger-auth");
 }
 
 /*

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { QA_ROLE_ASSIGNMENTS } from "./qa-role-assignments.mjs";
 
 const directory = await mkdtemp(path.join(tmpdir(), "vv-runtime-audit-"));
 // The registered project port is the default; AUDIT_PORT lets isolated runs coexist.
@@ -12,12 +13,7 @@ const credentials = {
   VV_QA_ADMIN_EMAIL: "admin@demo.example.com",
   VV_QA_ADMIN_PASSWORD: randomBytes(24).toString("base64url"),
   VV_SESSION_SECRET: randomBytes(48).toString("base64url"),
-  QA_ADMIN_ROLE_ASSIGNMENTS: JSON.stringify({
-    "admin@demo.example.com": {
-      roles: ["coordinator", "finance", "privacy", "auditor"],
-      centerIds: ["center-prishtina"],
-    },
-  }),
+  QA_ADMIN_ROLE_ASSIGNMENTS: QA_ROLE_ASSIGNMENTS,
 };
 
 async function run(mode, test) {

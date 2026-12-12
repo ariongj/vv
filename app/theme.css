@@ -12,6 +12,8 @@
   --muted: #5c6476;
   --field: #c5ccd9;
   --concept-red: #d92831;
+  /* The red of the logo picture itself; it does not follow the theme. */
+  --logo-red: #d71920;
   --accent-ink: #c81e27;
   --white: #ffffff;
   --inverse: #141b2d;
