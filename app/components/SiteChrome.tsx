@@ -1,9 +1,26 @@
+import type { ReactNode } from "react";
 import { SafeLink as Link } from "./SafeLink";
 import { publicContent } from "@/lib/content";
 import { PublicMobileNavigation } from "./PublicMobileNavigation";
+import { LogoutControl } from "./LogoutControl";
+
+/** What the public pages need to know about the person who is signed in. */
+export type PublicSession = {
+  displayName: string;
+  email: string;
+  /** True for an account with an administrative role; it opens the administration instead of the portal. */
+  admin: boolean;
+  signOutHref: string;
+};
 
 export function ConceptBar() {
-  return <div className="concept-ribbon">MJEDIS PUBLIK QA · MOS PËRDOR TË DHËNA PERSONALE REALE</div>;
+  // Phones get a shorter wording that stays on one line; exactly one of the two is rendered at a time.
+  return (
+    <div className="concept-ribbon">
+      <span className="concept-ribbon-full">MJEDIS PUBLIK QA · MOS PËRDOR TË DHËNA PERSONALE REALE</span>
+      <span className="concept-ribbon-short">MJEDIS QA · PA TË DHËNA REALE</span>
+    </div>
+  );
 }
 
 export function ProvisionalMark({ compact = false }: { compact?: boolean }) {
@@ -22,7 +39,12 @@ export function ProvisionalMark({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function PublicHeader() {
+/** Where the main action of the header leads for the person who is signed in. */
+function homeOf(session: PublicSession) {
+  return session.admin ? { href: "/admin", label: "Administrata" } : { href: "/portal", label: "Portali im" };
+}
+
+export function PublicHeader({ session = null }: { session?: PublicSession | null }) {
   return (
     <header className="site-header">
       <ProvisionalMark />
@@ -35,66 +57,121 @@ export function PublicHeader() {
       </nav>
       <a className="header-donations" href="/donacione">
         <span>Donacione</span>
-        <small>Kontribo edhe ti</small>
+        <small>Kontribuo edhe ti</small>
       </a>
       <div className="header-actions">
-        <PublicMobileNavigation />
-        <Link className="header-login" href="/login?return_to=/portal">
-          Portali
-        </Link>
-        <Link className="header-login" href="/login?mode=admin&return_to=/admin">
-          Admin
-        </Link>
-        <span className="language" aria-label="Gjuha: Shqip">
-          SQ
-        </span>
-        <Link className="button button-small" href="/login?mode=register&return_to=/apliko">
-          Apliko
-        </Link>
+        <PublicMobileNavigation session={session} />
+        {session ? (
+          <>
+            <span className="header-account">
+              <small>Je kyçur si</small>
+              <strong>{session.displayName}</strong>
+            </span>
+            <LogoutControl className="header-login" href={session.signOutHref}>
+              Dil
+            </LogoutControl>
+            <Link className="button button-small" href={homeOf(session).href}>
+              {homeOf(session).label}
+            </Link>
+          </>
+        ) : (
+          <>
+            <Link className="header-login" href="/login?return_to=/portal">
+              Hyr
+            </Link>
+            <Link className="button button-small" href="/login?mode=register&return_to=/apliko">
+              Apliko
+            </Link>
+          </>
+        )}
       </div>
     </header>
   );
 }
 
-export function PublicFooter() {
+export function PublicFooter({ session = null }: { session?: PublicSession | null }) {
   return (
     <footer className="public-footer">
       <div className="footer-top">
-        <div>
+        <div className="footer-brand">
           <ProvisionalMark />
           <p>
-            Llogaria, aplikimi dhe lidhja me organizimin lokal, në një hapësirë. Koncept demonstrues që kërkon
-            miratim para përdorimit zyrtar.
+            Llogaria, aplikimi dhe lidhja me organizimin lokal, në një hapësirë. Koncept demonstrues me të
+            dhëna fiktive, që kërkon miratim para përdorimit zyrtar.
           </p>
+          <a href="https://www.vetevendosje.org/" target="_blank" rel="noreferrer">
+            Faqja zyrtare e Lëvizjes ↗
+          </a>
         </div>
-        <div>
+        <nav aria-label="Platforma">
           <h2>Platforma</h2>
           <a href="/#si-funksionon">Si funksionon</a>
           <a href="/#qendrat">Qendrat</a>
           <a href="/#ngjarjet">Ngjarjet</a>
-          <Link href="/aktivizo">Aktivizo llogarinë</Link>
-        </div>
-        <div>
-          <h2>Kontrolli yt</h2>
+          <a href="/donacione">Donacione</a>
+        </nav>
+        <nav aria-label="Rregullat dhe privatësia">
+          <h2>Rregullat</h2>
           <Link href="/legal#privacy">Privatësia</Link>
-          <Link href="/legal#communications">Preferencat</Link>
+          <Link href="/legal#communications">Komunikimi</Link>
           <Link href="/legal#contributions">Rregullat e kontributeve</Link>
           <Link href="/legal#accessibility">Qasshmëria</Link>
-        </div>
-        <div>
-          <h2>Lidhje</h2>
-          <a href="https://www.vetevendosje.org/" target="_blank" rel="noreferrer">
-            Faqja zyrtare ↗
-          </a>
-          <Link href="/portal#privacy">Ndihma dhe privatësia</Link>
-          <Link href="/login">Hyrja</Link>
-          <Link href="/login?mode=admin">Administrata</Link>
-        </div>
+        </nav>
+        <nav aria-label="Llogaria">
+          <h2>Llogaria</h2>
+          {session ? (
+            <>
+              <Link href={homeOf(session).href}>{homeOf(session).label}</Link>
+              {!session.admin && <Link href="/portal#privacy">Privatësia ime në portal</Link>}
+              {!session.admin && <Link href="/aktivizo">Aktivizo llogarinë</Link>}
+              <LogoutControl href={session.signOutHref}>Dil</LogoutControl>
+            </>
+          ) : (
+            <>
+              <Link href="/login?return_to=/portal">Hyr në portal</Link>
+              <Link href="/login?mode=register&return_to=/apliko">Krijo llogari</Link>
+              {/* The fragment travels inside return_to, so the member lands on the section after signing in. */}
+              <Link href="/login?return_to=%2Fportal%23privacy">Privatësia ime në portal</Link>
+              <Link href="/login?return_to=%2Faktivizo">Aktivizo llogarinë</Link>
+              <Link href="/login?mode=admin&return_to=/admin">Administrata</Link>
+            </>
+          )}
+        </nav>
       </div>
       <div className="footer-bottom">
         <span>© 2026 Platforma e Anëtarësimit</span>
         <span>Mjedis publik QA · përmbajtja dhe regjistri organizativ kërkojnë miratim para lansimit.</span>
       </div>
     </footer>
+  );
+}
+
+/**
+ * The frame every public page shares: a skip link, the QA ribbon, the header
+ * and the footer as landmarks beside the page's own <main>.
+ */
+export function PublicFrame({
+  session = null,
+  className,
+  mainClassName,
+  children,
+}: {
+  session?: PublicSession | null;
+  className?: string;
+  mainClassName?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={["public-page", "landing-v2", className].filter(Boolean).join(" ")}>
+      <a className="skip-to-content" href="#main-content">
+        Kalo te përmbajtja
+      </a>
+      <ConceptBar />
+      <PublicHeader session={session} />
+      <main id="main-content" tabIndex={-1} className={mainClassName}>
+        {children}
+      </main>
+      <PublicFooter session={session} />
+    </div>
   );
 }

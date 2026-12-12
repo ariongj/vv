@@ -5,16 +5,18 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("voluntary contributions are separated from membership rights", async () => {
-  const [home, application, api] = await Promise.all([
+  const [home, application, api, content] = await Promise.all([
     read("app/page.tsx"),
     read("app/apliko/ApplicationWizard.tsx"),
     read("app/api/demo/route.ts"),
+    read("lib/content.ts"),
   ]);
   const combined = `${home}\n${application}`;
   assert.match(combined, /vullnetar/i);
-  assert.match(combined, /€5/);
-  assert.match(combined, /€12/);
-  assert.match(combined, /€20/);
+  // The three suggested amounts are written through the shared money format ("5 €"), not hard-coded.
+  assert.match(home, /SUGGESTED_AMOUNTS = \[5, 12, 20\]/);
+  assert.match(home, /SUGGESTED_AMOUNTS\.map\(\(amount\) => \([\s\S]*?formatMoney\(amount\)/);
+  assert.match(content, /5 €, 12 € dhe 20 €/);
   assert.match(combined, /të drejtat|drejta/i);
   assert.match(api, /2000/);
   assert.match(api, /anonymous|anonim/i);

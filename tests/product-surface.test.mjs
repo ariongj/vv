@@ -34,20 +34,24 @@ test("mobile navigation, reduced motion, and visible focus states are defined", 
   assert.match(combined, /focus-visible/);
   assert.match(mobile, /min-height:\s*48px/);
   assert.match(mobile, /font-size:\s*16px/);
-  const experience = await read("app/experience.css");
-  assert.match(compact(experience), /\.password-field\{grid-template-columns:minmax\(0,1fr\)auto;?\}/);
-  assert.match(compact(experience), /\.password-fieldinput\{width:100%;min-width:0;?\}/);
-  assert.match(compact(experience), /\.hostinger-auth-form\{grid-template-columns:minmax\(0,1fr\);?\}/);
+  // The sign-in rules live with the other public pages; a password field and the form can shrink on a narrow phone.
+  const publicPages = compact(await read("app/landing-unique.css"));
+  assert.match(publicPages, /\.password-field\{display:grid;grid-template-columns:minmax\(0,1fr\)auto;/);
+  assert.match(publicPages, /\.password-fieldinput\{width:100%;min-width:0;/);
+  assert.match(publicPages, /\.hostinger-auth-form\{display:grid;grid-template-columns:minmax\(0,1fr\);/);
 });
 
 test("landing enrollment starts empty and carries only QA prefill into account creation", async () => {
-  const [home, heroForm, wizard] = await Promise.all([
+  const [home, heroForm, wizard, accountAccess] = await Promise.all([
     read("app/page.tsx"),
     read("app/components/HeroEnrollmentForm.tsx"),
     read("app/apliko/ApplicationWizard.tsx"),
+    read("app/components/accountAccess.ts"),
   ]);
-  assert.match(home, /<HeroEnrollmentForm\s*\/>/);
-  assert.match(heroForm, /vv-enrollment-prefill-v2/);
+  assert.match(home, /<HeroEnrollmentForm\b[^>]*\/>/);
+  // The key is shared with the sign-in form, so both hand the same prefill to the wizard.
+  assert.match(accountAccess, /PREFILL_KEY = "vv-enrollment-prefill-v2"/);
+  assert.match(heroForm, /sessionStorage\.setItem\(PREFILL_KEY/);
   assert.match(heroForm, /firstName: ""/);
   assert.match(heroForm, /lastName: ""/);
   assert.match(heroForm, /email: ""/);
@@ -127,12 +131,20 @@ test("member workflows rehydrate stored state and expose real controls", async (
 });
 
 test("public QA accounts require example domains and forms do not expose seeded personal data", async () => {
-  const [hero, activation, authApi] = await Promise.all([
+  const [hero, accountAccess, activation, authApi] = await Promise.all([
     read("app/components/HeroEnrollmentForm.tsx"),
+    read("app/components/accountAccess.ts"),
     read("app/aktivizo/ActivationDemo.tsx"),
     read("app/api/hostinger-auth/route.ts"),
   ]);
-  assert.match(hero, /@\(demo\\\.\)\?example\\\.com/);
+  // The landing card and the sign-in form check addresses with one shared rule, the same one the server applies.
+  assert.match(accountAccess, /@\(demo\\\.\)\?example\\\.com/);
+  assert.match(hero, /emailError\(values\.email\)/);
+  const rule = (source, name) => source.match(new RegExp(`const ${name} = (.+);`))?.[1];
+  for (const name of ["QA_EMAIL", "DISPLAY_NAME"]) {
+    assert.ok(rule(authApi, name));
+    assert.equal(rule(accountAccess, name), rule(authApi, name));
+  }
   assert.match(authApi, /const QA_EMAIL/);
   assert.match(authApi, /@example\.com/);
   assert.match(activation, /useState\(""\)/);
@@ -210,7 +222,7 @@ test("public entry points open the correct enrollment, member, and admin journey
     read("app/components/LogoutControl.tsx"),
   ]);
   assert.match(compact(chrome), /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
-  assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Portali/);
+  assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Hyr/);
   assert.match(compact(chrome), /href="\/login\?mode=admin&return_to=\/admin">Admin/);
   assert.match(mobile, /Apliko \/ krijo llogari/);
   assert.match(mobile, /Portali i anëtarit/);

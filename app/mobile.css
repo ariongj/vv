@@ -53,12 +53,6 @@
     line-height: 1.35;
   }
 
-  .site-header {
-    min-height: 68px;
-    gap: 10px;
-    padding: 0 16px;
-  }
-
   .wordmark {
     min-width: 44px;
     min-height: 44px;
@@ -76,16 +70,6 @@
     max-width: 128px;
     font-size: var(--text-xs);
     line-height: 1.18;
-  }
-
-  .header-actions {
-    gap: 6px;
-  }
-
-  .site-header .button {
-    min-height: 46px;
-    padding-inline: 16px;
-    font-size: var(--text-sm);
   }
 
   .qa-access-bar {
@@ -119,37 +103,11 @@
     padding: 44px 18px 54px;
   }
 
-  .eyebrow {
-    align-items: start;
-    gap: 9px;
-    font-size: var(--text-xs);
-    line-height: 1.45;
-  }
-
-  .eyebrow span {
-    width: 32px;
-    flex: 0 0 32px;
-    margin-top: 6px;
-  }
-
   .hero h1 {
     margin: 20px 0 18px;
     font-size: clamp(43px, 12.5vw, 50px);
     line-height: 0.96;
     letter-spacing: -0.055em;
-  }
-
-  .hero-lead {
-    font-size: 17px;
-    line-height: 1.52;
-  }
-
-  .hero-actions {
-    margin-top: 28px;
-  }
-
-  .hero-actions .button {
-    width: 100%;
   }
 
   .text-link {
@@ -177,131 +135,16 @@
     gap: 10px;
   }
 
-  .hero-panel .application-card p,
-  .trust-strip p {
+  .hero-panel .application-card p {
     font-size: var(--text-xs);
   }
 
-  .hero-form-heading {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 9px;
-  }
-
-  .hero-form-heading p {
-    font-size: var(--text-xs);
-  }
-
-  .hero-form-grid {
-    grid-template-columns: 1fr;
-    gap: 13px;
-  }
-
-  .hero-form-grid label {
-    gap: 7px;
-    font-size: var(--text-sm);
-  }
-
-  .hero-form-grid input,
-  .hero-form-grid select {
-    min-height: 48px;
-    padding: 0 12px;
-    font-size: 16px;
-  }
-
-  .hero-form-note,
-  .hero-form-error {
-    font-size: var(--text-xs);
-  }
-
-  .trust-strip {
-    margin: 12px -18px -18px;
-    padding: 18px;
-  }
-
-  .section-shell,
-  .centers-copy,
-  .contribution-copy {
-    padding: 56px 18px;
-  }
-
-  .section-intro > h2,
-  .section-heading h2,
-  .centers-copy h2,
-  .events-section h2,
-  .contribution-copy h2,
-  .faq-section > h2 {
+  .section-intro > h2 {
     font-size: 38px;
     line-height: 1;
   }
 
-  .process-grid,
-  .capability-grid {
-    margin-top: 32px;
-  }
-
-  .process-grid article,
-  .capability-grid article {
-    padding: 25px 20px;
-  }
-
-  .process-grid p,
-  .capability-grid p,
-  .centers-copy p,
-  .contribution-copy p,
-  .faq-list p {
-    font-size: 15px;
-    line-height: 1.6;
-  }
-
-  .center-list article,
-  .public-events article {
-    padding-inline: 18px;
-  }
-
-  .center-list h3,
-  .public-events h3 {
-    font-size: 18px;
-  }
-
-  .contribution-options article {
-    min-height: 154px;
-    padding: 20px 16px;
-  }
-
-  .contribution-options strong {
-    font-size: 36px;
-  }
-
-  .faq-list summary {
-    min-height: 60px;
-    font-size: 15px;
-  }
-
-  .footer-top {
-    gap: 34px 20px;
-  }
-
-  .footer-top h2 {
-    font-size: var(--text-md);
-  }
-
-  .footer-top a,
-  .footer-top p,
-  .footer-bottom {
-    font-size: var(--text-xs);
-    line-height: 1.55;
-  }
-
   /* Footer navigation: every link is a full-height row for a thumb. */
-  .footer-top > div:not(:first-child) {
-    gap: 0;
-  }
-
-  .footer-top > div:not(:first-child) a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
 
   /* Login and enrollment */
   .flow-header {
@@ -315,22 +158,6 @@
     display: grid;
     place-items: center;
     font-size: var(--text-xs);
-  }
-
-  .login-shell {
-    gap: 26px;
-    padding: 34px 16px 70px;
-  }
-
-  .login-intro h1 {
-    margin: 12px 0 16px;
-    font-size: 42px;
-    line-height: 0.98;
-  }
-
-  .login-intro > p {
-    font-size: 15px;
-    line-height: 1.55;
   }
 
   .signed-in-card {
@@ -1399,53 +1226,12 @@
     min-height: 48px;
     font-size: var(--text-xs);
   }
-
-  .legal-hero {
-    padding: 56px 18px 44px;
-  }
-
-  .legal-hero h1 {
-    font-size: 42px;
-  }
-
-  .legal-layout {
-    padding: 30px 18px 72px;
-  }
-
-  .legal-layout > aside {
-    grid-template-columns: 1fr;
-    margin-bottom: 42px;
-  }
-
-  .legal-layout > aside a {
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    font-size: var(--text-sm);
-  }
-
-  .legal-layout h2 {
-    font-size: 28px;
-  }
-
-  .legal-layout p,
-  .legal-layout li {
-    font-size: 15px;
-  }
 }
 
 @media (max-width: 400px) {
-  .site-header {
-    padding-inline: 12px;
-  }
-
   .wordmark strong {
     max-width: 105px;
     font-size: var(--text-2xs);
-  }
-
-  .site-header .button {
-    padding-inline: 13px;
   }
 
   .qa-access-bar {
@@ -1460,12 +1246,7 @@
     font-size: 43px;
   }
 
-  .section-intro > h2,
-  .section-heading h2,
-  .centers-copy h2,
-  .events-section h2,
-  .contribution-copy h2,
-  .faq-section > h2 {
+  .section-intro > h2 {
     font-size: 35px;
   }
 

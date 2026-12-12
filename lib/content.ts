@@ -9,20 +9,20 @@ export const publicContent = {
     ],
     steps: [
       [
-        "Krijo llogarinë personale",
-        "Hap një llogari personale ose hyr me llogarinë që ke. Të dhënat e para kalojnë në aplikim.",
+        "Krijo llogarinë",
+        "Mjafton emri, një adresë testimi dhe një fjalëkalim. Krijimi i llogarisë nuk e dorëzon aplikimin.",
       ],
       [
         "Plotëso aplikimin",
-        "Zgjidh Qendrën dhe Pikën, plotëso të dhënat dhe kontrollo deklaratat para dorëzimit.",
+        "Zgjidh Qendrën dhe Pikën, plotëso të dhënat dhe kontrollo deklaratat. Asgjë nuk dorëzohet pa e rishikuar ti.",
       ],
       [
-        "Shqyrtim nga qendra",
-        "Ekipi i caktuar shqyrton kërkesën. Përgjigjen dhe kërkesat për sqarim i gjen në portal.",
+        "Shqyrtimi nga Qendra",
+        "Ekipi i Qendrës e shqyrton kërkesën. Përgjigjen dhe kërkesat për sqarim i gjen në portal.",
       ],
       [
-        "Hyr në portal",
-        "Ndiq ecurinë e aplikimit, njoftimet dhe takimet. Pjesëmarrja varet nga statusi dhe e drejta për secilin aktivitet.",
+        "Përdor portalin",
+        "Ndiq ecurinë, njoftimet dhe takimet. Pjesëmarrja varet nga statusi dhe nga e drejta për secilin aktivitet.",
       ],
     ],
     capabilities: [
@@ -36,48 +36,6 @@ export const publicContent = {
       ["Privatësi", "Shiko seancat, pëlqimet, kërkesat dhe historinë e ndryshimeve."],
       ["Kontribute", "Shiko regjistrimet provuese të kontributeve vullnetare. Ky version nuk kryen pagesa."],
     ],
-    centers: [
-      {
-        city: "Prishtinë",
-        name: "Qendra Prishtinë",
-        address: "Kontakti në verifikim",
-        distance: "Qendër lokale",
-      },
-      {
-        city: "Prizren",
-        name: "Qendra Prizren",
-        address: "Kontakti në verifikim",
-        distance: "Qendër lokale",
-      },
-      { city: "Gjilan", name: "Qendra Gjilan", address: "Kontakti në verifikim", distance: "Qendër lokale" },
-      { city: "Pejë", name: "Qendra Pejë", address: "Kontakti në verifikim", distance: "Qendër lokale" },
-    ],
-    events: [
-      {
-        day: "12",
-        month: "SHT",
-        type: "Publike",
-        title: "Forum i hapur me qytetarë",
-        place: "Prishtinë · Sallë e qasshme",
-        time: "18:00",
-      },
-      {
-        day: "18",
-        month: "SHT",
-        type: "Publike",
-        title: "Takim për ide lokale",
-        place: "Prizren · Format hibrid",
-        time: "17:30",
-      },
-      {
-        day: "24",
-        month: "SHT",
-        type: "Publike",
-        title: "Punëtori e vullnetarëve",
-        place: "Gjilan · Kati përdhes",
-        time: "10:00",
-      },
-    ],
     faqs: [
       [
         "A është ky anëtarësim zyrtar?",
@@ -89,7 +47,7 @@ export const publicContent = {
       ],
       [
         "A duhet të jap kontribut për të vazhduar?",
-        "Në testim mund të vazhdosh pa kontribut. €5, €12 dhe €20 janë zgjedhje vullnetare, jo klasa anëtarësimi. Statuti i publikuar parashikon veçmas kuotën e anëtarësimit. Këtu nuk vendoset shuma e saj dhe nuk kryhet pagesë reale.",
+        "Në testim mund të vazhdosh pa kontribut. 5 €, 12 € dhe 20 € janë zgjedhje vullnetare, jo klasa anëtarësimi. Statuti i publikuar parashikon veçmas kuotën e anëtarësimit. Këtu nuk vendoset shuma e saj dhe nuk kryhet pagesë reale.",
       ],
       [
         "Çfarë të dhënash mund të përdor në testim?",
