@@ -8,6 +8,33 @@ import { useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents, RsvpResult } from "./MemberEvents";
 import { PrivacyRequestComposer } from "./PrivacyRequestComposer";
 import { downloadText } from "@/lib/download-text";
+import { formatDate, formatDateTime } from "@/lib/format";
+import {
+  applicationState,
+  ApplicationHistory,
+  ChannelPreferences,
+  Contribution,
+  emptyPortalData,
+  errorText,
+  initialsOf,
+  isActiveStatus,
+  isPendingStatus,
+  MemberAccount,
+  MemberEvent,
+  noChannels,
+  PortalData,
+  PortalError,
+  PortalNotification,
+  postDemo,
+  PrivacyRequest,
+  PublishedContent,
+  readDemo,
+  Suggestion,
+  VolunteerInterest,
+  VotingData,
+} from "./portal-data";
+import { Gate } from "./ui";
+import { Voting } from "./Voting";
 
 const baseNav: ShellNavItem[] = [
   { id: "dashboard", label: "Përmbledhja", short: "Kreu" },
@@ -19,6 +46,7 @@ const baseNav: ShellNavItem[] = [
   { id: "contributions", label: "Kontributet", short: "Kontribute" },
   { id: "privacy", label: "Profili dhe privatësia", short: "Privatësia" },
 ];
+const moduleIds = baseNav.map((item) => item.id);
 const titles: Record<string, [string, string]> = {
   dashboard: ["Portali yt", "Aplikimi yt, njoftimet dhe takimet e ardhshme."],
   events: ["Ngjarjet", "Shiko kalendarin dhe regjistrimet e tua në takime."],
@@ -33,126 +61,14 @@ const titles: Record<string, [string, string]> = {
   privacy: ["Profili dhe privatësia", "Përditëso preferencat dhe ndiq kërkesat për të dhënat e tua."],
 };
 
-type Rsvp = { event_id: string; status: string };
-type Suggestion = {
-  id: string;
-  category: string;
-  title: string;
-  status: string;
-  private_submission: number;
-  updated_at: number;
-};
-type Contribution = {
-  id: string;
-  transaction_reference: string;
-  amount_cents: number;
-  payment_type: string;
-  status: string;
-  created_at: number;
-};
-type Notification = {
-  id: string;
-  notification_type: string;
-  title: string;
-  body: string;
-  target_unit_id?: string | null;
-  created_at: number;
-  read_at?: number | null;
-};
-type VolunteerInterest = { opportunity_id: string; status: string };
-type PrivacyRequest = {
-  details?: string;
-  id: string;
-  reference_number: string;
-  request_type: string;
-  status: string;
-  created_at: number;
-};
-type ChannelPreferences = { email: boolean; sms: boolean; phone: boolean; push: boolean };
-type MemberEvent = {
-  id: string;
-  title: string;
-  description: string;
-  location: string;
-  event_date: number;
-  visibility: string;
-  capacity: number;
-  target_unit_id?: string | null;
-};
-type PublishedContent = {
-  language?: string;
-  id: string;
-  title: string;
-  body: string;
-  surface: string;
-  version: number;
-  updated_at: number;
-};
-type MemberAccount = {
-  id: string;
-  reference_number: string;
-  status: string;
-  assigned_center_id?: string | null;
-  assigned_point_id?: string | null;
-  submitted_at?: number | null;
-  updated_at: number;
-  first_name: string;
-  last_name: string;
-  birth_date: string;
-  municipality: string;
-  country: string;
-  phone: string;
-  preferred_language: string;
-};
-type ApplicationHistory = {
-  id: string;
-  from_status?: string | null;
-  to_status: string;
-  public_reason?: string | null;
-  created_at: number;
-};
-type DemoData = {
-  contentLanguage?: { requested: string; resolved: string; fallback: boolean };
-  hasActiveMembership: boolean;
-  account: MemberAccount | null;
-  applicationHistory: ApplicationHistory[];
-  rsvps: Rsvp[];
-  suggestions: Suggestion[];
-  contributions: Contribution[];
-  annualContributionTotalCents: number;
-  notifications: Notification[];
-  volunteerInterests: VolunteerInterest[];
-  privacyRequests: PrivacyRequest[];
-  preferences: { channels: ChannelPreferences; mfaEnabled: boolean } | null;
-  events: MemberEvent[];
-  content: PublishedContent[];
-};
-const emptyData: DemoData = {
-  hasActiveMembership: false,
-  account: null,
-  applicationHistory: [],
-  rsvps: [],
-  suggestions: [],
-  contributions: [],
-  annualContributionTotalCents: 0,
-  notifications: [],
-  volunteerInterests: [],
-  privacyRequests: [],
-  preferences: null,
-  events: [],
-  content: [],
-};
+const languageName = (code: string) =>
+  ({ sr: "serbisht", en: "anglisht", sq: "shqip" })[code.toLowerCase()] ?? "gjuhën e zgjedhur";
 
-async function postDemo(body: Record<string, unknown>) {
-  const response = await fetch("/api/demo", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await response.json()) as { error?: string; [key: string]: unknown };
-  if (!response.ok) throw new Error(data.error || "Veprimi nuk u krye.");
-  return data;
-}
+type Notice = { id: number; message: string; type: "success" | "error" };
+/** Data older than this is read again when the person comes back to the tab. */
+const STALE_AFTER_MS = 60_000;
+const SUCCESS_NOTICE_MS = 7000;
+
 export function MemberPortal({
   session,
   logoutHref,
@@ -160,21 +76,20 @@ export function MemberPortal({
   session: { displayName: string; email: string };
   logoutHref: string;
 }) {
-  const [active, setActive] = useModuleNavigation(baseNav.map((item) => item.id));
-  const [data, setData] = useState<DemoData>(emptyData);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
-  const [loading, setLoading] = useState(true),
-    [loadError, setLoadError] = useState(""),
-    [openPolls, setOpenPolls] = useState(0);
+  const [active, setActive] = useModuleNavigation(moduleIds);
+  const [data, setData] = useState<PortalData>(emptyPortalData);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<PortalError | null>(null);
+  const [voting, setVoting] = useState<VotingData | null>(null);
+  const [votingError, setVotingError] = useState<PortalError | null>(null);
   const [busy, setBusy] = useState("");
   const [privacyType, setPrivacyType] = useState("");
   const [contribution, setContribution] = useState(12);
-  const [channels, setChannels] = useState<ChannelPreferences>({
-    email: false,
-    sms: false,
-    phone: false,
-    push: false,
-  });
+  const [channels, setChannels] = useState<ChannelPreferences>(noChannels);
+  const noticeTimer = useRef(0);
+  const noticeCount = useRef(0);
+  const loadedAt = useRef(0);
   const [configuredTitle, subtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
   const title = !profileReady
@@ -182,64 +97,91 @@ export function MemberPortal({
     : active === "dashboard"
       ? `Mirë se erdhe, ${(data.account?.first_name || session.displayName).split(" ")[0]}.`
       : configuredTitle;
-  const load = useCallback(async (options?: { preserveOnError?: boolean }) => {
-    if (!options?.preserveOnError) setLoadError("");
-    try {
-      const [memberResult, votingResult] = await Promise.allSettled([
-        fetch("/api/demo?scope=member").then(async (response) => ({
-          response,
-          body: (await response.json()) as DemoData & { error?: string },
-        })),
-        fetch("/api/demo?scope=voting").then(async (response) => ({
-          response,
-          body: (await response.json()) as {
-            polls?: Array<{ status: string; has_voted: number }>;
-            error?: string;
-          },
-        })),
-      ]);
-      if (memberResult.status === "rejected") throw memberResult.reason;
-      const { response: memberResponse, body: next } = memberResult.value;
-      if (!memberResponse.ok) throw new Error(next.error || "Të dhënat e portalit nuk u ngarkuan.");
-      setData({ ...emptyData, ...next });
-      setChannels(next.preferences?.channels ?? { email: false, sms: false, phone: false, push: false });
-      if (votingResult.status === "fulfilled" && votingResult.value.response.ok) {
-        setOpenPolls(
-          (votingResult.value.body.polls ?? []).filter((poll) => poll.status === "open" && !poll.has_voted)
-            .length,
-        );
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Të dhënat e portalit nuk u ngarkuan.";
-      if (!options?.preserveOnError) setLoadError(message);
-      throw error;
-    } finally {
-      setLoading(false);
+
+  /**
+   * Reads everything the portal shows. Member data decides whether the portal
+   * can be used at all; the voting list fails on its own, inside its module.
+   * A quiet read keeps what is on screen when it fails.
+   */
+  const load = useCallback(async (options?: { quiet?: boolean }) => {
+    const [memberResult, votingResult] = await Promise.allSettled([
+      readDemo<PortalData>("member"),
+      readDemo<VotingData>("voting"),
+    ]);
+    if (votingResult.status === "fulfilled") {
+      setVoting({
+        polls: votingResult.value.polls ?? [],
+        pollOptions: votingResult.value.pollOptions ?? [],
+        pollVotes: votingResult.value.pollVotes ?? [],
+      });
+      setVotingError(null);
+    } else if (!options?.quiet) {
+      setVotingError(
+        votingResult.reason instanceof PortalError
+          ? votingResult.reason
+          : new PortalError("Votimet nuk u ngarkuan. Provo përsëri."),
+      );
     }
+    if (memberResult.status === "rejected") {
+      const failure =
+        memberResult.reason instanceof PortalError
+          ? memberResult.reason
+          : new PortalError("Të dhënat e portalit nuk u ngarkuan. Provo përsëri.");
+      if (!options?.quiet) setLoadError(failure);
+      setLoading(false);
+      throw failure;
+    }
+    const next = memberResult.value;
+    setData({ ...emptyPortalData, ...next });
+    setChannels(next.preferences?.channels ?? noChannels);
+    setLoadError(null);
+    setLoading(false);
+    loadedAt.current = Date.now();
   }, []);
   useEffect(() => {
     const timer = window.setTimeout(() => void load().catch(() => undefined), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+  // Coming back to the tab after a while shows the current state, not the one
+  // from when the tab was left: a decision, a new notification, a closed poll.
+  useEffect(() => {
+    function refreshWhenStale() {
+      if (document.visibilityState !== "visible" || !loadedAt.current) return;
+      if (Date.now() - loadedAt.current < STALE_AFTER_MS) return;
+      loadedAt.current = Date.now();
+      void load({ quiet: true }).catch(() => undefined);
+    }
+    document.addEventListener("visibilitychange", refreshWhenStale);
+    return () => document.removeEventListener("visibilitychange", refreshWhenStale);
+  }, [load]);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+
+  /** A confirmation leaves by itself; a failure stays until it is closed or replaced. */
   function flash(message: string, type: "success" | "error" = "success") {
-    setToast({ message, type });
-    window.setTimeout(() => setToast(null), 4200);
+    window.clearTimeout(noticeTimer.current);
+    noticeCount.current += 1;
+    setNotice({ id: noticeCount.current, message, type });
+    if (type === "success") noticeTimer.current = window.setTimeout(() => setNotice(null), SUCCESS_NOTICE_MS);
+  }
+  function retryLoad() {
+    setLoading(true);
+    setLoadError(null);
+    void load().catch(() => undefined);
   }
   async function act(key: string, body: Record<string, unknown>, success: string) {
+    if (busy) return false;
     setBusy(key);
     try {
       await postDemo(body);
       try {
-        await load({ preserveOnError: true });
+        await load({ quiet: true });
         flash(success);
       } catch {
-        flash(
-          `${success} Pamja nuk u rifreskua automatikisht; të dhënat e ruajtura do të shfaqen pas rifreskimit.`,
-        );
+        flash(`${success} Pamja nuk u rifreskua vetë; rifresko faqen për të parë gjendjen e re.`);
       }
       return true;
     } catch (error) {
-      flash(error instanceof Error ? error.message : "Gabim", "error");
+      flash(errorText(error, "Veprimi nuk u krye. Provo përsëri."), "error");
       return false;
     } finally {
       setBusy("");
@@ -255,44 +197,43 @@ export function MemberPortal({
       }));
       const message =
         saved === "waitlist"
-          ? "Je në listën e pritjes. Nuk nevojitet regjistrim tjetër."
+          ? "Vendet janë plotësuar. Je në listën e pritjes dhe njoftohesh në portal nëse lirohet një vend."
           : saved === "cancelled"
-            ? "Regjistrimi u anulua."
-            : "Pjesëmarrja jote u konfirmua dhe u ruajt.";
-      try {
-        await load({ preserveOnError: true });
-      } catch {
-        return {
-          ok: true,
-          status: saved,
-          message: message + " Pamja e përgjithshme nuk u rifreskua; konfirmimi mbetet i vlefshëm.",
-        };
-      }
+            ? "Regjistrimi u anulua. Vendi yt u lirua."
+            : "Pjesëmarrja jote u konfirmua.";
+      void load({ quiet: true }).catch(() => undefined);
       return { ok: true, status: saved, message };
     } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : "Regjistrimi nuk u ruajt. Provo përsëri.",
-      };
+      return { ok: false, message: errorText(error, "Regjistrimi nuk u ruajt. Provo përsëri.") };
     }
   }
   async function createPrivacyRequest(details: string) {
     const result = await postDemo({ action: "create_privacy_request", requestType: privacyType, details });
     if (typeof result.reference !== "string")
-      throw new Error("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
-    try {
-      await load({ preserveOnError: true });
-    } catch {
-      flash("Kërkesa u ruajt. Rifresko portalin për të parë listën e përditësuar.");
-    }
+      throw new PortalError("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
+    void load({ quiet: true }).catch(() => undefined);
     return result.reference;
   }
+  async function voteStored(pollId: string, receipt: string | null) {
+    setVoting((current) =>
+      current
+        ? {
+            ...current,
+            polls: current.polls.map((item) =>
+              item.id === pollId ? { ...item, has_voted: 1, receipt: receipt ?? item.receipt } : item,
+            ),
+          }
+        : current,
+    );
+    await load({ quiet: true }).catch(() => undefined);
+  }
   const unread = data.notifications.filter((item) => !item.read_at).length;
+  const openPolls = (voting?.polls ?? []).filter((poll) => poll.status === "open" && !poll.has_voted).length;
   const nav = baseNav.map((item) =>
     item.id === "notifications"
       ? { ...item, count: unread || undefined }
       : item.id === "voting"
-        ? { ...item, count: openPolls }
+        ? { ...item, count: openPolls || undefined }
         : item,
   );
   const eventStatus = Object.fromEntries(data.rsvps.map((item) => [item.event_id, item.status]));
@@ -304,22 +245,35 @@ export function MemberPortal({
     : data.account
       ? `${data.account.first_name} ${data.account.last_name}`
       : session.displayName;
-  const profileInitials = !profileReady
-    ? "…"
-    : profileName
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0])
-        .join("")
-        .toUpperCase() || "AN";
+  const profileInitials = !profileReady ? "…" : initialsOf(profileName);
   const profileRole = !profileReady
     ? "Statusi po verifikohet"
-    : data.account?.status === "approved" || data.account?.status === "active"
+    : isActiveStatus(data.account?.status)
       ? "Anëtar testues · aktiv"
       : data.account
-        ? `Aplikant · ${data.account.status}`
+        ? `Aplikim · ${applicationState(data.account.status).label.toLocaleLowerCase("sq")}`
         : "Pa aplikim";
+
+  // Why the member-only modules are closed for this account, and the way out.
+  const accountStatus = data.account?.status;
+  const lockReason = !data.account
+    ? "Kjo llogari nuk ka ende një aplikim për anëtarësim. Plotëso aplikimin; pasi ta aprovojë një person i administratës, kjo hapësirë hapet vetë."
+    : isPendingStatus(accountStatus)
+      ? `Aplikimi yt ${data.account.reference_number} është në shqyrtim nga një person i administratës. Sapo të aprovohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
+      : accountStatus === "suspended"
+        ? "Anëtarësia jote është e pezulluar, prandaj kjo hapësirë është e mbyllur. Arsyen e gjen te përmbledhja."
+        : accountStatus === "declined"
+          ? "Aplikimi yt nuk u aprovua, prandaj kjo hapësirë mbetet e mbyllur. Arsyen e gjen te përmbledhja."
+          : "Anëtarësia jote nuk është aktive, prandaj kjo hapësirë është e mbyllur.";
+  const lockAction = !data.account ? (
+    <Link className="button" href="/apliko">
+      Fillo aplikimin
+    </Link>
+  ) : (
+    <button className="button" type="button" onClick={() => setActive("dashboard")}>
+      Shiko statusin e aplikimit
+    </button>
+  );
 
   return (
     <ProductShell
@@ -333,44 +287,63 @@ export function MemberPortal({
       notificationCount={unread}
       profile={{ initials: profileInitials, name: profileName, role: profileRole }}
     >
-      {toast && (
-        <div className={`toast ${toast.type}`} role={toast.type === "error" ? "alert" : "status"}>
-          <span>{toast.type === "error" ? "!" : "✓"}</span>
-          {toast.message}
-        </div>
-      )}
+      {/* Both regions exist from the start, so what appears in them is announced. */}
+      <div className="pt-notices" role="status" aria-live="polite">
+        {notice?.type === "success" && (
+          <div className="pt-toast" key={notice.id}>
+            <span aria-hidden="true">✓</span>
+            <p>{notice.message}</p>
+            <button type="button" aria-label="Mbyll njoftimin" onClick={() => setNotice(null)}>
+              ×
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="pt-notices" role="alert">
+        {notice?.type === "error" && (
+          <div className="pt-toast pt-toast-error" key={notice.id}>
+            <span aria-hidden="true">!</span>
+            <p>{notice.message}</p>
+            <button type="button" aria-label="Mbyll njoftimin" onClick={() => setNotice(null)}>
+              ×
+            </button>
+          </div>
+        )}
+      </div>
       {loading ? (
-        <div className="admin-load-panel" role="status">
-          <span className="admin-loader" />
+        <div className="pt-state pt-state-loading" role="status">
+          <span className="pt-spinner" aria-hidden="true" />
           <div>
             <strong>Duke ngarkuar portalin tënd…</strong>
-            <p>Po përgatisim statusin, njoftimet dhe preferencat e tua.</p>
+            <p>Po lexojmë statusin, njoftimet dhe preferencat e tua.</p>
           </div>
         </div>
       ) : loadError ? (
-        <div className="admin-load-panel error" role="alert">
-          <span>!</span>
+        <div className="pt-state pt-state-failed" role="alert">
+          <span className="pt-state-mark" aria-hidden="true">
+            !
+          </span>
           <div>
             <strong>Portali nuk u ngarkua.</strong>
-            <p>{loadError}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setLoading(true);
-                void load().catch(() => undefined);
-              }}
-            >
-              Provo përsëri →
-            </button>
+            <p>{loadError.message}</p>
+            {loadError.signedOut ? (
+              <a className="pt-btn" href="/login?return_to=/portal">
+                Kyçu përsëri
+              </a>
+            ) : (
+              <button className="pt-btn" type="button" onClick={retryLoad}>
+                Provo përsëri
+              </button>
+            )}
           </div>
         </div>
       ) : (
-        <>
+        <div className="pt-portal">
           {data.contentLanguage?.fallback && (
-            <p className="inline-outcome" role="status">
-              Përmbajtja nuk është ende e disponueshme në {data.contentLanguage.requested.toUpperCase()}. Po
-              shfaqet versioni shqip (SQ); përkthimi nuk është automatik.
-            </p>
+            <div className="pt-note pt-portal-language" role="status">
+              Përmbajtja nuk është ende e disponueshme në {languageName(data.contentLanguage.requested)}. Po
+              shfaqet versioni në shqip; nuk përkthehet automatikisht.
+            </div>
           )}
           {active === "dashboard" && (
             <>
@@ -418,14 +391,24 @@ export function MemberPortal({
                 }
               />
             ) : (
-              <MembershipGate title="Idetë hapen pas aktivizimit." onStatus={() => setActive("dashboard")} />
+              <Gate
+                title="Idetë dhe propozimet"
+                purpose="Këtu anëtarët i dërgojnë ekipit propozime dhe ndjekin përgjigjen për secilin."
+                reason={lockReason}
+                action={lockAction}
+              />
             ))}
-          {active === "voting" && (
-            <Voting
-              onDone={flash}
-              onVoteCommitted={() => setOpenPolls((current) => Math.max(0, current - 1))}
-            />
-          )}
+          {active === "voting" &&
+            (data.hasActiveMembership ? (
+              <Voting data={voting} error={votingError} onReload={() => load()} onVoted={voteStored} />
+            ) : (
+              <Gate
+                title="Votimet dhe konsultimet"
+                purpose="Këtu anëtarët votojnë në konsultimet e Qendrës së tyre dhe shohin rezultatet kur publikohen."
+                reason={lockReason}
+                action={lockAction}
+              />
+            ))}
           {active === "volunteer" &&
             (data.hasActiveMembership ? (
               <Volunteer
@@ -440,9 +423,11 @@ export function MemberPortal({
                 }
               />
             ) : (
-              <MembershipGate
-                title="Angazhimi vullnetar fillon me anëtarësi aktive."
-                onStatus={() => setActive("dashboard")}
+              <Gate
+                title="Mundësitë vullnetare"
+                purpose="Këtu anëtarët shprehin interes për aktivitetet vullnetare të Qendrës së tyre."
+                reason={lockReason}
+                action={lockAction}
               />
             ))}
           {active === "contributions" && (
@@ -485,24 +470,12 @@ export function MemberPortal({
                 onRequest={setPrivacyType}
               />
             ))}
-        </>
+        </div>
       )}
     </ProductShell>
   );
 }
 
-const memberStatusLabels: Record<string, string> = {
-  submitted: "Dorëzuar",
-  under_local_review: "Në shqyrtim lokal",
-  local_review: "Në shqyrtim lokal",
-  additional_information_requested: "Kërkohen informata",
-  approved: "Aprovuar",
-  active: "Aktiv",
-  declined: "Refuzuar",
-  withdrawn: "Tërhequr",
-  suspended: "Pezulluar",
-  archived: "Arkivuar",
-};
 function MemberAffiliation({ account }: { account: MemberAccount | null }) {
   if (!account?.assigned_center_id) return null;
   return (
@@ -558,7 +531,7 @@ function Dashboard({
       label: "MERR PJESË",
       title: nextEvent?.title || "Nuk ka takim të ardhshëm",
       meta: nextEvent
-        ? `${new Date(nextEvent.event_date).toLocaleString("sq-AL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${nextEvent.location}`
+        ? `${formatDateTime(nextEvent.event_date, "short")} · ${nextEvent.location}`
         : "Kontrollo ngjarjet e publikuara nga Qendra jote.",
     },
     {
@@ -584,7 +557,7 @@ function Dashboard({
         </section>
       </div>
     );
-  const approved = account.status === "approved" || account.status === "active";
+  const approved = isActiveStatus(account.status);
   return (
     <div className="dashboard-stack">
       <section className="member-status-strip">
@@ -592,7 +565,7 @@ function Dashboard({
           <span />
           <div>
             <small>STATUSI I APLIKIMIT</small>
-            <strong>{memberStatusLabels[account.status] || account.status}</strong>
+            <strong>{applicationState(account.status).label}</strong>
           </div>
         </div>
         <div>
@@ -628,7 +601,7 @@ function Dashboard({
         <section className="application-tracker">
           <span>GJURMIMI I APLIKIMIT</span>
           <h2>{history[0]?.public_reason || "Aplikimi është në pritje të shqyrtimit njerëzor."}</h2>
-          <p>Përditësuar më {new Date(account.updated_at).toLocaleString("sq-AL")}.</p>
+          <p>Përditësuar më {formatDateTime(account.updated_at)}.</p>
         </section>
       ) : null}
       <section className="civic-week">
@@ -760,7 +733,7 @@ function Notifications({
   busy,
   onRead,
 }: {
-  items: Notification[];
+  items: PortalNotification[];
   busy: string;
   onRead: (id?: string) => void;
 }) {
@@ -792,7 +765,7 @@ function Notifications({
             <div className="notification-type">{item.notification_type.slice(0, 1)}</div>
             <div>
               <span>
-                {item.notification_type} · {new Date(item.created_at).toLocaleDateString("sq-AL")}
+                {item.notification_type} · {formatDate(item.created_at)}
               </span>
               <h2>{item.title}</h2>
               <p>{item.body}</p>
@@ -908,7 +881,7 @@ function Ideas({
                   </small>
                 </div>
                 <span className="status-chip amber">{item.status}</span>
-                <span>{new Date(item.updated_at).toLocaleDateString("sq-AL")}</span>
+                <span>{formatDate(item.updated_at, "short")}</span>
                 <b>→</b>
               </summary>
               <p>Identifikuesi QA: {item.id}. Çdo ndryshim statusi ruhet në auditim.</p>
@@ -1017,278 +990,6 @@ function Volunteer({
         <strong>Pa pikë besnikërie. Pa profilizim ideologjik.</strong>
         <p>Regjistrohet vetëm interesi operativ.</p>
       </section>
-    </>
-  );
-}
-
-type PollRecord = {
-  id: string;
-  title: string;
-  description: string;
-  ballot_type: string;
-  result_visibility: string;
-  status: string;
-  closes_at: number;
-  has_voted: number;
-  results_available: number;
-  receipt?: string;
-};
-type PollOptionRecord = { id: string; poll_id: string; label: string; position: number };
-type PollVoteRecord = { poll_id: string; option_id: string; vote_count: number };
-function Voting({
-  onDone,
-  onVoteCommitted,
-}: {
-  onDone: (message: string, type?: "success" | "error") => void;
-  onVoteCommitted: () => void;
-}) {
-  const [polls, setPolls] = useState<PollRecord[]>([]),
-    [options, setOptions] = useState<PollOptionRecord[]>([]),
-    [votes, setVotes] = useState<PollVoteRecord[]>([]),
-    [activePollId, setActivePollId] = useState(""),
-    [selected, setSelected] = useState(""),
-    [confirming, setConfirming] = useState(false),
-    [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState("");
-  const activePollIdRef = useRef("");
-  const load = useCallback(async (options?: { preserveOnError?: boolean }) => {
-    if (!options?.preserveOnError) setError("");
-    try {
-      const response = await fetch("/api/demo?scope=voting");
-      const data = (await response.json()) as {
-        polls?: PollRecord[];
-        pollOptions?: PollOptionRecord[];
-        pollVotes?: PollVoteRecord[];
-        error?: string;
-      };
-      if (!response.ok) throw new Error(data.error || "Votimet nuk u ngarkuan.");
-      const nextPolls = data.polls ?? [];
-      setPolls(nextPolls);
-      setOptions(data.pollOptions ?? []);
-      setVotes(data.pollVotes ?? []);
-      const currentPollId = activePollIdRef.current;
-      const nextPollId =
-        currentPollId && nextPolls.some((item) => item.id === currentPollId)
-          ? currentPollId
-          : ((
-              nextPolls.find((item) => item.status === "open" && !item.has_voted) ??
-              nextPolls.find((item) => item.status === "open") ??
-              nextPolls[0]
-            )?.id ?? "");
-      if (nextPollId !== currentPollId) {
-        activePollIdRef.current = nextPollId;
-        setActivePollId(nextPollId);
-        setSelected("");
-        setConfirming(false);
-      }
-    } catch (caught) {
-      if (!options?.preserveOnError)
-        setError(caught instanceof Error ? caught.message : "Votimet nuk u ngarkuan.");
-      throw caught;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    const timer = window.setTimeout(() => void load().catch(() => undefined), 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
-  const poll = polls.find((item) => item.id === activePollId),
-    pollOptions = options.filter((item) => item.poll_id === poll?.id);
-  function choosePoll(pollId: string) {
-    activePollIdRef.current = pollId;
-    setActivePollId(pollId);
-    setSelected("");
-    setConfirming(false);
-  }
-  async function cast() {
-    if (!poll || !selected) return;
-    setBusy(true);
-    try {
-      const response = await postDemo({ action: "vote", pollId: poll.id, optionId: selected });
-      const receipt = typeof response.receipt === "string" ? response.receipt : poll.receipt;
-      setPolls((current) =>
-        current.map((item) => (item.id === poll.id ? { ...item, has_voted: 1, receipt } : item)),
-      );
-      onVoteCommitted();
-      setSelected("");
-      setConfirming(false);
-      try {
-        await load({ preserveOnError: true });
-        onDone("Vota u regjistrua. Fatura e pjesëmarrjes nuk lidhet me alternativën sekrete.");
-      } catch {
-        onDone("Vota u regjistrua. Pamja nuk u rifreskua automatikisht, por dorëzimi është ruajtur.");
-      }
-    } catch (caught) {
-      onDone(caught instanceof Error ? caught.message : "Votimi dështoi.", "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-  if (loading)
-    return (
-      <div className="empty-state" role="status">
-        <strong>Duke ngarkuar votimet e tua…</strong>
-      </div>
-    );
-  if (error)
-    return (
-      <div className="empty-state" role="alert">
-        <strong>{error}</strong>
-        <button
-          type="button"
-          onClick={() => {
-            setLoading(true);
-            void load().catch(() => undefined);
-          }}
-        >
-          Provo përsëri
-        </button>
-      </div>
-    );
-  if (!poll)
-    return (
-      <div className="empty-state">
-        <strong>Nuk ka konsultime ku je i përshtatshëm.</strong>
-        <p>Vetëm votimet e audiencës sate shfaqen këtu.</p>
-      </div>
-    );
-  const voted = Boolean(poll.has_voted),
-    open = poll.status === "open";
-  const resultsPanel = poll.results_available ? (
-    <div className="ballot-results">
-      <strong>Rezultatet</strong>
-      {pollOptions.map((option) => (
-        <div key={option.id}>
-          <span>{option.label}</span>
-          <b>
-            {Number(
-              votes.find((vote) => vote.poll_id === poll.id && vote.option_id === option.id)?.vote_count ?? 0,
-            ).toLocaleString("sq-AL")}
-          </b>
-        </div>
-      ))}
-      <small>
-        {votes.some((vote) => vote.poll_id === poll.id)
-          ? "Numërim përfundimtar sipas rregullit të publikimit."
-          : "Votimi u mbyll pa vota të regjistruara."}
-      </small>
-    </div>
-  ) : null;
-  return (
-    <>
-      <div
-        className="filter-bar poll-selector-bar"
-        role="group"
-        aria-label="Zgjidh votimin që dëshiron të hapësh"
-      >
-        {polls.map((item) => (
-          <button
-            type="button"
-            aria-pressed={item.id === poll.id}
-            className={item.id === poll.id ? "active" : ""}
-            disabled={busy}
-            onClick={() => choosePoll(item.id)}
-            key={item.id}
-          >
-            {item.title} · {item.has_voted ? "Votuar" : item.status === "open" ? "I hapur" : "I mbyllur"}
-          </button>
-        ))}
-      </div>
-      <div className="voting-layout">
-        <section className="ballot-card" aria-live="polite">
-          <div className="ballot-header">
-            <span>{open ? "VOTIM I HAPUR · QA" : "VOTIM I MBYLLUR · QA"}</span>
-            <div>
-              <b>{poll.ballot_type === "secret" ? "VOTË SEKRETE" : "VOTË E IDENTIFIKUAR"}</b>
-              <small>
-                {open ? "Mbyllet" : "U mbyll"} më {new Date(poll.closes_at).toLocaleDateString("sq-AL")}
-              </small>
-            </div>
-          </div>
-          <h2>{poll.title}</h2>
-          <p>{poll.description}</p>
-          {voted ? (
-            <div className="ballot-success">
-              <span>✓</span>
-              <h3>Vota jote është regjistruar.</h3>
-              <p>Fatura provon vetëm pjesëmarrjen; nuk zbulon alternativën.</p>
-              <strong>{poll.receipt || "Faturë e ruajtur"}</strong>
-            </div>
-          ) : !open ? (
-            <div className="empty-state">
-              <strong>Ky votim është mbyllur.</strong>
-              <p>
-                {poll.results_available
-                  ? "Rezultatet janë publikuar më poshtë."
-                  : "Rezultatet mbeten të fshehura sipas rregullit të votimit."}
-              </p>
-            </div>
-          ) : (
-            <>
-              <fieldset>
-                <legend>Zgjidh vetëm një alternativë</legend>
-                {pollOptions.map((option) => (
-                  <label className={selected === option.id ? "selected" : ""} key={option.id}>
-                    <input
-                      type="radio"
-                      name={`poll-option-${poll.id}`}
-                      checked={selected === option.id}
-                      onChange={() => {
-                        setSelected(option.id);
-                        setConfirming(false);
-                      }}
-                    />
-                    <span>
-                      <strong>{option.label}</strong>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              {confirming ? (
-                <div className="ballot-confirm">
-                  <strong>Konfirmo votën</strong>
-                  <p>Pas dorëzimit nuk mund ta ndryshosh.</p>
-                  <div>
-                    <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
-                      Kthehu
-                    </button>
-                    <button className="button button-small" type="button" disabled={busy} onClick={cast}>
-                      {busy ? "Duke regjistruar…" : "Konfirmo votën"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  className="button ballot-submit"
-                  type="button"
-                  disabled={!selected}
-                  onClick={() => setConfirming(true)}
-                >
-                  Vazhdo te konfirmimi →
-                </button>
-              )}
-            </>
-          )}
-          {resultsPanel}
-        </section>
-        <aside className="ballot-trust">
-          <span>SI MBROHET VOTA</span>
-          <h3>Një anëtar. Një votë. Pa profil publik.</h3>
-          <ol>
-            <li>
-              <p>Përshtatshmëria kontrollohet para ballotës.</p>
-            </li>
-            <li>
-              <p>Pjesëmarrja ndahet nga zgjedhja.</p>
-            </li>
-            <li>
-              <p>Rezultatet fshihen deri në rregullin e publikimit.</p>
-            </li>
-          </ol>
-        </aside>
-      </div>
     </>
   );
 }
@@ -1413,7 +1114,7 @@ function Contributions({
             <article key={item.id}>
               <div>
                 <strong>{item.transaction_reference}</strong>
-                <small>{new Date(item.created_at).toLocaleDateString("sq-AL")}</small>
+                <small>{formatDate(item.created_at)}</small>
               </div>
               <span>Kontribut vullnetar</span>
               <b>€{(item.amount_cents / 100).toFixed(2)}</b>
@@ -1549,7 +1250,7 @@ function Privacy({
               <div>
                 <strong>{request.reference_number}</strong>
                 {request.details && <p className="privacy-request-description">{request.details}</p>}
-                <small>{new Date(request.created_at).toLocaleDateString("sq-AL")}</small>
+                <small>{formatDate(request.created_at)}</small>
               </div>
               <b>{request.status}</b>
             </div>
@@ -1561,27 +1262,5 @@ function Privacy({
         <p>Ruajtja mund të kërkohet nga detyrime ligjore ose legal hold.</p>
       </section>
     </div>
-  );
-}
-
-function MembershipGate({ title, onStatus }: { title: string; onStatus: () => void }) {
-  return (
-    <section className="membership-gate">
-      <span className="section-kicker">HAPI I RADHËS · AKTIVIZIMI</span>
-      <h2>{title}</h2>
-      <p>
-        Kjo hapësirë është për anëtarët aktivë. Aplikimi yt duhet të shqyrtohet dhe të aprovohet përpara se të
-        dërgosh ide ose interes vullnetar.
-      </p>
-      <ol>
-        <li>Dorëzo aplikimin</li>
-        <li>Ndiq shqyrtimin njerëzor</li>
-        <li>Angazhohu nga portali</li>
-      </ol>
-      <button type="button" className="button" onClick={onStatus}>
-        Shiko statusin dhe hapin tënd →
-      </button>
-      <small>Nuk nevojitet kontribut financiar për të marrë pjesë.</small>
-    </section>
   );
 }

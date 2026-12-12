@@ -52,6 +52,9 @@ test("CMS fallback is explicit and never invents translated content", () => {
 });
 test("initial member shell never flashes a fallback identity or membership status", () => {
   const { MemberPortal } = load("app/portal/PortalClient.tsx", {
+    // The portal's own data module is the real one: the shell must stay
+    // neutral with the actual empty state, not with a stand-in.
+    "./portal-data": load("app/portal/portal-data.ts"),
     "../components/useModuleNavigation": { useModuleNavigation: () => ["dashboard", () => {}] },
     "../components/ProductShell": {
       ProductShell: (props) => React.createElement("div", null, props.title, JSON.stringify(props.profile)),
