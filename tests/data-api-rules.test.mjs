@@ -196,3 +196,15 @@ test("a log entry depends on the record as it was read, never on the clock", () 
     assert.ok(written < changed, `${action}: the entry is written before the record changes`);
   }
 });
+
+test("a name search tries the letters outside ASCII in both cases", () => {
+  assert.deepEqual(rules.caseVariants("ber"), ["ber"]);
+  assert.deepEqual(rules.caseVariants("ëndr"), ["ëndr", "Ëndr"]);
+  assert.deepEqual(rules.caseVariants("ÇELA"), ["çELA", "ÇELA"]);
+  assert.deepEqual(rules.caseVariants("ëç").sort(), ["ëç", "ëÇ", "Ëç", "ËÇ"].sort());
+  // Only the first four such letters vary, so a long term stays a short query.
+  assert.equal(rules.caseVariants("ëëëëëë").length, 16);
+  assert.equal(rules.caseVariants("").length, 1);
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(route, /caseVariants\(memberSearch\)/);
+});

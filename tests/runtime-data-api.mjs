@@ -934,6 +934,25 @@ export async function runDataApiChecks(base) {
     );
   }
   assert.equal((await lookup("ZZZZ-ZZZZ")).length, 0);
+  // Names that begin with Ë or Ç are found whichever case is typed.
+  const accented = identity("accented");
+  const accentedApplication = await expect(
+    post(accented, application({ firstName: "Ëndrra", lastName: `Çela${run.replace(/\d/g, "")}` })),
+    201,
+    "application with accented names",
+  );
+  await expect(approve(accentedApplication.id), 200, "accented member approved");
+  for (const memberQuery of ["ëndr", "ËNDR", "Ëndrra", "çela", "ÇELA"]) {
+    const found = await expect(
+      get(admin, { scope: "admin", adminRole: "coordinator", memberQuery }),
+      200,
+      `member search ${memberQuery}`,
+    );
+    assert.ok(
+      found.members.some((row) => row.application_id === accentedApplication.id),
+      `member search ${memberQuery} finds the accented name`,
+    );
+  }
   for (const query of ["%", "_", "*", "?", "[A-Z]*", "' OR 1=1 --", '"', "\\", "😀"]) {
     await lookup(query);
     await expect(

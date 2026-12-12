@@ -8,6 +8,7 @@ import {
   ADDRESS_MAX_LENGTH,
   ANNUAL_CONTRIBUTION_CEILING_EUR,
   CONTACT_CHANNELS,
+  caseVariants,
   PREFERRED_LANGUAGES,
   channelPhoneError,
   contributionCents,
@@ -586,14 +587,18 @@ async function readData(request: Request) {
       memberBindings.push(memberStatus);
     }
     if (memberSearch) {
+      // LIKE ignores case only for ASCII letters, so the beginnings of a name
+      // are also tried with Ë and Ç (and any other letter outside ASCII) in
+      // the other case: "ëndr" finds "Ëndrra".
+      const prefixes = caseVariants(memberSearch).map((variant) => `${variant}%`);
+      const nameClauses = prefixes.flatMap(() => ["m.first_name LIKE ?", "m.last_name LIKE ?"]);
       memberWhere.push(
-        "(m.membership_number GLOB ? OR m.membership_number GLOB ? OR m.first_name LIKE ? COLLATE NOCASE OR m.last_name LIKE ? COLLATE NOCASE)",
+        `(m.membership_number GLOB ? OR m.membership_number GLOB ? OR ${nameClauses.join(" OR ")})`,
       );
       memberBindings.push(
         `${memberSearch.toUpperCase()}*`,
         `VV-QA-${memberSearch.toUpperCase()}*`,
-        `${memberSearch}%`,
-        `${memberSearch}%`,
+        ...prefixes.flatMap((prefix) => [prefix, prefix]),
       );
     }
     if (memberCursor) {

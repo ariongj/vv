@@ -146,3 +146,23 @@ export function secretBallotElectorateError(ballotType: string, eligibleVoters: 
 export function isRecordId(value: unknown, maximum = 120): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= maximum && /^[\w.:-]+$/.test(value);
 }
+
+/**
+ * The spellings of a search term that differ only in the case of letters
+ * outside ASCII, which SQLite's LIKE compares exactly. Only the first four
+ * such letters vary, so a term yields at most sixteen spellings.
+ */
+export function caseVariants(term: string): string[] {
+  let variants = [""];
+  let varied = 0;
+  for (const character of term) {
+    const lower = character.toLocaleLowerCase("sq");
+    const upper = character.toLocaleUpperCase("sq");
+    const outsideAscii = character.codePointAt(0)! > 127;
+    if (outsideAscii && lower !== upper && lower.length === 1 && upper.length === 1 && varied < 4) {
+      varied += 1;
+      variants = variants.flatMap((start) => [start + lower, start + upper]);
+    } else variants = variants.map((start) => start + character);
+  }
+  return variants;
+}
