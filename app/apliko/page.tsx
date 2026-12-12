@@ -32,6 +32,8 @@ export default async function ApplyPage() {
           <ApplicationStatus
             kind={kindForApplicationStatus(road.application.status)}
             reference={road.application.reference}
+            reason={road.application.reason}
+            decidedAt={road.application.decidedAt}
           />
         ) : road.linkedMember ? (
           <ApplicationStatus kind="linked" reference={road.linkedMember} referenceLabel="Numri i anëtarit" />

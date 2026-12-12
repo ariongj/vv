@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { formatDate } from "@/lib/format";
 import { CopyReference } from "./CopyReference";
 
 /** Where an account stands on its road into membership, as one screen. */
@@ -70,7 +71,7 @@ const VIEWS: Record<
   needs_information: {
     kicker: "Llogaria jote",
     title: "Aplikimi yt pret informata shtesë.",
-    body: "Qendra ka kërkuar informata shtesë para vendimit. Hape portalin për të parë çfarë kërkohet.",
+    body: "Qendra ka kërkuar informata shtesë para vendimit. Përgjigju nga portali.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "warning",
   },
@@ -91,7 +92,7 @@ const VIEWS: Record<
   declined: {
     kicker: "Llogaria jote",
     title: "Aplikimi yt nuk u miratua.",
-    body: "Arsyen e vendimit e gjen në portal. Nga kjo llogari nuk mund të dërgohet aplikim i dytë; për rishqyrtim, dërgo një kërkesë te Privatësia në portal.",
+    body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për rishqyrtim nga një person tjetër, dërgo një kërkesë te Privatësia në portal.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "warning",
   },
@@ -127,6 +128,8 @@ export function ApplicationStatus({
   reference,
   referenceLabel = "Referenca e aplikimit",
   status,
+  reason = null,
+  decidedAt = null,
   headingRef,
 }: {
   kind: ApplicationStatusKind;
@@ -134,6 +137,9 @@ export function ApplicationStatus({
   referenceLabel?: string;
   /** Stored status of an existing application, named in Albanian next to the title. */
   status?: string;
+  /** What the reviewer wrote with the decision; shown where the person has to act on it. */
+  reason?: string | null;
+  decidedAt?: number | null;
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const view = VIEWS[kind];
@@ -152,6 +158,20 @@ export function ApplicationStatus({
           {view.body}
           {kind === "duplicate" ? ` Statusi i tij: ${applicationStatusName(status)}.` : null}
         </p>
+        {reason && (kind === "declined" || kind === "needs_information" || kind === "suspended") ? (
+          <div className="apply-status-reason">
+            <p className="apply-status-reason-label">
+              {kind === "needs_information" ? "Çfarë kërkon Qendra" : "Arsyeja e vendimit"}
+              {decidedAt ? (
+                <>
+                  {" · "}
+                  <time dateTime={new Date(decidedAt).toISOString()}>{formatDate(decidedAt)}</time>
+                </>
+              ) : null}
+            </p>
+            <p>{reason}</p>
+          </div>
+        ) : null}
         {reference ? (
           <CopyReference
             reference={reference}

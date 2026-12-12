@@ -6,7 +6,13 @@ import { ensureDemoTables } from "@/lib/demo-db";
  * before a form is filled in.
  */
 export type AccountRoad = {
-  application: { reference: string; status: string } | null;
+  application: {
+    reference: string;
+    status: string;
+    /** The reason written with the decision that set the current status, when there is one. */
+    reason: string | null;
+    decidedAt: number | null;
+  } | null;
   /** Member number of the membership this account is linked to. */
   linkedMember: string | null;
   /** Reference of an activation request that still waits for its decision. */
@@ -18,11 +24,21 @@ export async function accountRoad(userId: string): Promise<AccountRoad> {
   const [application, linked, pending] = await Promise.all([
     db
       .prepare(
-        `SELECT a.reference_number, a.status FROM demo_application_profiles p
-      JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
+        `SELECT a.reference_number, a.status, h.public_reason, h.created_at AS decided_at
+      FROM demo_application_profiles p
+      JOIN demo_membership_applications a ON a.id = p.application_id
+      LEFT JOIN demo_application_status_history h ON h.id = (
+        SELECT id FROM demo_application_status_history
+        WHERE application_id = a.id AND to_status = a.status ORDER BY created_at DESC LIMIT 1)
+      WHERE p.auth_user_id = ? LIMIT 1`,
       )
       .bind(userId)
-      .first<{ reference_number: string; status: string }>(),
+      .first<{
+        reference_number: string;
+        status: string;
+        public_reason: string | null;
+        decided_at: number | null;
+      }>(),
     db
       .prepare(
         `SELECT m.membership_number FROM demo_member_account_links l
@@ -38,7 +54,14 @@ export async function accountRoad(userId: string): Promise<AccountRoad> {
       .first<{ reference_number: string }>(),
   ]);
   return {
-    application: application ? { reference: application.reference_number, status: application.status } : null,
+    application: application
+      ? {
+          reference: application.reference_number,
+          status: application.status,
+          reason: application.public_reason?.trim() || null,
+          decidedAt: application.decided_at ?? null,
+        }
+      : null,
     linkedMember: linked?.membership_number ?? null,
     pendingActivation: pending?.reference_number ?? null,
   };

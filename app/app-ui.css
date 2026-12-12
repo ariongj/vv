@@ -4531,6 +4531,28 @@
   font-size: var(--text-base);
   line-height: 1.6;
 }
+/* What the reviewer wrote with the decision, quoted as it was written. */
+.apply-status-reason {
+  width: 100%;
+  max-width: 56ch;
+  padding: 14px 16px;
+  border-left: 3px solid var(--warning-line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+}
+.apply-status-reason p {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.apply-status-reason .apply-status-reason-label {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
 .apply-status-card > .apply-status-kicker {
   color: var(--accent-ink);
   font-size: var(--text-xs);
