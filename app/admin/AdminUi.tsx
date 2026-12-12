@@ -136,12 +136,14 @@ type FilterChipsProps = {
   options: FilterOption[];
   value: string;
   onChange: (id: string) => void;
+  /** Inside the toolbar of a table the chips have no frame of their own. */
+  inToolbar?: boolean;
 };
 
 /* One choice out of a few: which part of the list is shown. The totals are real record counts. */
-export function FilterChips({ label, options, value, onChange }: FilterChipsProps) {
+export function FilterChips({ label, options, value, onChange, inToolbar }: FilterChipsProps) {
   return (
-    <div className="filter-chips" role="group" aria-label={label}>
+    <div className={inToolbar ? "filter-chips" : "filter-chips standalone"} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           type="button"
@@ -184,7 +186,7 @@ export function TableToolbar({ filterLabel, filters, filter, onFilter, search, b
   }
   return (
     <div className="table-toolbar">
-      <FilterChips label={filterLabel} options={filters} value={filter} onChange={onFilter} />
+      <FilterChips label={filterLabel} options={filters} value={filter} onChange={onFilter} inToolbar />
       {search && (
         <form className="table-search" role="search" onSubmit={submit}>
           <label className="sr-only" htmlFor={inputId}>

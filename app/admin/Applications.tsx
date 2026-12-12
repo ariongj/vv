@@ -136,14 +136,15 @@ const TRANSITIONS: Record<string, Array<{ status: string; label?: string }>> = {
   ],
 };
 
+/* A state appears as a filter only while some application is in it, so every chip leads somewhere. */
 const FILTERS: Array<{ id: string; label: string; always?: boolean }> = [
   { id: "all", label: "Të gjitha", always: true },
   { id: "submitted", label: "Të reja", always: true },
-  { id: "under_local_review", label: "Në shqyrtim", always: true },
-  { id: "additional_information_requested", label: "Presin informata", always: true },
-  { id: "approved", label: "Aprovuar", always: true },
-  { id: "declined", label: "Refuzuar", always: true },
   { id: "local_review", label: "Shqyrtim lokal" },
+  { id: "under_local_review", label: "Në shqyrtim" },
+  { id: "additional_information_requested", label: "Presin informata" },
+  { id: "approved", label: "Aprovuar" },
+  { id: "declined", label: "Refuzuar" },
   { id: "suspended", label: "Pezulluar" },
   { id: "withdrawn", label: "Tërhequr" },
   { id: "archived", label: "Arkivuar" },
