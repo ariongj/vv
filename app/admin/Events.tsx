@@ -312,9 +312,17 @@ export function AdminEvents({
           }}
         >
           <p>
-            Ngjarja shfaqet menjëherë te {visibilityLabel(publishing.visibility).toLowerCase()} e{" "}
-            {unitName(publishing.target_unit_id || "national", "njësisë")}. Pas publikimit nuk mund të kthehet
-            në draft nga konsola.
+            {publishing.visibility === "public" &&
+            (publishing.target_unit_id || "national") === "national" ? (
+              "Ngjarja shfaqet menjëherë në faqen publike dhe në portal."
+            ) : (
+              <>
+                Ngjarja shfaqet menjëherë në portal për{" "}
+                {publishing.visibility === "public" ? "të gjitha llogaritë" : "anëtarët"} e njësisë{" "}
+                <strong>{unitName(publishing.target_unit_id || "national", "Niveli kombëtar")}</strong>.
+              </>
+            )}{" "}
+            Pas publikimit nuk mund të kthehet në draft nga konsola.
           </p>
         </ConfirmDialog>
       )}
