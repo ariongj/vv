@@ -272,7 +272,13 @@ export function Voting({
           {poll.results_available ? (
             <section className="pt-results" aria-labelledby="pt-results-title">
               <h3 id="pt-results-title">Rezultatet</h3>
-              {totalVotes === 0 ? (
+              {poll.results_withheld ? (
+                <p>
+                  U hodhën {formatNumber(poll.ballots_cast ?? 0)}{" "}
+                  {plural(poll.ballots_cast ?? 0, "votë", "vota")}. Numërimi sipas alternativave nuk
+                  publikohet, sepse me kaq pak vota do të tregonte si votoi secili.
+                </p>
+              ) : totalVotes === 0 ? (
                 <p>Votimi u mbyll pa asnjë votë të regjistruar.</p>
               ) : (
                 <>

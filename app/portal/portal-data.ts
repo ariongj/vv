@@ -109,6 +109,9 @@ export type PollRecord = {
   closes_at: number;
   has_voted: number;
   results_available: number;
+  /** Set on a secret poll that closed with too few ballots to show a tally by option without revealing choices. */
+  results_withheld?: number;
+  ballots_cast?: number;
   receipt?: string | null;
 };
 export type PollOptionRecord = { id: string; poll_id: string; label: string; position: number };

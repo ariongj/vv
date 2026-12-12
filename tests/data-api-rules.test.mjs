@@ -242,4 +242,10 @@ test("a secret ballot with fewer than five ballots shows only how many were cast
     "both the member and the administration reads hold back small tallies",
   );
   assert.doesNotMatch(route, /pollVotes: pollVotes\.results/);
+  const portal = readFileSync(new URL("../app/portal/Voting.tsx", import.meta.url), "utf8");
+  assert.match(
+    portal,
+    /poll\.results_withheld \?[\s\S]*?poll\.ballots_cast[\s\S]*?: totalVotes === 0/,
+    "the portal gives the number of ballots, not 'no votes', when the tally is held back",
+  );
 });
