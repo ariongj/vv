@@ -587,7 +587,10 @@ function PollBuilder({
           aria-describedby={problems.options ? `${prefix}-options-error` : `${prefix}-options-hint`}
         >
           <legend>
-            Alternativat <span aria-hidden="true">*</span>
+            Alternativat
+            <span className="form-field-required" aria-hidden="true">
+              *
+            </span>
           </legend>
           {options.map((option, position) => (
             <div key={position} className="poll-option-row">
