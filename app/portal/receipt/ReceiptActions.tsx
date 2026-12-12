@@ -1,17 +1,18 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { inNativeShell, shareFile, ShareCancelled } from "@/lib/native-shell";
+import { canPrint, inNativeShell, shareFile, ShareCancelled } from "@/lib/native-shell";
 
 const noSubscription = () => () => {};
 
 /**
- * Printing needs the browser; the download works without script as a plain link. Inside the iOS app, whose web
- * view can neither print nor download, one button hands the document to the share sheet, which offers Print and
- * Save to Files.
+ * Printing needs script; the download works without it as a plain link. Inside the iOS app, whose web view cannot
+ * download, the text copy goes to the share sheet instead, which offers Save to Files and the other apps. The app
+ * prints natively; a build from before that keeps only the share button.
  */
 export function ReceiptActions({ downloadHref }: { downloadHref: string }) {
   const native = useSyncExternalStore(noSubscription, inNativeShell, () => false);
+  const printable = useSyncExternalStore(noSubscription, canPrint, () => true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -39,8 +40,13 @@ export function ReceiptActions({ downloadHref }: { downloadHref: string }) {
   if (native)
     return (
       <div className="receipt-actions">
-        <button className="button" type="button" onClick={share} disabled={busy}>
-          {busy ? "Duke përgatitur…" : "Ruaje, printoje ose ndaje"}
+        {printable ? (
+          <button className="button" type="button" onClick={() => window.print()}>
+            Printo ose ruaje si PDF
+          </button>
+        ) : null}
+        <button className={printable ? "pt-btn" : "button"} type="button" onClick={share} disabled={busy}>
+          {busy ? "Duke përgatitur…" : "Ruaje ose ndaje si tekst"}
         </button>
         {problem ? (
           <p className="receipt-note" role="alert">

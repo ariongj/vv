@@ -79,4 +79,4 @@ The independent [mobile and staff demo](mobile-presentation/README.md) runs from
 
 ## iOS app for TestFlight
 
-[`ios-app`](ios-app/README.md) is a Capacitor shell that opens the Node QA deployment on iPhone and iPad. The workflow `.github/workflows/ios-testflight.yml` builds it on a GitHub macOS runner and uploads it to TestFlight once the Apple team, bundle ID and App Store Connect API key are set as repository variables and secrets. Inside the app, exports and receipts open the iOS share sheet instead of downloading. The app carries no credentials and keeps the QA labelling.
+[`ios-app`](ios-app/README.md) is a Capacitor shell that opens the Node QA deployment on iPhone and iPad. The workflow `.github/workflows/ios-testflight.yml` builds it on a GitHub macOS runner and uploads it to TestFlight once the Apple team, bundle ID and App Store Connect API key are set as repository variables and secrets. Inside the app, exports and the text copy of the receipt open the iOS share sheet instead of downloading, Print opens the iOS print dialog, and an unreachable deployment shows a native screen with a retry. The app carries no credentials and keeps the QA labelling.

@@ -1,7 +1,8 @@
 /**
- * The iOS app in ios-app opens this site in a web view that can neither download files nor print. There the
- * Capacitor bridge is present: a file is written to the app's cache and handed to the system share sheet, which
- * offers Save to Files, Print, Mail and the other apps on the phone. In a browser none of this applies.
+ * The iOS app in ios-app opens this site in a web view that cannot download files. There the Capacitor bridge is
+ * present: a file is written to the app's cache and handed to the system share sheet, which offers Save to Files,
+ * Mail and the other apps on the phone. The app also answers window.print with the system print dialog, and says
+ * so through window.AnetariNative. In a browser none of this applies.
  */
 
 type NativeBridge = {
@@ -18,6 +19,13 @@ function bridge(): NativeBridge | null {
 /** True inside the iOS app, where files go through the share sheet instead of a download. */
 export function inNativeShell() {
   return bridge() !== null;
+}
+
+/** True when the page's print button works: in a browser, and in an iOS app that prints natively. */
+export function canPrint() {
+  if (!inNativeShell()) return true;
+  const native = (window as unknown as { AnetariNative?: { print?: unknown } }).AnetariNative;
+  return native?.print === true;
 }
 
 /** Someone closed the share sheet without choosing anything; that is not a failure. */

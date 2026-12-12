@@ -11,9 +11,50 @@ test("the iOS shell opens one https deployment and nothing else", () => {
   assert.equal(origin.pathname, "/");
   assert.deepEqual(config.server.allowNavigation, [origin.host], "other hosts open in Safari");
   assert.equal(config.server.cleartext, undefined, "no plain http traffic");
-  assert.equal(config.server.errorPath, "offline.html");
   assert.match(config.appName, /QA/, "the app keeps the test labelling");
-  assert.match(read("ios-app/www/offline.html"), /ANETARI_ORIGIN/, "retry goes back to the platform");
+  assert.equal(config.backgroundColor, undefined, "the web view follows light and dark appearance");
+  assert.equal(config.ios.contentInset, "always", "clear of the notch in landscape too");
+});
+
+test("the iOS shell handles an unreachable deployment, new-tab documents and printing natively", () => {
+  const config = JSON.parse(read("ios-app/capacitor.config.json"));
+  assert.equal(
+    config.server.errorPath,
+    undefined,
+    "a local error page loses the session cookie and also opens on cancelled loads",
+  );
+  const swift = read("ios-app/ios/App/App/CapacitorView.swift");
+  assert.match(
+    swift,
+    /makeUIViewController[^}]*AppViewController\(\)/,
+    "the app uses its own view controller",
+  );
+  assert.match(swift, /override func capacitorDidLoad\(\)/);
+  assert.match(
+    swift,
+    /nsError\.domain == NSURLErrorDomain, nsError\.code != NSURLErrorCancelled/,
+    "a replaced load is not an outage",
+  );
+  assert.match(
+    swift,
+    /webView\.load\(URLRequest\(url: url/,
+    "trying again loads from the app itself, so the session cookie goes along",
+  );
+  assert.match(swift, /forwardingTarget\(for aSelector/, "Capacitor's handler keeps every other call");
+  for (const forwarded of [
+    "didFinish: navigation",
+    "didFail: navigation",
+    "didFailProvisionalNavigation: navigation",
+  ])
+    assert.match(swift, new RegExp(`capacitorNavigation\\?\\.webView\\?\\(webView, ${forwarded}`));
+  assert.match(
+    swift,
+    /owner\.isAppHost\(url\)[\s\S]{0,80}openInSheet\(url\)/,
+    "same-site new tabs stay in the app",
+  );
+  assert.match(swift, /window\.print = function/, "the page's print button reaches the app");
+  assert.match(swift, /UIPrintInteractionController/);
+  assert.match(swift, /accessibilityViewIsModal = true/, "VoiceOver stays on the offline screen");
 });
 
 test("the iOS project is ready for TestFlight without carrying any secret", () => {
@@ -26,17 +67,31 @@ test("the iOS project is ready for TestFlight without carrying any secret", () =
     /DEVELOPMENT_TEAM = /,
     "the team comes from the build settings, not the repository",
   );
-  for (const file of [
-    "ios-app/capacitor.config.json",
-    "ios-app/www/offline.html",
-    "ios-app/www/index.html",
-  ]) {
+  assert.match(
+    project,
+    /\/\* PrivacyInfo\.xcprivacy in Resources \*\/,/,
+    "the privacy manifest ships inside the app",
+  );
+  const privacy = read("ios-app/ios/App/App/PrivacyInfo.xcprivacy");
+  assert.match(privacy, /<key>NSPrivacyTracking<\/key>\s*<false\/>/);
+  assert.match(
+    privacy,
+    /NSPrivacyAccessedAPICategoryFileTimestamp<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>\s*<string>C617\.1/,
+    "the file plugin reads file dates inside the app's own container",
+  );
+  for (const file of ["ios-app/capacitor.config.json", "ios-app/www/index.html"]) {
     assert.doesNotMatch(
       read(file),
       /LocalOnly-2026|admin@demo\.example\.com|password/i,
       `${file} holds no credentials`,
     );
   }
+  // The native code compares URLs with url.password == nil, so it is checked for credential values instead.
+  assert.doesNotMatch(
+    read("ios-app/ios/App/App/CapacitorView.swift"),
+    /LocalOnly-2026|@demo\.example\.com|password\s*[:=]\s*"|Bearer |BEGIN PRIVATE KEY/i,
+    "the native code holds no credentials",
+  );
 });
 
 test("the TestFlight build reads Apple keys from secrets and sets the bundle ID only on the app", () => {
@@ -59,6 +114,20 @@ test("the TestFlight build reads Apple keys from secrets and sets the bundle ID 
     "the key file is removed after the build",
   );
   assert.match(workflow, /runs-on: macos-26/, "App Store Connect accepts only Xcode 26 builds");
+
+  const jobEnv = /\n {4}env:\n((?: {6}.*\n)+)/.exec(workflow)?.[1] ?? "";
+  assert.match(jobEnv, /APPLE_TEAM_ID/);
+  assert.doesNotMatch(jobEnv, /secrets\./, "the API key reaches only the steps that need it");
+  assert.match(jobEnv, /BUILD_NUMBER: \$\{\{ github\.run_number \}\}\.\$\{\{ github\.run_attempt \}\}/);
+  for (const action of workflow.matchAll(/uses: ([^\s@]+)@/g))
+    assert.match(action[1], /^actions\//, `${action[1]} is a third-party action`);
+
+  const archive = /xcodebuild archive([\s\S]*?)\n\n/.exec(workflow)?.[1] ?? "";
+  assert.match(archive, /CODE_SIGNING_ALLOWED=NO/, "no development certificate on a fresh runner");
+  assert.doesNotMatch(archive, /allowProvisioningUpdates|authenticationKey/);
+  const upload = /xcodebuild -exportArchive([\s\S]*?)\n\s*echo/.exec(workflow)?.[1] ?? "";
+  assert.match(upload, /-allowProvisioningUpdates/, "distribution signing happens at export");
+  assert.match(upload, /-authenticationKeyPath "\$ASC_KEY_PATH"/);
 });
 
 test("downloads become the share sheet inside the iOS app", () => {
@@ -73,12 +142,15 @@ test("downloads become the share sheet inside the iOS app", () => {
   assert.match(shell, /nativePromise\("Filesystem", "writeFile"/);
   assert.match(shell, /directory: "CACHE"/, "files stay in the app's cache");
   assert.match(shell, /nativePromise\("Share", "share"/);
+  assert.match(shell, /AnetariNative\?: \{ print\?: unknown \}/, "the app says when it prints natively");
   const receipt = read("app/portal/receipt/ReceiptActions.tsx");
   assert.match(
     receipt,
     /useSyncExternalStore\(noSubscription, inNativeShell, \(\) => false\)/,
     "same first paint",
   );
+  assert.match(receipt, /useSyncExternalStore\(noSubscription, canPrint, \(\) => true\)/);
+  assert.match(receipt, /\{printable \? \(\s*<button[^>]*onClick=\{\(\) => window\.print\(\)\}/);
   const shellPackage = JSON.parse(read("ios-app/package.json"));
   for (const plugin of ["@capacitor/filesystem", "@capacitor/share"])
     assert.ok(shellPackage.dependencies[plugin], `${plugin} is part of the app`);

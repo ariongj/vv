@@ -5,9 +5,10 @@ A native iOS shell, built with Capacitor, that opens the fictional-data QA deplo
 ## What the app is
 
 - It opens one deployment, by default the Node runtime at `https://mediumseagreen-ferret-808197.hostingersite.com`. That runtime signs people in with email and password, which works inside the app. The Sites runtime relies on ChatGPT identity headers and does not work here.
-- Links to any other host open in Safari.
-- If the deployment cannot be reached, the app shows a local page in Albanian with a button to try again.
-- Inside the app, every CSV export and the contribution receipt open the iOS share sheet, which offers Save to Files and Print. A web view cannot download or print on its own. In a browser nothing changes.
+- Links to any other host open in Safari. Pages of the platform that the site opens in a new tab, such as the terms behind the consent boxes of the application form, open in a sheet inside the app instead, so the form behind them stays as it was.
+- If the deployment cannot be reached, the app shows a native screen in Albanian with a button to try again. Trying again reopens the page that failed with the session intact, and when a page was already open there is also a way back to it.
+- Inside the app, every CSV export and the text copy of the contribution receipt open the iOS share sheet, which offers Save to Files, Mail and the other apps. A web view cannot download on its own. The receipt's Print button opens the iOS print dialog, which also saves a PDF. In a browser nothing changes.
+- The app follows the phone's light or dark appearance and keeps the page clear of the notch and the home indicator in both orientations.
 - The app holds no credentials, keys or test accounts. People sign in with their QA accounts as they do on the web.
 
 The name on the home screen is "Anëtari QA". The icon is the white V on the logo red, drawn by `scripts/make-assets.py` from `public/vv-logo.png`.
@@ -17,7 +18,7 @@ The name on the home screen is "Anëtari QA". The icon is the white V on the log
 - An Apple Developer Program membership, and its ten-character Team ID (Membership details in the developer account).
 - A bundle ID registered under Certificates, Identifiers and Profiles, for example `org.yourdomain.anetari.qa`.
 - An app record in App Store Connect (Apps, then the plus button, then New App) that uses that bundle ID. The upload is refused until it exists.
-- An App Store Connect API key with the Admin role (Users and Access, then Integrations, then App Store Connect API). The build uses it to create the signing certificate and profile, and to upload. Keep the downloaded `.p8` file somewhere safe; Apple shows it only once.
+- An App Store Connect API key of the Team type with the Admin role (Users and Access, then Integrations, then App Store Connect API, then Team Keys). An individual key or a lower role cannot create the distribution certificate. The build uses the key to sign with a distribution certificate that Apple keeps in the cloud, to create the App Store profile, and to upload. No device has to be registered and no certificate has to be exported from a Mac. Keep the downloaded `.p8` file somewhere safe; Apple shows it only once.
 
 ## What GitHub needs once
 
@@ -32,12 +33,12 @@ Under the repository's Settings, then Secrets and variables, then Actions:
 
 ## Building for TestFlight
 
-The workflow `.github/workflows/ios-testflight.yml` runs on a GitHub macOS runner with Xcode 26. App Store Connect has accepted only Xcode 26 builds since April 2026. It installs the shell, points it at the deployment, signs with the API key and uploads. Start it in either of these ways:
+The workflow `.github/workflows/ios-testflight.yml` runs on a GitHub macOS runner with Xcode 26. App Store Connect has accepted only Xcode 26 builds since April 2026. It installs the shell, points it at the deployment, archives the app without signing, then signs it for distribution with the API key and uploads it. Start it in either of these ways:
 
 - From the Actions tab, choose "iOS TestFlight" and Run workflow. GitHub offers this button only once the workflow is on the default branch.
 - Push a tag whose name starts with `testflight-` on any commit that contains the workflow, for example `git tag testflight-2026-12-13 && git push origin testflight-2026-12-13`.
 
-Each run uploads a new build, numbered with the run number. App Store Connect needs a few minutes to process it. After that:
+Each run uploads a new build, numbered with the run number and the attempt, such as `42.1`. A re-run of a failed run gets a higher number on its own. A build uploaded by hand from a Mac needs a build number above the last one from the workflow. App Store Connect needs a few minutes to process a build. After that:
 
 - Internal testers (people on the App Store Connect team) can install it from the TestFlight app straight away.
 - External testers need Apple's Beta App Review first. The app carries the name and logo of a real political movement, and Apple asks for proof of the right to use them. Reviewers can also turn down an app that only shows a website. Internal testing has no review.
@@ -53,9 +54,11 @@ Each run uploads a new build, numbered with the run number. App Store Connect ne
 
 - Signing in and out as a member and as an administrator, and staying signed in after closing the app.
 - The top and bottom of each screen on phones with a notch and a home indicator, in portrait and landscape.
-- The offline page: turn on airplane mode, open the app, then try again once the network is back.
-- A CSV export from the console and the contribution receipt: both should open the share sheet, and Print should work from there.
+- The offline screen: turn on airplane mode, open the app, then try again once the network is back. Do the same while signed in and moving between pages: trying again should keep you signed in, and the way back should return to the open page.
+- A CSV export from the console and the text copy of the contribution receipt: both should open the share sheet. The receipt's Print button should open the print dialog.
+- The terms, privacy notice and code of conduct links on the consent step of the application form open in a sheet, and closing it leaves the form as it was.
 - Links to other sites open in Safari, not inside the app.
+- Light and dark appearance.
 
 ## Changing the app
 
