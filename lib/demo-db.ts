@@ -653,8 +653,63 @@ export function safeId(prefix: string) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+/** Long random token for values nobody reads or types, such as ballot proofs. */
 export function reference(prefix: string) {
   return `${prefix}-${new Date().getUTCFullYear()}-${crypto.randomUUID().replace(/-/g, "").toUpperCase()}`;
+}
+
+// Human-facing references are short enough to read aloud and copy by hand. The
+// alphabet leaves out the characters people confuse (0 and O, 1, I and L).
+const REFERENCE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const REFERENCE_GROUP_LENGTH = 4;
+
+export function referenceCode(groups = 2) {
+  const length = groups * REFERENCE_GROUP_LENGTH;
+  // Bytes at or above the largest multiple of the alphabet size are discarded,
+  // so every character is equally likely.
+  const unbiased = 256 - (256 % REFERENCE_ALPHABET.length);
+  let characters = "";
+  while (characters.length < length) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (byte < unbiased && characters.length < length)
+        characters += REFERENCE_ALPHABET[byte % REFERENCE_ALPHABET.length];
+    }
+  }
+  return (characters.match(new RegExp(`.{${REFERENCE_GROUP_LENGTH}}`, "g")) ?? [characters]).join("-");
+}
+
+const REFERENCE_COLUMNS = {
+  demo_membership_applications: "reference_number",
+  demo_activation_requests: "reference_number",
+  demo_privacy_requests: "reference_number",
+  demo_contributions: "transaction_reference",
+  demo_poll_receipts: "receipt_code",
+  demo_members: "membership_number",
+} as const;
+
+/**
+ * Short reference such as VV-QA-7K3M-9XQ2 that is not yet used in its table.
+ * The column's UNIQUE constraint remains the final guard against a race.
+ */
+export async function uniqueReference(
+  prefix: string,
+  table: keyof typeof REFERENCE_COLUMNS,
+  options: { groups?: number; preferred?: string } = {},
+) {
+  const db = await ensureDemoTables();
+  const column = REFERENCE_COLUMNS[table];
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const candidate =
+      attempt === 0 && options.preferred
+        ? options.preferred
+        : `${prefix}-${referenceCode(options.groups ?? 2)}`;
+    const taken = await db
+      .prepare(`SELECT 1 AS taken FROM ${table} WHERE ${column} = ? LIMIT 1`)
+      .bind(candidate)
+      .first();
+    if (!taken) return candidate;
+  }
+  throw new Error("No free reference could be generated.");
 }
 
 async function applyRuntimeMigrations(db: typeof env.DB) {

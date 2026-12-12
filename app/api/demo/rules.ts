@@ -1,0 +1,127 @@
+// Input rules of the data API. Pure functions with no server-only imports, so
+// the application wizard and the activation form can apply exactly the checks
+// the server applies. Every message is written to be shown next to its field.
+
+/** QA ceiling for voluntary contributions per account and calendar year. */
+export const ANNUAL_CONTRIBUTION_CEILING_EUR = 2000;
+/** A monthly pledge is paid twelve times a year, so it has its own maximum. */
+export const MONTHLY_PLEDGE_MAXIMUM_EUR = Math.floor(ANNUAL_CONTRIBUTION_CEILING_EUR / 12);
+
+export const NAME_MAX_LENGTH = 80;
+export const ADDRESS_MAX_LENGTH = 160;
+export const PREFERRED_LANGUAGES = ["Shqip", "Srpski", "English"] as const;
+export const CONTACT_CHANNELS = ["email", "sms", "phone", "push"] as const;
+
+const NAME_PATTERN = /^[\p{L}\p{M}\p{N}'’ .-]+$/u;
+const PHONE_EXAMPLE = "+383 44 123 456";
+const IDENTIFIER_EXAMPLE = "TEST-QA2026";
+
+/** Albanian thousands separator, without relying on the runtime's locale data. */
+export function formatEuro(amount: number) {
+  return `${String(Math.trunc(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} €`;
+}
+
+export function personNameError(value: string, label: "Emri" | "Mbiemri"): string | null {
+  if ([...value].filter((character) => /\p{L}/u.test(character)).length < 2)
+    return `${label} duhet të ketë së paku dy shkronja.`;
+  if (value.length > NAME_MAX_LENGTH) return `${label} mund të ketë më së shumti ${NAME_MAX_LENGTH} shenja.`;
+  if (!NAME_PATTERN.test(value))
+    return `${label} mund të përmbajë vetëm shkronja, shifra, hapësira, vizë ose apostrof.`;
+  return null;
+}
+
+/** An empty value is allowed here; whether a number is required depends on the channels. */
+export function phoneError(value: string): string | null {
+  if (!value) return null;
+  const digits = value.replace(/\D/g, "");
+  if (
+    value.length > 24 ||
+    !/^\+?[\d\s()./-]+$/.test(value) ||
+    value.lastIndexOf("+") > 0 ||
+    digits.length < 8 ||
+    digits.length > 15
+  )
+    return `Shkruaj një numër telefoni të vlefshëm, për shembull ${PHONE_EXAMPLE}.`;
+  return null;
+}
+
+/** SMS and phone contact need a number that can actually be reached. */
+export function channelPhoneError(channels: readonly string[], phone: string): string | null {
+  if (!channels.includes("sms") && !channels.includes("phone")) return null;
+  if (phone && !phoneError(phone)) return null;
+  return `Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm, për shembull ${PHONE_EXAMPLE}.`;
+}
+
+/** Test identifier of the application: a known prefix, then a short code. Optional. */
+export function testIdentifierError(value: string): string | null {
+  if (!value) return null;
+  const match = /^(TEST|VV-QA)-([\s\S]*)$/i.exec(value);
+  if (!match)
+    return `Identifikuesi i testimit duhet të fillojë me TEST- ose VV-QA-, për shembull ${IDENTIFIER_EXAMPLE}.`;
+  const code = match[2];
+  if (!/^[A-Z0-9-]*$/i.test(code))
+    return "Pas prefiksit lejohen vetëm shkronjat A–Z, shifra dhe viza, pa hapësira.";
+  if (code.length < 4)
+    return `Identifikuesi është shumë i shkurtër: shkruaj së paku katër shenja pas prefiksit, për shembull ${IDENTIFIER_EXAMPLE}.`;
+  if (code.length > 20)
+    return "Identifikuesi është shumë i gjatë: lejohen më së shumti njëzet shenja pas prefiksit.";
+  return null;
+}
+
+/** Whole euro amount of a pledge, or null when the value is not one. */
+export function pledgeAmount(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return 0;
+  if (typeof value === "number") return Number.isInteger(value) ? value : null;
+  if (typeof value === "string" && /^\d{1,6}$/.test(value.trim())) return Number(value.trim());
+  return null;
+}
+
+/** The pledge made with an application counts against the yearly ceiling. */
+export function pledgeError(value: unknown, cadence: "monthly" | "one_time"): string | null {
+  const amount = pledgeAmount(value);
+  if (amount === null) return "Shkruaj kontributin me euro të plota, pa presje dhe pa shkronja.";
+  if (amount < 0 || amount > ANNUAL_CONTRIBUTION_CEILING_EUR)
+    return `Kontributi QA duhet të jetë ndërmjet 0 € dhe ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)}.`;
+  if (cadence === "monthly" && amount > MONTHLY_PLEDGE_MAXIMUM_EUR)
+    return `Kontributi mujor paguhet dymbëdhjetë herë në vit, ndaj kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)} lejon më së shumti ${formatEuro(MONTHLY_PLEDGE_MAXIMUM_EUR)} në muaj.`;
+  return null;
+}
+
+/** Amount of a simulated contribution in cents, or null when it is not a valid amount. */
+export function contributionCents(value: unknown): number | null {
+  const amount =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^\d{1,6}(?:[.,]\d{1,2})?$/.test(value.trim())
+        ? Number(value.trim().replace(",", "."))
+        : Number.NaN;
+  if (!Number.isFinite(amount)) return null;
+  const cents = Math.round(amount * 100);
+  return Math.abs(amount * 100 - cents) < 1e-6 ? cents : null;
+}
+
+/** Member numbers are compared without regard to letter case or stray spaces. */
+export function normalizeMemberNumber(value: unknown) {
+  return typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() : "";
+}
+
+export function memberNumberError(value: string): string | null {
+  if (!value) return "Shkruaj numrin e anëtarit.";
+  if (!/^VV-QA-[A-Z0-9][A-Z0-9-]{2,23}$/.test(value))
+    return "Numri i anëtarit fillon me VV-QA- dhe vazhdon me shkronja ose shifra, për shembull VV-QA-02481.";
+  return null;
+}
+
+export function registryEmailError(value: string): string | null {
+  if (!value) return "Shkruaj emailin me të cilin je regjistruar si anëtar.";
+  if (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    return "Shkruaj një adresë emaili të plotë, për shembull emri@example.com.";
+  if (!/@(?:[a-z0-9-]+\.)*example\.com$/.test(value))
+    return "Në mjedisin QA pranohen vetëm adresa testimi që mbarojnë me @example.com.";
+  return null;
+}
+
+/** Text that must be a bounded, single-purpose identifier (record ids, opportunity keys). */
+export function isRecordId(value: unknown, maximum = 120): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maximum && /^[\w.:-]+$/.test(value);
+}

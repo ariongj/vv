@@ -1,13 +1,146 @@
 import { localizedContent } from "@/lib/content-language";
 import { NextResponse } from "next/server";
 import { birthDateError } from "@/lib/birth-date";
-import { audit, ensureDemoTables, reference, safeId } from "@/lib/demo-db";
+import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { AdminRole, getAdminAccess, getChatGPTUser, isAdminUser } from "@/app/chatgpt-auth";
 import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from "@/lib/organization";
+import {
+  ADDRESS_MAX_LENGTH,
+  CONTACT_CHANNELS,
+  PREFERRED_LANGUAGES,
+  channelPhoneError,
+  contributionCents,
+  isRecordId,
+  memberNumberError,
+  normalizeMemberNumber,
+  personNameError,
+  phoneError,
+  pledgeAmount,
+  pledgeError,
+  registryEmailError,
+  testIdentifierError,
+} from "./rules";
 
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
 
 const responseHeaders = { "Cache-Control": "no-store", "X-Demo-Mode": "true" };
+// The largest legitimate request is a CMS version; nothing needs more than this.
+const MAX_BODY_BYTES = 64 * 1024;
+
+/**
+ * Every refusal has the same shape: a sentence in Albanian that can be shown
+ * as it is, plus optional machine-readable hints (`field` names the input the
+ * message belongs to, `code` names the situation).
+ */
+function fail(status: number, error: string, extra: { field?: string; code?: string } = {}) {
+  return NextResponse.json({ error, ...extra }, { status, headers: responseHeaders });
+}
+
+/** Text input: a string is trimmed, a missing value is empty, anything else is refused by the caller. */
+function textInput(value: unknown): string | null {
+  if (value === undefined || value === null) return "";
+  return typeof value === "string" ? value.trim() : null;
+}
+
+async function readBody(request: Request): Promise<{ body: DemoAction } | { refusal: NextResponse }> {
+  const mediaType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (mediaType !== "application/json")
+    return {
+      refusal: fail(415, "Kërkesa duhet të dërgohet si JSON (Content-Type: application/json).", {
+        code: "unsupported_media_type",
+      }),
+    };
+  const tooLarge = () => ({
+    refusal: fail(413, "Kërkesa është shumë e madhe. Shkurto tekstin dhe provo përsëri.", {
+      code: "payload_too_large",
+    }),
+  });
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return tooLarge();
+  let text = "";
+  if (request.body) {
+    // Read in pieces so an oversized upload is dropped instead of buffered.
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let received = 0;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      received += chunk.value.byteLength;
+      if (received > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return tooLarge();
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    text += decoder.decode();
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return { refusal: fail(400, "Kërkesa nuk përmban JSON të vlefshëm.", { code: "invalid_json" }) };
+  }
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    typeof (body as DemoAction).action !== "string"
+  )
+    return {
+      refusal: fail(400, "Kërkesa duhet të përmbajë një veprim të vlefshëm.", { code: "invalid_action" }),
+    };
+  return { body: body as DemoAction };
+}
+
+/**
+ * Last line of defence: whatever goes wrong inside a handler, the caller gets
+ * a JSON body with an Albanian sentence and a fitting status. The technical
+ * detail (exception text, SQL) goes to the server log only, under a short
+ * incident code the person can quote.
+ */
+async function guarded(handler: () => Promise<Response>): Promise<Response> {
+  try {
+    return await handler();
+  } catch (error) {
+    // Framework control flow (redirects, dynamic-rendering signals) is not a failure.
+    if (error && typeof error === "object" && "digest" in error) throw error;
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    if (/UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(detail))
+      return fail(
+        409,
+        "Ky rekord u krijua ose u ndryshua ndërkohë nga një kërkesë tjetër. Rifresko të dhënat dhe provo përsëri.",
+        { code: "conflict" },
+      );
+    if (
+      /SQLITE_BUSY|database is locked|migration is still running|D1_ERROR.*(overloaded|reset)/i.test(detail)
+    )
+      return NextResponse.json(
+        { error: "Shërbimi është i zënë për një çast. Provo përsëri pas pak.", code: "busy" },
+        { status: 503, headers: { ...responseHeaders, "Retry-After": "2" } },
+      );
+    const incident = crypto.randomUUID().slice(0, 8).toUpperCase();
+    console.error(`[api/demo] incident ${incident}`, error);
+    return NextResponse.json(
+      {
+        error: `Kërkesa nuk u krye për shkak të një gabimi në server. Provo përsëri; nëse përsëritet, njofto ekipin me kodin ${incident}.`,
+        code: "server_error",
+        incident,
+      },
+      { status: 500, headers: responseHeaders },
+    );
+  }
+}
+
+function methodNotAllowed() {
+  return NextResponse.json(
+    { error: "Kjo adresë pranon vetëm kërkesa GET dhe POST.", code: "method_not_allowed" },
+    { status: 405, headers: { ...responseHeaders, Allow: "GET, POST" } },
+  );
+}
+
+export const PUT = methodNotAllowed;
+export const PATCH = methodNotAllowed;
+export const DELETE = methodNotAllowed;
 const adminPermissions: Record<string, AdminRole[]> = {
   review_application: ["coordinator"],
   review_activation: ["coordinator"],
@@ -104,6 +237,23 @@ async function sha256Hex(value: string) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const APPLICATION_STATUS_LABELS: Record<string, string> = {
+  submitted: "i dorëzuar",
+  local_review: "në shqyrtim lokal",
+  under_local_review: "në shqyrtim lokal",
+  additional_information_requested: "në pritje të të dhënave shtesë",
+  approved: "i miratuar",
+  declined: "i refuzuar",
+  withdrawn: "i tërhequr",
+  suspended: "i pezulluar",
+  archived: "i arkivuar",
+};
+
+/** People read sentences, not status codes. */
+function applicationStatusLabel(status: string) {
+  return APPLICATION_STATUS_LABELS[status] ?? "në gjendje të panjohur";
+}
+
 const REQUIRED_CONSENTS = {
   demo_terms: "Pranoj kushtet e mjedisit QA dhe e kuptoj se nuk krijohet anëtarësi zyrtare.",
   fictional_data_declaration: "Deklaroj se të dhënat e futura janë fiktive dhe përdoren vetëm për QA.",
@@ -111,7 +261,15 @@ const REQUIRED_CONSENTS = {
   demo_code_of_conduct: "Pranoj kodin e sjelljes dhe shqyrtimin njerëzor në mjedisin QA.",
 } as const;
 
-export async function GET(request: Request) {
+export function GET(request: Request) {
+  return guarded(() => readData(request));
+}
+
+export function POST(request: Request) {
+  return guarded(() => performAction(request));
+}
+
+async function readData(request: Request) {
   const url = new URL(request.url);
   const scope = url.searchParams.get("scope") ?? "member";
   const db = await ensureDemoTables();
@@ -860,22 +1018,10 @@ export async function GET(request: Request) {
   );
 }
 
-export async function POST(request: Request) {
-  let body: DemoAction;
-  try {
-    body = (await request.json()) as DemoAction;
-  } catch {
-    return NextResponse.json(
-      { error: "Kërkesa nuk përmban JSON të vlefshëm." },
-      { status: 400, headers: responseHeaders },
-    );
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.action !== "string") {
-    return NextResponse.json(
-      { error: "Kërkesa duhet të përmbajë një veprim të vlefshëm." },
-      { status: 400, headers: responseHeaders },
-    );
-  }
+async function performAction(request: Request) {
+  const parsed = await readBody(request);
+  if ("refusal" in parsed) return parsed.refusal;
+  const body = parsed.body;
   const user = await getChatGPTUser();
   if (!user)
     return NextResponse.json({ error: "Kyçu për të vazhduar." }, { status: 401, headers: responseHeaders });
@@ -914,8 +1060,40 @@ export async function POST(request: Request) {
       )
       .bind(userId, userId)
       .first<{ center_id: string | null; point_id: string | null }>();
+  // Atomically takes one slot of a per-account budget; false once it is used up.
+  const reserveAttempt = async (key: string, limit: number, windowMs: number) => {
+    const [, reservation] = await db.batch([
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO demo_auth_rate_limits (auth_key, attempts, window_started_at, blocked_until, updated_at)
+        VALUES (?, 0, ?, NULL, ?)`,
+        )
+        .bind(key, now, now),
+      db
+        .prepare(
+          `UPDATE demo_auth_rate_limits SET
+          attempts = CASE WHEN window_started_at < ? THEN 1 ELSE attempts + 1 END,
+          window_started_at = CASE WHEN window_started_at < ? THEN ? ELSE window_started_at END,
+          updated_at = ?
+        WHERE auth_key = ? AND (window_started_at < ? OR attempts < ?)`,
+        )
+        .bind(now - windowMs, now - windowMs, now, now, key, now - windowMs, limit),
+    ]);
+    return Boolean(reservation.meta.changes);
+  };
 
   if (body.action === "submit_application") {
+    // The form may say which account it was filled in for. When the session
+    // changed in another tab, the answers must not be stored under a stranger.
+    if (
+      body.accountEmail !== undefined &&
+      String(body.accountEmail).trim().toLowerCase() !== user.email.trim().toLowerCase()
+    )
+      return fail(
+        409,
+        "Ky formular u plotësua me një llogari tjetër nga ajo që është kyçur tani. Rifresko faqen dhe kontrollo llogarinë para dorëzimit.",
+        { code: "account_mismatch" },
+      );
     const consentChecks = {
       demo_terms: body.termsAccepted === true,
       fictional_data_declaration: body.declarationAccepted === true,
@@ -923,68 +1101,21 @@ export async function POST(request: Request) {
       demo_code_of_conduct: body.codeAccepted === true,
     };
     if (Object.values(consentChecks).some((accepted) => !accepted)) {
-      return NextResponse.json(
-        { error: "Konfirmo veçmas kushtet, deklaratën, pëlqimin politik dhe kodin e sjelljes." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Konfirmo veçmas kushtet, deklaratën, pëlqimin politik dhe kodin e sjelljes.", {
+        field: "consents",
+      });
     }
-    const firstName = String(body.firstName ?? "")
-      .trim()
-      .slice(0, 80);
-    const lastName = String(body.lastName ?? "")
-      .trim()
-      .slice(0, 80);
-    const birthDate = String(body.birthDate ?? "").trim();
-    const municipality = String(body.municipality ?? "")
-      .trim()
-      .slice(0, 80);
-    const address = String(body.address ?? "")
-      .trim()
-      .slice(0, 160);
-    const country = String(body.country ?? "Kosovë")
-      .trim()
-      .slice(0, 80);
-    const phone = String(body.phone ?? "")
-      .trim()
-      .slice(0, 40);
-    const preferredLanguage = String(body.language ?? "Shqip")
-      .trim()
-      .slice(0, 30);
-    const personalNumber = String(body.personalNumber ?? "").trim();
-    if (
-      firstName.length < 2 ||
-      lastName.length < 2 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
-      !municipality
-    ) {
-      return NextResponse.json(
-        { error: "Plotëso emrin, mbiemrin, datëlindjen dhe komunën." },
-        { status: 422, headers: responseHeaders },
-      );
-    }
-    const dateError = birthDateError(birthDate);
-    if (dateError) {
-      return NextResponse.json(
-        { error: "Shkruaj një datëlindje kalendarike të vlefshme dhe jo në të ardhmen." },
-        { status: 422, headers: responseHeaders },
-      );
-    }
-    if (personalNumber && !/^(TEST|VV-QA|VV-DEMO)-[A-Z0-9-]{4,20}$/i.test(personalNumber)) {
-      return NextResponse.json(
-        { error: "Për QA përdor vetëm identifikues që fillon me TEST- ose VV-QA-." },
-        { status: 422, headers: responseHeaders },
-      );
-    }
-    const existing = await db
-      .prepare(
-        `SELECT a.id, a.reference_number, a.status
+    const existingApplication = () =>
+      db
+        .prepare(
+          `SELECT a.id, a.reference_number, a.status
       FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
       WHERE p.auth_user_id = ? LIMIT 1`,
-      )
-      .bind(userId)
-      .first<{ id: string; reference_number: string; status: string }>();
-    if (existing) {
-      return NextResponse.json(
+        )
+        .bind(userId)
+        .first<{ id: string; reference_number: string; status: string }>();
+    const alreadyApplied = (existing: { id: string; reference_number: string; status: string }) =>
+      NextResponse.json(
         {
           ok: true,
           demo: true,
@@ -995,162 +1126,237 @@ export async function POST(request: Request) {
         },
         { headers: responseHeaders },
       );
-    }
-    const id = safeId("app"),
-      ref = reference("VV-QA");
-    const optionalChannels = Array.isArray(body.channels)
-      ? body.channels.map(String).filter((channel) => ["email", "sms", "phone", "push"].includes(channel))
-      : [];
-    const contribution = Number(body.contribution ?? 0);
-    if (!Number.isFinite(contribution) || contribution < 0 || contribution > 2000)
-      return NextResponse.json(
-        { error: "Kontributi QA duhet të jetë ndërmjet €0 dhe €2,000." },
-        { status: 422, headers: responseHeaders },
+    const existing = await existingApplication();
+    if (existing) return alreadyApplied(existing);
+    // One road into membership per account: a linked member or an activation
+    // waiting for its decision does not also apply.
+    const otherRoad = await db
+      .prepare(
+        `SELECT 'linked' AS road, m.membership_number AS reference FROM demo_member_account_links l
+        JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ?
+      UNION ALL
+      SELECT 'activation' AS road, reference_number AS reference FROM demo_activation_requests
+        WHERE user_id = ? AND status = 'human_review'
+      LIMIT 1`,
+      )
+      .bind(userId, userId)
+      .first<{ road: string; reference: string }>();
+    if (otherRoad?.road === "linked")
+      return fail(
+        409,
+        `Kjo llogari është tashmë e lidhur me anëtarësinë ${otherRoad.reference}. Hape portalin; aplikim i ri nuk nevojitet.`,
+        { code: "already_member" },
       );
+    if (otherRoad)
+      return fail(
+        409,
+        `Kjo llogari ka një kërkesë aktivizimi në verifikim (${otherRoad.reference}). Prit vendimin para se të dërgosh një aplikim të ri.`,
+        { code: "activation_pending" },
+      );
+
+    const inputs = {
+      firstName: textInput(body.firstName),
+      lastName: textInput(body.lastName),
+      birthDate: textInput(body.birthDate),
+      municipality: textInput(body.municipality),
+      address: textInput(body.address),
+      country: textInput(body.country),
+      phone: textInput(body.phone),
+      language: textInput(body.language),
+      personalNumber: textInput(body.personalNumber),
+    };
+    for (const [field, value] of Object.entries(inputs))
+      if (value === null) return fail(422, "Kjo fushë duhet të jetë tekst.", { field });
+    const firstName = inputs.firstName ?? "",
+      lastName = inputs.lastName ?? "",
+      birthDate = inputs.birthDate ?? "",
+      municipality = inputs.municipality ?? "",
+      address = inputs.address ?? "",
+      country = inputs.country || "Kosovë",
+      phone = (inputs.phone ?? "").replace(/\s+/g, " "),
+      preferredLanguage = inputs.language || "Shqip",
+      personalNumber = (inputs.personalNumber ?? "").toUpperCase();
+    const firstNameError = personNameError(firstName, "Emri");
+    if (firstNameError) return fail(422, firstNameError, { field: "firstName" });
+    const lastNameError = personNameError(lastName, "Mbiemri");
+    if (lastNameError) return fail(422, lastNameError, { field: "lastName" });
+    const dateError = birthDateError(birthDate);
+    if (dateError) return fail(422, dateError, { field: "birthDate" });
+    if (!municipality) return fail(422, "Zgjidh komunën.", { field: "municipality" });
+    if (address.length > ADDRESS_MAX_LENGTH)
+      return fail(422, `Adresa mund të ketë më së shumti ${ADDRESS_MAX_LENGTH} shenja.`, {
+        field: "address",
+      });
+    if (country.length > 80) return fail(422, "Zgjidh shtetin e banimit nga lista.", { field: "country" });
+    if (!(PREFERRED_LANGUAGES as readonly string[]).includes(preferredLanguage))
+      return fail(422, "Gjuha e preferuar duhet të jetë Shqip, Srpski ose English.", { field: "language" });
+    const numberError = phoneError(phone);
+    if (numberError) return fail(422, numberError, { field: "phone" });
+    const identifierError = testIdentifierError(personalNumber);
+    if (identifierError) return fail(422, identifierError, { field: "personalNumber" });
+    if (body.channels !== undefined && !Array.isArray(body.channels))
+      return fail(422, "Kanalet e komunikimit duhet të jenë një listë.", { field: "channels" });
+    const requestedChannels = [...new Set(((body.channels as unknown[] | undefined) ?? []).map(String))];
+    if (requestedChannels.some((channel) => !(CONTACT_CHANNELS as readonly string[]).includes(channel)))
+      return fail(422, "Kanalet e lejuara janë email, sms, phone dhe push.", { field: "channels" });
+    const optionalChannels = requestedChannels;
+    const contactError = channelPhoneError(optionalChannels, phone);
+    if (contactError) return fail(422, contactError, { field: "phone" });
+    if (body.cadence !== undefined && body.cadence !== "monthly" && body.cadence !== "one_time")
+      return fail(422, "Zgjidh nëse kontributi është një herë apo çdo muaj.", { field: "cadence" });
     const cadence = body.cadence === "monthly" ? "monthly" : "one_time";
-    const consentHashes = Object.fromEntries(
-      await Promise.all(
-        Object.entries(REQUIRED_CONSENTS).map(async ([purpose, text]) => [purpose, await sha256Hex(text)]),
-      ),
-    );
+    // The yearly ceiling shown on the contribution step is applied here: a
+    // monthly pledge counts twelve times.
+    const contributionError = pledgeError(body.contribution, cadence);
+    if (contributionError) return fail(422, contributionError, { field: "contribution" });
+    const contribution = pledgeAmount(body.contribution) ?? 0;
     const center = centerForMunicipality(municipality);
     const centerId = String(body.centerId ?? center?.id ?? "");
     const pointId = String(body.pointId ?? "");
     const point = organizationUnit(pointId);
     if (!center || centerId !== center.id)
-      return NextResponse.json(
-        { error: "Komuna dhe Qendra e zgjedhur nuk përputhen." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Komuna dhe Qendra e zgjedhur nuk përputhen.", { field: "municipality" });
     if (!point || point.type !== "point" || point.parentId !== centerId)
-      return NextResponse.json(
-        { error: "Zgjidh një Pikë brenda Qendrës së zgjedhur." },
-        { status: 422, headers: responseHeaders },
-      );
-    const maskedPersonalNumber = personalNumber ? `••••${personalNumber.slice(-4).toUpperCase()}` : null;
-    await db.batch([
-      db
-        .prepare(
-          `INSERT INTO demo_membership_applications (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
-        VALUES (?, ?, 'submitted', ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          id,
-          ref,
-          centerId,
-          pointId,
-          JSON.stringify({
-            channels: optionalChannels,
-            voluntaryContribution: contribution,
-            cadence,
-            centerId,
-            pointId,
-            demoOnly: true,
-          }),
-          now,
-          now,
-          now,
-        ),
-      db
-        .prepare(
-          `INSERT INTO demo_application_profiles
-        (application_id, auth_user_id, first_name, last_name, birth_date, municipality, address, country, phone, preferred_language, personal_number_masked, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          id,
-          userId,
-          firstName,
-          lastName,
-          birthDate,
-          municipality,
-          address,
-          country,
-          phone,
-          preferredLanguage,
-          maskedPersonalNumber,
-          now,
-          now,
-        ),
-      db
-        .prepare(
-          `INSERT INTO demo_application_status_history
-        (id, application_id, from_status, to_status, public_reason, actor_user_id, created_at)
-        VALUES (?, ?, NULL, 'submitted', 'Aplikimi QA u dorëzua për shqyrtim njerëzor.', ?, ?)`,
-        )
-        .bind(safeId("history"), id, userId, now),
-      db
-        .prepare(
-          `INSERT INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at)
-        VALUES (?, ?, 0, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channels_json = excluded.channels_json, updated_at = excluded.updated_at`,
-        )
-        .bind(
-          userId,
-          JSON.stringify(
-            Object.fromEntries(
-              ["email", "sms", "phone", "push"].map((channel) => [
-                channel,
-                optionalChannels.includes(channel),
-              ]),
-            ),
-          ),
-          now,
-          now,
-        ),
-      db
-        .prepare(
-          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        VALUES (?, ?, 'Anëtarësim', 'Aplikimi u dorëzua', ?, ?, NULL)`,
-        )
-        .bind(
-          safeId("notification"),
-          userId,
-          `Referenca ${ref} është në pritje të shqyrtimit njerëzor.`,
-          now,
-        ),
-      db
-        .prepare(
-          "UPDATE demo_population_counters SET application_total = application_total + 1, application_pending = application_pending + 1, last_event_at = ?, updated_at = ? WHERE id = 'population-national'",
-        )
-        .bind(now, now),
-      ...Object.keys(REQUIRED_CONSENTS).map((purpose) =>
-        db
-          .prepare(
-            `INSERT INTO demo_consent_records
-        (id, application_id, purpose, granted, consent_version, text_hash, verification_method, recorded_at)
-        VALUES (?, ?, ?, 1, 'demo-2026.08', ?, 'authenticated-account-checkbox', ?)`,
-          )
-          .bind(safeId("consent"), id, purpose, String(consentHashes[purpose]), now),
+      return fail(422, "Zgjidh një Pikë brenda Qendrës së zgjedhur.", { field: "pointId" });
+    const id = safeId("app"),
+      ref = await uniqueReference("VV-QA", "demo_membership_applications");
+    const consentHashes = Object.fromEntries(
+      await Promise.all(
+        Object.entries(REQUIRED_CONSENTS).map(async ([purpose, text]) => [purpose, await sha256Hex(text)]),
       ),
-      ...["email", "sms", "phone", "push"].map((channel) =>
+    );
+    const maskedPersonalNumber = personalNumber ? `••••${personalNumber.slice(-4).toUpperCase()}` : null;
+    try {
+      await db.batch([
         db
           .prepare(
-            `INSERT INTO demo_consent_records
-        (id, application_id, purpose, granted, consent_version, text_hash, verification_method, recorded_at)
-        VALUES (?, ?, ?, ?, 'demo-2026.08', ?, 'authenticated-account-checkbox', ?)`,
+            `INSERT INTO demo_membership_applications (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
+        VALUES (?, ?, 'submitted', ?, ?, ?, ?, ?, ?)`,
           )
           .bind(
-            safeId("consent"),
             id,
-            `optional_${channel}`,
-            optionalChannels.includes(channel) ? 1 : 0,
-            String(consentHashes.demo_terms),
+            ref,
+            centerId,
+            pointId,
+            JSON.stringify({
+              channels: optionalChannels,
+              voluntaryContribution: contribution,
+              cadence,
+              centerId,
+              pointId,
+              demoOnly: true,
+            }),
+            now,
+            now,
             now,
           ),
-      ),
-      db
-        .prepare(
-          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-        VALUES (?, ?, 'application.submitted', 'membership_application', ?, ?, ?)`,
-        )
-        .bind(
-          safeId("audit"),
-          userId,
-          id,
-          JSON.stringify({ reference: ref, centerId, pointId, demoOnly: true }),
-          now,
+        db
+          .prepare(
+            `INSERT INTO demo_application_profiles
+        (application_id, auth_user_id, first_name, last_name, birth_date, municipality, address, country, phone, preferred_language, personal_number_masked, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            id,
+            userId,
+            firstName,
+            lastName,
+            birthDate,
+            municipality,
+            address,
+            country,
+            phone,
+            preferredLanguage,
+            maskedPersonalNumber,
+            now,
+            now,
+          ),
+        db
+          .prepare(
+            `INSERT INTO demo_application_status_history
+        (id, application_id, from_status, to_status, public_reason, actor_user_id, created_at)
+        VALUES (?, ?, NULL, 'submitted', 'Aplikimi QA u dorëzua për shqyrtim njerëzor.', ?, ?)`,
+          )
+          .bind(safeId("history"), id, userId, now),
+        db
+          .prepare(
+            `INSERT INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at)
+        VALUES (?, ?, 0, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channels_json = excluded.channels_json, updated_at = excluded.updated_at`,
+          )
+          .bind(
+            userId,
+            JSON.stringify(
+              Object.fromEntries(
+                ["email", "sms", "phone", "push"].map((channel) => [
+                  channel,
+                  optionalChannels.includes(channel),
+                ]),
+              ),
+            ),
+            now,
+            now,
+          ),
+        db
+          .prepare(
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        VALUES (?, ?, 'Anëtarësim', 'Aplikimi u dorëzua', ?, ?, NULL)`,
+          )
+          .bind(
+            safeId("notification"),
+            userId,
+            `Referenca ${ref} është në pritje të shqyrtimit njerëzor.`,
+            now,
+          ),
+        db
+          .prepare(
+            "UPDATE demo_population_counters SET application_total = application_total + 1, application_pending = application_pending + 1, last_event_at = ?, updated_at = ? WHERE id = 'population-national'",
+          )
+          .bind(now, now),
+        ...Object.keys(REQUIRED_CONSENTS).map((purpose) =>
+          db
+            .prepare(
+              `INSERT INTO demo_consent_records
+        (id, application_id, purpose, granted, consent_version, text_hash, verification_method, recorded_at)
+        VALUES (?, ?, ?, 1, 'demo-2026.08', ?, 'authenticated-account-checkbox', ?)`,
+            )
+            .bind(safeId("consent"), id, purpose, String(consentHashes[purpose]), now),
         ),
-    ]);
+        ...["email", "sms", "phone", "push"].map((channel) =>
+          db
+            .prepare(
+              `INSERT INTO demo_consent_records
+        (id, application_id, purpose, granted, consent_version, text_hash, verification_method, recorded_at)
+        VALUES (?, ?, ?, ?, 'demo-2026.08', ?, 'authenticated-account-checkbox', ?)`,
+            )
+            .bind(
+              safeId("consent"),
+              id,
+              `optional_${channel}`,
+              optionalChannels.includes(channel) ? 1 : 0,
+              String(consentHashes.demo_terms),
+              now,
+            ),
+        ),
+        db
+          .prepare(
+            `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        VALUES (?, ?, 'application.submitted', 'membership_application', ?, ?, ?)`,
+          )
+          .bind(
+            safeId("audit"),
+            userId,
+            id,
+            JSON.stringify({ reference: ref, centerId, pointId, demoOnly: true }),
+            now,
+          ),
+      ]);
+    } catch (error) {
+      // Two submissions of the same account at the same moment: the profile's
+      // unique owner lets exactly one through, and the other one reports it.
+      const winner = await existingApplication();
+      if (winner) return alreadyApplied(winner);
+      throw error;
+    }
     return NextResponse.json(
       { ok: true, demo: true, id, reference: ref, status: "submitted" },
       { status: 201, headers: responseHeaders },
@@ -1158,76 +1364,153 @@ export async function POST(request: Request) {
   }
 
   if (body.action === "activate_membership") {
-    const memberNumber = String(body.memberNumber ?? "").trim(),
-      email = String(body.email ?? "")
-        .trim()
-        .toLowerCase();
-    if (
-      !(memberNumber.startsWith("VV-QA-") || memberNumber.startsWith("VV-DEMO-")) ||
-      !/@(demo\.)?example\.com$/iu.test(email)
-    )
-      return NextResponse.json(
-        { error: "Përdor numër VV-QA dhe email testimi që mbaron me @example.com." },
-        { status: 422, headers: responseHeaders },
+    const memberNumber = normalizeMemberNumber(body.memberNumber),
+      email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const memberNumberProblem = memberNumberError(memberNumber);
+    if (memberNumberProblem) return fail(422, memberNumberProblem, { field: "memberNumber" });
+    const emailProblem = registryEmailError(email);
+    if (emailProblem) return fail(422, emailProblem, { field: "email" });
+    // Activation is for members who do not have an account yet. An account
+    // that is already a member, or is waiting for a decision, has nothing to activate.
+    const [application, ownLink, ownPending] = await Promise.all([
+      db
+        .prepare(
+          `SELECT a.reference_number, a.status FROM demo_application_profiles p
+        JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
+        )
+        .bind(userId)
+        .first<{ reference_number: string; status: string }>(),
+      db
+        .prepare(
+          `SELECT m.membership_number FROM demo_member_account_links l
+        JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? LIMIT 1`,
+        )
+        .bind(userId)
+        .first<{ membership_number: string }>(),
+      db
+        .prepare(
+          "SELECT id, reference_number, member_number, status FROM demo_activation_requests WHERE user_id = ? AND status = 'human_review' ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(userId)
+        .first<{ id: string; reference_number: string; member_number: string; status: string }>(),
+    ]);
+    if (ownLink)
+      return fail(
+        409,
+        `Kjo llogari është tashmë e lidhur me anëtarësinë ${ownLink.membership_number}. Hape portalin; aktivizimi nuk nevojitet.`,
+        { code: "already_member" },
       );
-    const member = await db
-      .prepare(
-        "SELECT id, status FROM demo_members WHERE membership_number = ? AND activation_email = ? LIMIT 1",
-      )
-      .bind(memberNumber, email)
-      .first<{ id: string; status: string }>();
-    if (!member)
-      return NextResponse.json(
-        { error: "Numri QA nuk u gjet në regjistrin e anëtarëve." },
-        { status: 404, headers: responseHeaders },
+    if (application?.status === "approved")
+      return fail(409, "Kjo llogari është tashmë anëtare aktive. Hape portalin; aktivizimi nuk nevojitet.", {
+        code: "already_member",
+      });
+    if (application?.status === "suspended")
+      return fail(
+        409,
+        "Anëtarësia e kësaj llogarie është e pezulluar. Për rishqyrtim, dërgo një kërkesë kontakti te Privatësia në portal.",
+        { code: "membership_suspended" },
       );
-    if (member.status !== "active")
-      return NextResponse.json(
-        { error: "Ky rekord nuk është aktiv dhe kërkon shqyrtim të veçantë." },
-        { status: 409, headers: responseHeaders },
+    if (application && !["declined", "withdrawn", "archived"].includes(application.status))
+      return fail(
+        409,
+        `Kjo llogari ka një aplikim në shqyrtim (${application.reference_number}). Ndiqe në portal; aktivizimi është vetëm për anëtarë ekzistues pa llogari.`,
+        { code: "application_in_review" },
       );
-    const linked = await db
-      .prepare("SELECT id FROM demo_member_account_links WHERE member_id = ? OR user_id = ? LIMIT 1")
-      .bind(member.id, userId)
-      .first();
-    if (linked)
-      return NextResponse.json(
-        { error: "Ky anëtar ose kjo llogari është lidhur tashmë." },
-        { status: 409, headers: responseHeaders },
-      );
-    const pending = await db
-      .prepare(
-        "SELECT id, reference_number, status FROM demo_activation_requests WHERE user_id = ? AND member_number = ? AND status = 'human_review' ORDER BY created_at DESC LIMIT 1",
-      )
-      .bind(userId, memberNumber)
-      .first<{ id: string; reference_number: string; status: string }>();
-    if (pending)
+    if (ownPending && ownPending.member_number === memberNumber)
       return NextResponse.json(
         {
           ok: true,
           demo: true,
-          id: pending.id,
-          reference: pending.reference_number,
-          status: pending.status,
+          id: ownPending.id,
+          reference: ownPending.reference_number,
+          status: ownPending.status,
           existing: true,
         },
         { headers: responseHeaders },
       );
-    const id = safeId("activation"),
-      ref = reference("ACT-QA");
-    await db.batch([
+    if (ownPending)
+      return fail(
+        409,
+        `Ke tashmë një kërkesë në verifikim (${ownPending.reference_number}) për një numër tjetër anëtari. Prit vendimin para se të dërgosh një tjetër.`,
+        { code: "activation_pending" },
+      );
+    // Guessing number and email pairs must not turn into a way to read the registry.
+    if (!(await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000)))
+      return fail(
+        429,
+        "Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri pas një ore.",
+        { code: "too_many_attempts" },
+      );
+    const member = await db
+      .prepare("SELECT id, status, activation_email FROM demo_members WHERE membership_number = ? LIMIT 1")
+      .bind(memberNumber)
+      .first<{ id: string; status: string; activation_email: string | null }>();
+    // One answer for an unknown number and for a wrong email, so neither can be probed.
+    if (!member || !member.activation_email || member.activation_email.toLowerCase() !== email)
+      return fail(
+        404,
+        "Numri i anëtarit dhe emaili nuk përputhen me regjistrin. Kontrollo të dyja fushat; emaili është ai me të cilin je regjistruar si anëtar.",
+        { code: "registry_mismatch" },
+      );
+    if (member.status !== "active")
+      return fail(
+        409,
+        member.status === "suspended"
+          ? "Anëtarësia me këtë numër është e pezulluar dhe nuk mund të lidhet me llogari. Për rishqyrtim, dërgo një kërkesë kontakti te Privatësia në portal ose pyet Qendrën tënde."
+          : "Ky rekord anëtarësie nuk është më aktiv. Për ta rikthyer, dërgo një kërkesë kontakti te Privatësia në portal ose apliko përsëri.",
+        { code: member.status === "suspended" ? "member_suspended" : "member_inactive" },
+      );
+    const [linked, claimed] = await Promise.all([
+      db
+        .prepare("SELECT id FROM demo_member_account_links WHERE member_id = ? LIMIT 1")
+        .bind(member.id)
+        .first(),
       db
         .prepare(
-          "INSERT INTO demo_activation_requests (id, reference_number, member_number, email_domain, claim_email, user_id, status, created_at, updated_at) VALUES (?, ?, ?, '.example.com', ?, ?, 'human_review', ?, ?)",
+          "SELECT id FROM demo_activation_requests WHERE member_number = ? AND status = 'human_review' LIMIT 1",
         )
-        .bind(id, ref, memberNumber, email, userId, now, now),
+        .bind(memberNumber)
+        .first(),
+    ]);
+    if (linked)
+      return fail(
+        409,
+        "Ky numër anëtari është lidhur tashmë me një llogari. Nëse nuk e ke lidhur ti, njofto ekipin me një kërkesë kontakti te Privatësia në portal.",
+        { code: "member_already_linked" },
+      );
+    if (claimed)
+      return fail(
+        409,
+        "Për këtë numër anëtari ka tashmë një kërkesë në verifikim. Prit vendimin; nëse kërkesa nuk është e jotja, njofto ekipin me një kërkesë kontakti te Privatësia në portal.",
+        { code: "claim_pending" },
+      );
+    const id = safeId("activation"),
+      ref = await uniqueReference("ACT-QA", "demo_activation_requests");
+    // The checks above are repeated inside the insert, so two requests arriving
+    // together cannot both hold a claim on the number or on the account.
+    const [created] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_activation_requests (id, reference_number, member_number, email_domain, claim_email, user_id, status, created_at, updated_at)
+        SELECT ?, ?, ?, '.example.com', ?, ?, 'human_review', ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM demo_activation_requests WHERE status = 'human_review' AND (member_number = ? OR user_id = ?))
+          AND NOT EXISTS (SELECT 1 FROM demo_member_account_links WHERE member_id = ? OR user_id = ?)`,
+        )
+        .bind(id, ref, memberNumber, email, userId, now, now, memberNumber, userId, member.id, userId),
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-        VALUES (?, ?, 'activation.requested', 'activation_request', ?, ?, ?)`,
+        SELECT ?, ?, 'activation.requested', 'activation_request', ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM demo_activation_requests WHERE id = ?)`,
         )
-        .bind(safeId("audit"), userId, id, JSON.stringify({ humanReview: true }), now),
+        .bind(safeId("audit"), userId, id, JSON.stringify({ humanReview: true }), now, id),
     ]);
+    if (!created.meta.changes)
+      return fail(
+        409,
+        "Kërkesa nuk u regjistrua, sepse ndërkohë u krijua një tjetër për këtë numër ose për këtë llogari. Rifresko faqen.",
+        { code: "claim_pending" },
+      );
     return NextResponse.json(
       { ok: true, demo: true, id, reference: ref, status: "human_review" },
       { status: 201, headers: responseHeaders },
@@ -1410,22 +1693,21 @@ export async function POST(request: Request) {
   }
 
   if (body.action === "simulate_contribution") {
-    const amountInput = Number(body.amount ?? 0);
-    if (!Number.isFinite(amountInput))
-      return NextResponse.json(
-        { error: "Shkruaj një shumë numerike të vlefshme." },
-        { status: 422, headers: responseHeaders },
-      );
-    const amount = Math.round(amountInput * 100);
+    const amount = contributionCents(body.amount);
+    if (amount === null)
+      return fail(422, "Shkruaj shumën me numra, me më së shumti dy shifra pas presjes.", {
+        field: "amount",
+      });
     if (amount < 100 || amount > 200000)
-      return NextResponse.json(
-        { error: "Shuma QA duhet të jetë ndërmjet €1 dhe €2,000." },
-        { status: 422, headers: responseHeaders },
-      );
+      return fail(422, "Shuma QA duhet të jetë ndërmjet 1 € dhe 2.000 €.", { field: "amount" });
+    if (body.cadence !== undefined && body.cadence !== "monthly" && body.cadence !== "one_time")
+      return fail(422, "Zgjidh nëse kontributi është një herë apo çdo muaj.", { field: "cadence" });
     const id = safeId("contribution"),
-      txRef = reference("QA-TX");
+      txRef = await uniqueReference("QA-TX", "demo_contributions");
     const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
       nextYear = Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1);
+    // The ceiling is checked by the insert itself, so contributions arriving
+    // together cannot add up past it.
     const inserted = await db
       .prepare(
         `INSERT INTO demo_contributions
@@ -1447,11 +1729,26 @@ export async function POST(request: Request) {
         nextYear,
       )
       .run();
-    if (!inserted.meta.changes)
+    if (!inserted.meta.changes) {
+      const used = await db
+        .prepare(
+          "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?",
+        )
+        .bind(userId, yearStart, nextYear)
+        .first<{ cents: number }>();
+      const remainingCents = Math.max(0, 200000 - Number(used?.cents ?? 0));
       return NextResponse.json(
-        { error: "Ky kontribut do ta kalonte kufirin vjetor QA prej €2,000." },
+        {
+          error: remainingCents
+            ? `Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${(remainingCents / 100).toFixed(2).replace(".", ",")} €.`
+            : "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit.",
+          code: "annual_ceiling",
+          field: "amount",
+          remainingCents,
+        },
         { status: 409, headers: responseHeaders },
       );
+    }
     await recordAudit("contribution.simulated", "contribution", id, {
       amountCents: amount,
       paymentMoved: false,
@@ -1514,7 +1811,7 @@ export async function POST(request: Request) {
       ? String(body.requestType)
       : "contact";
     const id = safeId("privacy"),
-      ref = reference("PRIV-QA");
+      ref = await uniqueReference("PRIV-QA", "demo_privacy_requests");
     const details = typeof body.details === "string" ? body.details.trim() : "";
     if ((["correction", "contact"].includes(requestType) && details.length < 10) || details.length > 2000)
       return NextResponse.json(
@@ -1548,18 +1845,23 @@ export async function POST(request: Request) {
       "suspended",
       "archived",
     ];
-    const applicationId = String(body.applicationId ?? ""),
+    const applicationId = body.applicationId,
       status = String(body.status ?? "");
-    if (!applicationId || !allowed.includes(status))
-      return NextResponse.json({ error: "Veprim i pavlefshëm." }, { status: 422, headers: responseHeaders });
+    if (!isRecordId(applicationId))
+      return fail(422, "Zgjidh aplikimin për të cilin po vendos.", { field: "applicationId" });
+    if (!allowed.includes(status))
+      return fail(422, "Zgjidh një vendim të vlefshëm për aplikimin.", { field: "status" });
     const scopeSql = scopedCenters.length
       ? ` AND a.assigned_center_id IN (${scopedCenters.map(() => "?").join(",")})`
       : "";
     const previous = await db
       .prepare(
         `SELECT a.status, a.reference_number, a.assigned_center_id, a.assigned_point_id,
-      p.auth_user_id, p.first_name, p.last_name
+      p.auth_user_id, p.first_name, p.last_name, m.membership_number,
+      (SELECT lm.membership_number FROM demo_member_account_links l JOIN demo_members lm ON lm.id = l.member_id
+        WHERE l.user_id = p.auth_user_id LIMIT 1) AS linked_membership
       FROM demo_membership_applications a LEFT JOIN demo_application_profiles p ON p.application_id = a.id
+      LEFT JOIN demo_members m ON m.application_id = a.id
       WHERE a.id = ?${scopeSql}`,
       )
       .bind(applicationId, ...scopedCenters)
@@ -1571,12 +1873,15 @@ export async function POST(request: Request) {
         auth_user_id?: string | null;
         first_name?: string | null;
         last_name?: string | null;
+        membership_number?: string | null;
+        linked_membership?: string | null;
       }>();
     if (!previous)
-      return NextResponse.json(
-        { error: "Aplikimi nuk u gjet brenda fushës së autorizuar." },
-        { status: 404, headers: responseHeaders },
-      );
+      return fail(404, "Aplikimi nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+    if (previous.auth_user_id && previous.auth_user_id === userId)
+      return fail(403, "Vendimin për aplikimin tënd duhet ta marrë një shqyrtues tjetër.", {
+        code: "own_record",
+      });
     if (previous.status === status)
       return NextResponse.json(
         { ok: true, demo: true, id: applicationId, status, existing: true },
@@ -1591,57 +1896,81 @@ export async function POST(request: Request) {
       suspended: ["approved", "withdrawn", "archived"],
     };
     if (!(transitions[previous.status] ?? []).includes(status))
-      return NextResponse.json(
-        { error: `Kalimi nga ${previous.status} në ${status} nuk lejohet.` },
-        { status: 409, headers: responseHeaders },
+      return fail(
+        409,
+        `Një aplikim ${applicationStatusLabel(previous.status)} nuk mund të kalojë në gjendjen “${applicationStatusLabel(status)}”.`,
+        { code: "invalid_transition" },
       );
-    const publicReason = String(body.reason ?? "")
-      .trim()
-      .slice(0, 240);
+    const publicReason = textInput(body.reason) ?? "";
     if (publicReason.length < 8)
-      return NextResponse.json(
-        { error: "Shkruaj një arsye publike prej së paku 8 shenjash." },
-        { status: 422, headers: responseHeaders },
+      return fail(422, "Shkruaj një arsye publike prej së paku 8 shenjash.", { field: "reason" });
+    if (publicReason.length > 240)
+      return fail(422, "Arsyeja publike mund të ketë më së shumti 240 shenja.", { field: "reason" });
+    if (status === "approved" && previous.linked_membership)
+      return fail(
+        409,
+        `Llogaria e aplikantit është tashmë e lidhur me anëtarësinë ${previous.linked_membership}. Refuzoje aplikimin në vend që të krijosh një anëtarësi të dytë.`,
+        { code: "already_member" },
       );
+    const memberNumber =
+      status === "approved"
+        ? (previous.membership_number ??
+          (await uniqueReference("VV-QA-M", "demo_members", {
+            preferred: `VV-QA-M-${previous.reference_number.replace(/-/g, "").slice(-8)}`,
+          })))
+        : null;
+    // The decision and everything that follows from it are one transaction.
+    // Each follow-up only runs when this request's own claim went through.
     const decisionToken = crypto.randomUUID();
-    const claim = await db
-      .prepare(
-        "UPDATE demo_membership_applications SET status = ?, decision_token = ?, updated_at = ? WHERE id = ? AND status = ?",
-      )
-      .bind(status, decisionToken, now, applicationId, previous.status)
-      .run();
-    if (!claim.meta.changes)
-      return NextResponse.json(
-        { error: "Aplikimi u ndryshua nga një shqyrtues tjetër. Rifresko të dhënat." },
-        { status: 409, headers: responseHeaders },
-      );
-    const followUps = [
+    const decided = "EXISTS (SELECT 1 FROM demo_membership_applications WHERE id = ? AND decision_token = ?)";
+    const statements = [
+      db
+        .prepare(
+          "UPDATE demo_membership_applications SET status = ?, decision_token = ?, updated_at = ? WHERE id = ? AND status = ?",
+        )
+        .bind(status, decisionToken, now, applicationId, previous.status),
       db
         .prepare(
           `INSERT INTO demo_application_status_history
         (id, application_id, from_status, to_status, public_reason, actor_user_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${decided}`,
         )
-        .bind(safeId("history"), applicationId, previous?.status ?? null, status, publicReason, userId, now),
+        .bind(
+          safeId("history"),
+          applicationId,
+          previous.status,
+          status,
+          publicReason,
+          userId,
+          now,
+          applicationId,
+          decisionToken,
+        ),
     ];
-    if (previous?.auth_user_id) {
-      followUps.push(
+    if (previous.auth_user_id) {
+      statements.push(
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        VALUES (?, ?, 'Anëtarësim', 'Statusi i aplikimit u përditësua', ?, ?, NULL)`,
+        SELECT ?, ?, 'Anëtarësim', 'Statusi i aplikimit u përditësua', ?, ?, NULL WHERE ${decided}`,
           )
-          .bind(safeId("notification"), previous.auth_user_id, publicReason, now),
+          .bind(
+            safeId("notification"),
+            previous.auth_user_id,
+            publicReason,
+            now,
+            applicationId,
+            decisionToken,
+          ),
       );
     }
-    if (status === "approved" && previous) {
-      const memberNumber = `VV-QA-M-${previous.reference_number.replace(/-/g, "").slice(-8)}`;
-      followUps.push(
+    if (status === "approved") {
+      statements.push(
         db
           .prepare(
             `INSERT INTO demo_members
         (id, application_id, membership_number, first_name, last_name, local_center_id, local_point_id, status, joined_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+        SELECT ?, ?, ?, ?, ?, ?, ?, 'active', ?, ? WHERE ${decided}
         ON CONFLICT(application_id) DO UPDATE SET first_name = excluded.first_name, last_name = excluded.last_name,
         local_center_id = excluded.local_center_id, local_point_id = excluded.local_point_id, status = 'active', updated_at = excluded.updated_at`,
           )
@@ -1655,17 +1984,22 @@ export async function POST(request: Request) {
             previous.assigned_point_id ?? null,
             now,
             now,
+            applicationId,
+            decisionToken,
           ),
       );
-    } else if (previous?.status === "approved") {
+    } else if (previous.status === "approved" || previous.status === "suspended") {
+      // Leaving membership, from either state, must be reflected in the register.
       const memberStatus = status === "suspended" ? "suspended" : "inactive";
-      followUps.push(
+      statements.push(
         db
-          .prepare("UPDATE demo_members SET status = ?, updated_at = ? WHERE application_id = ?")
-          .bind(memberStatus, now, applicationId),
+          .prepare(
+            `UPDATE demo_members SET status = ?, updated_at = ? WHERE application_id = ? AND ${decided}`,
+          )
+          .bind(memberStatus, now, applicationId, applicationId, decisionToken),
       );
     }
-    followUps.push(
+    statements.push(
       db
         .prepare(
           `UPDATE demo_population_counters SET
@@ -1675,11 +2009,11 @@ export async function POST(request: Request) {
         )
         .bind(now, now),
     );
-    followUps.push(
+    statements.push(
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-      VALUES (?, ?, 'application.reviewed', 'membership_application', ?, ?, ?)`,
+      SELECT ?, ?, 'application.reviewed', 'membership_application', ?, ?, ? WHERE ${decided}`,
         )
         .bind(
           safeId("audit"),
@@ -1687,25 +2021,22 @@ export async function POST(request: Request) {
           applicationId,
           JSON.stringify({
             status,
+            fromStatus: previous.status,
             publicReason,
             humanDecision: true,
             role: adminRole,
             scope: scopedCenters,
           }),
           now,
+          applicationId,
+          decisionToken,
         ),
     );
-    try {
-      await db.batch(followUps);
-    } catch (error) {
-      await db
-        .prepare(
-          "UPDATE demo_membership_applications SET status = ?, decision_token = NULL, updated_at = ? WHERE id = ? AND decision_token = ?",
-        )
-        .bind(previous.status, Date.now(), applicationId, decisionToken)
-        .run();
-      throw error;
-    }
+    const [claim] = await db.batch(statements);
+    if (!claim.meta.changes)
+      return fail(409, "Aplikimi u ndryshua nga një shqyrtues tjetër. Rifresko të dhënat.", {
+        code: "conflict",
+      });
     return NextResponse.json(
       { ok: true, demo: true, id: applicationId, status },
       { headers: responseHeaders },
@@ -1713,22 +2044,22 @@ export async function POST(request: Request) {
   }
 
   if (body.action === "review_activation") {
-    const requestId = String(body.requestId ?? "");
+    const requestId = body.requestId;
     const status = body.status === "verified" ? "verified" : body.status === "rejected" ? "rejected" : "";
-    const reason = String(body.reason ?? "")
-      .trim()
-      .slice(0, 240);
-    if (!requestId || !status || reason.length < 8)
-      return NextResponse.json(
-        { error: "Zgjidh vendimin dhe shkruaj një arsye prej së paku 8 shenjash." },
-        { status: 422, headers: responseHeaders },
-      );
+    const reason = textInput(body.reason) ?? "";
+    if (!isRecordId(requestId))
+      return fail(422, "Zgjidh kërkesën e aktivizimit për të cilën po vendos.", { field: "requestId" });
+    if (!status) return fail(422, "Zgjidh vendimin: verifiko ose refuzo.", { field: "status" });
+    if (reason.length < 8)
+      return fail(422, "Shkruaj një arsye prej së paku 8 shenjash.", { field: "reason" });
+    if (reason.length > 240)
+      return fail(422, "Arsyeja mund të ketë më së shumti 240 shenja.", { field: "reason" });
     const scopeSql = scopedCenters.length
       ? ` AND m.local_center_id IN (${scopedCenters.map(() => "?").join(",")})`
       : "";
     const activation = await db
       .prepare(
-        `SELECT ar.id, ar.user_id, ar.member_number, ar.status, m.id AS member_id, m.local_center_id
+        `SELECT ar.id, ar.user_id, ar.member_number, ar.status, m.id AS member_id, m.status AS member_status, m.local_center_id
       FROM demo_activation_requests ar JOIN demo_members m ON m.membership_number = ar.member_number
       WHERE ar.id = ?${scopeSql}`,
       )
@@ -1739,40 +2070,128 @@ export async function POST(request: Request) {
         member_number: string;
         status: string;
         member_id: string;
+        member_status: string;
         local_center_id: string | null;
       }>();
     if (!activation)
-      return NextResponse.json(
-        { error: "Kërkesa nuk u gjet brenda fushës së autorizuar." },
-        { status: 404, headers: responseHeaders },
-      );
+      return fail(404, "Kërkesa nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+    if (activation.user_id && activation.user_id === userId)
+      return fail(403, "Vendimin për kërkesën tënde duhet ta marrë një shqyrtues tjetër.", {
+        code: "own_record",
+      });
     if (activation.status !== "human_review")
       return NextResponse.json(
         { ok: true, demo: true, id: requestId, status: activation.status, existing: true },
         { headers: responseHeaders },
       );
-    if (status === "verified" && !activation.user_id)
-      return NextResponse.json(
-        { error: "Rekordi i vjetër nuk ka pronar dhe nuk mund të lidhet automatikisht." },
-        { status: 409, headers: responseHeaders },
-      );
+    if (status === "verified") {
+      if (!activation.user_id)
+        return fail(409, "Rekordi i vjetër nuk ka pronar dhe nuk mund të lidhet automatikisht.", {
+          code: "no_owner",
+        });
+      if (activation.member_status !== "active")
+        return fail(
+          409,
+          "Ky rekord anëtarësie nuk është aktiv, ndaj nuk mund të lidhet me llogari. Refuzoje kërkesën me arsye.",
+          { code: "member_inactive" },
+        );
+      // Refuse with a reason the reviewer can act on instead of failing later.
+      const taken = await db
+        .prepare(
+          `SELECT CASE WHEN member_id = ? THEN 'member' ELSE 'account' END AS holder FROM demo_member_account_links
+          WHERE member_id = ? OR user_id = ?
+        UNION ALL
+        SELECT 'application' AS holder FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
+          WHERE p.auth_user_id = ? AND a.status IN ('approved', 'suspended')
+        LIMIT 1`,
+        )
+        .bind(activation.member_id, activation.member_id, activation.user_id, activation.user_id)
+        .first<{ holder: string }>();
+      if (taken)
+        return fail(
+          409,
+          taken.holder === "member"
+            ? "Ky anëtar është lidhur tashmë me një llogari tjetër. Refuzoje këtë kërkesë me arsye."
+            : "Llogaria kërkuese ka tashmë një anëtarësi. Refuzoje këtë kërkesë me arsye.",
+          { code: taken.holder === "member" ? "member_already_linked" : "already_member" },
+        );
+    }
+    // The decision, the link and the notices are one transaction; the follow-ups
+    // only run when this request's own claim went through.
     const reviewToken = crypto.randomUUID();
-    const claim = await db
-      .prepare(
-        "UPDATE demo_activation_requests SET status = ?, review_reason = ?, review_token = ?, updated_at = ? WHERE id = ? AND status = 'human_review'",
-      )
-      .bind(status, reason, reviewToken, now, requestId)
-      .run();
-    if (!claim.meta.changes)
-      return NextResponse.json(
-        { error: "Kërkesa u vendos nga një shqyrtues tjetër. Rifresko të dhënat." },
-        { status: 409, headers: responseHeaders },
-      );
+    const decided = "EXISTS (SELECT 1 FROM demo_activation_requests WHERE id = ? AND review_token = ?)";
+    const duplicateReason =
+      "Një kërkesë tjetër për të njëjtin numër anëtari u verifikua; kjo kërkesë u mbyll.";
     const statements = [
       db
         .prepare(
+          `UPDATE demo_activation_requests SET status = ?, review_reason = ?, review_token = ?, updated_at = ?
+        WHERE id = ? AND status = 'human_review' AND (? = 'rejected' OR NOT EXISTS (
+          SELECT 1 FROM demo_member_account_links WHERE member_id = ? OR user_id = ?
+        ))`,
+        )
+        .bind(
+          status,
+          reason,
+          reviewToken,
+          now,
+          requestId,
+          status,
+          activation.member_id,
+          activation.user_id ?? "",
+        ),
+    ];
+    if (status === "verified" && activation.user_id) {
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO demo_member_account_links
+          (id, member_id, user_id, activation_request_id, status, linked_at, updated_at)
+          SELECT ?, ?, ?, ?, 'active', ?, ? WHERE ${decided}`,
+          )
+          .bind(
+            safeId("member-link"),
+            activation.member_id,
+            activation.user_id,
+            requestId,
+            now,
+            now,
+            requestId,
+            reviewToken,
+          ),
+        // Older records may hold further claims on the same number; they are
+        // closed with a notice so nobody keeps waiting for a decision.
+        db
+          .prepare(
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+          SELECT 'notification-' || lower(hex(randomblob(16))), other.user_id, 'Anëtarësim', 'Verifikimi i llogarisë u përditësua', ?, ?, NULL
+          FROM demo_activation_requests other
+          WHERE other.member_number = ? AND other.status = 'human_review' AND other.id != ? AND other.user_id IS NOT NULL AND ${decided}`,
+          )
+          .bind(duplicateReason, now, activation.member_number, requestId, requestId, reviewToken),
+        db
+          .prepare(
+            `UPDATE demo_activation_requests SET status = 'rejected', review_reason = ?, updated_at = ?
+          WHERE member_number = ? AND status = 'human_review' AND id != ? AND ${decided}`,
+          )
+          .bind(duplicateReason, now, activation.member_number, requestId, requestId, reviewToken),
+      );
+    }
+    if (activation.user_id) {
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, ?, 'Anëtarësim', 'Verifikimi i llogarisë u përditësua', ?, ?, NULL WHERE ${decided}`,
+          )
+          .bind(safeId("notification"), activation.user_id, reason, now, requestId, reviewToken),
+      );
+    }
+    statements.push(
+      db
+        .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-        VALUES (?, ?, 'activation.reviewed', 'activation_request', ?, ?, ?)`,
+        SELECT ?, ?, 'activation.reviewed', 'activation_request', ?, ?, ? WHERE ${decided}`,
         )
         .bind(
           safeId("audit"),
@@ -1780,40 +2199,17 @@ export async function POST(request: Request) {
           requestId,
           JSON.stringify({ status, role: adminRole, scope: scopedCenters }),
           now,
+          requestId,
+          reviewToken,
         ),
-    ];
-    if (activation.user_id) {
-      statements.push(
-        db
-          .prepare(
-            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        VALUES (?, ?, 'Anëtarësim', 'Verifikimi i llogarisë u përditësua', ?, ?, NULL)`,
-          )
-          .bind(safeId("notification"), activation.user_id, reason, now),
+    );
+    const [claim] = await db.batch(statements);
+    if (!claim.meta.changes)
+      return fail(
+        409,
+        "Kërkesa u vendos ndërkohë nga një shqyrtues tjetër, ose anëtari u lidh me një llogari. Rifresko të dhënat.",
+        { code: "conflict" },
       );
-      if (status === "verified") {
-        statements.push(
-          db
-            .prepare(
-              `INSERT INTO demo_member_account_links
-          (id, member_id, user_id, activation_request_id, status, linked_at, updated_at)
-          VALUES (?, ?, ?, ?, 'active', ?, ?)`,
-            )
-            .bind(safeId("member-link"), activation.member_id, activation.user_id, requestId, now, now),
-        );
-      }
-    }
-    try {
-      await db.batch(statements);
-    } catch (error) {
-      await db
-        .prepare(
-          "UPDATE demo_activation_requests SET status = 'human_review', review_reason = NULL, review_token = NULL, updated_at = ? WHERE id = ? AND review_token = ?",
-        )
-        .bind(Date.now(), requestId, reviewToken)
-        .run();
-      throw error;
-    }
     return NextResponse.json({ ok: true, demo: true, id: requestId, status }, { headers: responseHeaders });
   }
 
@@ -1992,7 +2388,7 @@ export async function POST(request: Request) {
         { error: "Vota QA është regjistruar tashmë." },
         { status: 409, headers: responseHeaders },
       );
-    const receipt = reference("RECEIPT"),
+    const receipt = await uniqueReference("RECEIPT", "demo_poll_receipts", { groups: 3 }),
       ballotProof = reference("BALLOT-PROOF"),
       consumptionToken = crypto.randomUUID();
     const results = await db.batch([
