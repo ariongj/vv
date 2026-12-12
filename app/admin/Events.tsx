@@ -62,6 +62,14 @@ const SERVER_FIELDS: Record<string, Field> = {
   description: "description",
 };
 
+/** Where a published event is read: only public national events reach the public site. */
+function eventReach(row: Pick<AdminEvent, "visibility" | "target_unit_id">) {
+  const unit = row.target_unit_id || "national";
+  if (row.visibility === "public" && unit === "national") return "në faqen publike dhe në portal";
+  const readers = row.visibility === "public" ? "të gjitha llogaritë" : "anëtarët";
+  return `në portal, për ${readers} e njësisë ${unitName(unit, "Niveli kombëtar")}`;
+}
+
 function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent): Draft {
   const fallbackUnit =
     units.find((unit) => unit.unit_type === "national")?.id ??
@@ -312,24 +320,15 @@ export function AdminEvents({
               (data) =>
                 data.existing
                   ? `«${row.title}» ishte publikuar tashmë.`
-                  : `«${row.title}» u publikua dhe tani shfaqet te ${unitName(row.target_unit_id || "national", "audienca")}.`,
+                  : `«${row.title}» u publikua dhe tani shfaqet ${eventReach(row)}.`,
               { quietFailure: true },
             );
             return result.ok ? null : result;
           }}
         >
           <p>
-            {publishing.visibility === "public" &&
-            (publishing.target_unit_id || "national") === "national" ? (
-              "Ngjarja shfaqet menjëherë në faqen publike dhe në portal."
-            ) : (
-              <>
-                Ngjarja shfaqet menjëherë në portal për{" "}
-                {publishing.visibility === "public" ? "të gjitha llogaritë" : "anëtarët"} e njësisë{" "}
-                <strong>{unitName(publishing.target_unit_id || "national", "Niveli kombëtar")}</strong>.
-              </>
-            )}{" "}
-            Pas publikimit nuk mund të kthehet në draft nga konsola.
+            Ngjarja shfaqet menjëherë {eventReach(publishing)}. Pas publikimit nuk mund të kthehet në draft
+            nga konsola.
           </p>
         </ConfirmDialog>
       )}
