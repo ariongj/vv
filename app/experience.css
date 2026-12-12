@@ -36,11 +36,11 @@
     font-size: 34px;
   }
   .product-shell .admin-metrics span {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.5;
   }
   .product-shell .admin-metrics small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     line-height: 1.5;
   }
 }
@@ -52,13 +52,13 @@
   gap: 12px;
 }
 .product-shell .role-scope label {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .product-shell .role-scope p {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .product-shell .role-scope strong {
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 8px 12px;
   border-radius: 5px;
   background: var(--paper);
@@ -74,12 +74,12 @@
 }
 .product-shell .admin-queue strong,
 .product-shell .admin-activity strong {
-  font-size: 14px;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .product-shell .admin-queue small,
 .product-shell .admin-activity small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .product-shell .admin-activity > .text-link {
@@ -97,10 +97,10 @@
   border-radius: 12px;
 }
 .product-shell .admin-metrics small {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .product-shell .notification-list p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
 }
 .product-shell .member-affiliation {
@@ -125,10 +125,10 @@
   gap: 6px;
 }
 .product-shell .application-tracker > span {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .product-shell .member-affiliation > div > span {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 :where(button, a, input, select, textarea):focus-visible {
   outline: 3px solid var(--concept-red);
@@ -166,7 +166,7 @@
     .filter-bar button,
     .module-intro > p
   ) {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .product-shell
   :where(
@@ -180,7 +180,7 @@
     .role-context label,
     .admin-data-status span
   ) {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .product-shell :where(input, select, textarea) {
@@ -191,7 +191,7 @@
 .product-shell :where(.button, .secondary-action) {
   border-radius: 7px;
   min-height: 46px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .product-shell :where(h2, h3) {
   letter-spacing: -0.025em;
@@ -210,11 +210,11 @@
   margin-bottom: 14px;
 }
 .role-context p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   max-width: 760px;
 }
 .role-context strong {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .admin-data-status {
   padding: 14px 20px;
@@ -222,14 +222,14 @@
   margin-bottom: 24px;
 }
 .admin-data-status strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .admin-data-status button {
   min-height: 40px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .admin-table-head {
-  font-size: 12px;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
 }
 .admin-table article {
@@ -240,7 +240,7 @@
 }
 .admin-table button {
   min-height: 40px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .admin-table article:hover {
   background: var(--paper);
@@ -280,7 +280,7 @@
   color: var(--inverse-muted);
 }
 .digital-card p {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .metric-panel > strong {
   font-size: 48px;
@@ -291,14 +291,14 @@
   letter-spacing: -0.045em;
 }
 .flow-page :where(label, .check-row strong, .section-label strong) {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .flow-page :where(input, select, textarea) {
   font-size: 16px;
   min-height: 48px;
 }
 .flow-page :where(small, .flow-sidebar button small, .flow-help p) {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .flow-sidebar li.active button {
   font-weight: 750;
@@ -338,7 +338,7 @@
   border-radius: 0 0 12px 12px;
 }
 .landing-v2 :where(.hero-form-grid label, .hero-form-heading p, .hero-trust-row, .capability-list span) {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .landing-v2
   :where(
@@ -350,7 +350,7 @@
     .organization-visual > p,
     .preview-grid span
   ) {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .landing-v2 .process-grid article {
   min-height: 200px;
@@ -470,7 +470,7 @@
     min-height: 118px;
   }
   .platform-spine strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
   .organization-story {
     padding: 64px 18px;
@@ -501,7 +501,7 @@
     font-size: 17px;
   }
   .preview-grid small {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .portal-copy {
     padding: 20px 18px 54px;
@@ -530,10 +530,10 @@
   line-height: 1.65;
 }
 .login-assurances strong {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .login-assurances p {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .account-access-card {
   border-radius: 14px;
@@ -542,7 +542,7 @@
 }
 .access-tabs button {
   min-height: 54px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .hostinger-auth-form {
   gap: 20px;
@@ -553,11 +553,11 @@
 }
 .hostinger-auth-form header p,
 .hostinger-auth-help {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
 }
 .hostinger-auth-form label > span {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .hostinger-auth-form input {
   font-size: 16px;
@@ -573,13 +573,13 @@
   overflow: hidden;
 }
 .card-qa-label {
-  font-size: 12px;
+  font-size: var(--text-xs);
   letter-spacing: 0.08em;
   color: var(--inverse-muted);
   text-align: right;
 }
 .week-time strong {
-  font-size: 12px !important;
+  font-size: var(--text-xs) !important;
   line-height: 1.5;
 }
 .week-line article h3 {
@@ -597,7 +597,7 @@
     margin: 14px 0;
   }
   .login-intro > p {
-    font-size: 14px;
+    font-size: var(--text-md);
     margin: 0;
     line-height: 1.55;
   }
@@ -612,7 +612,7 @@
     padding: 22px 18px;
   }
   .access-tabs button {
-    font-size: 12px;
+    font-size: var(--text-xs);
     padding: 12px 8px;
   }
   .hostinger-auth-form header h2 {
@@ -624,7 +624,7 @@
     min-height: 68px;
   }
   .login-page .flow-header > a:last-child {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .week-line article {
     grid-template-columns: 26px 1fr auto;

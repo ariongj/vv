@@ -11,7 +11,7 @@
   display: block;
   width: fit-content;
   margin-bottom: 44px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   min-height: 32px;
 }
@@ -44,13 +44,13 @@
 .donation-principles span {
   color: var(--concept-red);
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .donation-rules {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -69,16 +69,16 @@
   margin-bottom: 28px;
 }
 .donation-qa strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .donation-qa p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   margin: 6px 0 0;
   color: var(--muted);
 }
 .donation-choice-heading > span {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.1em;
   color: var(--concept-red);
   font-weight: 700;
@@ -121,7 +121,7 @@
   flex-shrink: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--concept-red);
   font-weight: 700;
 }
@@ -130,18 +130,18 @@
   font-size: 21px;
 }
 .donation-choice p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.6;
   color: var(--muted);
   margin: 8px 0 16px;
 }
 .donation-choice strong {
-  font-size: 14px;
+  font-size: var(--text-md);
   color: var(--concept-red);
 }
 .donation-account-note,
 .donation-footnote {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
   line-height: 1.7;
   margin: 22px 0 0;
@@ -162,7 +162,7 @@
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .donation-steps li {
   display: flex;
@@ -193,7 +193,7 @@
   margin: 24px 0;
 }
 .donation-amounts legend {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   margin-bottom: 12px;
 }
@@ -214,7 +214,7 @@
 }
 .guest-donation label {
   display: block;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   margin-bottom: 10px;
 }
@@ -239,7 +239,7 @@
   display: block;
   margin-top: 10px;
   line-height: 1.6;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .donation-next {
@@ -251,7 +251,7 @@
 .donation-account-switch {
   display: block;
   margin-top: 24px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   min-height: 44px;
   padding-block: 10px;
@@ -260,7 +260,7 @@
 }
 .donation-error {
   color: var(--concept-red);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 .donation-review dl {
@@ -272,7 +272,7 @@
   gap: 16px;
   border-bottom: 1px solid var(--line);
   padding: 16px 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 .donation-review dt {
@@ -293,7 +293,7 @@
   font-size: 15px;
 }
 .donation-payment-status p {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.65;
   color: var(--muted);
   margin-bottom: 0;

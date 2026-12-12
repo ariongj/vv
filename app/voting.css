@@ -8,7 +8,7 @@
   color: var(--on-accent);
 }
 .vote-banner span {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.12em;
   color: var(--inverse-muted);
   font-weight: 850;
@@ -20,7 +20,7 @@
 .vote-banner p {
   margin: 0;
   color: var(--inverse-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .vote-banner button {
   min-width: 130px;
@@ -48,7 +48,7 @@
   gap: 20px;
 }
 .ballot-header > span {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.12em;
   color: var(--concept-red);
   font-weight: 850;
@@ -61,13 +61,13 @@
   display: block;
 }
 .ballot-header b {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   color: var(--ink);
 }
 .ballot-header small {
   margin-top: 5px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: var(--text-xs);
 }
 .ballot-card > h2 {
   max-width: 720px;
@@ -79,7 +79,7 @@
 .ballot-card > p {
   max-width: 700px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 .ballot-card fieldset {
@@ -92,7 +92,7 @@
 }
 .ballot-card legend {
   margin-bottom: 12px;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.09em;
   font-weight: 850;
 }
@@ -118,11 +118,11 @@
   place-items: center;
   border-right: 1px solid var(--line);
   color: var(--concept-red);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .ballot-card fieldset label strong {
   padding: 0 18px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .ballot-card fieldset label.selected > span {
   border: 2px solid var(--concept-red);
@@ -142,7 +142,7 @@
 }
 .ballot-confirm > p {
   color: var(--inverse-muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .ballot-confirm > div {
@@ -155,7 +155,7 @@
   background: transparent;
   color: var(--inverse-ink);
   padding: 0 15px;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 750;
 }
 .ballot-success {
@@ -179,7 +179,7 @@
 }
 .ballot-success p {
   color: var(--success-ink);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   line-height: 1.5;
 }
 .ballot-success > strong,
@@ -191,7 +191,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .ballot-success > small {
   margin-top: 10px;
@@ -204,7 +204,7 @@
   color: var(--inverse-ink);
 }
 .ballot-trust > span {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.12em;
   color: var(--accent-on-inverse);
 }
@@ -225,12 +225,12 @@
 }
 .ballot-trust li b {
   color: var(--accent-on-inverse);
-  font-size: 9px;
+  font-size: var(--text-2xs);
 }
 .ballot-trust li p {
   margin: 0;
   color: var(--inverse-muted);
-  font-size: 9px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .ballot-trust > div {
@@ -239,12 +239,12 @@
   background: var(--inverse-raised);
 }
 .ballot-trust > div strong {
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .ballot-trust > div p {
   margin: 6px 0 0;
   color: var(--inverse-muted);
-  font-size: 8px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .empty-state {
@@ -270,7 +270,7 @@
 .poll-builder-heading > span,
 .poll-list > span,
 .poll-options-editor > span {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.11em;
   color: var(--concept-red);
   font-weight: 850;
@@ -282,7 +282,7 @@
 }
 .poll-builder-heading p {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 .poll-builder > label,
@@ -291,7 +291,7 @@
   flex-direction: column;
   gap: 7px;
   margin-top: 22px;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 750;
 }
 .poll-builder input,
@@ -317,7 +317,7 @@
   place-items: center;
   background: var(--paper);
   color: var(--concept-red);
-  font-size: 9px;
+  font-size: var(--text-2xs);
 }
 .poll-rules {
   display: grid;
@@ -337,7 +337,7 @@
   margin: 0;
   padding: 13px;
   border-right: 1px solid var(--line);
-  font-size: 8px;
+  font-size: var(--text-xs);
 }
 .poll-approval span {
   width: 19px;
@@ -369,7 +369,7 @@
   box-shadow: 0 0 0 4px #e1f0e5;
 }
 .poll-list article > div strong {
-  font-size: 8px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.09em;
 }
 .poll-list h3 {
@@ -381,7 +381,7 @@
   justify-content: space-between;
   padding: 8px 0;
   border-top: 1px solid var(--line);
-  font-size: 8px;
+  font-size: var(--text-2xs);
 }
 .poll-list dd {
   font-weight: 750;
@@ -391,7 +391,7 @@
   min-height: 38px;
   border: 1px solid var(--ink);
   background: var(--surface);
-  font-size: 8px;
+  font-size: var(--text-2xs);
   font-weight: 750;
 }
 .poll-integrity {
@@ -401,11 +401,11 @@
   color: var(--inverse-ink);
 }
 .poll-integrity strong {
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .poll-integrity p {
   color: var(--inverse-muted);
-  font-size: 8px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 @media (max-width: 980px) {
