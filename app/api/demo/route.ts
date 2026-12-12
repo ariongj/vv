@@ -22,6 +22,7 @@ import {
   registryEmailError,
   secretBallotElectorateError,
   testIdentifierError,
+  withholdSmallSecretTallies,
 } from "./rules";
 
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
@@ -429,8 +430,9 @@ async function readData(request: Request) {
           )
           .bind(Date.now(), ...votingCenters),
       ]);
+      const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
       return NextResponse.json(
-        { demo: true, polls: polls.results, pollOptions: pollOptions.results, pollVotes: pollVotes.results },
+        { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
         { headers: responseHeaders },
       );
     }
@@ -468,8 +470,9 @@ async function readData(request: Request) {
         )
         .bind(userId, Date.now()),
     ]);
+    const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
     return NextResponse.json(
-      { demo: true, polls: polls.results, pollOptions: pollOptions.results, pollVotes: pollVotes.results },
+      { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
       { headers: responseHeaders },
     );
   }

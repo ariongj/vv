@@ -704,6 +704,43 @@ export async function runDataApiChecks(base) {
     "release of an unknown poll",
   );
 
+  // A closed secret ballot with a single ballot shows that one ballot was
+  // cast, never which option it chose. Closing needs time to pass, so the
+  // check moves the closing time back in the throwaway database when it can.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const small = await expect(
+      post(admin, { ...pollRequest, resultVisibility: "after_close", title: `Pak vota ${run}` }),
+      201,
+      "secret poll for a small tally",
+    );
+    const smallPaper = await expect(get(member.headers, { scope: "voting" }), 200, "small ballot paper");
+    const smallOption = smallPaper.pollOptions.find((option) => option.poll_id === small.id);
+    await expect(
+      post(member.headers, { action: "vote", pollId: small.id, optionId: smallOption.id }),
+      201,
+      "one ballot",
+    );
+    const { DatabaseSync } = await import("node:sqlite");
+    const writer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      writer.exec("PRAGMA busy_timeout = 5000");
+      writer.prepare("UPDATE demo_polls SET closes_at = ? WHERE id = ?").run(Date.now() - 1000, small.id);
+    } finally {
+      writer.close();
+    }
+    for (const [headers, query] of [
+      [member.headers, { scope: "voting" }],
+      [admin, { scope: "voting", view: "admin", adminRole: "coordinator" }],
+      [admin, { scope: "voting", view: "admin", adminRole: "auditor" }],
+    ]) {
+      const view = await expect(get(headers, query), 200, "closed small secret ballot");
+      const row = view.polls.find((entry) => entry.id === small.id);
+      assert.equal(row.results_withheld, 1, `${JSON.stringify(query)}: the tally is held back`);
+      assert.equal(row.ballots_cast, 1);
+      assert.ok(!view.pollVotes.some((vote) => vote.poll_id === small.id), "no count by option");
+    }
+  }
+
   // Content: versions never collide and exactly the reviewed version is published.
   const draft = await expect(
     post(admin, {

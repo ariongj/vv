@@ -166,3 +166,33 @@ export function caseVariants(term: string): string[] {
   }
   return variants;
 }
+
+/**
+ * Once results are visible, the tally of a secret ballot by option would show
+ * how each person chose when only a handful voted. Below the same minimum the
+ * electorate needs, only the number of ballots cast is given.
+ */
+export function withholdSmallSecretTallies<
+  Poll extends { id?: unknown; ballot_type?: unknown },
+  Vote extends { poll_id?: unknown; vote_count?: unknown },
+>(polls: Poll[], votes: Vote[]) {
+  const secret = new Set(
+    polls.filter((poll) => poll.ballot_type === "secret").map((poll) => String(poll.id)),
+  );
+  const cast = new Map<string, number>();
+  for (const vote of votes)
+    cast.set(String(vote.poll_id), (cast.get(String(vote.poll_id)) ?? 0) + Number(vote.vote_count ?? 0));
+  const withheld = new Set(
+    [...cast]
+      .filter(([id, ballots]) => secret.has(id) && ballots > 0 && ballots < SECRET_BALLOT_MINIMUM_ELECTORATE)
+      .map(([id]) => id),
+  );
+  return {
+    polls: polls.map((poll): Poll & { results_withheld?: 1; ballots_cast?: number } =>
+      withheld.has(String(poll.id))
+        ? { ...poll, results_withheld: 1, ballots_cast: cast.get(String(poll.id)) }
+        : poll,
+    ),
+    votes: votes.filter((vote) => !withheld.has(String(vote.poll_id))),
+  };
+}
