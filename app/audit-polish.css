@@ -670,14 +670,6 @@
     grid-template-columns: 70px minmax(0, 1fr);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .audit-event *,
-  .request-workspace * {
-    transition: none !important;
-    animation: none !important;
-    scroll-behavior: auto !important;
-  }
-}
 @media (max-width: 640px) {
   .product-shell .module-brief {
     padding: 0 0 18px;

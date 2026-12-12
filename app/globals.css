@@ -486,6 +486,7 @@ h1 {
     border-bottom: 1px solid var(--line);
   }
 }
+/* The one global reduced-motion rule; component files only switch off their own keyframes. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
