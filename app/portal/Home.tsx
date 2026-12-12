@@ -194,7 +194,8 @@ function ApplicationStatus({
   );
 }
 
-type Task = { key: string; title: string; meta: string; action: string; target: string };
+/** subject names the thing the action concerns, for the button's accessible name. */
+type Task = { key: string; title: string; subject: string; meta: string; action: string; target: string };
 
 /** Things that wait for the person: open ballots and unread messages. */
 function Attention({
@@ -219,6 +220,7 @@ function Attention({
     ...openPolls.slice(0, HOME_ROWS).map((poll) => ({
       key: `poll-${poll.id}`,
       title: `Voto: ${poll.title}`,
+      subject: poll.title,
       meta: `Votimi mbyllet më ${formatDateTime(poll.closes_at, "short")}.`,
       action: "Voto",
       target: "voting",
@@ -228,6 +230,7 @@ function Attention({
           {
             key: "polls-more",
             title: "Ke edhe votime të tjera të hapura",
+            subject: "votimet e tjera të hapura",
             meta: "Të gjitha i gjen te votimet dhe konsultimet.",
             action: "Shiko votimet",
             target: "voting",
@@ -239,6 +242,7 @@ function Attention({
           {
             key: "unread",
             title: `${unread.length} ${plural(unread.length, "njoftim i palexuar", "njoftime të palexuara")}`,
+            subject: plural(unread.length, "njoftimi i palexuar", "njoftimet e palexuara"),
             meta: `Më i fundit: ${unread[0].title}`,
             action: "Lexo njoftimet",
             target: "notifications",
@@ -248,6 +252,7 @@ function Attention({
     ...promoted.slice(0, 1).map((event) => ({
       key: `wait-${event.id}`,
       title: `Je në listën e pritjes: ${event.title}`,
+      subject: event.title,
       meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
       action: "Shiko ngjarjen",
       target: "events",
@@ -275,7 +280,7 @@ function Attention({
               <button
                 className="pt-btn"
                 type="button"
-                aria-label={`${task.action}: ${task.title}`}
+                aria-label={`${task.action}: ${task.subject}`}
                 onClick={() => onNavigate(task.target)}
               >
                 {task.action}

@@ -81,18 +81,23 @@ export function MemberPortal({
   const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
   const subtitle =
-    active !== "dashboard" || !profileReady
+    active !== "dashboard"
       ? configuredSubtitle
-      : data.hasActiveMembership
-        ? "Ajo që pret veprim nga ti, takimet e ardhshme dhe materialet e ekipit."
-        : data.account
-          ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
-          : "Hapi i parë është aplikimi për anëtarësim.";
-  const title = !profileReady
-    ? "Portali yt"
-    : active === "dashboard"
-      ? `Mirë se erdhe, ${(data.account?.first_name || session.displayName).split(" ")[0]}.`
-      : configuredTitle;
+      : !profileReady
+        ? "Statusi, njoftimet dhe takimet e tua."
+        : data.hasActiveMembership
+          ? "Ajo që pret veprim nga ti, takimet e ardhshme dhe materialet e ekipit."
+          : data.account
+            ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
+            : "Hapi i parë është aplikimi për anëtarësim.";
+  // A module keeps its own name while it loads; the greeting waits for the
+  // account, so no name or status flashes before it is known.
+  const title =
+    active !== "dashboard"
+      ? configuredTitle
+      : profileReady
+        ? `Mirë se erdhe, ${(data.account?.first_name || session.displayName).split(" ")[0]}.`
+        : "Portali yt";
 
   /**
    * Reads everything the portal shows. Member data decides whether the portal
