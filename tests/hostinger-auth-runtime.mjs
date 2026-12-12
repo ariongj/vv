@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 
 const base = (process.argv[2] || "http://localhost:3002").replace(/\/$/, "");
 const adminEmail = process.env.VV_QA_ADMIN_EMAIL;
@@ -11,10 +12,13 @@ assert.ok(
 
 const tag = randomUUID().replaceAll("-", "").slice(0, 12);
 const memberPassword = `Qa-${tag}!Strong9`;
+// The harness has no reverse proxy, so the last X-Forwarded-For entry plays the
+// part of the address the hosting proxy would append.
 const clientAddress = "198.51.100.27";
+const otherClientAddress = "198.51.100.40";
 
 async function request(path, options = {}) {
-  const response = await fetch(`${base}${path}`, options);
+  const response = await fetch(`${base}${path}`, { redirect: "manual", ...options });
   const text = await response.text();
   let data = {};
   try {
@@ -25,24 +29,113 @@ async function request(path, options = {}) {
   return { response, data };
 }
 
-function authBody(body) {
+function authBody(body, headers = {}) {
   return {
     method: "POST",
-    headers: { "content-type": "application/json", "x-real-ip": clientAddress },
+    headers: {
+      "content-type": "application/json",
+      origin: base,
+      "x-forwarded-for": clientAddress,
+      ...headers,
+    },
     body: JSON.stringify(body),
   };
 }
 
+function setCookies(response) {
+  return typeof response.headers.getSetCookie === "function"
+    ? response.headers.getSetCookie()
+    : [response.headers.get("set-cookie") || ""].filter(Boolean);
+}
+
 function sessionCookie(response) {
-  const values =
-    typeof response.headers.getSetCookie === "function"
-      ? response.headers.getSetCookie()
-      : [response.headers.get("set-cookie") || ""];
-  const joined = values.join(",");
+  const joined = setCookies(response).join(",");
   const match = joined.match(/__Host-vv_session=([^;,]+)/);
   assert.ok(match?.[1], "session cookie was not issued");
   return `__Host-vv_session=${match[1]}`;
 }
+
+// --- Response headers -------------------------------------------------------
+
+const loginPage = await fetch(`${base}/login`);
+const loginHtml = await loginPage.text();
+const pagePolicy = loginPage.headers.get("content-security-policy") || "";
+const nonce = pagePolicy.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
+assert.ok(nonce, "pages must carry a nonce-based script policy");
+assert.doesNotMatch(
+  pagePolicy.match(/script-src[^;]*/)?.[0] || "",
+  /unsafe-inline|unsafe-eval/,
+  "the script policy must not allow inline or evaluated script",
+);
+assert.match(pagePolicy, /frame-ancestors 'none'/);
+assert.match(pagePolicy, /object-src 'none'/);
+assert.match(pagePolicy, /base-uri 'none'/);
+assert.match(pagePolicy, /form-action 'self'/);
+const scriptTags = loginHtml.match(/<script\b[^>]*>/g) || [];
+assert.ok(scriptTags.length > 0, "the page is expected to stream scripts");
+assert.ok(
+  scriptTags.every((scriptTag) => scriptTag.includes(`nonce="${nonce}"`)),
+  "every script element must carry the nonce of its own response",
+);
+assert.equal(loginPage.headers.get("x-content-type-options"), "nosniff");
+assert.equal(loginPage.headers.get("x-frame-options"), "DENY");
+assert.equal(loginPage.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+assert.equal(loginPage.headers.get("cross-origin-opener-policy"), "same-origin");
+assert.match(loginPage.headers.get("permissions-policy") || "", /camera=\(\)/);
+assert.match(loginPage.headers.get("cache-control") || "", /no-store/);
+assert.equal(
+  loginPage.headers.get("strict-transport-security"),
+  null,
+  "plain HTTP must not announce strict transport security",
+);
+const secondNonce = (await fetch(`${base}/login`)).headers
+  .get("content-security-policy")
+  ?.match(/'nonce-([^']+)'/)?.[1];
+assert.notEqual(secondNonce, nonce, "every response needs its own nonce");
+
+const overHttps = await fetch(`${base}/`, { headers: { "x-forwarded-proto": "https" } });
+await overHttps.arrayBuffer();
+assert.match(overHttps.headers.get("strict-transport-security") || "", /max-age=\d{8}/);
+assert.match(
+  overHttps.headers.get("cache-control") || "",
+  /no-store/,
+  "nonce-bearing HTML must not be stored",
+);
+
+const buildAsset = loginHtml.match(/\/_next\/static\/[^"']+\.js/)?.[0];
+assert.ok(buildAsset, "the page is expected to reference a build asset");
+const assetResponse = await fetch(`${base}${buildAsset}`);
+await assetResponse.arrayBuffer();
+assert.match(assetResponse.headers.get("cache-control") || "", /max-age=31536000, immutable/);
+assert.equal(assetResponse.headers.get("x-content-type-options"), "nosniff");
+
+// Stylesheets and scripts must travel compressed: the build writes the
+// compressed files and the server picks the one the browser asked for.
+const stylesheet = loginHtml.match(/\/_next\/static\/[^"']+\.css/)?.[0];
+assert.ok(stylesheet, "the page is expected to reference a stylesheet");
+for (const asset of [buildAsset, stylesheet]) {
+  for (const encoding of ["br", "gzip"]) {
+    const compressed = await fetch(`${base}${asset}`, { headers: { "accept-encoding": encoding } });
+    await compressed.arrayBuffer();
+    assert.equal(compressed.headers.get("content-encoding"), encoding, `${asset} as ${encoding}`);
+    assert.match(compressed.headers.get("vary") || "", /accept-encoding/i, asset);
+  }
+}
+
+const publicApi = await request("/api/demo?scope=public");
+assert.equal(publicApi.response.headers.get("cache-control"), "no-store");
+assert.match(publicApi.response.headers.get("content-security-policy") || "", /default-src 'none'/);
+assert.equal(publicApi.response.headers.get("x-content-type-options"), "nosniff");
+
+// --- Health probe -----------------------------------------------------------
+
+const health = await request("/api/health");
+assert.equal(health.response.status, 200);
+assert.deepEqual(health.data, { status: "ok" }, "the probe must reveal nothing beyond its verdict");
+assert.equal(health.response.headers.get("cache-control"), "no-store");
+assert.equal((await fetch(`${base}/api/health`, { method: "HEAD" })).status, 200);
+
+// --- Sign-out and method handling -------------------------------------------
 
 const getLogout = await request("/api/hostinger-auth?action=logout");
 assert.equal(getLogout.response.status, 405);
@@ -74,7 +167,15 @@ const registration = await request(
   }),
 );
 assert.equal(registration.response.status, 200, JSON.stringify(registration.data));
+assert.equal(registration.response.headers.get("cache-control"), "no-store");
 const memberCookie = sessionCookie(registration.response);
+const issuedCookie = setCookies(registration.response).find((value) =>
+  value.startsWith("__Host-vv_session="),
+);
+for (const attribute of ["HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=43200"]) {
+  assert.ok(issuedCookie.includes(attribute), `session cookie must be issued with ${attribute}`);
+}
+assert.doesNotMatch(issuedCookie, /Domain=/i, "a __Host- cookie must not name a domain");
 
 const memberState = await request("/api/demo?scope=member", { headers: { cookie: memberCookie } });
 assert.equal(memberState.response.status, 200, JSON.stringify(memberState.data));
@@ -83,9 +184,176 @@ const memberAdmin = await request("/api/demo?scope=admin&adminRole=coordinator",
 });
 assert.equal(memberAdmin.response.status, 403, JSON.stringify(memberAdmin.data));
 
+// --- Session integrity --------------------------------------------------------
+
+const [encodedPayload, signature] = memberCookie.slice("__Host-vv_session=".length).split(".");
+const forgedPayload = Buffer.from(
+  JSON.stringify({
+    ...JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")),
+    userId: "hostinger-admin",
+    authMethod: "hostinger-admin",
+    email: adminEmail,
+  }),
+).toString("base64url");
+const forgedSession = await request("/api/demo?scope=admin&adminRole=coordinator", {
+  headers: { cookie: `__Host-vv_session=${forgedPayload}.${signature}` },
+});
+assert.equal(forgedSession.response.status, 401, "an altered session payload must not verify");
+
+// The password runtime must ignore the identity headers that only the Sites edge may set.
+const forgedIdentity = await request("/api/demo?scope=admin&adminRole=coordinator", {
+  headers: {
+    "oai-authenticated-user-id": "hostinger-admin",
+    "oai-authenticated-user-email": adminEmail,
+  },
+});
+assert.equal(forgedIdentity.response.status, 401, "forged identity headers must not authenticate");
+
+// --- Cross-site requests ------------------------------------------------------
+
+const credentials = { action: "login", mode: "member", email: memberEmail, password: memberPassword };
+const crossSiteForm = await request("/api/hostinger-auth", {
+  method: "POST",
+  headers: {
+    "content-type": "text/plain",
+    origin: "https://attacker.example",
+    "sec-fetch-site": "cross-site",
+  },
+  body: JSON.stringify(credentials),
+});
+assert.equal(crossSiteForm.response.status, 403, "a cross-site form must not sign the visitor in");
+assert.equal(setCookies(crossSiteForm.response).length, 0);
+const foreignOrigin = await request(
+  "/api/hostinger-auth",
+  authBody(credentials, { origin: "https://attacker.example" }),
+);
+assert.equal(foreignOrigin.response.status, 403);
+const siblingSite = await request(
+  "/api/hostinger-auth",
+  authBody(credentials, { "sec-fetch-site": "same-site" }),
+);
+assert.equal(siblingSite.response.status, 403, "a sibling subdomain is not this site");
+const noOrigin = await request("/api/hostinger-auth", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(credentials),
+});
+assert.equal(noOrigin.response.status, 403, "sign-in needs positive proof of a same-origin caller");
+const formEncoded = await request(
+  "/api/hostinger-auth",
+  authBody(credentials, { "content-type": "text/plain" }),
+);
+assert.equal(formEncoded.response.status, 415, "only JSON bodies are accepted");
+const crossSiteWrite = await request("/api/demo", {
+  method: "POST",
+  headers: {
+    "content-type": "text/plain",
+    cookie: memberCookie,
+    origin: "https://attacker.example",
+  },
+  body: JSON.stringify({ action: "mark_notifications_read" }),
+});
+assert.equal(crossSiteWrite.response.status, 403, "cross-site writes are refused before any handler runs");
+
+// --- Return path --------------------------------------------------------------
+
+for (const returnTo of [
+  "/.//attacker.example/x",
+  "/portal/..//attacker.example",
+  "/./\\attacker.example",
+  "//attacker.example",
+  "https://attacker.example/",
+]) {
+  const redirected = await request(
+    "/api/hostinger-auth",
+    authBody({ ...credentials, returnTo }, { "x-forwarded-for": otherClientAddress }),
+  );
+  assert.equal(redirected.response.status, 200, JSON.stringify(redirected.data));
+  assert.equal(redirected.data.redirectTo, "/portal", `${returnTo} must not leave the site`);
+}
+
+// --- Account enumeration ------------------------------------------------------
+
+const wrongPassword = await request(
+  "/api/hostinger-auth",
+  authBody(
+    { ...credentials, password: `${memberPassword}-wrong` },
+    { "x-forwarded-for": otherClientAddress },
+  ),
+);
+const unknownAccount = await request(
+  "/api/hostinger-auth",
+  authBody(
+    { ...credentials, email: `nobody-${tag}@example.com`, password: `${memberPassword}-wrong` },
+    { "x-forwarded-for": otherClientAddress },
+  ),
+);
+assert.equal(wrongPassword.response.status, 401);
+assert.equal(unknownAccount.response.status, 401);
+assert.deepEqual(unknownAccount.data, wrongPassword.data, "unknown and known accounts must answer alike");
+
+// --- Password hash upgrade ----------------------------------------------------
+
+if (process.env.VV_DATA_PATH) {
+  const legacyIterations = 310_000;
+  const legacySalt = Buffer.from(webcrypto.getRandomValues(new Uint8Array(18))).toString("base64url");
+  const key = await webcrypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(memberPassword),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const legacyHash = Buffer.from(
+    await webcrypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        hash: "SHA-256",
+        salt: Buffer.from(legacySalt, "base64url"),
+        iterations: legacyIterations,
+      },
+      key,
+      256,
+    ),
+  ).toString("base64url");
+  const database = new DatabaseSync(process.env.VV_DATA_PATH);
+  try {
+    database.exec("PRAGMA busy_timeout = 5000");
+    database
+      .prepare(
+        "UPDATE demo_auth_accounts SET password_hash = ?, password_salt = ?, password_iterations = ? WHERE email = ?",
+      )
+      .run(legacyHash, legacySalt, legacyIterations, memberEmail);
+    const legacyLogin = await request(
+      "/api/hostinger-auth",
+      authBody(credentials, { "x-forwarded-for": otherClientAddress }),
+    );
+    assert.equal(
+      legacyLogin.response.status,
+      200,
+      "a hash stored with the earlier work factor must still verify",
+    );
+    const upgraded = database
+      .prepare("SELECT password_hash, password_iterations FROM demo_auth_accounts WHERE email = ?")
+      .get(memberEmail);
+    assert.ok(upgraded.password_iterations >= 600_000, "signing in must upgrade an older hash");
+    assert.notEqual(upgraded.password_hash, legacyHash);
+  } finally {
+    database.close();
+  }
+  const afterUpgrade = await request(
+    "/api/hostinger-auth",
+    authBody(credentials, { "x-forwarded-for": otherClientAddress }),
+  );
+  assert.equal(afterUpgrade.response.status, 200, "the upgraded hash must verify the same password");
+}
+
+// --- Sign-out -----------------------------------------------------------------
+
 const logoutWithoutOrigin = await request("/api/hostinger-auth", {
-  ...authBody({ action: "logout", returnTo: "/login" }),
+  method: "POST",
   headers: { "content-type": "application/json", cookie: memberCookie },
+  body: JSON.stringify({ action: "logout", returnTo: "/login" }),
 });
 assert.equal(logoutWithoutOrigin.response.status, 403);
 const logout = await request("/api/hostinger-auth", {
@@ -102,15 +370,12 @@ assert.equal(logout.response.status, 200, JSON.stringify(logout.data));
 const replay = await request("/api/demo?scope=member", { headers: { cookie: memberCookie } });
 assert.equal(replay.response.status, 401, "revoked copied session must not be accepted");
 
+// --- Administrator sign-in and throttling ------------------------------------
+
+const adminCredentials = { action: "login", mode: "admin", email: adminEmail, returnTo: "/admin" };
 const adminLogin = await request(
   "/api/hostinger-auth",
-  authBody({
-    action: "login",
-    mode: "admin",
-    email: adminEmail,
-    password: adminPassword,
-    returnTo: "/admin",
-  }),
+  authBody({ ...adminCredentials, password: adminPassword }),
 );
 assert.equal(adminLogin.response.status, 200, JSON.stringify(adminLogin.data));
 const adminCookie = sessionCookie(adminLogin.response);
@@ -119,54 +384,95 @@ const adminState = await request("/api/demo?scope=admin&adminRole=coordinator", 
 });
 assert.equal(adminState.response.status, 200, JSON.stringify(adminState.data));
 
+// Each guess claims a different origin address in every header a visitor can
+// set. Only the entry appended by the proxy counts, so all of them land on the
+// same client.
 const wrongLogins = await Promise.all(
-  Array.from({ length: 10 }, () =>
+  Array.from({ length: 10 }, (_, index) =>
     request(
       "/api/hostinger-auth",
-      authBody({
-        action: "login",
-        mode: "admin",
-        email: adminEmail,
-        password: `${memberPassword}-wrong`,
-        returnTo: "/admin",
-      }),
+      authBody(
+        { ...adminCredentials, password: `${memberPassword}-wrong` },
+        {
+          "x-forwarded-for": `203.0.113.${index + 1}, ${clientAddress}`,
+          "x-real-ip": `203.0.113.${index + 1}`,
+          "cf-connecting-ip": `203.0.113.${index + 1}`,
+          "x-vv-client-address": `203.0.113.${index + 1}`,
+        },
+      ),
     ),
   ),
 );
 assert.ok(wrongLogins.every(({ response }) => response.status === 401 || response.status === 429));
 const blockedCorrectLogin = await request(
   "/api/hostinger-auth",
-  authBody({
-    action: "login",
-    mode: "admin",
-    email: adminEmail,
-    password: adminPassword,
-    returnTo: "/admin",
-  }),
+  authBody({ ...adminCredentials, password: adminPassword }),
 );
 assert.equal(
   blockedCorrectLogin.response.status,
   429,
-  "parallel failures must atomically trigger the account block",
+  "parallel failures must atomically trigger the block, whatever address the guesses claimed",
 );
+assert.ok(Number(blockedCorrectLogin.response.headers.get("retry-after")) > 0);
+const adminFromElsewhere = await request(
+  "/api/hostinger-auth",
+  authBody({ ...adminCredentials, password: adminPassword }, { "x-forwarded-for": otherClientAddress }),
+);
+assert.equal(
+  adminFromElsewhere.response.status,
+  200,
+  "one client's failures must not lock the administrator out everywhere",
+);
+
+// Guesses spread over many clients are still bounded per account.
+const spreadGuesses = await Promise.all(
+  Array.from({ length: 30 }, (_, index) =>
+    request(
+      "/api/hostinger-auth",
+      authBody(
+        { ...credentials, password: `${memberPassword}-wrong` },
+        { "x-forwarded-for": `192.0.2.${index + 1}` },
+      ),
+    ),
+  ),
+);
+assert.ok(spreadGuesses.every(({ response }) => response.status === 401 || response.status === 429));
+const lockedEverywhere = await request(
+  "/api/hostinger-auth",
+  authBody(credentials, { "x-forwarded-for": "192.0.2.200" }),
+);
+assert.equal(lockedEverywhere.response.status, 429, "distributed guessing must block the account");
+
+// --- Registration limiter -----------------------------------------------------
 
 const capacityAttempts = await Promise.all(
   Array.from({ length: 12 }, (_, index) =>
     request(
       "/api/hostinger-auth",
-      authBody({
-        action: "register",
-        mode: "member",
-        displayName: `Capacity Tester ${String.fromCharCode(65 + index)}`,
-        email: `capacity-${tag}-${index + 1}@example.com`,
-        password: `${memberPassword}-${index + 1}A!`,
-        returnTo: "/apliko",
-      }),
+      authBody(
+        {
+          action: "register",
+          mode: "member",
+          displayName: `Capacity Tester ${String.fromCharCode(65 + index)}`,
+          email: `capacity-${tag}-${index + 1}@example.com`,
+          password: `${memberPassword}-${index + 1}A!`,
+          returnTo: "/apliko",
+        },
+        {
+          "x-forwarded-for": `203.0.113.${index + 1}, ${clientAddress}`,
+          "x-real-ip": `203.0.113.${index + 1}`,
+          "cf-connecting-ip": `203.0.113.${index + 1}`,
+        },
+      ),
     ),
   ),
 );
 const capacityStatuses = capacityAttempts.map(({ response }) => response.status);
-assert.equal(capacityStatuses.filter((status) => status === 200).length, 11);
+assert.equal(
+  capacityStatuses.filter((status) => status === 200).length,
+  11,
+  "spoofed forwarding headers must not buy extra registrations",
+);
 assert.equal(capacityStatuses.filter((status) => status === 429).length, 1);
 
 console.log(
@@ -175,9 +481,14 @@ console.log(
       ok: true,
       memberRegistration: registration.response.status,
       memberAdminDenied: memberAdmin.response.status,
+      crossSiteSignIn: crossSiteForm.response.status,
+      crossSiteWrite: crossSiteWrite.response.status,
+      forgedIdentityHeaders: forgedIdentity.response.status,
       replayAfterLogout: replay.response.status,
       adminLogin: adminLogin.response.status,
       atomicLoginBlock: blockedCorrectLogin.response.status,
+      adminFromAnotherClient: adminFromElsewhere.response.status,
+      distributedGuessBlock: lockedEverywhere.response.status,
       registrationLimiter: capacityStatuses,
     },
     null,

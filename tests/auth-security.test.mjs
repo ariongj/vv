@@ -6,7 +6,10 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("member accounts use salted PBKDF2 hashes and durable account records", async () => {
   const [auth, runtime] = await Promise.all([read("lib/account-auth.ts"), read("lib/demo-db.ts")]);
-  assert.match(auth, /PASSWORD_ITERATIONS = 310_000/);
+  assert.match(auth, /PASSWORD_ITERATIONS = 600_000/);
+  // Older hashes stay valid and are upgraded when their owner signs in.
+  assert.match(auth, /MIN_PASSWORD_ITERATIONS = 210_000/);
+  assert.match(auth, /account\.password_iterations < PASSWORD_ITERATIONS/);
   assert.match(auth, /PBKDF2/);
   assert.match(auth, /SHA-256/);
   assert.match(auth, /randomBase64Url\(18\)/);
@@ -42,8 +45,94 @@ test("login protections include strict session cookies and per-account throttlin
   assert.match(route, /secure: true/);
   assert.match(session, /__Host-vv_session/);
   assert.match(auth, /MAX_LOGIN_ATTEMPTS = 7/);
+  assert.match(auth, /MAX_LOGIN_ATTEMPTS_PER_ACCOUNT = 30/);
+  assert.match(auth, /MAX_LOGIN_ATTEMPTS_PER_CLIENT = 40/);
   assert.match(auth, /LOGIN_BLOCK_MS = 20 \* 60 \* 1000/);
   assert.match(auth, /demo_auth_rate_limits/);
+});
+
+test("unknown accounts cost as much to refuse as wrong passwords", async () => {
+  const [auth, route] = await Promise.all([
+    read("lib/account-auth.ts"),
+    read("app/api/hostinger-auth/route.ts"),
+  ]);
+  assert.match(
+    auth,
+    /account\.status !== "active"\) \{\s*await derivePasswordHash\(password, TIMING_DECOY_SALT, PASSWORD_ITERATIONS\)/,
+  );
+  assert.match(route, /equalSecret\(email, adminEmail\)/);
+});
+
+test("every sign-in action requires a same-origin JSON request", async () => {
+  const route = await read("app/api/hostinger-auth/route.ts");
+  const guard = route.indexOf("if (!sameOriginRequest(request))");
+  const contentType = route.indexOf("if (!jsonRequest(request))");
+  const parse = route.indexOf("request.json()");
+  assert.ok(
+    guard > 0 && contentType > guard && parse > contentType,
+    "guards must run before the body is read",
+  );
+  assert.match(route, /if \(fetchSite\) return fetchSite === "same-origin"/);
+  assert.match(route, /if \(!origin\) return false/);
+});
+
+test("the visitor address is only believed when the Node entry vouches for it", async () => {
+  const [route, entry] = await Promise.all([
+    read("app/api/hostinger-auth/route.ts"),
+    read("hostinger-entry.mjs"),
+  ]);
+  assert.doesNotMatch(route, /headers\.get\("(x-forwarded-for|x-real-ip|cf-connecting-ip)"\)/);
+  assert.match(route, /VV_CLIENT_ADDRESS_TOKEN/);
+  assert.match(entry, /process\.env\.VV_CLIENT_ADDRESS_TOKEN = clientAddressToken/);
+  assert.match(entry, /chain\.at\(-trustedProxyHops\)/);
+  assert.match(entry, /if \(name === CLIENT_ADDRESS_HEADER\) continue/);
+  // Addresses reach the log only on request, and only for the health probe.
+  assert.match(entry, /const forwardingCheck = process\.env\.VV_LOG_FORWARDING === "1"/);
+  assert.match(entry, /if \(forwardingCheck && String\(incomingRequest\.url\)\.startsWith\(HEALTH_PATH\)\)/);
+});
+
+test("the Node entry cannot fall into the identity-header runtime by omission", async () => {
+  const entry = await read("hostinger-entry.mjs");
+  assert.match(
+    entry,
+    /if \(process\.env\.VV_HOSTINGER_RUNTIME !== "0"\) process\.env\.VV_HOSTINGER_RUNTIME = "1"/,
+  );
+  assert.match(entry, /!identityHeadersTrusted && name\.startsWith\(IDENTITY_HEADER_PREFIX\)/);
+});
+
+test("the local preview runs the deployed entry on loopback with throwaway secrets", async () => {
+  const [preview, entry, manifest] = await Promise.all([
+    read("scripts/preview-audit.mjs"),
+    read("hostinger-entry.mjs"),
+    read("package.json"),
+  ]);
+  assert.match(preview, /process\.env\.HOST = "127\.0\.0\.1"/);
+  assert.match(preview, /process\.env\.VV_TRUSTED_PROXY_HOPS = "0"/);
+  assert.match(preview, /VV_SESSION_SECRET = randomBytes\(48\)/);
+  assert.match(preview, /import\("\.\.\/hostinger-entry\.mjs"\)/);
+  assert.doesNotMatch(preview, /startProdServer/);
+  assert.match(entry, /publicServer\.listen\(port, listenAddress/);
+  assert.equal(JSON.parse(manifest).scripts.start, "node hostinger-entry.mjs");
+});
+
+test("the request proxy issues a nonce policy and refuses cross-site writes", async () => {
+  const proxy = await read("proxy.ts");
+  const scriptPolicy = proxy.match(/`script-src[^`]*`/)?.[0] || "";
+  assert.match(scriptPolicy, /'nonce-\$\{nonce\}' 'strict-dynamic'/);
+  assert.doesNotMatch(scriptPolicy, /unsafe-inline/);
+  assert.match(proxy, /requestHeaders\.set\("content-security-policy", policy\)/);
+  assert.match(proxy, /frame-ancestors 'none'/);
+  assert.match(proxy, /!SAFE_METHODS\.has\(request\.method\) && !sameOriginStateChange\(request\)/);
+  assert.match(proxy, /headers\.set\("cache-control", "no-store"\)/);
+});
+
+test("return paths cannot collapse into another host", async () => {
+  const [route, session] = await Promise.all([
+    read("app/api/hostinger-auth/route.ts"),
+    read("app/chatgpt-auth.ts"),
+  ]);
+  assert.match(route, /parsed\.pathname\.startsWith\("\/\/"\)/);
+  assert.match(session, /url\.pathname\.startsWith\("\/\/"\)/);
 });
 
 test("Hostinger administrator roles require the reserved administrator principal", async () => {

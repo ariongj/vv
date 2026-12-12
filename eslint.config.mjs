@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "PRIVATE_ACCESS/**",
+    // Temporary checkouts of background workers, never project source.
+    ".claude/**",
     // Vendored static demo bundle: minified third-party code, not project source.
     "mobile-presentation/**",
     "VV-FULL-PROJECT-*/**",

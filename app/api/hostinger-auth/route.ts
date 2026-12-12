@@ -24,6 +24,8 @@ export const dynamic = "force-dynamic";
 const QA_EMAIL = /^[a-z0-9._%+-]+@(demo\.)?example\.com$/iu;
 const DISPLAY_NAME = /^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]{1,79}$/u;
 const LEGACY_QA_MEMBER_EMAIL = "member01@demo.example.com";
+const MAX_BODY_BYTES = 8_192;
+const UNKNOWN_CLIENT = "unknown-client";
 
 export async function GET(request: NextRequest) {
   void request;
@@ -36,6 +38,22 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!isHostingerRuntime()) {
     return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+  }
+
+  // Signing in, registering and signing out all change the visitor's session,
+  // so each must come from this site's own pages. A cross-site form cannot send
+  // JSON, and a cross-site script cannot pass the origin check.
+  if (!sameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Kërkesa nuk u pranua sepse nuk erdhi nga kjo faqe." },
+      { status: 403 },
+    );
+  }
+  if (!jsonRequest(request)) {
+    return NextResponse.json({ error: "Kërkesa duhet të dërgohet si JSON." }, { status: 415 });
+  }
+  if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Kërkesa është shumë e madhe." }, { status: 413 });
   }
 
   const body = (await request.json().catch(() => null)) as {
@@ -53,10 +71,9 @@ export async function POST(request: NextRequest) {
   const mode = body?.mode === "admin" ? "admin" : "member";
   const returnTo = safeReturnTo(typeof body?.returnTo === "string" ? body.returnTo : "/login");
 
+  const clientMarker = requestClientMarker(request);
+
   if (action === "logout") {
-    if (!sameOriginRequest(request)) {
-      return NextResponse.json({ error: "Kërkesa për dalje nuk u pranua." }, { status: 403 });
-    }
     const token = request.cookies.get(hostingerSessionCookieName())?.value;
     if (token) await revokeHostingerSessionToken(token);
     const response = NextResponse.json({ redirectTo: returnTo });
@@ -96,9 +113,9 @@ export async function POST(request: NextRequest) {
         email,
         displayName,
         password,
-        clientMarker: registrationClientMarker(request),
+        clientMarker,
       });
-      await clearLoginFailures(email);
+      await clearLoginFailures(email, clientMarker);
       return sessionResponse(
         {
           userId: account.id,
@@ -128,7 +145,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const rate = await loginRateStatus(email);
+  const rate = await loginRateStatus(email, clientMarker);
   if (rate.blocked) {
     return NextResponse.json(
       { error: "Shumë tentime hyrjeje. Provo përsëri pas pak minutash." },
@@ -139,16 +156,17 @@ export async function POST(request: NextRequest) {
   const adminEmail = (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase();
   if (mode === "admin") {
     const expectedPassword = process.env.VV_QA_ADMIN_PASSWORD;
-    if (
-      !adminEmail ||
-      email !== adminEmail ||
-      !expectedPassword ||
-      !(await equalSecret(password, expectedPassword))
-    ) {
-      await recordLoginFailure(email);
+    // Both secrets are always compared so the answer takes the same time
+    // whichever part is wrong.
+    const [emailMatches, passwordMatches] = await Promise.all([
+      equalSecret(email, adminEmail),
+      equalSecret(password, expectedPassword || ""),
+    ]);
+    if (!adminEmail || !expectedPassword || !emailMatches || !passwordMatches) {
+      await recordLoginFailure(email, clientMarker);
       return NextResponse.json({ error: "Emaili ose fjalëkalimi nuk është i saktë." }, { status: 401 });
     }
-    await clearLoginFailures(email);
+    await clearLoginFailures(email, clientMarker);
     return sessionResponse(
       {
         userId: "hostinger-admin",
@@ -178,10 +196,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (!account) {
-    await recordLoginFailure(email);
+    await recordLoginFailure(email, clientMarker);
     return NextResponse.json({ error: "Emaili ose fjalëkalimi nuk është i saktë." }, { status: 401 });
   }
-  await clearLoginFailures(email);
+  await clearLoginFailures(email, clientMarker);
   return sessionResponse(
     {
       userId: account.id,
@@ -219,22 +237,38 @@ function expireSessionCookies(response: NextResponse) {
   }
 }
 
+// Requires positive proof that the request was made by one of this site's own
+// pages: the browser's Sec-Fetch-Site verdict, or an Origin naming this site.
 function sameOriginRequest(request: NextRequest) {
-  const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
-  const expectedOrigin = process.env.PUBLIC_APP_URL
-    ? new URL(process.env.PUBLIC_APP_URL).origin
-    : request.nextUrl.origin;
-  return origin === expectedOrigin && (!fetchSite || fetchSite === "same-origin");
+  if (fetchSite) return fetchSite === "same-origin";
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    // TLS ends at the hosting proxy, so the host identifies the site.
+    if (parsed.host === request.headers.get("host")) return true;
+    if (parsed.origin === request.nextUrl.origin) return true;
+    const publicUrl = process.env.PUBLIC_APP_URL;
+    return Boolean(publicUrl) && parsed.origin === new URL(publicUrl || "").origin;
+  } catch {
+    return false;
+  }
 }
 
-function registrationClientMarker(request: NextRequest) {
-  return (
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-real-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown-client"
-  );
+function jsonRequest(request: NextRequest) {
+  const mediaType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  return mediaType === "application/json";
+}
+
+// The visitor's address is only believed when hostinger-entry.mjs vouches for
+// it with the token it minted for this process. Forwarding headers sent by the
+// visitor (X-Forwarded-For, X-Real-IP, CF-Connecting-IP) are never read here.
+function requestClientMarker(request: NextRequest) {
+  const token = process.env.VV_CLIENT_ADDRESS_TOKEN;
+  const vouched = request.headers.get("x-vv-client-address");
+  if (!token || !vouched || !vouched.startsWith(`${token}:`)) return UNKNOWN_CLIENT;
+  return vouched.slice(token.length + 1).trim() || UNKNOWN_CLIENT;
 }
 
 function strongPassword(password: string) {
@@ -248,10 +282,13 @@ function strongPassword(password: string) {
 }
 
 function safeReturnTo(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/login";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/login";
   try {
     const parsed = new URL(value, "https://app.local");
     if (parsed.origin !== "https://app.local") return "/login";
+    // Dot segments can collapse into a leading "//", which a browser reads as
+    // another host.
+    if (parsed.pathname.startsWith("//")) return "/login";
     if (parsed.pathname === "/hostinger-login" || parsed.pathname === "/api/hostinger-auth") return "/login";
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {

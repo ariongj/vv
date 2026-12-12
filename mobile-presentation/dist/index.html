@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>VV · Prezantimi i versioneve mobile</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Paketa e dorëzimit të dizajnit: prototipi mobil me tetë rrjedha, portali administrativ me dhjetë fusha, 61 ekrane me sjelljen e kërkuar dhe dokumentet burimore.">
+<meta name="description" content="Paketa e dorëzimit të dizajnit: prototipi mobil me rrjedhat e lidhura, portali administrativ sipas rolit, ekranet me sjelljen e kërkuar dhe dokumentet burimore.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#F3F5F9">
 <link rel="icon" href="assets/vv-symbol-reference.png" type="image/png">
@@ -198,10 +198,8 @@
     font-size: 14px; line-height: 1.6; color: var(--ink-2);
   }
   .steps .n {
-    width: 22px; height: 22px; border-radius: 50%;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 11px; font-weight: 700; color: var(--muted);
-    border: 1px solid var(--line-strong);
+    width: 8px; height: 8px; margin: 8px 0 0 8px; border-radius: 50%;
+    background: var(--line-strong);
   }
   code {
     font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
@@ -259,10 +257,10 @@
       Dokumentet origjinale ruhen si referenca të dizajnit. Për demonstrimin aktual përdor udhëzuesin dhe llogaritë demo.
     </p>
     <div class="facts">
-      <span class="fact">61 ekrane · 59 në tabelë + M46–M47 të propozuara</span>
-      <span class="fact">8 rrjedha të lidhura</span>
-      <span class="fact">10 fusha administrative</span>
-      <span class="fact">7 gjendje për çdo ekran</span>
+      <span class="fact">Ekranet e tabelës + M46–M47 të propozuara</span>
+      <span class="fact">Rrjedha të lidhura nga fillimi në fund</span>
+      <span class="fact">Fusha administrative sipas rolit</span>
+      <span class="fact">Matrica e gjendjeve për çdo ekran</span>
       <span class="fact">Të dhëna demo në këtë shfletues</span>
     </div>
   </header><section style="padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--surface)"><h2 style="margin:0 0 10px">Demonstrimi funksional</h2><p style="margin:0 0 16px">Hyrje, regjistrim, aplikime dhe administrim me të dhëna fiktive të përbashkëta në këtë shfletues.</p><div style="display:flex;flex-wrap:wrap;gap:12px"><a href="mobile-v3.html" style="padding:12px 18px;background:var(--ink);color:var(--surface);border-radius:10px;text-decoration:none">Hap mobile</a><a href="admin-v2.html" style="padding:12px 18px;border:1px solid var(--line-strong);border-radius:10px">Hap administrimin</a><a href="demo-guide.html" style="padding:12px 18px;border:1px solid var(--line-strong);border-radius:10px">Llogaritë & udhëzuesi</a></div></section>
@@ -290,7 +288,7 @@
     <div class="grid three">
       <a class="card secondary" href="mobile-review.html">
         <span class="eyebrow">Mobil · tabela e shqyrtimit</span>
-        <h3>59 ekranet me shënime</h3>
+        <h3>Ekranet me shënime</h3>
         <p>Çdo ekran i tabelës së dorëzimit me sjelljen e kërkuar, matricën e shtatë gjendjeve dhe tre rolet e llogarisë. M46–M47 e të propozuara janë vetëm te prototipi i lidhur.</p>
       </a>
       <a class="card secondary" href="mobile-v2.html">
@@ -331,7 +329,7 @@
       </a>
       <a class="doclink" href="source/screens.json">
         <strong>screens.json</strong>
-        <span>Indeksi i 59 ekraneve me status dhe shënime, i lexueshëm nga makina</span>
+        <span>Indeksi i ekraneve me status dhe shënime, i lexueshëm nga makina</span>
       </a>
     </div>
   </section>
@@ -340,13 +338,13 @@
     <h2 class="section">Si prezantohet</h2>
     <div class="panel">
       <h3>Në ekran, gjatë takimit</h3>
-      <ol class="steps">
-        <li><span class="n">1</span><span>Hap <a href="demo-guide.html">udhëzuesin e demonstrimit</a>, pastaj <strong>Prototipin e lidhur v3</strong>. Provo regjistrimin → aplikimin → vendimin e stafit → hyrjen si anëtar. <strong>Demo e udhëzuar</strong> është një shëtitje e ekraneve për prezantimin vizual.</span></li>
-        <li><span class="n">2</span><span>Kalo te <strong>Portali administrativ v2</strong>, hyr me një llogari nga udhëzuesi dhe fjalëkalimin demo <code>Demo2026!</code>, pastaj ndërro llogarinë te <em>Duke punuar si</em> — Njomza Rexhepi sheh rastet e privatësisë, Valon Kastrati financat; rolet e tjera marrin bllokun 403.</span></li>
-        <li><span class="n">3</span><span>Përdor <strong>tabelën e shqyrtimit</strong> kur diskutimi kërkon sjelljen e saktë të një ekrani ose matricën e shtatë gjendjeve.</span></li>
-        <li><span class="n">4</span><span>Lidhja <strong>← Paketa</strong> lart majtas të kthen te kjo faqe nga çdo prototip.</span></li>
-        <li><span class="n">5</span><span>Prototipet janë sipërfaqe shqyrtimi për desktop: kolona e rrjedhave, ekrani dhe shënimet qëndrojnë krah për krah nga <strong>1024 px</strong> e lart. Në telefon, lista e ekraneve është e lëvizshme dhe prototipi përshtatet me gjerësinë e ekranit; në tablet ruhet kompozimi për shqyrtim.</span></li>
-      </ol>
+      <ul class="steps">
+        <li><span class="n" aria-hidden="true"></span><span>Hap <a href="demo-guide.html">udhëzuesin e demonstrimit</a>, pastaj <strong>Prototipin e lidhur v3</strong>. Provo regjistrimin → aplikimin → vendimin e stafit → hyrjen si anëtar. <strong>Demo e udhëzuar</strong> është një shëtitje e ekraneve për prezantimin vizual.</span></li>
+        <li><span class="n" aria-hidden="true"></span><span>Kalo te <strong>Portali administrativ v2</strong>, hyr me një llogari nga udhëzuesi dhe fjalëkalimin demo <code>Demo2026!</code>, pastaj ndërro llogarinë te <em>Duke punuar si</em> — Njomza Rexhepi sheh rastet e privatësisë, Valon Kastrati financat; rolet e tjera marrin bllokun 403.</span></li>
+        <li><span class="n" aria-hidden="true"></span><span>Përdor <strong>tabelën e shqyrtimit</strong> kur diskutimi kërkon sjelljen e saktë të një ekrani ose matricën e shtatë gjendjeve.</span></li>
+        <li><span class="n" aria-hidden="true"></span><span>Lidhja <strong>← Paketa</strong> lart majtas të kthen te kjo faqe nga çdo prototip.</span></li>
+        <li><span class="n" aria-hidden="true"></span><span>Prototipet janë sipërfaqe shqyrtimi për desktop: kolona e rrjedhave, ekrani dhe shënimet qëndrojnë krah për krah nga <strong>1024 px</strong> e lart. Në telefon, lista e ekraneve është e lëvizshme dhe prototipi përshtatet me gjerësinë e ekranit; në tablet ruhet kompozimi për shqyrtim.</span></li>
+      </ul>
     </div>
   </section>
 

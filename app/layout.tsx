@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Manrope, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import "./product.css";
@@ -16,6 +16,7 @@ import "./regression-v28.css";
 import "./header-donations.css";
 import "./donations.css";
 import "./theme.css";
+import { siteOrigin } from "./site-url";
 
 const manrope = Manrope({ variable: "--font-heading", subsets: ["latin", "latin-ext"], display: "swap" });
 const plex = IBM_Plex_Sans({
@@ -26,9 +27,7 @@ const plex = IBM_Plex_Sans({
 });
 
 export function generateMetadata(): Metadata {
-  const metadataBase = new URL(
-    process.env.PUBLIC_APP_URL || "https://mediumseagreen-ferret-808197.hostingersite.com",
-  );
+  const metadataBase = new URL(siteOrigin());
   const socialImage = new URL("/og.png", metadataBase).toString();
   const title = "Platforma e Anëtarësimit";
   const description = "Aplikim, organizim lokal dhe pjesëmarrje në një platformë të vetme.";
@@ -36,16 +35,40 @@ export function generateMetadata(): Metadata {
     title,
     description,
     metadataBase,
-    icons: { icon: "/vv-logo.png", shortcut: "/vv-logo.png" },
+    applicationName: "Anëtari",
+    manifest: "/manifest.webmanifest",
+    // The brand mark itself is white on transparent and disappears on a light
+    // browser tab, so the icons carry the mark on its red field.
+    icons: {
+      icon: [
+        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      shortcut: "/icon-192.png",
+      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    },
     openGraph: {
       title,
       description,
       type: "website",
+      siteName: title,
+      locale: "sq_AL",
       images: [{ url: socialImage, width: 1200, height: 630, alt: "Platforma e Anëtarësimit" }],
     },
     twitter: { card: "summary_large_image", title, description, images: [socialImage] },
   };
 }
+
+// Matches the ribbon at the top of every page, and the dark theme that only
+// phones with a dark system preference receive.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(max-width: 760px) and (prefers-color-scheme: dark)", color: "#0f1420" },
+    { color: "#141b2d" },
+  ],
+};
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

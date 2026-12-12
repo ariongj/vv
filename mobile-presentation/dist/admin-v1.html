@@ -336,7 +336,7 @@ window.__resources = {
             <sc-for list="{{ appFilters }}" as="f" hint-placeholder-count="5"><button class="vvchip" data-on="{{ f.on }}" onClick="{{ f.go }}">{{ f.label }}</button></sc-for>
             <input class="input" placeholder="Kërko sipas prefiksit të referencës, p.sh. VV-APL-248" onChange="{{ setQ }}" value="{{ q }}" style="min-height: 38px; font-size: 13px; margin-left: auto; width: 320px;">
           </div>
-          <div style="font-size: 12px; color: var(--muted); padding: 10px 0 14px;">Statuset dhe kërkimi kryhen në demonstrim · {{ appCount }} rekorde në fushën tënde · faqe 1 nga 1</div>
+          <div style="font-size: 12px; color: var(--muted); padding: 10px 0 14px;">Statuset dhe kërkimi kryhen në demonstrim · {{ appCount }} rekorde në fushën tënde</div>
           <div class="vvth" style="grid-template-columns: 130px 1fr 170px 120px 70px;"><div>Referenca</div><div>Aplikanti</div><div>Njësia</div><div>Statusi</div><div>Ditë</div></div>
           <sc-for list="{{ apps }}" as="a" hint-placeholder-count="6">
             <button class="vvtr" onClick="{{ a.go }}" style="grid-template-columns: 130px 1fr 170px 120px 70px; background: {{ a.bg }};">
@@ -363,7 +363,7 @@ window.__resources = {
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 12px 0;">
                 <div><div class="vvk">Statusi</div><div style="margin-top: 4px; font-weight: 700;">{{ sel.statusLabel }}</div></div>
                 <div><div class="vvk">Dërguar</div><div style="margin-top: 4px;">{{ sel.submitted }}</div></div>
-                <div><div class="vvk">Deklaratat</div><div style="margin-top: 4px;">3 nga 3 të pranuara veçmas</div></div>
+                <div><div class="vvk">Deklaratat</div><div style="margin-top: 4px;">Të gjitha të pranuara veçmas</div></div>
                 <div><div class="vvk">Kontributi</div><div style="margin-top: 4px;">Pa kontribut · të drejta të njëjta</div></div>
               </div>
               <sc-if value="{{ sel.reason }}"><div style="font-size: 13px; line-height: 1.5;"><div class="vvk">Arsyeja publike e regjistruar</div><div style="margin-top: 4px;">{{ sel.reason }}</div></div></sc-if>
