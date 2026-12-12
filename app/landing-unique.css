@@ -67,6 +67,10 @@
 .concept-ribbon-short {
   display: none;
 }
+/* Sign-in and the error page use the plain header; it keeps the same left and right edge as the content under it. */
+:is(.login-page, .status-shell) .flow-header {
+  padding-inline: var(--lp-gutter);
+}
 
 /* Header: stays in reach while the page scrolls. */
 .site-header {
@@ -1219,7 +1223,7 @@
   }
 }
 
-/* ---------- Pages that report a state: not found, failed, loading ---------- */
+/* ---------- Pages that report a state: not found, failed ---------- */
 .status-shell {
   display: flex;
   flex-direction: column;
@@ -1271,21 +1275,6 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.status-spinner {
-  display: block;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 20px;
-  border: 3px solid var(--line);
-  border-top-color: var(--concept-red);
-  border-radius: 50%;
-  animation: status-spin 0.9s linear infinite;
-}
-@keyframes status-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @media (max-width: 620px) {
   .status-actions .button {
     width: 100%;
@@ -1293,10 +1282,6 @@
 }
 
 /* ---------- Sign-in ---------- */
-/* The header keeps the same left and right edge as the content under it. */
-.login-page .flow-header {
-  padding-inline: var(--lp-gutter);
-}
 .login-experience {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
