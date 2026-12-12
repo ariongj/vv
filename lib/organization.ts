@@ -140,12 +140,12 @@ export function pointsForMunicipality(municipality: string) {
 
 export const STATUTORY_STRUCTURE = [
   {
-    level: "Niveli I · Pika",
+    level: "Niveli i Pikës",
     bodies: ["Këshilli i Pikës", "Kryesia e Pikës"],
     leadership: ["Kryetari i Pikës", "Nënkryetari i Pikës", "Delegatët në Këshillin e Qendrës"],
   },
   {
-    level: "Niveli II · Qendra",
+    level: "Niveli i Qendrës",
     bodies: ["Këshilli i Qendrës", "Kryesia e Qendrës · 9–15 anëtarë", "Sekretariati i Qendrës"],
     leadership: [
       "Kryetari i Qendrës",
@@ -158,7 +158,7 @@ export const STATUTORY_STRUCTURE = [
     ],
   },
   {
-    level: "Niveli III · Kombëtar",
+    level: "Niveli kombëtar",
     bodies: [
       "Këshilli i Përgjithshëm",
       "Kryesia · 23 anëtarë",

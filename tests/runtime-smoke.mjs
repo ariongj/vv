@@ -612,6 +612,15 @@ const auditedExport = await post(
   adminHeaders,
   "QA-08 audited export",
 );
+assert.match(auditedExport.filename, /^kontabiliteti-qa-export-[A-Za-z0-9-]+\.csv$/);
+assert.equal(auditedExport.content.split("\n")[0], "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)");
+assert.ok(
+  auditedExport.content
+    .split("\n")
+    .slice(1)
+    .every((line) => /,(Mujor|Një herë),Simuluar,\d{4}-\d{2}-\d{2}T/.test(line)),
+  "every row names its type and state in Albanian",
+);
 assert.equal(
   auditedExport.sha256,
   createHash("sha256")

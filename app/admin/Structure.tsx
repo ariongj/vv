@@ -5,11 +5,6 @@ import { formatNumber } from "@/lib/format";
 import type { OrganizationUnitRow } from "./adminTypes";
 import { Figure, Notice, SectionHead } from "./AdminUi";
 
-/** "Niveli II · Qendra" names its level by position; the console shows only the name. */
-function levelName(level: string) {
-  return level.split("·").pop()?.trim() || level;
-}
-
 function counts(unit: Pick<OrganizationUnitRow, "member_count" | "pending_count">) {
   const members = Number(unit.member_count) || 0;
   const pending = Number(unit.pending_count) || 0;
@@ -106,7 +101,7 @@ export function OrganizationStructure({
         <div className="structure-statute">
           {STATUTORY_STRUCTURE.map((level) => (
             <article key={level.level} className="admin-panel">
-              <h3>{levelName(level.level)}</h3>
+              <h3>{level.level}</h3>
               <h4>Organet</h4>
               <ul>
                 {level.bodies.map((body) => (

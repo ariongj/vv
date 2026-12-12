@@ -1,6 +1,7 @@
 import { localizedContent } from "@/lib/content-language";
 import { NextResponse } from "next/server";
 import { birthDateError } from "@/lib/birth-date";
+import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { AdminRole, getAdminAccess, getChatGPTUser, isAdminUser } from "@/app/chatgpt-auth";
 import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from "@/lib/organization";
@@ -2535,7 +2536,7 @@ async function performAction(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Audienca kalon kufirin sinkron prej 5,000. Krijo snapshot-in përmes worker-it me pako para hapjes.",
+            "Audienca kalon kufirin sinkron prej 5.000. Krijo snapshot-in përmes worker-it me pako para hapjes.",
         },
         { status: 503, headers: responseHeaders },
       );
@@ -3037,7 +3038,7 @@ async function performAction(request: Request) {
       return fail(422, "Titulli mund të ketë më së shumti 160 shenja.", { field: "title" });
     const capacity = body.capacity === undefined || body.capacity === null ? 100 : body.capacity;
     if (typeof capacity !== "number" || !Number.isInteger(capacity) || capacity < 1 || capacity > 10000)
-      return fail(422, "Kapaciteti duhet të jetë një numër i plotë ndërmjet 1 dhe 10,000.", {
+      return fail(422, "Kapaciteti duhet të jetë një numër i plotë ndërmjet 1 dhe 10.000.", {
         field: "capacity",
       });
     const visibility = String(body.visibility ?? "");
@@ -3303,12 +3304,12 @@ async function performAction(request: Request) {
     const batchSize = Math.round(Number(body.batchSize ?? 5000));
     if (!Number.isFinite(targetRows) || targetRows < 1000 || targetRows > maximum)
       return NextResponse.json(
-        { error: `Plani duhet të ketë ndërmjet 1,000 dhe ${maximum.toLocaleString("en-US")} rreshta.` },
+        { error: `Plani duhet të ketë ndërmjet 1.000 dhe ${formatNumber(maximum)} rreshta.` },
         { status: 422, headers: responseHeaders },
       );
     if (![500, 1000, 2500, 5000].includes(batchSize))
       return NextResponse.json(
-        { error: "Madhësia e pakos duhet të jetë 500, 1,000, 2,500 ose 5,000." },
+        { error: "Madhësia e pakos duhet të jetë 500, 1.000, 2.500 ose 5.000." },
         { status: 422, headers: responseHeaders },
       );
     const id = safeId("data-plan");
@@ -3420,7 +3421,7 @@ async function performAction(request: Request) {
     const exportType = String(body.exportType ?? "");
     if (!["accounting", "legal", "settlements"].includes(exportType))
       return NextResponse.json(
-        { error: "Lloji i eksportit duhet të jetë accounting, legal ose settlements." },
+        { error: "Zgjidh një nga eksportet: kontabiliteti, raporti ligjor ose raporti i pajtimeve." },
         { status: 422, headers: responseHeaders },
       );
     const summary = await db
@@ -3431,7 +3432,7 @@ async function performAction(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Eksporti kalon 10,000 rreshta dhe kërkon gjeneruesin asinkron të prodhimit; asnjë skedar i pjesshëm nuk u krijua.",
+            "Eksporti kalon 10.000 rreshta dhe kërkon gjeneruesin asinkron të prodhimit; asnjë skedar i pjesshëm nuk u krijua.",
         },
         { status: 503, headers: responseHeaders },
       );
@@ -3440,20 +3441,30 @@ async function performAction(request: Request) {
         "SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC",
       )
       .all<Record<string, unknown>>();
+    // Albanian headings and words for the people who open the file; the amount keeps a decimal point and the time
+    // stays ISO 8601 in UTC, so spreadsheets and accounting tools read both without guessing.
+    const typeWord: Record<string, string> = { recurring: "Mujor", one_time: "Një herë" };
+    const statusWord: Record<string, string> = { simulated: "Simuluar" };
     const csv = [
-      "reference,amount_eur,type,status,created_at",
+      "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)",
       ...rows.results.map((row) =>
         [
           row.transaction_reference,
           (Number(row.amount_cents) / 100).toFixed(2),
-          row.payment_type,
-          row.status,
+          typeWord[String(row.payment_type)] ?? row.payment_type,
+          statusWord[String(row.status)] ?? row.status,
           new Date(Number(row.created_at)).toISOString(),
         ].join(","),
       ),
     ].join("\n");
     const exportId = safeId("export");
-    const filename = `${exportType}-qa-${exportId}.csv`;
+    const fileStems: Record<string, string> = {
+      accounting: "kontabiliteti",
+      legal: "raporti-ligjor",
+      settlements: "pajtimet",
+    };
+    const fileStem = fileStems[exportType];
+    const filename = `${fileStem}-qa-${exportId}.csv`;
     const sha256 = await sha256Hex("\uFEFF" + csv);
     await recordAudit("finance.export_generated", "export", exportId, {
       exportType,
