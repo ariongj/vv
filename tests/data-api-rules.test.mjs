@@ -91,6 +91,20 @@ test("names need letters and stay within the stored length", () => {
   assert.match(rules.personNameError("<b>Ana</b>", "Emri"), /vetëm shkronja/);
 });
 
+test("a secret ballot needs a group large enough to hide a single choice", () => {
+  assert.equal(rules.SECRET_BALLOT_MINIMUM_ELECTORATE, 5);
+  for (const voters of [5, 6, 5000]) assert.equal(rules.secretBallotElectorateError("secret", voters), null);
+  for (const voters of [0, 1, 4]) {
+    const message = rules.secretBallotElectorateError("secret", voters);
+    assert.match(message, /së paku 5 anëtarë/);
+    assert.ok(message.includes(`Kjo audiencë ka ${voters}.`));
+  }
+  // An identified vote hides nothing, so its group may be of any size.
+  for (const voters of [0, 1, 4]) assert.equal(rules.secretBallotElectorateError("identified", voters), null);
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(route, /secretBallotElectorateError\(ballotType, Number\(expected\?\.count \?\? 0\)\)/);
+});
+
 test("activation inputs are normalised and explained per field", () => {
   assert.equal(rules.normalizeMemberNumber(" vv-qa-02481 "), "VV-QA-02481");
   // The retired prefix leads to the record that was renamed with it.

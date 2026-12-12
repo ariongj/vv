@@ -131,6 +131,17 @@ export function registryEmailError(value: string): string | null {
   return null;
 }
 
+/**
+ * A ballot is only secret inside a group. With fewer voters than this the
+ * published result would give away what each of them chose.
+ */
+export const SECRET_BALLOT_MINIMUM_ELECTORATE = 5;
+
+export function secretBallotElectorateError(ballotType: string, eligibleVoters: number): string | null {
+  if (ballotType !== "secret" || eligibleVoters >= SECRET_BALLOT_MINIMUM_ELECTORATE) return null;
+  return `Votimi i fshehtë kërkon së paku ${SECRET_BALLOT_MINIMUM_ELECTORATE} anëtarë me të drejtë vote, sepse në një grup më të vogël rezultati do ta zbulonte zgjedhjen e secilit. Kjo audiencë ka ${eligibleVoters}. Zgjidh një audiencë më të gjerë ose votim të hapur.`;
+}
+
 /** Text that must be a bounded, single-purpose identifier (record ids, opportunity keys). */
 export function isRecordId(value: unknown, maximum = 120): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= maximum && /^[\w.:-]+$/.test(value);

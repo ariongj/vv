@@ -6,6 +6,7 @@ import { AdminRole, getAdminAccess, getChatGPTUser, isAdminUser } from "@/app/ch
 import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from "@/lib/organization";
 import {
   ADDRESS_MAX_LENGTH,
+  ANNUAL_CONTRIBUTION_CEILING_EUR,
   CONTACT_CHANNELS,
   PREFERRED_LANGUAGES,
   channelPhoneError,
@@ -18,6 +19,7 @@ import {
   pledgeAmount,
   pledgeError,
   registryEmailError,
+  secretBallotElectorateError,
   testIdentifierError,
 } from "./rules";
 
@@ -1765,28 +1767,45 @@ async function performAction(request: Request) {
     const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
       nextYear = Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1);
     // The ceiling is checked by the insert itself, so contributions arriving
-    // together cannot add up past it.
-    const inserted = await db
-      .prepare(
-        `INSERT INTO demo_contributions
+    // together cannot add up past it. The log entry is written in the same
+    // transaction: no contribution exists without it.
+    const [inserted] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_contributions
       (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
       SELECT ?, ?, ?, 'QA-NO-PAYMENT', ?, 'EUR', ?, 'voluntary_contribution', 'simulated', 1, NULL, ?, ?
-      WHERE ? + COALESCE((SELECT SUM(amount_cents) FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?), 0) <= 200000`,
-      )
-      .bind(
-        id,
-        userId,
-        txRef,
-        amount,
-        body.cadence === "monthly" ? "recurring" : "one_time",
-        now,
-        now,
-        amount,
-        userId,
-        yearStart,
-        nextYear,
-      )
-      .run();
+      WHERE ? + COALESCE((SELECT SUM(amount_cents) FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?), 0) <= ?`,
+        )
+        .bind(
+          id,
+          userId,
+          txRef,
+          amount,
+          body.cadence === "monthly" ? "recurring" : "one_time",
+          now,
+          now,
+          amount,
+          userId,
+          yearStart,
+          nextYear,
+          ANNUAL_CONTRIBUTION_CEILING_EUR * 100,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'contribution.simulated', 'contribution', ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM demo_contributions WHERE id = ?)`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          id,
+          JSON.stringify({ amountCents: amount, paymentMoved: false }),
+          now,
+          id,
+        ),
+    ]);
     if (!inserted.meta.changes) {
       const used = await db
         .prepare(
@@ -1794,7 +1813,7 @@ async function performAction(request: Request) {
         )
         .bind(userId, yearStart, nextYear)
         .first<{ cents: number }>();
-      const remainingCents = Math.max(0, 200000 - Number(used?.cents ?? 0));
+      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - Number(used?.cents ?? 0));
       return NextResponse.json(
         {
           error: remainingCents
@@ -1807,10 +1826,6 @@ async function performAction(request: Request) {
         { status: 409, headers: responseHeaders },
       );
     }
-    await recordAudit("contribution.simulated", "contribution", id, {
-      amountCents: amount,
-      paymentMoved: false,
-    });
     return NextResponse.json(
       { ok: true, demo: true, id, reference: txRef, status: "simulated", paymentMoved: false },
       { status: 201, headers: responseHeaders },
@@ -2487,6 +2502,9 @@ async function performAction(request: Request) {
         },
         { status: 503, headers: responseHeaders },
       );
+    const electorateProblem = secretBallotElectorateError(ballotType, Number(expected?.count ?? 0));
+    if (electorateProblem)
+      return fail(409, electorateProblem, { field: "ballotType", code: "electorate_too_small" });
     if (!(await reserveAttempt(`data-api:poll:${userId}`, 30, 60 * 60 * 1000)))
       return overBudget(
         "Janë hapur shumë votime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
