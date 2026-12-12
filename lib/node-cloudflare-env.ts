@@ -47,6 +47,11 @@ class NodeD1PreparedStatement {
     return (columnName ? row[columnName] : row) as T;
   }
 
+  /** A plain SELECT: it cannot write, so a batch of these needs no write lock. */
+  readsOnly() {
+    return /^\s*SELECT\b/iu.test(this.sql);
+  }
+
   executeForBatch(): D1Result {
     if (/^\s*(SELECT|PRAGMA|WITH)\b/iu.test(this.sql)) {
       return this.owner.executeAll(this.sql, this.bindings);
@@ -86,7 +91,9 @@ class NodeD1Database {
   // does, and the first failing statement is the error the caller receives.
   async batch(statements: NodeD1PreparedStatement[]) {
     const database = this.getDatabase();
-    database.exec("BEGIN IMMEDIATE");
+    // A batch that writes takes the write lock up front, so it never has to
+    // upgrade in the middle. A batch of SELECTs only needs one snapshot.
+    database.exec(statements.every((statement) => statement.readsOnly()) ? "BEGIN" : "BEGIN IMMEDIATE");
     try {
       const results = [];
       for (const statement of statements) {

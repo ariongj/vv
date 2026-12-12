@@ -292,22 +292,19 @@ async function readData(request: Request) {
   const db = await ensureDemoTables();
 
   if (scope === "public") {
-    const [content, events] = await Promise.all([
-      db
-        .prepare(
-          `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.version, v.created_at AS updated_at
+    const [content, events] = await db.batch<Record<string, unknown>>([
+      db.prepare(
+        `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.version, v.created_at AS updated_at
         FROM demo_content_versions v JOIN (
           SELECT content_id, MAX(version) AS version FROM demo_content_versions WHERE status = 'published' GROUP BY content_id
         ) latest ON latest.content_id = v.content_id AND latest.version = v.version
         WHERE v.surface = 'public' AND v.target_unit_id = 'national' ORDER BY v.created_at DESC LIMIT 100`,
-        )
-        .all(),
+      ),
       db
         .prepare(
           "SELECT id, title, description, location, event_date, capacity, target_unit_id FROM demo_admin_events WHERE status = 'published' AND visibility = 'public' AND target_unit_id = 'national' AND event_date >= ? ORDER BY event_date LIMIT 20",
         )
-        .bind(Date.now())
-        .all(),
+        .bind(Date.now()),
     ]);
     const localized = localizedContent(content.results, url.searchParams.get("language"));
     return NextResponse.json(
@@ -404,7 +401,7 @@ async function readData(request: Request) {
         role === "auditor"
           ? "p.closes_at <= ?"
           : "((p.result_visibility = 'after_close' AND p.closes_at <= ?) OR (p.result_visibility = 'after_audit' AND p.results_released_at IS NOT NULL))";
-      const [polls, pollOptions, pollVotes] = await Promise.all([
+      const [polls, pollOptions, pollVotes] = await db.batch<Record<string, unknown>>([
         db
           .prepare(
             `SELECT p.id, p.title, p.description, p.audience_rule_json, p.ballot_type, p.result_visibility,
@@ -413,15 +410,13 @@ async function readData(request: Request) {
           CASE WHEN p.creator_user_id = ? THEN 1 ELSE 0 END AS created_by_current_user
           FROM demo_polls p WHERE 1 = 1${pollScopeSql} ORDER BY p.created_at DESC LIMIT 100`,
           )
-          .bind(Date.now(), userId, ...votingCenters)
-          .all(),
+          .bind(Date.now(), userId, ...votingCenters),
         db
           .prepare(
             `SELECT o.id, o.poll_id, o.label, o.position FROM demo_poll_options o
           JOIN demo_polls p ON p.id = o.poll_id WHERE 1 = 1${pollScopeSql} ORDER BY o.poll_id, o.position`,
           )
-          .bind(...votingCenters)
-          .all(),
+          .bind(...votingCenters),
         db
           .prepare(
             `SELECT v.poll_id, v.option_id, COUNT(*) AS vote_count
@@ -429,8 +424,7 @@ async function readData(request: Request) {
           WHERE ${resultRule}${pollScopeSql}
           GROUP BY v.poll_id, v.option_id`,
           )
-          .bind(Date.now(), ...votingCenters)
-          .all(),
+          .bind(Date.now(), ...votingCenters),
       ]);
       return NextResponse.json(
         { demo: true, polls: polls.results, pollOptions: pollOptions.results, pollVotes: pollVotes.results },
@@ -438,7 +432,7 @@ async function readData(request: Request) {
       );
     }
 
-    const [polls, pollOptions, pollVotes] = await Promise.all([
+    const [polls, pollOptions, pollVotes] = await db.batch<Record<string, unknown>>([
       db
         .prepare(
           `SELECT p.id, p.title, p.description, p.audience_rule_json, p.ballot_type, p.result_visibility,
@@ -452,16 +446,14 @@ async function readData(request: Request) {
         LEFT JOIN demo_poll_receipts r ON r.poll_id = p.id AND r.user_id = ?
         ORDER BY p.created_at DESC`,
         )
-        .bind(Date.now(), Date.now(), userId, userId)
-        .all(),
+        .bind(Date.now(), Date.now(), userId, userId),
       db
         .prepare(
           `SELECT o.id, o.poll_id, o.label, o.position FROM demo_poll_options o
         JOIN demo_poll_eligibility e ON e.poll_id = o.poll_id AND e.user_id = ?
         ORDER BY o.poll_id, o.position`,
         )
-        .bind(userId)
-        .all(),
+        .bind(userId),
       db
         .prepare(
           `SELECT v.poll_id, v.option_id, COUNT(*) AS vote_count
@@ -471,8 +463,7 @@ async function readData(request: Request) {
            OR (p.result_visibility = 'after_audit' AND p.results_released_at IS NOT NULL)
         GROUP BY v.poll_id, v.option_id`,
         )
-        .bind(userId, Date.now())
-        .all(),
+        .bind(userId, Date.now()),
     ]);
     return NextResponse.json(
       { demo: true, polls: polls.results, pollOptions: pollOptions.results, pollVotes: pollVotes.results },
@@ -612,7 +603,6 @@ async function readData(request: Request) {
       FROM demo_members m LEFT JOIN demo_membership_applications a ON a.id = m.application_id
       ${memberWhere.length ? `WHERE ${memberWhere.join(" AND ")}` : ""}
       ORDER BY m.updated_at DESC, m.id DESC LIMIT ?`;
-    const noRows = () => Promise.resolve({ results: [] as Record<string, unknown>[] });
     const centerPlaceholders = scopedCenters.map(() => "?").join(",");
     const applicationCountsQuery = scopedCenters.length
       ? db
@@ -620,24 +610,18 @@ async function readData(request: Request) {
             `SELECT status, COUNT(*) AS record_count FROM demo_membership_applications WHERE assigned_center_id IN (${centerPlaceholders}) GROUP BY status`,
           )
           .bind(...scopedCenters)
-          .all()
-      : db
-          .prepare(
-            "SELECT status, COUNT(*) AS record_count FROM demo_membership_applications GROUP BY status",
-          )
-          .all();
+      : db.prepare(
+          "SELECT status, COUNT(*) AS record_count FROM demo_membership_applications GROUP BY status",
+        );
     const suggestionsQuery = scopedCenters.length
       ? db
           .prepare(
             `SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions WHERE local_center_id IN (${centerPlaceholders}) ORDER BY updated_at DESC LIMIT 50`,
           )
           .bind(...scopedCenters)
-          .all()
-      : db
-          .prepare(
-            "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions ORDER BY updated_at DESC LIMIT 50",
-          )
-          .all();
+      : db.prepare(
+          "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions ORDER BY updated_at DESC LIMIT 50",
+        );
     const activationQuery = scopedCenters.length
       ? db
           .prepare(
@@ -647,28 +631,22 @@ async function readData(request: Request) {
           WHERE m.local_center_id IN (${centerPlaceholders}) ORDER BY ar.created_at DESC LIMIT 50`,
           )
           .bind(...scopedCenters)
-          .all()
-      : db
-          .prepare(
-            `SELECT ar.id, ar.reference_number, ar.member_number, ar.claim_email, ar.user_id, ar.status, ar.review_reason, ar.created_at, ar.updated_at,
+      : db.prepare(
+          `SELECT ar.id, ar.reference_number, ar.member_number, ar.claim_email, ar.user_id, ar.status, ar.review_reason, ar.created_at, ar.updated_at,
           m.first_name, m.last_name, m.local_center_id
           FROM demo_activation_requests ar JOIN demo_members m ON m.membership_number = ar.member_number
           ORDER BY ar.created_at DESC LIMIT 50`,
-          )
-          .all();
+        );
     const auditQuery =
       role === "auditor"
-        ? db
-            .prepare(
-              "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs ORDER BY created_at DESC, id DESC LIMIT 50",
-            )
-            .all()
+        ? db.prepare(
+            "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs ORDER BY created_at DESC, id DESC LIMIT 50",
+          )
         : db
             .prepare(
               "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs WHERE actor_user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50",
             )
-            .bind(userId)
-            .all();
+            .bind(userId);
     const populationQuery = scopedCenters.length
       ? db
           .prepare(
@@ -679,12 +657,9 @@ async function readData(request: Request) {
           ? AS last_event_at, ? AS updated_at`,
           )
           .bind(...scopedCenters, ...scopedCenters, ...scopedCenters, Date.now(), Date.now())
-          .first()
-      : db
-          .prepare(
-            "SELECT application_total, application_pending, demo_member_total, last_event_at, updated_at FROM demo_population_counters WHERE id = 'population-national'",
-          )
-          .first();
+      : db.prepare(
+          "SELECT application_total, application_pending, demo_member_total, last_event_at, updated_at FROM demo_population_counters WHERE id = 'population-national'",
+        );
     const organizationQuery = scopedCenters.length
       ? db
           .prepare(
@@ -698,10 +673,8 @@ async function readData(request: Request) {
         FROM demo_organization_units u WHERE u.id IN (${scopedCenters.map(() => "?").join(",")}) OR u.parent_id IN (${scopedCenters.map(() => "?").join(",")}) ORDER BY u.sort_order`,
           )
           .bind(...scopedCenters, ...scopedCenters)
-          .all()
-      : db
-          .prepare(
-            `SELECT u.id, u.parent_id, u.unit_type, u.name, u.municipality, u.demo_only, u.status, u.sort_order,
+      : db.prepare(
+          `SELECT u.id, u.parent_id, u.unit_type, u.name, u.municipality, u.demo_only, u.status, u.sort_order,
           CASE WHEN u.unit_type = 'center' THEN (SELECT COUNT(*) FROM demo_members m WHERE m.local_center_id = u.id AND m.status = 'active')
                WHEN u.unit_type = 'point' THEN (SELECT COUNT(*) FROM demo_members m WHERE m.local_point_id = u.id AND m.status = 'active')
                ELSE (SELECT COUNT(*) FROM demo_members m WHERE m.status = 'active') END AS member_count,
@@ -709,8 +682,7 @@ async function readData(request: Request) {
                WHEN u.unit_type = 'point' THEN (SELECT COUNT(*) FROM demo_membership_applications a WHERE a.assigned_point_id = u.id AND a.status IN ('submitted','local_review','under_local_review','additional_information_requested'))
                ELSE (SELECT COUNT(*) FROM demo_membership_applications a WHERE a.status IN ('submitted','local_review','under_local_review','additional_information_requested')) END AS pending_count
         FROM demo_organization_units u ORDER BY u.sort_order`,
-          )
-          .all();
+        );
     const scopedEventQuery = scopedCenters.length
       ? db
           .prepare(
@@ -720,12 +692,9 @@ async function readData(request: Request) {
         ORDER BY event_date LIMIT 50`,
           )
           .bind(...scopedCenters, ...scopedCenters)
-          .all()
-      : db
-          .prepare(
-            "SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at FROM demo_admin_events ORDER BY event_date LIMIT 50",
-          )
-          .all();
+      : db.prepare(
+          "SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at FROM demo_admin_events ORDER BY event_date LIMIT 50",
+        );
     const scopedCampaignQuery = scopedCenters.length
       ? db
           .prepare(
@@ -735,85 +704,65 @@ async function readData(request: Request) {
         ORDER BY created_at DESC LIMIT 20`,
           )
           .bind(...scopedCenters, ...scopedCenters)
-          .all()
-      : db
-          .prepare(
-            "SELECT id, channel, language, title, body, target_unit_id, recipient_count, status, created_at FROM demo_campaign_tests ORDER BY created_at DESC LIMIT 20",
-          )
-          .all();
-    const [
-      applications,
-      members,
-      applicationCounts,
-      suggestions,
-      contributions,
-      audits,
-      privacyRequests,
-      adminEvents,
-      campaignTests,
-      capacity,
-      population,
-      dataOperations,
-      activationRequests,
-      financeSummary,
-      organizationUnits,
-    ] = await Promise.all([
-      canSeeMembership
-        ? db
-            .prepare(applicationQuery)
-            .bind(...bindings, limit + 1)
-            .all<Record<string, unknown>>()
-        : noRows(),
-      canSeeMembership
-        ? db
-            .prepare(memberQuery)
-            .bind(...memberBindings, memberLimit + 1)
-            .all<Record<string, unknown>>()
-        : noRows(),
-      canSeeMembership ? applicationCountsQuery : noRows(),
-      canSeeMembership ? suggestionsQuery : noRows(),
-      canSeeFinance
-        ? db
-            .prepare(
-              "SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC LIMIT 50",
-            )
-            .all()
-        : noRows(),
-      auditQuery,
-      canSeePrivacy
-        ? db
-            .prepare(
-              "SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details FROM demo_privacy_requests r LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id ORDER BY created_at DESC LIMIT 50",
-            )
-            .all()
-        : noRows(),
-      canSeeOperations ? scopedEventQuery : noRows(),
-      canSeeOperations ? scopedCampaignQuery : noRows(),
-      canSeeOperations
-        ? db
-            .prepare(
-              "SELECT target_population, import_batch_size, peak_ballot_sessions, design_status, assumptions_json, updated_at FROM demo_capacity_configuration WHERE id = 'capacity-national'",
-            )
-            .first()
-        : null,
-      canSeeOperations ? populationQuery : null,
-      canSeeOperations
-        ? db
-            .prepare(
-              "SELECT id, operation_type, status, source_label, target_rows, batch_size, processed_rows, failed_rows, dry_run, requested_by_role, created_at, updated_at, completed_at FROM demo_data_operations ORDER BY created_at DESC LIMIT 20",
-            )
-            .all()
-        : noRows(),
-      canSeeOperations ? activationQuery : noRows(),
-      canSeeFinance
-        ? db
-            .prepare(
-              "SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions",
-            )
-            .first()
-        : null,
-      canSeeOperations ? organizationQuery : noRows(),
-    ]);
+      : db.prepare(
+          "SELECT id, channel, language, title, body, target_unit_id, recipient_count, status, created_at FROM demo_campaign_tests ORDER BY created_at DESC LIMIT 20",
+        );
+    // Everything this role may see is read in one round trip and from one
+    // snapshot, so a list and the totals next to it always agree.
+    const sections: Record<string, ReturnType<typeof db.prepare>> = { audits: auditQuery };
+    if (canSeeMembership) {
+      sections.applications = db.prepare(applicationQuery).bind(...bindings, limit + 1);
+      sections.members = db.prepare(memberQuery).bind(...memberBindings, memberLimit + 1);
+      sections.applicationCounts = applicationCountsQuery;
+      sections.suggestions = suggestionsQuery;
+    }
+    if (canSeeFinance) {
+      sections.contributions = db.prepare(
+        "SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC LIMIT 50",
+      );
+      sections.financeSummary = db.prepare(
+        "SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions",
+      );
+    }
+    if (canSeePrivacy)
+      sections.privacyRequests = db.prepare(
+        "SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details FROM demo_privacy_requests r LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id ORDER BY r.created_at DESC LIMIT 50",
+      );
+    if (canSeeOperations) {
+      sections.adminEvents = scopedEventQuery;
+      sections.campaignTests = scopedCampaignQuery;
+      sections.capacity = db.prepare(
+        "SELECT target_population, import_batch_size, peak_ballot_sessions, design_status, assumptions_json, updated_at FROM demo_capacity_configuration WHERE id = 'capacity-national'",
+      );
+      sections.population = populationQuery;
+      sections.dataOperations = db.prepare(
+        "SELECT id, operation_type, status, source_label, target_rows, batch_size, processed_rows, failed_rows, dry_run, requested_by_role, created_at, updated_at, completed_at FROM demo_data_operations ORDER BY created_at DESC LIMIT 20",
+      );
+      sections.activationRequests = activationQuery;
+      sections.organizationUnits = organizationQuery;
+    }
+    const sectionNames = Object.keys(sections);
+    const sectionResults = await db.batch<Record<string, unknown>>(
+      sectionNames.map((name) => sections[name]),
+    );
+    // A section the role may not see is an empty list, or null for a single record.
+    const rows = (name: string) => ({ results: sectionResults[sectionNames.indexOf(name)]?.results ?? [] });
+    const record = (name: string) => rows(name).results[0] ?? null;
+    const applications = rows("applications"),
+      members = rows("members"),
+      applicationCounts = rows("applicationCounts"),
+      suggestions = rows("suggestions"),
+      contributions = rows("contributions"),
+      audits = rows("audits"),
+      privacyRequests = rows("privacyRequests"),
+      adminEvents = rows("adminEvents"),
+      campaignTests = rows("campaignTests"),
+      dataOperations = rows("dataOperations"),
+      activationRequests = rows("activationRequests"),
+      organizationUnits = rows("organizationUnits");
+    const capacity = record("capacity"),
+      population = record("population"),
+      financeSummary = record("financeSummary");
     const page = applications.results.slice(0, limit);
     const last = page.at(-1) as { id?: string; submitted_at?: number } | undefined;
     const nextCursor =
@@ -863,21 +812,22 @@ async function readData(request: Request) {
       { error: "Fushë e panjohur e të dhënave." },
       { status: 400, headers: responseHeaders },
     );
+  // One round trip and one consistent snapshot for everything the portal shows.
   const [
-    account,
-    linkedMember,
+    accountRows,
+    linkedMemberRows,
     history,
     suggestions,
     rsvps,
     contributions,
-    contributionSummary,
-    preferences,
+    contributionSummaryRows,
+    preferenceRows,
     notifications,
     volunteerInterests,
     privacyRequests,
     events,
     content,
-  ] = await Promise.all([
+  ] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
         `SELECT a.id, a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at, a.updated_at,
@@ -885,8 +835,7 @@ async function readData(request: Request) {
       FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
       WHERE p.auth_user_id = ? LIMIT 1`,
       )
-      .bind(userId)
-      .first(),
+      .bind(userId),
     db
       .prepare(
         `SELECT m.id, m.membership_number AS reference_number, m.status, m.local_center_id AS assigned_center_id, m.local_point_id AS assigned_point_id,
@@ -896,34 +845,29 @@ async function readData(request: Request) {
       FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id
       WHERE l.user_id = ? AND l.status = 'active' LIMIT 1`,
       )
-      .bind(userId)
-      .first(),
+      .bind(userId),
     db
       .prepare(
         `SELECT h.id, h.from_status, h.to_status, h.public_reason, h.created_at
       FROM demo_application_status_history h JOIN demo_application_profiles p ON p.application_id = h.application_id
       WHERE p.auth_user_id = ? ORDER BY h.created_at DESC LIMIT 20`,
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT id, event_id, status, updated_at FROM demo_rsvps WHERE user_id = ? ORDER BY updated_at DESC LIMIT 50",
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT COALESCE(SUM(amount_cents), 0) AS annual_total_cents FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?",
@@ -932,46 +876,42 @@ async function readData(request: Request) {
         userId,
         Date.UTC(new Date().getUTCFullYear(), 0, 1),
         Date.UTC(new Date().getUTCFullYear() + 1, 0, 1),
-      )
-      .first(),
+      ),
     db
       .prepare("SELECT channels_json, mfa_enabled, updated_at FROM demo_member_preferences WHERE user_id = ?")
-      .bind(userId)
-      .first(),
+      .bind(userId),
     db
       .prepare(
         "SELECT id, notification_type, title, body, target_unit_id, created_at, read_at FROM demo_notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT id, opportunity_id, status, updated_at FROM demo_volunteer_interests WHERE user_id = ? ORDER BY updated_at DESC LIMIT 50",
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details FROM demo_privacy_requests r LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id WHERE r.user_id = ? ORDER BY r.created_at DESC LIMIT 50",
       )
-      .bind(userId)
-      .all(),
+      .bind(userId),
     db
       .prepare(
         "SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id FROM demo_admin_events WHERE status = 'published' AND visibility IN ('public', 'members') AND event_date >= ? ORDER BY event_date LIMIT 50",
       )
-      .bind(Date.now())
-      .all(),
-    db
-      .prepare(
-        `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.target_unit_id, v.version, v.created_at AS updated_at
+      .bind(Date.now()),
+    db.prepare(
+      `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.target_unit_id, v.version, v.created_at AS updated_at
       FROM demo_content_versions v JOIN (
         SELECT content_id, MAX(version) AS version FROM demo_content_versions WHERE status = 'published' GROUP BY content_id
       ) latest ON latest.content_id = v.content_id AND latest.version = v.version
       WHERE v.surface IN ('public', 'member', 'resources') ORDER BY v.created_at DESC LIMIT 100`,
-      )
-      .all(),
+    ),
   ]);
+  const account = accountRows.results[0] ?? null,
+    linkedMember = linkedMemberRows.results[0] ?? null,
+    contributionSummary = contributionSummaryRows.results[0] ?? null,
+    preferences = preferenceRows.results[0] ?? null;
   const pref = preferences as { channels_json?: string; mfa_enabled?: number; updated_at?: number } | null;
   const accountRecord = account as {
     preferred_language?: string;

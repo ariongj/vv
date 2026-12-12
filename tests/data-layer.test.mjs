@@ -87,6 +87,23 @@ test("a batch takes effect completely or not at all and reports the real cause",
       ),
     );
     assert.equal(await scalar(db, "SELECT total FROM tally"), 80);
+    // A page that only reads is one snapshot and does not wait for a writer:
+    // another connection holds the write lock with an uncommitted change.
+    const writer = new DatabaseSync(file);
+    try {
+      writer.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE; UPDATE tally SET total = 999 WHERE id = 1");
+      const started = performance.now();
+      const [total, rows] = await db.batch([
+        db.prepare("SELECT total FROM tally WHERE id = 1"),
+        db.prepare("SELECT COUNT(*) AS rows FROM ledger"),
+      ]);
+      assert.ok(performance.now() - started < 1000, "the read did not queue behind the writer");
+      assert.equal(total.results[0].total, 80, "uncommitted changes are not visible");
+      assert.equal(rows.results[0].rows, 2);
+      writer.exec("ROLLBACK");
+    } finally {
+      writer.close();
+    }
   } finally {
     db.close();
   }

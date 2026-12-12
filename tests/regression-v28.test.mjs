@@ -92,6 +92,27 @@ test("receipt text is truthful and retains reference amount and time", () => {
     "Asnjë pagesë reale",
   ])
     assert.ok(text.includes(value));
+  // The time is the reader's local time and the status is a phrase, not a code.
+  assert.ok(text.includes("2026-09-13 02:00 (ora e Prishtinës)"));
+  assert.ok(text.includes("Statusi: simulim, pa lëvizje parash"));
+  assert.ok(!text.includes("simulated"));
+  assert.ok(
+    receiptText({
+      ...{ transaction_reference: "QA-TEST", amount_cents: 500, status: "simulated" },
+      payment_type: "recurring",
+      created_at: Date.UTC(2026, 0, 31, 23, 30),
+    }).includes("Lloji: kontribut mujor"),
+  );
+  // Half past eleven at night in UTC is already the next day in Prishtina.
+  assert.ok(
+    receiptText({
+      transaction_reference: "QA-TEST",
+      amount_cents: 500,
+      status: "simulated",
+      payment_type: "one_time",
+      created_at: Date.UTC(2026, 0, 31, 23, 30),
+    }).includes("2026-02-01 00:30"),
+  );
 });
 test("privacy rows label the actual overdue case and not just its process status", () => {
   const { PrivacyAdmin } = load(
