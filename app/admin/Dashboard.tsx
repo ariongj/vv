@@ -96,9 +96,12 @@ export function AdminDashboard({
       id: "events",
       label: "Ngjarje të ardhshme",
       value: formatNumber(upcomingEvents.length),
-      note: draftEvents.length
-        ? `${formatNumber(draftEvents.length)} drafte presin publikimin`
-        : "Asnjë draft në pritje",
+      note:
+        draftEvents.length === 1
+          ? "Një draft pret publikimin"
+          : draftEvents.length
+            ? `${formatNumber(draftEvents.length)} drafte presin publikimin`
+            : "Asnjë draft në pritje",
     },
     can("suggestions") && {
       id: "suggestions",
@@ -110,7 +113,10 @@ export function AdminDashboard({
       id: "finance",
       label: "Kontribute vullnetare",
       value: formatCents(Number(data.financeSummary?.amount_cents ?? 0)),
-      note: `${formatNumber(Number(data.financeSummary?.record_count ?? 0))} regjistrime, të simuluara`,
+      note:
+        Number(data.financeSummary?.record_count ?? 0) === 1
+          ? "Një regjistrim, i simuluar"
+          : `${formatNumber(Number(data.financeSummary?.record_count ?? 0))} regjistrime, të simuluara`,
     },
     can("privacy") && {
       id: "privacy",

@@ -141,7 +141,7 @@ const emptyData: AdminData = {
   },
 };
 
-const LOAD_FAILED = "Të dhënat administrative nuk u ngarkuan. Provo përsëri.";
+const LOAD_FAILED = "Serveri nuk ktheu të dhënat e rolit.";
 
 /** Where the server lets this role work: the whole organization or the named Centers. */
 function accessScopeLabel(access?: AdminAccess | null) {
@@ -326,7 +326,7 @@ export function AdminPlatform({
       .join("")
       .toUpperCase() || "AD";
   const readOnly = role === "auditor";
-  const scopeLabel = accessScopeLabel(data.access);
+  const scopeLabel = data.access || !loadError ? accessScopeLabel(data.access) : "e paverifikuar";
   const coordinatorLabel =
     data.access?.role === "coordinator"
       ? data.access.scope === "national"
@@ -401,18 +401,27 @@ export function AdminPlatform({
         >
           <span>
             {loadError
-              ? "Rifreskimi dështoi"
+              ? lastUpdated
+                ? `Rifreskimi dështoi · të dhënat janë nga ora ${formatTime(lastUpdated)}`
+                : "Baza nuk u lexua"
               : refreshing
                 ? "Duke rifreskuar…"
                 : lastUpdated
                   ? `Baza e lidhur · përditësuar në ${formatTime(lastUpdated)}`
                   : "Duke u lidhur me bazën…"}
           </span>
-          <button type="button" className="admin-button" disabled={refreshing} onClick={reload}>
-            {loadError ? "Provo përsëri" : "Rifresko"}
-          </button>
+          {(lastUpdated || !loadError) && (
+            <button type="button" className="admin-button" disabled={refreshing} onClick={reload}>
+              {loadError ? "Provo përsëri" : "Rifresko"}
+            </button>
+          )}
         </div>
       </div>
+      {loadError && lastUpdated ? (
+        <Notice tone="warning" title="Të dhënat nuk u rifreskuan.">
+          {loadError} Lista më poshtë mbetet ajo e orës {formatTime(lastUpdated)}.
+        </Notice>
+      ) : null}
       {forbidden && (
         <Notice tone="warning" title={`Moduli «${forbidden.label}» nuk hapet me rolin ${roleName(role)}.`}>
           {rolesWithForbidden.length ? (

@@ -17,6 +17,9 @@ export type ApiSuccess<T> = { ok: true; status: number; data: T };
 export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
 
 const NO_CONNECTION = "Lidhja me serverin dështoi. Kontrollo internetin dhe provo përsëri.";
+/** Status phrases a proxy or gateway may put in a body; they are never shown to a person. */
+const GATEWAY_PHRASE =
+  /^(bad gateway|bad request|forbidden|gateway timeout|internal server error|not found|service unavailable|too many requests|unauthorized)\.?$/i;
 const SESSION_ENDED = "Seanca ka përfunduar. Hyr përsëri për të vazhduar.";
 
 async function settle<T>(request: Promise<Response>, fallback: string): Promise<ApiResult<T>> {
@@ -29,7 +32,8 @@ async function settle<T>(request: Promise<Response>, fallback: string): Promise<
   }
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok) {
-    const stated = body && typeof body.error === "string" ? body.error.trim() : "";
+    const given = body && typeof body.error === "string" ? body.error.trim() : "";
+    const stated = GATEWAY_PHRASE.test(given) ? "" : given;
     return {
       ok: false,
       status: response.status,

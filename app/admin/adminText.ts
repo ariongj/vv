@@ -60,7 +60,7 @@ export const contentState = reader({
 });
 
 export const contributionState = reader({
-  simulated: { label: "Simulim, pa lëvizje parash", tone: "neutral" },
+  simulated: { label: "Simuluar", tone: "neutral" },
   pending: { label: "Në pritje", tone: "warning" },
   succeeded: { label: "E kryer", tone: "success" },
   failed: { label: "E dështuar", tone: "danger" },
@@ -77,7 +77,7 @@ export const suggestionState = reader({
 
 export const privacyState = reader({
   open: { label: "E hapur", tone: "info" },
-  in_progress: { label: "Në proces", tone: "warning" },
+  in_progress: { label: "Në trajtim", tone: "warning" },
   restricted: { label: "E kufizuar", tone: "neutral" },
   completed: { label: "Përfunduar", tone: "success" },
 });

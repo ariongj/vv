@@ -95,7 +95,7 @@ export function Finance({
     {
       id: "status",
       header: "Statusi",
-      width: "minmax(170px, 1fr)",
+      width: "minmax(120px, 0.8fr)",
       cell: (row) => <StatePill state={contributionState(row.status)} />,
     },
   ];
@@ -106,7 +106,7 @@ export function Finance({
         <Figure
           label="Shuma e regjistruar"
           value={formatCents(total, { cents: "always" })}
-          note="E gjithë regjistri, jo vetëm lista më poshtë"
+          note="I gjithë regjistri, jo vetëm lista më poshtë"
         />
         <Figure label="Regjistrime" value={formatNumber(recordCount)} note="Kontribute të simuluara" />
         <Figure
@@ -119,29 +119,6 @@ export function Finance({
         Kufiri vjetor i provës është {formatMoney(ANNUAL_CONTRIBUTION_CEILING_EUR)} për llogari; nuk është
         rregull ligjor i verifikuar.
       </Notice>
-
-      <section className="admin-section">
-        <SectionHead
-          title="Regjistri i kontributeve"
-          note={
-            items.length < recordCount
-              ? `Shfaqen ${formatNumber(items.length)} regjistrimet më të reja nga ${formatNumber(recordCount)}. Eksporti përfshin të gjitha.`
-              : "Të gjitha regjistrimet, më i riu në krye."
-          }
-        />
-        <AdminTable
-          caption="Regjistri i kontributeve"
-          columns={columns}
-          rows={items}
-          rowKey={(row) => row.transaction_reference}
-          empty={
-            <>
-              <strong>Ende nuk ka kontribute.</strong>
-              <p>Kontributet e simuluara nga portali i anëtarit shfaqen këtu.</p>
-            </>
-          }
-        />
-      </section>
 
       <section className="admin-section">
         <SectionHead
@@ -211,6 +188,29 @@ export function Finance({
             )}
           </div>
         )}
+      </section>
+
+      <section className="admin-section">
+        <SectionHead
+          title="Regjistri i kontributeve"
+          note={
+            items.length < recordCount
+              ? `Shfaqen ${formatNumber(items.length)} regjistrimet më të reja nga ${formatNumber(recordCount)}. Eksporti përfshin të gjitha.`
+              : "Të gjitha regjistrimet, më i riu në krye."
+          }
+        />
+        <AdminTable
+          caption="Regjistri i kontributeve"
+          columns={columns}
+          rows={items}
+          rowKey={(row) => row.transaction_reference}
+          empty={
+            <>
+              <strong>Ende nuk ka kontribute.</strong>
+              <p>Kontributet e simuluara nga portali i anëtarit shfaqen këtu.</p>
+            </>
+          }
+        />
       </section>
     </div>
   );

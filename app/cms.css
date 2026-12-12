@@ -896,8 +896,8 @@ button.figure:hover {
   }
   .filter-chips.standalone {
     flex-wrap: nowrap;
-    margin: 0 -20px 14px;
-    padding: 3px 20px;
+    margin: 0 -16px 14px;
+    padding: 3px 16px;
     overflow-x: auto;
   }
   .table-search {
@@ -978,7 +978,11 @@ button.figure:hover {
     font-size: var(--text-xs);
     font-weight: 650;
   }
+  .data-row > [data-label] > .state-pill {
+    justify-self: start;
+  }
   .data-row > .primary {
+    order: -1;
     font-size: var(--text-base);
   }
   .data-row > .actions {
@@ -1550,4 +1554,15 @@ button.figure:hover {
   .incident-procedures summary {
     padding: 0 14px;
   }
+}
+
+/* The member who opens /admin keeps the QA ribbon above the refusal. */
+.admin-denied-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.admin-denied-page > .access-denied {
+  flex: 1;
+  min-height: 0;
 }
