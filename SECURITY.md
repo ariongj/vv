@@ -63,7 +63,7 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 - Every write to the data API checks the caller's role, centre scope and ownership on the server, validates its input field by field and answers a failure as JSON with an Albanian sentence; no stack trace or SQL text leaves the server.
 - A ballot in a secret poll is stored without any link to the voter. Whether a member has voted is kept separately from what was chosen, and a secret poll is refused for a group too small to hide a choice.
 - Decisions that must not be half-applied (reviews, activations, votes, poll creation, publishing, privacy requests, contributions) are written together with their log entry in one transaction.
-- Actions a single account can repeat (applications, RSVP changes, preference changes, exports and similar) have hourly or daily budgets per account.
+- Actions a single account can repeat have a budget per account: ideas sent in a day, and registration changes for events, preference changes, polls opened and test notifications sent in an hour.
 - On the Node runtime the SQLite file is opened in write-ahead mode with full synchronisation, foreign keys, a busy timeout and secure deletion; the database and its snapshot files are readable by the owner only, and the file is closed cleanly when the server receives a stop signal.
 
 ## Trust model
