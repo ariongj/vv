@@ -1,0 +1,299 @@
+"use client";
+
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormField } from "../components/FormField";
+import { ANNUAL_CONTRIBUTION_CEILING_EUR } from "@/app/api/demo/rules";
+import { downloadText } from "@/lib/download-text";
+import { formatCents, formatDateTime, formatMoney, parseAmount } from "@/lib/format";
+import {
+  Contribution,
+  contributionStateLabel,
+  contributionTypeLabel,
+  errorText,
+  PortalError,
+} from "./portal-data";
+import { Note } from "./ui";
+
+const QUICK_AMOUNTS = [5, 12, 20];
+const MINIMUM_EUR = 1;
+type Cadence = "one_time" | "monthly";
+export type ContributionReceiptLink = { id: string; reference: string };
+
+/** One row per record; text values are quoted so a comma never splits a cell. */
+function recordsCsv(records: Contribution[]) {
+  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  return [
+    ["Referenca", "Shuma (EUR)", "Lloji", "Statusi", "Data"].map(cell).join(","),
+    ...records.map((item) =>
+      [
+        item.transaction_reference,
+        (item.amount_cents / 100).toFixed(2).replace(".", ","),
+        contributionTypeLabel(item.payment_type),
+        contributionStateLabel(item.status),
+        formatDateTime(item.created_at, "numeric"),
+      ]
+        .map(cell)
+        .join(","),
+    ),
+  ].join("\n");
+}
+
+export function Contributions({
+  records,
+  annualTotalCents,
+  onSimulate,
+}: {
+  records: Contribution[];
+  annualTotalCents: number;
+  /** Stores the record and refreshes the history; rejects with a PortalError. */
+  onSimulate: (amount: number, cadence: Cadence) => Promise<ContributionReceiptLink>;
+}) {
+  const [amountText, setAmountText] = useState("12");
+  const [cadence, setCadence] = useState<Cadence>("one_time");
+  const [amountError, setAmountError] = useState("");
+  const [formProblem, setFormProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<(ContributionReceiptLink & { amount: number }) | null>(null);
+  const [download, setDownload] = useState<{ message: string; failed: boolean } | null>(null);
+  const saving = useRef(false);
+  const amountInput = useRef<HTMLInputElement>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) confirmation.current?.focus();
+  }, [saved]);
+
+  const ceilingCents = ANNUAL_CONTRIBUTION_CEILING_EUR * 100;
+  const remainingCents = Math.max(0, ceilingCents - annualTotalCents);
+  const share = Math.min(100, (annualTotalCents / ceilingCents) * 100);
+  const year = new Date().getUTCFullYear();
+  const ceilingReached = remainingCents < MINIMUM_EUR * 100;
+  const typedAmount = parseAmount(amountText);
+
+  function checkAmount(): number | null {
+    const amount = parseAmount(amountText);
+    if (amount === null) {
+      setAmountError("Shkruaj shumën me numra, për shembull 12 ose 12,50.");
+      return null;
+    }
+    if (amount < MINIMUM_EUR) {
+      setAmountError(`Shuma më e vogël është ${formatMoney(MINIMUM_EUR)}.`);
+      return null;
+    }
+    if (Math.round(amount * 100) > remainingCents) {
+      setAmountError(
+        `Kjo shumë e kalon kufirin vjetor. Këtë vit mund të regjistrosh edhe ${formatCents(remainingCents)}.`,
+      );
+      return null;
+    }
+    return Math.round(amount * 100) / 100;
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving.current) return;
+    setFormProblem("");
+    setAmountError("");
+    setSaved(null);
+    const amount = checkAmount();
+    if (amount === null) {
+      amountInput.current?.focus();
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    try {
+      const receipt = await onSimulate(amount, cadence);
+      setSaved({ ...receipt, amount });
+    } catch (caught) {
+      const message = errorText(caught, "Kontributi nuk u regjistrua. Provo përsëri.");
+      if (caught instanceof PortalError && caught.field === "amount") {
+        setAmountError(message);
+        amountInput.current?.focus();
+      } else setFormProblem(message);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  function downloadRecords() {
+    try {
+      downloadText(`kontributet-${year}.csv`, recordsCsv(records));
+      setDownload({ message: "Shkarkimi u nis. Skedarin e gjen te dosja e shkarkimeve.", failed: false });
+    } catch {
+      setDownload({
+        message: "Shkarkimi nuk u nis. Provo përsëri ose kontrollo lejet e shfletuesit.",
+        failed: true,
+      });
+    }
+  }
+
+  return (
+    <div className="pt-contributions">
+      <section className="pt-card pt-ceiling" aria-labelledby="pt-ceiling-title">
+        <span className="pt-eyebrow">Viti {year}</span>
+        <h2 id="pt-ceiling-title">
+          {formatCents(annualTotalCents)} <small>të regjistruara në mjedisin e testimit</small>
+        </h2>
+        <div
+          className="pt-meter"
+          role="img"
+          aria-label={`${formatCents(annualTotalCents)} nga kufiri vjetor ${formatMoney(ANNUAL_CONTRIBUTION_CEILING_EUR)}`}
+        >
+          <span style={{ width: `${share}%` }} />
+        </div>
+        <p>
+          {ceilingReached
+            ? `Kufiri vjetor prej ${formatMoney(ANNUAL_CONTRIBUTION_CEILING_EUR)} është arritur.`
+            : `Mbeten ${formatCents(remainingCents)} nga kufiri vjetor prej ${formatMoney(ANNUAL_CONTRIBUTION_CEILING_EUR)}.`}
+        </p>
+        <p className="pt-ceiling-note">
+          Kontributi është vullnetar. Nuk është kusht për anëtarësim dhe nuk ndryshon asnjë të drejtë.
+        </p>
+      </section>
+
+      <section className="pt-card pt-contribute" aria-labelledby="pt-contribute-title">
+        <span className="pt-eyebrow">Mjedis testimi · asnjë pagesë</span>
+        <h2 id="pt-contribute-title">Regjistro një kontribut prove</h2>
+        {ceilingReached ? (
+          <Note tone="warning" quiet>
+            <strong>Kufiri vjetor është arritur.</strong>
+            <p>Regjistrime të reja pranohen sërish nga 1 janari.</p>
+          </Note>
+        ) : (
+          <form className="pt-form" onSubmit={submit} noValidate>
+            <div className="pt-amounts" role="group" aria-label="Shuma të zakonshme">
+              {QUICK_AMOUNTS.map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={typedAmount === value}
+                  disabled={value * 100 > remainingCents}
+                  onClick={() => {
+                    setAmountText(String(value));
+                    setAmountError("");
+                  }}
+                >
+                  {formatMoney(value)}
+                </button>
+              ))}
+            </div>
+            <FormField
+              label="Shuma në euro"
+              required
+              id="contribution-amount"
+              error={amountError}
+              hint={`Nga ${formatMoney(MINIMUM_EUR)} deri në ${formatCents(Math.min(remainingCents, ceilingCents))}.`}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  ref={amountInput}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  maxLength={12}
+                  value={amountText}
+                  onChange={(event) => {
+                    setAmountText(event.target.value);
+                    if (amountError) setAmountError("");
+                  }}
+                />
+              )}
+            </FormField>
+            <fieldset className="pt-choices">
+              <legend>Sa shpesh</legend>
+              <label className="pt-option">
+                <input
+                  type="radio"
+                  name="contribution-cadence"
+                  checked={cadence === "one_time"}
+                  onChange={() => setCadence("one_time")}
+                />
+                <span>Një herë</span>
+              </label>
+              <label className="pt-option">
+                <input
+                  type="radio"
+                  name="contribution-cadence"
+                  checked={cadence === "monthly"}
+                  onChange={() => setCadence("monthly")}
+                />
+                <span>
+                  Çdo muaj
+                  <small>
+                    Në mjedisin e testimit regjistrohet vetëm kontributi i sotëm, i shënuar si mujor.
+                  </small>
+                </span>
+              </label>
+            </fieldset>
+            {formProblem && <Note tone="error">{formProblem}</Note>}
+            <button className="button" type="submit" disabled={busy}>
+              {busy ? "Duke regjistruar…" : "Regjistro kontributin"}
+            </button>
+            <p className="pt-form-foot">Nuk kërkohet kartë dhe nuk lëviz asnjë shumë parash.</p>
+          </form>
+        )}
+        {saved && (
+          <div ref={confirmation} tabIndex={-1} className="pt-focus-target">
+            <Note tone="success">
+              <strong>Kontributi prej {formatMoney(saved.amount)} u regjistrua.</strong> Asnjë pagesë nuk u
+              krye. Referenca: {saved.reference}.{" "}
+              <a href={`/portal/receipt?id=${encodeURIComponent(saved.id)}`}>Hap dokumentin</a>
+            </Note>
+          </div>
+        )}
+      </section>
+
+      <section className="pt-card pt-history" aria-labelledby="pt-history-title">
+        <div className="pt-head">
+          <div>
+            <h2 id="pt-history-title">Historia</h2>
+            <p>Regjistrat e tu, nga më i riu.</p>
+          </div>
+          {records.length > 0 && (
+            <button className="pt-btn" type="button" onClick={downloadRecords}>
+              Shkarko listën (.csv)
+            </button>
+          )}
+        </div>
+        {download && <Note tone={download.failed ? "error" : "success"}>{download.message}</Note>}
+        {records.length ? (
+          <ul className="pt-rows pt-ledger">
+            {records.map((item) => (
+              <li key={item.id}>
+                <div>
+                  <strong>{formatCents(item.amount_cents, { cents: "always" })}</strong>
+                  <span>
+                    {contributionTypeLabel(item.payment_type)} · {contributionStateLabel(item.status)}
+                  </span>
+                </div>
+                <div>
+                  <span className="pt-reference">{item.transaction_reference}</span>
+                  <time dateTime={new Date(item.created_at).toISOString()}>
+                    {formatDateTime(item.created_at, "short")}
+                  </time>
+                </div>
+                <a
+                  className="pt-btn"
+                  href={`/portal/receipt?id=${encodeURIComponent(item.id)}`}
+                  aria-label={`Hap dokumentin e kontributit ${item.transaction_reference}`}
+                >
+                  Dokumenti
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="empty-state">
+            <strong>Nuk ke asnjë kontribut të regjistruar.</strong>
+            <p>
+              Pasi të regjistrosh një kontribut prove, këtu gjen referencën, shumën dhe dokumentin e tij për
+              ta hapur ose printuar.
+            </p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,19 +1,17 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { ProductShell, ShellNavItem } from "../components/ProductShell";
 import { organizationUnit } from "@/lib/organization";
 import { useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents, RsvpResult } from "./MemberEvents";
 import { PrivacyRequestComposer } from "./PrivacyRequestComposer";
-import { downloadText } from "@/lib/download-text";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   applicationState,
   ApplicationHistory,
   ChannelPreferences,
-  Contribution,
   emptyPortalData,
   errorText,
   initialsOf,
@@ -24,16 +22,17 @@ import {
   noChannels,
   PortalData,
   PortalError,
-  PortalNotification,
   postDemo,
   PrivacyRequest,
   PublishedContent,
   readDemo,
-  Suggestion,
-  VolunteerInterest,
   VotingData,
 } from "./portal-data";
+import { Contributions } from "./Contributions";
+import { Ideas } from "./Ideas";
+import { MarkReadResult, Notifications } from "./Notifications";
 import { Gate } from "./ui";
+import { Volunteer } from "./Volunteer";
 import { Voting } from "./Voting";
 
 const baseNav: ShellNavItem[] = [
@@ -85,7 +84,6 @@ export function MemberPortal({
   const [votingError, setVotingError] = useState<PortalError | null>(null);
   const [busy, setBusy] = useState("");
   const [privacyType, setPrivacyType] = useState("");
-  const [contribution, setContribution] = useState(12);
   const [channels, setChannels] = useState<ChannelPreferences>(noChannels);
   const noticeTimer = useRef(0);
   const noticeCount = useRef(0);
@@ -213,6 +211,47 @@ export function MemberPortal({
       throw new PortalError("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
     void load({ quiet: true }).catch(() => undefined);
     return result.reference;
+  }
+  async function markNotificationsRead(id?: string): Promise<MarkReadResult> {
+    const flipped = data.notifications
+      .filter((item) => !item.read_at && (!id || item.id === id))
+      .map((item) => item.id);
+    const readAt = Date.now();
+    const withReadAt = (value: number | null) => (current: PortalData) => ({
+      ...current,
+      notifications: current.notifications.map((item) =>
+        flipped.includes(item.id) ? { ...item, read_at: value } : item,
+      ),
+    });
+    // Shown as read at once; put back if the server refuses.
+    setData(withReadAt(readAt));
+    try {
+      const result = await postDemo({ action: "mark_notifications_read", notificationId: id || undefined });
+      void load({ quiet: true }).catch(() => undefined);
+      return { ok: true, updated: Number(result.updated ?? flipped.length) };
+    } catch (error) {
+      setData(withReadAt(null));
+      return {
+        ok: false,
+        message: errorText(error, "Njoftimet nuk u shënuan si të lexuara. Provo përsëri."),
+      };
+    }
+  }
+  /** Sends an action, then shows the stored state. A failed refresh is not a failed action. */
+  async function send(body: Record<string, unknown>) {
+    const result = await postDemo(body);
+    await load({ quiet: true }).catch(() => undefined);
+    return result;
+  }
+  async function submitIdea(body: Record<string, unknown>) {
+    await send({ action: "submit_suggestion", ...body });
+  }
+  async function registerInterest(opportunityId: string) {
+    await send({ action: "volunteer_interest", opportunityId });
+  }
+  async function simulateContribution(amount: number, cadence: "one_time" | "monthly") {
+    const result = await send({ action: "simulate_contribution", amount, cadence });
+    return { id: String(result.id ?? ""), reference: String(result.reference ?? "") };
   }
   async function voteStored(pollId: string, receipt: string | null) {
     setVoting((current) =>
@@ -367,29 +406,13 @@ export function MemberPortal({
           {active === "notifications" && (
             <Notifications
               items={data.notifications}
-              busy={busy}
-              onRead={(id) =>
-                act(
-                  `notification-${id || "all"}`,
-                  { action: "mark_notifications_read", notificationId: id || undefined },
-                  "Njoftimet u shënuan si të lexuara.",
-                )
-              }
+              onMarkRead={markNotificationsRead}
+              onNavigate={setActive}
             />
           )}
           {active === "ideas" &&
             (data.hasActiveMembership ? (
-              <Ideas
-                items={data.suggestions}
-                busy={busy === "idea"}
-                onSubmit={(body) =>
-                  act(
-                    "idea",
-                    { action: "submit_suggestion", ...body },
-                    "Ideja u ruajt dhe ka status të përcjellshëm.",
-                  )
-                }
-              />
+              <Ideas items={data.suggestions} onSubmit={submitIdea} />
             ) : (
               <Gate
                 title="Idetë dhe propozimet"
@@ -413,14 +436,8 @@ export function MemberPortal({
             (data.hasActiveMembership ? (
               <Volunteer
                 interests={data.volunteerInterests}
-                busy={busy}
-                onInterest={(id) =>
-                  act(
-                    `volunteer-${id}`,
-                    { action: "volunteer_interest", opportunityId: id },
-                    "Interesi u regjistrua.",
-                  )
-                }
+                onInterest={registerInterest}
+                onNavigate={setActive}
               />
             ) : (
               <Gate
@@ -434,16 +451,7 @@ export function MemberPortal({
             <Contributions
               records={data.contributions}
               annualTotalCents={data.annualContributionTotalCents}
-              amount={contribution}
-              setAmount={setContribution}
-              busy={busy === "contribution"}
-              onSimulate={() =>
-                act(
-                  "contribution",
-                  { action: "simulate_contribution", amount: contribution, cadence: "monthly" },
-                  "Kontributi u simulua. Asnjë pagesë nuk u bë.",
-                )
-              }
+              onSimulate={simulateContribution}
             />
           )}
           {active === "privacy" &&
@@ -725,413 +733,6 @@ function DigitalCard({ account }: { account: MemberAccount }) {
       </div>
       <p>Kartelë testimi. Nuk vlen si dëshmi zyrtare anëtarësimi.</p>
     </section>
-  );
-}
-
-function Notifications({
-  items,
-  busy,
-  onRead,
-}: {
-  items: PortalNotification[];
-  busy: string;
-  onRead: (id?: string) => void;
-}) {
-  const [filter, setFilter] = useState("all");
-  const visible = items.filter((item) => filter !== "unread" || !item.read_at);
-  return (
-    <section className="inbox">
-      <div className="inbox-toolbar">
-        <div>
-          <button className={filter === "all" ? "active" : ""} type="button" onClick={() => setFilter("all")}>
-            Të gjitha
-          </button>
-          <button
-            className={filter === "unread" ? "active" : ""}
-            type="button"
-            onClick={() => setFilter("unread")}
-          >
-            Të palexuara
-          </button>
-        </div>
-        <button type="button" disabled={busy === "notification-all"} onClick={() => onRead()}>
-          Shëno të gjitha si të lexuara
-        </button>
-      </div>
-      {visible.length ? (
-        visible.map((item) => (
-          <article className={!item.read_at ? "unread" : ""} key={item.id}>
-            {!item.read_at && <i />}
-            <div className="notification-type">{item.notification_type.slice(0, 1)}</div>
-            <div>
-              <span>
-                {item.notification_type} · {formatDate(item.created_at)}
-              </span>
-              <h2>{item.title}</h2>
-              <p>{item.body}</p>
-            </div>
-            <button
-              type="button"
-              aria-label={`Shëno ${item.title} si të lexuar`}
-              disabled={Boolean(item.read_at)}
-              onClick={() => onRead(item.id)}
-            >
-              {item.read_at ? "✓" : "→"}
-            </button>
-          </article>
-        ))
-      ) : (
-        <div className="empty-state">
-          <strong>Nuk ka njoftime në këtë filtër.</strong>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Ideas({
-  items,
-  busy,
-  onSubmit,
-}: {
-  items: Suggestion[];
-  busy: boolean;
-  onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
-}) {
-  const [show, setShow] = useState(false),
-    [title, setTitle] = useState(""),
-    [category, setCategory] = useState("Shërbime lokale"),
-    [description, setDescription] = useState(""),
-    [isPrivate, setPrivate] = useState(true);
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const saved = await onSubmit({ title, category, description, isPrivate, publishAnonymously: !isPrivate });
-    if (saved) {
-      setTitle("");
-      setDescription("");
-      setShow(false);
-    }
-  }
-  return (
-    <div className="ideas-layout">
-      <section>
-        <div className="module-intro">
-          <div>
-            <span className="section-kicker">PJESËMARRJE E STRUKTURUAR</span>
-            <h2>Zëri yt, me status të qartë.</h2>
-            <p>Identiteti nuk publikohet pa pëlqim specifik.</p>
-          </div>
-          <button className="button" type="button" onClick={() => setShow((current) => !current)}>
-            {show ? "Mbyll" : "+ Ide e re"}
-          </button>
-        </div>
-        {show && (
-          <form className="idea-form" onSubmit={submit}>
-            <label>
-              Titulli
-              <input value={title} onChange={(event) => setTitle(event.target.value)} required />
-            </label>
-            <label>
-              Kategoria
-              <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                <option>Shërbime lokale</option>
-                <option>Organizim</option>
-                <option>Politika publike</option>
-                <option>Tjetër</option>
-              </select>
-            </label>
-            <label>
-              Përshkrimi
-              <textarea
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                rows={5}
-                required
-              />
-            </label>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={isPrivate}
-                onChange={(event) => setPrivate(event.target.checked)}
-              />
-              <span>
-                <strong>Mbaje paraqitjen private</strong>
-              </span>
-            </label>
-            <button className="button" disabled={busy}>
-              {busy ? "Duke ruajtur…" : "Dërgo idenë →"}
-            </button>
-          </form>
-        )}
-        <div className="ideas-table">
-          <div className="table-head">
-            <span>IDEJA</span>
-            <span>STATUSI</span>
-            <span>PËRDITËSIMI</span>
-            <span />
-          </div>
-          {items.map((item) => (
-            <details key={item.id}>
-              <summary>
-                <div>
-                  <strong>{item.title}</strong>
-                  <small>
-                    {item.category} · {item.private_submission ? "Private" : "Anonime"}
-                  </small>
-                </div>
-                <span className="status-chip amber">{item.status}</span>
-                <span>{formatDate(item.updated_at, "short")}</span>
-                <b>→</b>
-              </summary>
-              <p>Identifikuesi QA: {item.id}. Çdo ndryshim statusi ruhet në auditim.</p>
-            </details>
-          ))}
-        </div>
-      </section>
-      <aside className="guideline-card">
-        <span>PARA SE TË DËRGOSH</span>
-        <h3>Ideja më e dobishme është konkrete.</h3>
-        <ol>
-          <li>
-            <span>Përshkruaj problemin pa ekspozuar persona.</span>
-          </li>
-          <li>
-            <span>Trego kujt i ndihmon.</span>
-          </li>
-          <li>
-            <span>Sugjero një hap të realizueshëm.</span>
-          </li>
-        </ol>
-        <Link href="/legal">Udhëzimet e komunitetit →</Link>
-      </aside>
-    </div>
-  );
-}
-
-const opportunities = [
-  {
-    id: "volunteer-welcome",
-    date: "24 SHT · 10:00",
-    title: "Mirëpritje në forum lokal",
-    meta: "Prishtinë · 2 orë",
-    type: "Organizim",
-  },
-  {
-    id: "volunteer-access",
-    date: "26 SHT · 16:00",
-    title: "Mbështetje për qasshmëri",
-    meta: "Prishtinë · 3 orë",
-    type: "Logjistikë",
-  },
-  {
-    id: "volunteer-digital",
-    date: "02 TET · 12:00",
-    title: "Përgatitje e materialeve publike",
-    meta: "Online · 90 min",
-    type: "Digjitale",
-  },
-];
-function Volunteer({
-  interests,
-  busy,
-  onInterest,
-}: {
-  interests: VolunteerInterest[];
-  busy: string;
-  onInterest: (id: string) => void;
-}) {
-  const [filter, setFilter] = useState("all");
-  const visible = opportunities.filter((item) => filter === "all" || item.meta.includes(filter));
-  const registered = new Set(interests.map((item) => item.opportunity_id));
-  return (
-    <>
-      <div className="filter-bar">
-        {[
-          ["all", "Të gjitha"],
-          ["Prishtinë", "Prishtinë"],
-          ["Online", "Online"],
-        ].map(([id, label]) => (
-          <button
-            className={filter === id ? "active" : ""}
-            type="button"
-            key={id}
-            onClick={() => setFilter(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="volunteer-grid">
-        {visible.map((item) => (
-          <article key={item.id}>
-            <span>{item.date}</span>
-            <h2>{item.title}</h2>
-            <p>{item.meta}</p>
-            <div>
-              <small>{item.type}</small>
-              <small>Udhëzime pas konfirmimit</small>
-            </div>
-            <button
-              type="button"
-              disabled={registered.has(item.id) || busy === `volunteer-${item.id}`}
-              onClick={() => onInterest(item.id)}
-            >
-              {registered.has(item.id)
-                ? "✓ Interesi u regjistrua"
-                : busy === `volunteer-${item.id}`
-                  ? "Duke ruajtur…"
-                  : "Shpreh interes →"}
-            </button>
-          </article>
-        ))}
-      </div>
-      <section className="no-scoring">
-        <strong>Pa pikë besnikërie. Pa profilizim ideologjik.</strong>
-        <p>Regjistrohet vetëm interesi operativ.</p>
-      </section>
-    </>
-  );
-}
-
-function Contributions({
-  records,
-  annualTotalCents,
-  amount,
-  setAmount,
-  busy,
-  onSimulate,
-}: {
-  records: Contribution[];
-  annualTotalCents: number;
-  amount: number;
-  setAmount: (n: number) => void;
-  busy: boolean;
-  onSimulate: () => void;
-}) {
-  const [downloadState, setDownloadState] = useState<{ message: string; error: boolean } | null>(null);
-  function download(filename: string, content: string) {
-    try {
-      downloadText(filename, content);
-      setDownloadState({
-        message: "Shkarkimi u nis. Kontrollo dosjen Shkarkime të shfletuesit.",
-        error: false,
-      });
-    } catch {
-      setDownloadState({
-        message: "Shkarkimi nuk u nis. Provo përsëri ose kontrollo lejet e shfletuesit.",
-        error: true,
-      });
-    }
-  }
-  const total = annualTotalCents / 100,
-    remaining = Math.max(0, 2000 - total),
-    percentage = Math.min(100, total / 20);
-  const csv = [
-    "reference,amount_eur,type,status,date",
-    ...records.map(
-      (item) =>
-        `${item.transaction_reference},${(item.amount_cents / 100).toFixed(2)},${item.payment_type},${item.status},${new Date(item.created_at).toISOString()}`,
-    ),
-  ].join("\n");
-  return (
-    <div className="contributions-layout">
-      {downloadState && (
-        <p
-          className={`inline-outcome download-outcome ${downloadState.error ? "error" : "success"}`}
-          role={downloadState.error ? "alert" : "status"}
-        >
-          {downloadState.message}
-        </p>
-      )}
-      <section className="annual-limit">
-        <div>
-          <span>VITI KALENDARIK {new Date().getFullYear()}</span>
-          <h2>
-            €{total.toFixed(2)} <small>regjistra QA</small>
-          </h2>
-          <p>Mbeten €{remaining.toFixed(2)} nga kufiri i konfiguruar.</p>
-        </div>
-        <div className="annual-ring">
-          <strong>{percentage.toFixed(1)}%</strong>
-          <span>e kufirit</span>
-        </div>
-        <div className="limit-bar">
-          <i style={{ width: `${percentage}%` }} />
-        </div>
-      </section>
-      <section className="contribution-simulator">
-        <span className="demo-chip">QA · PA PAGESË</span>
-        <h2>Kontribut vullnetar</h2>
-        <p>€5, €12 dhe €20 janë zgjedhje vullnetare, jo klasa anëtarësimi.</p>
-        <div className="amount-grid compact">
-          {[5, 12, 20].map((value) => (
-            <button
-              className={amount === value ? "active" : ""}
-              aria-pressed={amount === value}
-              type="button"
-              key={value}
-              onClick={() => setAmount(value)}
-            >
-              <strong>€{value}</strong>
-              <small>në muaj</small>
-            </button>
-          ))}
-        </div>
-        <label>
-          Ose shumë tjetër
-          <input
-            type="number"
-            min="1"
-            max={remaining}
-            value={amount}
-            onChange={(event) => setAmount(Number(event.target.value))}
-          />
-        </label>
-        <button
-          className="button"
-          type="button"
-          disabled={busy || amount < 1 || amount > remaining}
-          onClick={onSimulate}
-        >
-          {busy ? "Duke ruajtur…" : "Regjistro provën QA →"}
-        </button>
-      </section>
-      <section className="history-panel">
-        <div className="panel-heading">
-          <div>
-            <span>HISTORIA</span>
-            <h2>Regjistrat e fundit</h2>
-          </div>
-          {records.length > 0 && (
-            <button type="button" onClick={() => download("kontributet-qa.csv", csv)}>
-              Shkarko regjistrat
-            </button>
-          )}
-        </div>
-        <div className="history-table">
-          {records.map((item) => (
-            <article key={item.id}>
-              <div>
-                <strong>{item.transaction_reference}</strong>
-                <small>{formatDate(item.created_at)}</small>
-              </div>
-              <span>Kontribut vullnetar</span>
-              <b>€{(item.amount_cents / 100).toFixed(2)}</b>
-              <i>{item.status}</i>
-              <a className="receipt-link" href={`/portal/receipt?id=${encodeURIComponent(item.id)}`}>
-                Fatura →
-              </a>
-            </article>
-          ))}
-          {records.length === 0 && (
-            <div className="empty-state">
-              <strong>Nuk ka regjistra kontributi këtë vit.</strong>
-            </div>
-          )}
-        </div>
-      </section>
-    </div>
   );
 }
 
