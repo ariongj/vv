@@ -63,8 +63,7 @@ export function personNameError(value: string, label: "Emri" | "Mbiemri"): strin
   if ([...value].filter((character) => /\p{L}/u.test(character)).length < 2)
     return `${label} duhet të ketë së paku dy shkronja.`;
   if (value.length > NAME_MAX_LENGTH) return `${label} mund të ketë më së shumti ${NAME_MAX_LENGTH} shenja.`;
-  if (!PERSON_NAME_CHARACTERS.test(value))
-    return `${label} mund të përmbajë vetëm ${PERSON_NAME_ALLOWED}.`;
+  if (!PERSON_NAME_CHARACTERS.test(value)) return `${label} mund të përmbajë vetëm ${PERSON_NAME_ALLOWED}.`;
   if (!PERSON_NAME_PATTERN.test(value)) return `${label} duhet të fillojë me shkronjë.`;
   return null;
 }
