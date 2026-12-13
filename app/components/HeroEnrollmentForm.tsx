@@ -340,9 +340,10 @@ export function HeroEnrollmentForm({
                       clearError("password");
                     }}
                   />
+                  {/* The name says what a press does next, so it carries no pressed state as well. */}
                   <button
                     type="button"
-                    aria-pressed={showPassword}
+                    className="needs-script"
                     aria-controls={fieldId("password")}
                     aria-label={showPassword ? "Fshih fjalëkalimin" : "Shfaq fjalëkalimin"}
                     onClick={() => setShowPassword((current) => !current)}

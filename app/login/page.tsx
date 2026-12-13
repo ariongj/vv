@@ -10,22 +10,27 @@ import {
 } from "../chatgpt-auth";
 import { HostingerLoginForm, type AddressedProblem } from "../hostinger-login/HostingerLoginForm";
 import { LogoutControl, SignedOutNotice } from "../components/LogoutControl";
+import { LOGIN_TITLES, isAdministrationPath } from "./destination";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Hyrja — Platforma e Anëtarësimit",
-  robots: { index: false, follow: false },
-};
 
-const PORTAL_SECTIONS: Record<string, string> = {
-  events: "Ngjarjet",
-  notifications: "Njoftimet",
-  ideas: "Idetë dhe propozimet",
-  voting: "Votimet",
-  volunteer: "Vullnetarizmi",
-  contributions: "Kontributet",
-  privacy: "Profili dhe privatësia",
-};
+/** Each tab has its own title, so the browser's tabs and history say which one is open. */
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}): Promise<Metadata> {
+  const { mode } = await searchParams;
+  return {
+    title:
+      mode === "register"
+        ? LOGIN_TITLES.register
+        : mode === "admin"
+          ? LOGIN_TITLES.admin
+          : LOGIN_TITLES.login,
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function LoginPage({
   searchParams,
@@ -117,7 +122,7 @@ export default async function LoginPage({
             initialMode={initialMode}
             initialEmail={initialEmail}
             initialProblem={addressedProblem(params.problem, params.wait, initialMode)}
-            destination={params.return_to ? destinationName(returnTo) : null}
+            hasReturnTo={Boolean(params.return_to) && returnTo !== "/login"}
           />
         )}
       </main>
@@ -190,24 +195,6 @@ function addressedProblem(
     default:
       return null;
   }
-}
-
-function isAdministrationPath(path: string) {
-  return /^\/admin(?:[/?#]|$)/u.test(path);
-}
-
-/** The page a visitor was on their way to, in words, so the sign-in card can say why it appeared. */
-function destinationName(returnTo: string): string | null {
-  const [path, fragment = ""] = returnTo.split("#");
-  const pathname = path.split("?")[0];
-  if (pathname === "/apliko") return "Aplikimi për anëtarësim";
-  if (pathname === "/aktivizo") return "Aktivizimi i llogarisë";
-  if (isAdministrationPath(pathname)) return "Administrata";
-  if (pathname === "/portal" || pathname.startsWith("/portal/")) {
-    const section = PORTAL_SECTIONS[fragment];
-    return section ? `Portali i anëtarit · ${section}` : "Portali i anëtarit";
-  }
-  return null;
 }
 
 function safeReturnTo(value?: string) {
