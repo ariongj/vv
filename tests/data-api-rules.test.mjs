@@ -462,3 +462,32 @@ test("choices from a list are accepted only from the list the interface offers",
   assert.match(route, /const labelInput = textInput\(body\.sourceLabel\)/);
   assert.match(route, /typeof targetRows !== "number"/);
 });
+
+test("a volunteer interest can be withdrawn, and the portal shows only current interests", () => {
+  const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const route = source("app/api/demo/route.ts");
+  const handler = route.slice(
+    route.indexOf('if (body.action === "volunteer_interest")'),
+    route.indexOf('if (body.action === "simulate_contribution")'),
+  );
+  // The flag is a true boolean, and only the request that changes the row logs the change.
+  assert.match(handler, /typeof body\.withdraw !== "boolean"\)\s*return fail\(422,[^)]*field: "withdraw"/);
+  assert.match(
+    handler,
+    /SET status = 'withdrawn', updated_at = \?\s*WHERE user_id = \? AND opportunity_id = \? AND status != 'withdrawn'/,
+  );
+  assert.match(
+    handler,
+    /if \(!withdrawn\.meta\.changes\)[\s\S]*?existing: true[\s\S]*?recordAudit\("volunteer\.interest_withdrawn"/,
+  );
+  // Expressing interest again turns the kept row back.
+  assert.match(
+    handler,
+    /DO UPDATE SET status = 'interested'[\s\S]*?WHERE demo_volunteer_interests\.status != 'interested'/,
+  );
+  const portal = source("app/portal/Volunteer.tsx");
+  assert.match(portal, /interests\.filter\(\(item\) => item\.status === "interested"\)/);
+  assert.match(portal, /"Tërhiq interesin"/);
+  assert.doesNotMatch(portal, /thuaja koordinatorit/);
+  assert.match(source("app/portal/PortalClient.tsx"), /\.\.\.\(withdraw \? \{ withdraw: true \} : \{\}\)/);
+});

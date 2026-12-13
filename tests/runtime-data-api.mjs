@@ -1274,6 +1274,54 @@ export async function runDataApiChecks(base) {
     "volunteer interest again",
     { existing: true },
   );
+  // An interest can be withdrawn and expressed again. The row keeps its place
+  // with a status, and only a request that changes it writes a log entry.
+  const volunteerId = member.headers["oai-authenticated-user-id"];
+  const interest = (opportunityId, extra = {}) =>
+    post(member.headers, { action: "volunteer_interest", opportunityId, ...extra });
+  const interestOf = async (label) =>
+    (await expect(get(member.headers, { scope: "member" }), 200, label)).volunteerInterests.find(
+      (item) => item.opportunity_id === "volunteer-welcome",
+    )?.status;
+  const withdrawals = await Promise.all(
+    Array.from({ length: 4 }, () => interest("volunteer-welcome", { withdraw: true })),
+  );
+  assert.deepEqual(tally(withdrawals), { 200: 4 }, "every withdrawal is answered as done");
+  assert.ok(withdrawals.every((result) => result.data.status === "withdrawn"));
+  assert.equal(withdrawals.filter((result) => !result.data.existing).length, 1, "one changed the row");
+  assert.equal(await interestOf("after withdrawing"), "withdrawn");
+  await expect(interest("volunteer-welcome", { withdraw: true }), 200, "withdraw again", {
+    status: "withdrawn",
+    existing: true,
+  });
+  await expect(interest("volunteer-digital", { withdraw: true }), 200, "withdraw what was never given", {
+    status: "withdrawn",
+    existing: true,
+  });
+  for (const withdraw of ["yes", 1, null])
+    await expect(interest("volunteer-welcome", { withdraw }), 422, `withdraw ${withdraw}`, {
+      field: "withdraw",
+    });
+  await expect(interest("volunteer-welcome", { withdraw: false }), 200, "interest again", {
+    status: "interested",
+    existing: undefined,
+  });
+  assert.equal(await interestOf("after expressing again"), "interested");
+  const volunteerLog = (
+    await expect(
+      get(admin, { scope: "audit", adminRole: "auditor", query: "volunteer.interest_" }),
+      200,
+      "volunteer log",
+    )
+  ).entries.filter((entry) => entry.actor_user_id === volunteerId);
+  const logged = {};
+  for (const entry of volunteerLog) logged[entry.action] = (logged[entry.action] ?? 0) + 1;
+  assert.deepEqual(
+    logged,
+    { "volunteer.interest_registered": 2, "volunteer.interest_withdrawn": 1 },
+    "registered, withdrawn once, registered again",
+  );
+  assert.ok(volunteerLog.every((entry) => entry.target_id === "volunteer-welcome"));
   for (const opportunityId of ["x".repeat(300), "made.up:opportunity-zzz", "volunteer-welcome-2"])
     await expect(
       post(member.headers, { action: "volunteer_interest", opportunityId }),

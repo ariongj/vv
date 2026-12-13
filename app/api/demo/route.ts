@@ -1966,8 +1966,31 @@ async function performAction(request: Request) {
     const opportunityId = textInput(body.opportunityId);
     if (!oneOf(VOLUNTEER_OPPORTUNITY_IDS, opportunityId))
       return fail(422, "Zgjidh një mundësi vullnetarizmi nga lista.", { field: "opportunityId" });
+    if (body.withdraw !== undefined && typeof body.withdraw !== "boolean")
+      return fail(422, "Zgjidh nëse interesi shprehet apo tërhiqet.", { field: "withdraw" });
     if (!(await activeMembership()))
       return fail(403, "Vetëm anëtarët aktivë mund të regjistrojnë interes vullnetar.");
+    // Withdrawing keeps the row, so expressing interest again reuses it. Only
+    // the request that changes the row logs the change.
+    if (body.withdraw === true) {
+      const withdrawn = await db
+        .prepare(
+          `UPDATE demo_volunteer_interests SET status = 'withdrawn', updated_at = ?
+        WHERE user_id = ? AND opportunity_id = ? AND status != 'withdrawn'`,
+        )
+        .bind(now, userId, opportunityId)
+        .run();
+      if (!withdrawn.meta.changes)
+        return NextResponse.json(
+          { ok: true, demo: true, opportunityId, status: "withdrawn", existing: true },
+          { headers: responseHeaders },
+        );
+      await recordAudit("volunteer.interest_withdrawn", "opportunity", opportunityId, { demoOnly: true });
+      return NextResponse.json(
+        { ok: true, demo: true, opportunityId, status: "withdrawn" },
+        { headers: responseHeaders },
+      );
+    }
     // Repeating the same choice stores nothing new and logs nothing.
     const registered = await db
       .prepare(

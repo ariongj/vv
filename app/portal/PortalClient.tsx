@@ -308,8 +308,22 @@ export function MemberPortal({
   async function submitIdea(body: Record<string, unknown>) {
     await send({ action: "submit_suggestion", ...body });
   }
-  async function registerInterest(opportunityId: string) {
-    await send({ action: "volunteer_interest", opportunityId });
+  /** Stores an interest or its withdrawal and shows the state the server keeps at once. */
+  async function changeInterest(opportunityId: string, withdraw: boolean) {
+    const result = await postDemo({
+      action: "volunteer_interest",
+      opportunityId,
+      ...(withdraw ? { withdraw: true } : {}),
+    });
+    const status = typeof result.status === "string" ? result.status : withdraw ? "withdrawn" : "interested";
+    setData((current) => ({
+      ...current,
+      volunteerInterests: [
+        ...current.volunteerInterests.filter((item) => item.opportunity_id !== opportunityId),
+        { opportunity_id: opportunityId, status },
+      ],
+    }));
+    void load({ quiet: true }).catch(() => undefined);
   }
   async function simulateContribution(amount: number, cadence: "one_time" | "monthly") {
     const result = await send({ action: "simulate_contribution", amount, cadence });
@@ -482,7 +496,8 @@ export function MemberPortal({
             (data.hasActiveMembership ? (
               <Volunteer
                 interests={data.volunteerInterests}
-                onInterest={registerInterest}
+                onInterest={(opportunityId) => changeInterest(opportunityId, false)}
+                onWithdraw={(opportunityId) => changeInterest(opportunityId, true)}
                 onNavigate={openModule}
               />
             ) : (

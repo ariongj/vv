@@ -636,6 +636,7 @@ for (const memberAction of [
   { action: "create_privacy_request", requestType: "export" },
   { action: "vote", pollId: "poll-civic-priority", optionId: "option-x" },
   { action: "mark_notifications_read" },
+  { action: "volunteer_interest", opportunityId: "volunteer-welcome", withdraw: true },
 ]) {
   const refused = await request("/api/demo", {
     method: "POST",

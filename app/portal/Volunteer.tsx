@@ -39,41 +39,59 @@ const places = ["Prishtinë", "Online"];
 export function Volunteer({
   interests,
   onInterest,
+  onWithdraw,
   onNavigate,
 }: {
   interests: VolunteerInterest[];
-  /** Stores the interest and refreshes the list; rejects with a PortalError. */
+  /** Stores the interest and shows it; rejects with a PortalError. */
   onInterest: (opportunityId: string) => Promise<void>;
+  /** Withdraws the interest and shows it; rejects with a PortalError. */
+  onWithdraw: (opportunityId: string) => Promise<void>;
   onNavigate: (module: string) => void;
 }) {
   const [filter, setFilter] = useState("all");
-  const [pending, setPending] = useState("");
+  const [pending, setPending] = useState<{ id: string; withdraw: boolean } | null>(null);
   const [problems, setProblems] = useState<Record<string, Problem | null>>({});
+  const [withdrawn, setWithdrawn] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState("");
   const saving = useRef(false);
   const cards = useRef(new Map<string, HTMLElement>());
-  const registered = new Set(interests.map((item) => item.opportunity_id));
+  // A withdrawn interest stays stored with its status, so only the current ones count.
+  const registered = new Set(
+    interests.filter((item) => item.status === "interested").map((item) => item.opportunity_id),
+  );
   const visible = opportunities.filter((item) => filter === "all" || item.place === filter);
+  // Named after the request in flight, also while the card already shows its outcome.
+  const busyLabel = pending?.withdraw ? "Duke tërhequr…" : "Duke regjistruar…";
 
-  async function express(id: string, title: string) {
+  async function change(id: string, title: string, withdraw: boolean) {
     if (saving.current) return;
     saving.current = true;
-    setPending(id);
+    setPending({ id, withdraw });
     setProblems((current) => ({ ...current, [id]: null }));
+    setWithdrawn((current) => current.filter((item) => item !== id));
     setAnnouncement("");
     try {
-      await onInterest(id);
-      setAnnouncement(`Interesi yt për «${title}» u regjistrua.`);
+      await (withdraw ? onWithdraw(id) : onInterest(id));
+      setAnnouncement(
+        withdraw ? `Interesi yt për «${title}» u tërhoq.` : `Interesi yt për «${title}» u regjistrua.`,
+      );
+      if (withdraw) setWithdrawn((current) => [...current, id]);
       // The button is replaced by the confirmation; focus stays on the card.
       cards.current.get(id)?.focus();
     } catch (caught) {
       setProblems((current) => ({
         ...current,
-        [id]: problemOf(caught, "Interesi nuk u regjistrua. Provo përsëri."),
+        [id]: problemOf(
+          caught,
+          withdraw
+            ? "Interesi nuk u tërhoq dhe mbetet i regjistruar. Provo përsëri."
+            : "Interesi nuk u regjistrua. Provo përsëri.",
+        ),
       }));
     } finally {
       saving.current = false;
-      setPending("");
+      setPending(null);
     }
   }
 
@@ -96,6 +114,7 @@ export function Volunteer({
         {visible.map((item) => {
           const done = registered.has(item.id);
           const problem = problems[item.id];
+          const busy = pending?.id === item.id;
           return (
             <li
               className="pt-card pt-opportunity"
@@ -128,23 +147,43 @@ export function Volunteer({
               </dl>
               {problem && <ProblemNote problem={problem} module="volunteer" />}
               {done ? (
-                <p className="pt-opportunity-next">
-                  Koordinatori i Qendrës të kontakton për orarin përmes kanaleve që ke lejuar te{" "}
-                  <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
-                    preferencat e komunikimit
+                <div className="pt-opportunity-next">
+                  <p>
+                    Koordinatori i Qendrës të kontakton për orarin përmes kanaleve që ke lejuar te{" "}
+                    <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
+                      preferencat e komunikimit
+                    </button>
+                    . Nëse ndryshon mendje, mund ta tërheqësh interesin këtu në çdo kohë.
+                  </p>
+                  <button
+                    className="pt-btn"
+                    type="button"
+                    disabled={Boolean(pending) && !busy}
+                    aria-disabled={busy}
+                    aria-label={`Tërhiq interesin për: ${item.title}`}
+                    onClick={() => void change(item.id, item.title, true)}
+                  >
+                    {busy ? busyLabel : "Tërhiq interesin"}
                   </button>
-                  . Nëse ndryshon mendje, thuaja koordinatorit kur të kontakton.
-                </p>
+                </div>
               ) : (
-                <button
-                  className="pt-btn"
-                  type="button"
-                  disabled={Boolean(pending)}
-                  aria-label={`Shpreh interes për: ${item.title}`}
-                  onClick={() => void express(item.id, item.title)}
-                >
-                  {pending === item.id ? "Duke regjistruar…" : "Shpreh interes"}
-                </button>
+                <>
+                  {withdrawn.includes(item.id) && (
+                    <Note tone="success" quiet>
+                      Interesi yt u tërhoq. Nëse ndryshon mendje, mund ta shprehësh sërish.
+                    </Note>
+                  )}
+                  <button
+                    className="pt-btn"
+                    type="button"
+                    disabled={Boolean(pending) && !busy}
+                    aria-disabled={busy}
+                    aria-label={`Shpreh interes për: ${item.title}`}
+                    onClick={() => void change(item.id, item.title, false)}
+                  >
+                    {busy ? busyLabel : "Shpreh interes"}
+                  </button>
+                </>
               )}
             </li>
           );
