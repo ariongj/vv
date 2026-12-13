@@ -333,3 +333,57 @@ test("continuing cannot submit the wizard before explicit final review", async (
   assert.match(wizard, /FormErrorSummary/);
   assert.match(source, /document\.getElementById\(fieldId\(attempt\.field\)\)/);
 });
+
+test("an in-page hash keeps the open module, and in-content links open modules at the top", async () => {
+  const navigation = await read("app/components/useModuleNavigation.ts");
+  const ts = (await import("typescript")).default;
+  const { outputText } = ts.transpileModule(navigation.replace(/^"use client";/, ""), {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+  });
+  const { moduleForHash } = await import(
+    `data:text/javascript,${encodeURIComponent(outputText.replace(/^import .*$/m, ""))}`
+  );
+  const modules = ["dashboard", "ideas", "privacy"];
+  assert.equal(moduleForHash("#ideas", modules, "dashboard"), "ideas");
+  assert.equal(moduleForHash("#idea-title", modules, "ideas"), "ideas", "a field link keeps the form open");
+  assert.equal(moduleForHash("#module-content", modules, "privacy"), "privacy");
+  assert.equal(moduleForHash("", modules, "ideas"), "dashboard");
+  assert.equal(moduleForHash("#unknown", modules, "gone"), "dashboard");
+
+  const portal = await read("app/portal/PortalClient.tsx");
+  assert.match(
+    portal,
+    /function openModule\(id: string\) \{\s*setActive\(id\);\s*window\.scrollTo\(\{ top: 0/,
+  );
+  assert.doesNotMatch(portal, /onNavigate=\{setActive\}/, "links inside modules go through openModule");
+});
+
+test("a failed vote or voting list never replaces the portal or claims there is nothing to vote on", async () => {
+  const [portal, voting, home] = await Promise.all([
+    read("app/portal/PortalClient.tsx"),
+    read("app/portal/Voting.tsx"),
+    read("app/portal/Home.tsx"),
+  ]);
+  // The voting module reads only the voting list, and quietly after a refused vote.
+  assert.match(portal, /<Voting data=\{voting\} error=\{votingError\} onReload=\{reloadVoting\}/);
+  assert.doesNotMatch(portal, /onReload=\{\(\) => load\(\)\}/);
+  assert.match(voting, /void onReload\(\{ quiet: true \}\)\.catch/);
+  assert.match(voting, /"Vota nuk u regjistrua\."/);
+  // A choice refused because a vote already exists is named, never shown as counted.
+  assert.match(voting, /Ke votuar më parë në këtë votim\./);
+  assert.match(voting, /nuk u regjistrua\.`/);
+  // The home says the votes could not be checked, with a retry.
+  assert.match(portal, /votingError=\{votingError\}/);
+  assert.match(home, /const votingUnknown = member && !voting && Boolean\(votingError\);/);
+  assert.match(home, /Votimet nuk u kontrolluan\./);
+  assert.match(
+    home,
+    /\.sort\(\(a, b\) => a\.closes_at - b\.closes_at\)/,
+    "the vote that closes first comes first",
+  );
+  // A named ballot does not promise secrecy in its results.
+  assert.match(
+    voting,
+    /secret\s*\?\s*"Shfaqen vetëm numrat e përbashkët, kurrë kush si votoi\."\s*:\s*"Kjo ishte votë me emër/,
+  );
+});

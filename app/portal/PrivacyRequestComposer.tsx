@@ -3,8 +3,8 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { FormField } from "../components/FormField";
 import { formatNumber } from "@/lib/format";
-import { errorText, PortalError } from "./portal-data";
-import { Note } from "./ui";
+import { errorText, PortalError, Problem, problemOf } from "./portal-data";
+import { ProblemNote } from "./ui";
 
 export type PrivacyRequestType = "export" | "correction" | "withdrawal" | "contact";
 export type SavedPrivacyRequest = { reference: string; existing: boolean };
@@ -51,13 +51,19 @@ const forms: Record<
 export function PrivacyRequestComposer({
   type,
   initialDetails = "",
+  template = "",
+  onChange,
   onBack,
   onDone,
   onSave,
 }: {
   type: PrivacyRequestType;
-  /** Text the form starts with, when the request follows from another screen. */
+  /** Text the form starts with: a draft written earlier, or the start of a sentence to complete. */
   initialDetails?: string;
+  /** The start of a sentence another screen prepared; sent unchanged it says nothing and is refused. */
+  template?: string;
+  /** Receives every change, so the draft survives switching modules. */
+  onChange?: (details: string) => void;
   onBack: () => void;
   /** Leaves the confirmation for the list that holds the request. */
   onDone: (reference: string) => void;
@@ -68,9 +74,9 @@ export function PrivacyRequestComposer({
   const [understood, setUnderstood] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const [consentError, setConsentError] = useState("");
-  const [formProblem, setFormProblem] = useState("");
+  const [formProblem, setFormProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<SavedPrivacyRequest | null>(null);
+  const [saved, setSaved] = useState<(SavedPrivacyRequest & { withText: boolean }) | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const consent = useRef<HTMLInputElement>(null);
@@ -88,13 +94,15 @@ export function PrivacyRequestComposer({
     event.preventDefault();
     if (sending.current) return;
     const text = details.trim();
-    setFormProblem("");
+    setFormProblem(null);
     const problem =
-      required && text.length < DETAILS_MIN
-        ? `Përshkruaj kërkesën me të paktën ${DETAILS_MIN} shenja.`
-        : text.length > DETAILS_MAX
-          ? `Përshkrimi mund të ketë më së shumti ${formatNumber(DETAILS_MAX)} shenja.`
-          : "";
+      template.trim() && text === template.trim()
+        ? "Plotëso fjalinë e nisur me të dhënat që kërkohen, para se ta dërgosh."
+        : required && text.length < DETAILS_MIN
+          ? `Përshkruaj kërkesën me të paktën ${DETAILS_MIN} shenja.`
+          : text.length > DETAILS_MAX
+            ? `Përshkrimi mund të ketë më së shumti ${formatNumber(DETAILS_MAX)} shenja.`
+            : "";
     const missingConsent =
       type === "withdrawal" && !understood ? "Shëno që e kupton çfarë nis kjo kërkesë." : "";
     setDetailsError(problem);
@@ -110,13 +118,13 @@ export function PrivacyRequestComposer({
     sending.current = true;
     setBusy(true);
     try {
-      setSaved(await onSave(type, text));
+      setSaved({ ...(await onSave(type, text)), withText: text.length > 0 });
     } catch (caught) {
-      const message = errorText(caught, "Kërkesa nuk u dërgua. Teksti yt mbetet këtu; provo përsëri.");
+      const fallback = "Kërkesa nuk u dërgua. Teksti yt mbetet këtu; provo përsëri.";
       if (caught instanceof PortalError && caught.field === "details") {
-        setDetailsError(message);
+        setDetailsError(errorText(caught, fallback));
         textarea.current?.focus();
-      } else setFormProblem(message);
+      } else setFormProblem(problemOf(caught, fallback));
     } finally {
       sending.current = false;
       setBusy(false);
@@ -145,7 +153,9 @@ export function PrivacyRequestComposer({
             <p>
               {saved.existing
                 ? "Nuk u hap një kërkesë e dytë; vlen ajo që ke dërguar më parë, me të njëjtën referencë."
-                : "Ekipi i privatësisë e ka marrë kërkesën bashkë me përshkrimin tënd."}{" "}
+                : saved.withText
+                  ? "Ekipi i privatësisë e ka marrë kërkesën bashkë me përshkrimin tënd."
+                  : "Ekipi i privatësisë e ka marrë kërkesën."}{" "}
               Përgjigjja pritet brenda {PRIVACY_ANSWER_DAYS} ditësh; afatin dhe statusin i ndjek te kërkesat e
               tua.
             </p>
@@ -186,6 +196,7 @@ export function PrivacyRequestComposer({
                     placeholder={form.placeholder}
                     onChange={(event) => {
                       setDetails(event.target.value);
+                      onChange?.(event.target.value);
                       if (detailsError) setDetailsError("");
                     }}
                   />
@@ -217,7 +228,13 @@ export function PrivacyRequestComposer({
                   )}
                 </div>
               )}
-              {formProblem && <Note tone="error">{formProblem}</Note>}
+              {formProblem && (
+                <ProblemNote
+                  problem={formProblem}
+                  module="privacy"
+                  kept="Teksti yt mbetet i ruajtur në këtë skedë dhe të pret këtu pasi të kyçesh."
+                />
+              )}
               <div className="pt-form-actions">
                 <button className="pt-btn" type="button" onClick={onBack} disabled={busy}>
                   Anulo

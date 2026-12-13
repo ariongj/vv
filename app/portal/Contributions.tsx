@@ -11,8 +11,10 @@ import {
   contributionTypeLabel,
   errorText,
   PortalError,
+  Problem,
+  problemOf,
 } from "./portal-data";
-import { Note } from "./ui";
+import { Note, ProblemNote } from "./ui";
 
 const QUICK_AMOUNTS = [5, 12, 20];
 const MINIMUM_EUR = 1;
@@ -51,7 +53,7 @@ export function Contributions({
   const [amountText, setAmountText] = useState("12");
   const [cadence, setCadence] = useState<Cadence>("one_time");
   const [amountError, setAmountError] = useState("");
-  const [formProblem, setFormProblem] = useState("");
+  const [formProblem, setFormProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<(ContributionReceiptLink & { amount: number }) | null>(null);
   const [download, setDownload] = useState<{ message: string; failed: boolean } | null>(null);
@@ -91,7 +93,7 @@ export function Contributions({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving.current) return;
-    setFormProblem("");
+    setFormProblem(null);
     setAmountError("");
     setSaved(null);
     const amount = checkAmount();
@@ -105,11 +107,11 @@ export function Contributions({
       const receipt = await onSimulate(amount, cadence);
       setSaved({ ...receipt, amount });
     } catch (caught) {
-      const message = errorText(caught, "Kontributi nuk u regjistrua. Provo përsëri.");
+      const fallback = "Kontributi nuk u regjistrua. Provo përsëri.";
       if (caught instanceof PortalError && caught.field === "amount") {
-        setAmountError(message);
+        setAmountError(errorText(caught, fallback));
         amountInput.current?.focus();
-      } else setFormProblem(message);
+      } else setFormProblem(problemOf(caught, fallback));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -237,7 +239,7 @@ export function Contributions({
                 </span>
               </label>
             </fieldset>
-            {formProblem && <Note tone="error">{formProblem}</Note>}
+            {formProblem && <ProblemNote problem={formProblem} module="contributions" />}
             <button className="button" type="submit" disabled={busy}>
               {busy ? "Duke regjistruar…" : "Regjistro kontributin"}
             </button>

@@ -12,6 +12,7 @@ import {
   MemberAccount,
   plural,
   PortalData,
+  PortalError,
   privacyTypeLabel,
   PublishedContent,
   rsvpState,
@@ -32,16 +33,24 @@ const LONG_TEXT = 220;
 export function Home({
   data,
   voting,
+  votingError,
   session,
   onNavigate,
+  onOpenEvent,
   onRequest,
+  onRetryVoting,
 }: {
   data: PortalData;
   voting: VotingData | null;
+  /** Why the voting list could not be read; the home then cannot say whether votes are open. */
+  votingError: PortalError | null;
   session: { displayName: string; email: string };
   onNavigate: Navigate;
+  /** Opens the events with this one in view. */
+  onOpenEvent: (eventId: string) => void;
   /** Opens a request to the team, for example to send what the administration asked for. */
   onRequest: OpenRequest;
+  onRetryVoting: () => Promise<unknown>;
 }) {
   const { account } = data;
   const member = data.hasActiveMembership;
@@ -51,8 +60,15 @@ export function Home({
         <ApplicationStatus data={data} email={session.email} onNavigate={onNavigate} onRequest={onRequest} />
       )}
       <div className="pt-home-main">
-        <Attention data={data} voting={voting} onNavigate={onNavigate} />
-        <Upcoming data={data} onNavigate={onNavigate} />
+        <Attention
+          data={data}
+          voting={voting}
+          votingError={votingError}
+          onNavigate={onNavigate}
+          onOpenEvent={onOpenEvent}
+          onRetryVoting={onRetryVoting}
+        />
+        <Upcoming data={data} onNavigate={onNavigate} onOpenEvent={onOpenEvent} />
         {member && <InProgress data={data} onNavigate={onNavigate} />}
         {data.content.length > 0 && <Materials items={data.content} />}
       </div>
@@ -195,26 +211,50 @@ function ApplicationStatus({
 }
 
 /** subject names the thing the action concerns, for the button's accessible name. */
-type Task = { key: string; title: string; subject: string; meta: string; action: string; target: string };
+type Task = { key: string; title: string; subject: string; meta: string; action: string; run: () => void };
 
 /** Things that wait for the person: open ballots and unread messages. */
 function Attention({
   data,
   voting,
+  votingError,
   onNavigate,
+  onOpenEvent,
+  onRetryVoting,
 }: {
   data: PortalData;
   voting: VotingData | null;
+  votingError: PortalError | null;
   onNavigate: Navigate;
+  onOpenEvent: (eventId: string) => void;
+  onRetryVoting: () => Promise<unknown>;
 }) {
+  const [retrying, setRetrying] = useState(false);
   const member = data.hasActiveMembership;
+  // Without the list the home cannot know whether a vote is open, so it says
+  // that instead of reporting that nothing waits.
+  const votingUnknown = member && !voting && Boolean(votingError);
   const unread = data.notifications.filter((item) => !item.read_at);
+  // The vote that closes first comes first.
   const openPolls = member
-    ? (voting?.polls ?? []).filter((poll) => poll.status === "open" && !poll.has_voted)
+    ? (voting?.polls ?? [])
+        .filter((poll) => poll.status === "open" && !poll.has_voted)
+        .sort((a, b) => a.closes_at - b.closes_at)
     : [];
   const promoted = data.events.filter(
     (event) => data.rsvps.find((item) => item.event_id === event.id)?.status === "waitlist",
   );
+
+  async function retryVoting() {
+    setRetrying(true);
+    try {
+      await onRetryVoting();
+    } catch {
+      // The row stays with its retry.
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   const tasks: Task[] = [
     ...openPolls.slice(0, HOME_ROWS).map((poll) => ({
@@ -223,7 +263,7 @@ function Attention({
       subject: poll.title,
       meta: `Votimi mbyllet më ${formatDateTime(poll.closes_at, "short")}.`,
       action: "Voto",
-      target: "voting",
+      run: () => onNavigate("voting"),
     })),
     ...(openPolls.length > HOME_ROWS
       ? [
@@ -233,7 +273,7 @@ function Attention({
             subject: "votimet e tjera të hapura",
             meta: "Të gjitha i gjen te votimet dhe konsultimet.",
             action: "Shiko votimet",
-            target: "voting",
+            run: () => onNavigate("voting"),
           },
         ]
       : []),
@@ -245,7 +285,7 @@ function Attention({
             subject: plural(unread.length, "njoftimi i palexuar", "njoftimet e palexuara"),
             meta: `Më i fundit: ${unread[0].title}`,
             action: "Lexo njoftimet",
-            target: "notifications",
+            run: () => onNavigate("notifications"),
           },
         ]
       : []),
@@ -255,22 +295,43 @@ function Attention({
       subject: event.title,
       meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
       action: "Shiko ngjarjen",
-      target: "events",
+      run: () => onOpenEvent(event.id),
     })),
   ];
 
   // Without an application the next step is applying, said in the card above.
-  if (!tasks.length && !data.account) return null;
+  if (!tasks.length && !votingUnknown && !data.account) return null;
   return (
     <section className="pt-card pt-attention" aria-labelledby="pt-attention-title">
       <div className="pt-head">
         <div>
           <h2 id="pt-attention-title">Kërkon vëmendjen tënde</h2>
-          <p>Votimet e hapura dhe mesazhet që nuk i ke lexuar ende.</p>
+          <p>
+            {member
+              ? "Votimet e hapura dhe mesazhet që nuk i ke lexuar ende."
+              : "Mesazhet që nuk i ke lexuar ende dhe vendet në listën e pritjes."}
+          </p>
         </div>
       </div>
-      {tasks.length ? (
+      {tasks.length || votingUnknown ? (
         <ul className="pt-tasks">
+          {votingUnknown && (
+            <li className="pt-task-failed">
+              <div>
+                <strong>Votimet nuk u kontrolluan.</strong>
+                <p>Nuk dimë ende nëse ke votime të hapura. Provo përsëri pas pak.</p>
+              </div>
+              <button
+                className="pt-btn"
+                type="button"
+                disabled={retrying}
+                aria-label={retrying ? undefined : "Provo përsëri të kontrollosh votimet"}
+                onClick={() => void retryVoting()}
+              >
+                {retrying ? "Duke provuar…" : "Provo përsëri"}
+              </button>
+            </li>
+          )}
           {tasks.map((task) => (
             <li key={task.key}>
               <div>
@@ -281,7 +342,7 @@ function Attention({
                 className="pt-btn"
                 type="button"
                 aria-label={`${task.action}: ${task.subject}`}
-                onClick={() => onNavigate(task.target)}
+                onClick={task.run}
               >
                 {task.action}
               </button>
@@ -306,7 +367,15 @@ function Attention({
 }
 
 /** The next events for this account, each with the person's own registration. */
-function Upcoming({ data, onNavigate }: { data: PortalData; onNavigate: Navigate }) {
+function Upcoming({
+  data,
+  onNavigate,
+  onOpenEvent,
+}: {
+  data: PortalData;
+  onNavigate: Navigate;
+  onOpenEvent: (eventId: string) => void;
+}) {
   const events = data.events.slice(0, HOME_ROWS);
   return (
     <section className="pt-card" aria-labelledby="pt-upcoming-title">
@@ -346,7 +415,7 @@ function Upcoming({ data, onNavigate }: { data: PortalData; onNavigate: Navigate
                     className="pt-link"
                     type="button"
                     aria-label={`Regjistrohu: ${event.title}`}
-                    onClick={() => onNavigate("events")}
+                    onClick={() => onOpenEvent(event.id)}
                   >
                     Regjistrohu
                   </button>

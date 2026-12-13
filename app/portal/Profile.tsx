@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
+import { SignInAgain } from "../components/SessionExpired";
 import { channelPhoneError } from "@/app/api/demo/rules";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
@@ -338,9 +339,10 @@ function Preferences({
     tone: "success" | "error";
     message: string;
     phone?: boolean;
+    signedOut?: boolean;
   } | null>(null);
   const sending = useRef(false);
-  const phoneAction = useRef<HTMLButtonElement>(null);
+  const phoneAction = useRef<HTMLElement>(null);
   const changed = CHANNELS.some((key) => channels[key] !== saved[key]);
   // Without a reachable number the way forward is the correction request.
   useEffect(() => {
@@ -357,8 +359,10 @@ function Preferences({
       setResult({
         tone: "error",
         phone: true,
-        message:
-          "Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm në profil. Kërko korrigjimin e numrit dhe pastaj aktivizo këtë kanal.",
+        // Without an application there is no profile to correct: the number is given in the application.
+        message: account
+          ? "Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm në profil. Kërko korrigjimin e numrit dhe pastaj aktivizo këtë kanal."
+          : "Për SMS ose telefonata nevojitet një numër telefoni. Numrin e jep te aplikimi për anëtarësim; pas aplikimit mund ta aktivizosh këtë kanal.",
       });
       return;
     }
@@ -372,6 +376,7 @@ function Preferences({
       setResult({
         tone: "error",
         phone: caught instanceof PortalError && caught.code === "phone_required",
+        signedOut: caught instanceof PortalError && caught.signedOut,
         message: errorText(caught, "Preferencat nuk u ruajtën. Zgjedhjet e tua mbeten këtu; provo përsëri."),
       });
     } finally {
@@ -416,14 +421,33 @@ function Preferences({
             {result.message}
             {result.phone && (
               <div className="pt-actions pt-note-actions">
-                <button
-                  className="pt-btn"
-                  type="button"
-                  ref={phoneAction}
-                  onClick={() => onRequest("correction", PHONE_CORRECTION)}
-                >
-                  Kërko korrigjimin e numrit
-                </button>
+                {account ? (
+                  <button
+                    className="pt-btn"
+                    type="button"
+                    ref={(node) => {
+                      phoneAction.current = node;
+                    }}
+                    onClick={() => onRequest("correction", PHONE_CORRECTION)}
+                  >
+                    Kërko korrigjimin e numrit
+                  </button>
+                ) : (
+                  <Link
+                    className="pt-btn"
+                    href="/apliko"
+                    ref={(node: HTMLAnchorElement | null) => {
+                      phoneAction.current = node;
+                    }}
+                  >
+                    Fillo aplikimin
+                  </Link>
+                )}
+              </div>
+            )}
+            {result.signedOut && (
+              <div className="pt-actions pt-note-actions">
+                <SignInAgain returnTo="/portal#privacy" />
               </div>
             )}
           </Note>

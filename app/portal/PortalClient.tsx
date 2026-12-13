@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { ProductShell, ShellNavItem } from "../components/ProductShell";
+import { SignInAgain } from "../components/SessionExpired";
 import { useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents } from "./MemberEvents";
 import { PrivacyRequestComposer, PrivacyRequestType, SavedPrivacyRequest } from "./PrivacyRequestComposer";
@@ -12,17 +13,18 @@ import {
   applicationState,
   ChannelPreferences,
   emptyPortalData,
-  errorText,
   initialsOf,
   isActiveStatus,
   isPendingStatus,
   PortalData,
   PortalError,
   postDemo,
+  problemOf,
   readDemo,
   VotingData,
 } from "./portal-data";
 import { Contributions } from "./Contributions";
+import { clearDraft, dropOtherDrafts, readDraft, writeDraft } from "./drafts";
 import { Ideas } from "./Ideas";
 import { MarkReadResult, Notifications } from "./Notifications";
 import { Gate } from "./ui";
@@ -54,6 +56,19 @@ const titles: Record<string, [string, string]> = {
   privacy: ["Profili dhe privatësia", "Përditëso preferencat dhe ndiq kërkesat për të dhënat e tua."],
 };
 
+/** The privacy request being written: its type, the text so far and the sentence it started from. */
+type RequestDraft = { type: PrivacyRequestType; details: string; template: string };
+const REQUEST_DRAFT = "privacy-request";
+const requestTypes: PrivacyRequestType[] = ["export", "correction", "withdrawal", "contact"];
+const isRequestDraft = (value: unknown): value is RequestDraft => {
+  const draft = value as Partial<RequestDraft> | null;
+  return (
+    requestTypes.includes(draft?.type as PrivacyRequestType) &&
+    typeof draft?.details === "string" &&
+    typeof draft.template === "string"
+  );
+};
+
 const languageName = (code: string) =>
   ({ sr: "serbisht", en: "anglisht", sq: "shqip" })[code.toLowerCase()] ?? "gjuhën e zgjedhur";
 
@@ -73,10 +88,9 @@ export function MemberPortal({
   const [loadError, setLoadError] = useState<PortalError | null>(null);
   const [voting, setVoting] = useState<VotingData | null>(null);
   const [votingError, setVotingError] = useState<PortalError | null>(null);
-  const [requestDraft, setRequestDraft] = useState<{ type: PrivacyRequestType; details: string } | null>(
-    null,
-  );
+  const [requestDraft, setRequestDraft] = useState<RequestDraft | null>(null);
   const [profileFocus, setProfileFocus] = useState<ProfileFocus>(null);
+  const [eventFocus, setEventFocus] = useState<{ id: string } | null>(null);
   const loadedAt = useRef(0);
   const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
@@ -104,44 +118,71 @@ export function MemberPortal({
    * can be used at all; the voting list fails on its own, inside its module.
    * A quiet read keeps what is on screen when it fails.
    */
-  const load = useCallback(async (options?: { quiet?: boolean }) => {
-    const [memberResult, votingResult] = await Promise.allSettled([
-      readDemo<PortalData>("member"),
-      readDemo<VotingData>("voting"),
-    ]);
-    if (votingResult.status === "fulfilled") {
-      setVoting({
-        polls: votingResult.value.polls ?? [],
-        pollOptions: votingResult.value.pollOptions ?? [],
-        pollVotes: votingResult.value.pollVotes ?? [],
-      });
-      setVotingError(null);
-    } else if (!options?.quiet) {
-      setVotingError(
-        votingResult.reason instanceof PortalError
-          ? votingResult.reason
-          : new PortalError("Votimet nuk u ngarkuan. Provo përsëri."),
-      );
-    }
-    if (memberResult.status === "rejected") {
-      const failure =
-        memberResult.reason instanceof PortalError
-          ? memberResult.reason
-          : new PortalError("Të dhënat e portalit nuk u ngarkuan. Provo përsëri.");
-      if (!options?.quiet) setLoadError(failure);
+  const applyVoting = useCallback(
+    (result: PromiseSettledResult<VotingData & Record<string, unknown>>, quiet?: boolean) => {
+      if (result.status === "fulfilled") {
+        setVoting({
+          polls: result.value.polls ?? [],
+          pollOptions: result.value.pollOptions ?? [],
+          pollVotes: result.value.pollVotes ?? [],
+        });
+        setVotingError(null);
+      } else if (!quiet) {
+        setVotingError(
+          result.reason instanceof PortalError
+            ? result.reason
+            : new PortalError("Votimet nuk u ngarkuan. Provo përsëri."),
+        );
+      }
+    },
+    [],
+  );
+  const load = useCallback(
+    async (options?: { quiet?: boolean }) => {
+      const [memberResult, votingResult] = await Promise.allSettled([
+        readDemo<PortalData>("member"),
+        readDemo<VotingData>("voting"),
+      ]);
+      applyVoting(votingResult, options?.quiet);
+      if (memberResult.status === "rejected") {
+        const failure =
+          memberResult.reason instanceof PortalError
+            ? memberResult.reason
+            : new PortalError("Të dhënat e portalit nuk u ngarkuan. Provo përsëri.");
+        if (!options?.quiet) setLoadError(failure);
+        setLoading(false);
+        throw failure;
+      }
+      const next = memberResult.value;
+      setData({ ...emptyPortalData, ...next });
+      setLoadError(null);
       setLoading(false);
-      throw failure;
-    }
-    const next = memberResult.value;
-    setData({ ...emptyPortalData, ...next });
-    setLoadError(null);
-    setLoading(false);
-    loadedAt.current = Date.now();
-  }, []);
+      loadedAt.current = Date.now();
+    },
+    [applyVoting],
+  );
+  /**
+   * Reads the voting list alone. A failure here belongs to the voting module
+   * and never replaces the portal; a quiet read keeps what is on screen.
+   */
+  const reloadVoting = useCallback(
+    async (options?: { quiet?: boolean }) => {
+      const [result] = await Promise.allSettled([readDemo<VotingData>("voting")]);
+      applyVoting(result, options?.quiet);
+      if (result.status === "rejected") throw result.reason;
+    },
+    [applyVoting],
+  );
   useEffect(() => {
-    const timer = window.setTimeout(() => void load().catch(() => undefined), 0);
+    const timer = window.setTimeout(() => {
+      // A request written before signing in again in this tab waits where it was left.
+      dropOtherDrafts(session.email);
+      const draft = readDraft(REQUEST_DRAFT, session.email, isRequestDraft);
+      if (draft) setRequestDraft(draft);
+      void load().catch(() => undefined);
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [load, session.email]);
   // Coming back to the tab after a while shows the current state, not the one
   // from when the tab was left: a decision, a new notification, a closed poll.
   useEffect(() => {
@@ -154,6 +195,20 @@ export function MemberPortal({
     document.addEventListener("visibilitychange", refreshWhenStale);
     return () => document.removeEventListener("visibilitychange", refreshWhenStale);
   }, [load]);
+
+  /**
+   * Opens a module from a link inside the content. It opens at the top, as it
+   * does from the menu, instead of at the scroll position of the module left.
+   */
+  function openModule(id: string) {
+    setActive(id);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  /** Opens the events with one event brought into view and its action focused. */
+  function openEvent(eventId: string) {
+    setEventFocus({ id: eventId });
+    openModule("events");
+  }
 
   function retryLoad() {
     setLoading(true);
@@ -191,13 +246,23 @@ export function MemberPortal({
   }
   /** Opens the privacy request form, from this module or from another one. */
   function openRequest(type: PrivacyRequestType, details = "") {
+    const draft = { type, details, template: details };
     setProfileFocus(null);
-    setRequestDraft({ type, details });
-    setActive("privacy");
+    setRequestDraft(draft);
+    writeDraft(REQUEST_DRAFT, session.email, draft);
+    openModule("privacy");
+  }
+  /** Keeps the text being written, so it is there after another module or a new sign-in. */
+  function changeRequest(details: string) {
+    if (!requestDraft) return;
+    const draft = { ...requestDraft, details };
+    setRequestDraft(draft);
+    writeDraft(REQUEST_DRAFT, session.email, draft);
   }
   function closeRequest(focus: ProfileFocus) {
     setProfileFocus(focus);
     setRequestDraft(null);
+    clearDraft(REQUEST_DRAFT, session.email);
   }
   async function markNotificationsRead(id?: string): Promise<MarkReadResult> {
     const flipped = data.notifications
@@ -218,10 +283,7 @@ export function MemberPortal({
       return { ok: true, updated: Number(result.updated ?? flipped.length) };
     } catch (error) {
       setData(withReadAt(null));
-      return {
-        ok: false,
-        message: errorText(error, "Njoftimet nuk u shënuan si të lexuara. Provo përsëri."),
-      };
+      return { ok: false, ...problemOf(error, "Njoftimet nuk u shënuan si të lexuara. Provo përsëri.") };
     }
   }
   /** Sends an action, then shows the stored state. A failed refresh is not a failed action. */
@@ -295,7 +357,7 @@ export function MemberPortal({
       Fillo aplikimin
     </Link>
   ) : (
-    <button className="button" type="button" onClick={() => setActive("dashboard")}>
+    <button className="button" type="button" onClick={() => openModule("dashboard")}>
       Shiko statusin e aplikimit
     </button>
   );
@@ -329,9 +391,7 @@ export function MemberPortal({
             <strong>Portali nuk u ngarkua.</strong>
             <p>{loadError.message}</p>
             {loadError.signedOut ? (
-              <a className="pt-btn" href="/login?return_to=/portal">
-                Kyçu përsëri
-              </a>
+              <SignInAgain returnTo={`/portal#${active}`} />
             ) : (
               <button className="pt-btn" type="button" onClick={retryLoad}>
                 Provo përsëri
@@ -352,8 +412,11 @@ export function MemberPortal({
               data={data}
               voting={voting}
               session={session}
-              onNavigate={setActive}
+              onNavigate={openModule}
+              onOpenEvent={openEvent}
               onRequest={openRequest}
+              votingError={votingError}
+              onRetryVoting={() => reloadVoting()}
             />
           )}
           {active === "events" && (
@@ -361,19 +424,20 @@ export function MemberPortal({
               items={data.events}
               rsvps={data.rsvps}
               onStatus={changeRsvp}
-              onNavigate={setActive}
+              onNavigate={openModule}
+              focus={eventFocus}
             />
           )}
           {active === "notifications" && (
             <Notifications
               items={data.notifications}
               onMarkRead={markNotificationsRead}
-              onNavigate={setActive}
+              onNavigate={openModule}
             />
           )}
           {active === "ideas" &&
             (data.hasActiveMembership ? (
-              <Ideas items={data.suggestions} onSubmit={submitIdea} />
+              <Ideas items={data.suggestions} owner={session.email} onSubmit={submitIdea} />
             ) : (
               <Gate
                 title="Idetë dhe propozimet"
@@ -384,7 +448,7 @@ export function MemberPortal({
             ))}
           {active === "voting" &&
             (data.hasActiveMembership ? (
-              <Voting data={voting} error={votingError} onReload={() => load()} onVoted={voteStored} />
+              <Voting data={voting} error={votingError} onReload={reloadVoting} onVoted={voteStored} />
             ) : (
               <Gate
                 title="Votimet dhe konsultimet"
@@ -398,7 +462,7 @@ export function MemberPortal({
               <Volunteer
                 interests={data.volunteerInterests}
                 onInterest={registerInterest}
-                onNavigate={setActive}
+                onNavigate={openModule}
               />
             ) : (
               <Gate
@@ -421,6 +485,8 @@ export function MemberPortal({
                 key={requestDraft.type}
                 type={requestDraft.type}
                 initialDetails={requestDraft.details}
+                template={requestDraft.template}
+                onChange={changeRequest}
                 onBack={() => closeRequest({ kind: "action", type: requestDraft.type })}
                 onDone={(reference) => closeRequest({ kind: "requests", reference })}
                 onSave={createPrivacyRequest}
