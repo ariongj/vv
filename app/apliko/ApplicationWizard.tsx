@@ -86,6 +86,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
   const [savedNote, setSavedNote] = useState("");
   const [resumeNote, setResumeNote] = useState("");
   const [sending, setSending] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [result, setResult] = useState<{ reference: string; existing: boolean; status?: string } | null>(
     null,
@@ -98,6 +99,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
   const summaryRef = useRef<HTMLDivElement>(null);
   const stepShownAt = useRef(0);
   const sendingRef = useRef(false);
+  const checkingSession = useRef(false);
   const shownStep = useRef(0);
 
   const step = STEPS[stepIndex];
@@ -419,36 +421,53 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
     return () => summary.removeEventListener("click", onClick);
   }, [result]);
 
-  // Another tab may have signed out or signed in as someone else. Check when
-  // this tab comes back into view, so the person learns it before sending.
-  useEffect(() => {
-    if (result) return;
-    let checking = false;
-    async function checkSession() {
-      if (document.visibilityState !== "visible" || checking) return;
-      checking = true;
+  /**
+   * Asks the server whose session this tab has now. Another tab may have signed out or signed in
+   * as someone else; the person learns it before sending, and the warning goes once the right
+   * account is back. Pressed by hand, a warning that still applies is brought back into view.
+   */
+  const checkSession = useCallback(
+    async (pressed = false) => {
+      if (checkingSession.current) return;
+      checkingSession.current = true;
+      if (pressed) setRechecking(true);
       try {
         const response = await fetch("/api/demo?scope=session", { cache: "no-store" });
         if (response.status === 401) return setFailure(sessionFailure(session.email));
-        if (!response.ok) return;
-        const current = (await response.json()) as { userId?: unknown };
-        if (typeof current.userId !== "string") return;
-        if (current.userId !== session.userId) setFailure(accountFailure(session.email));
+        const current = response.ok ? ((await response.json()) as { userId?: unknown }) : null;
+        if (typeof current?.userId !== "string") {
+          // No answer to go by: the warning stays, and a press brings it back into view.
+          if (pressed) setFailure(accountFailure(session.email));
+          return;
+        }
+        if (current.userId !== session.userId) return setFailure(accountFailure(session.email));
         // Signed back in as the right account: the warning no longer applies.
-        else setFailure((shown) => (shown?.kind === "account" || shown?.kind === "session" ? null : shown));
+        setFailure((shown) => (shown?.kind === "account" || shown?.kind === "session" ? null : shown));
+        if (pressed) setSavedNote(`Je sërish ${session.email}. Mund ta dorëzosh aplikimin.`);
       } catch {
         // Offline for a moment; sending will say so if it is still the case.
+        if (pressed) setFailure(accountFailure(session.email));
       } finally {
-        checking = false;
+        checkingSession.current = false;
+        if (pressed) setRechecking(false);
       }
+    },
+    [session.email, session.userId],
+  );
+
+  // Check when this tab comes back into view.
+  useEffect(() => {
+    if (result) return;
+    function onReturn() {
+      if (document.visibilityState === "visible") void checkSession();
     }
-    document.addEventListener("visibilitychange", checkSession);
-    window.addEventListener("focus", checkSession);
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
     return () => {
-      document.removeEventListener("visibilitychange", checkSession);
-      window.removeEventListener("focus", checkSession);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
     };
-  }, [result, session.email, session.userId]);
+  }, [checkSession, result]);
 
   function refuse(status: number, data: Refusal | null) {
     if (!data || typeof data.error !== "string") {
@@ -724,7 +743,18 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
                   <span aria-hidden="true">← </span>Kthehu
                 </button>
               ) : null}
-              {isReview ? (
+              {isReview && failure?.kind === "account" ? (
+                /* Sending would only repeat the warning. Its own link is the way out; this quiet
+                   button checks again once the person has signed back in as this account. */
+                <button
+                  type="button"
+                  className="apply-back"
+                  onClick={() => void checkSession(true)}
+                  aria-disabled={rechecking}
+                >
+                  {rechecking ? "Duke kontrolluar…" : "Kontrollo përsëri llogarinë"}
+                </button>
+              ) : isReview ? (
                 <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
                   {sending
                     ? "Duke dërguar…"

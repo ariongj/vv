@@ -359,6 +359,47 @@ test("continuing cannot submit the wizard before explicit final review", async (
   assert.match(source, /document\.getElementById\(fieldId\(attempt\.field\)\)/);
 });
 
+test("while another account is signed in, the review offers a quiet re-check instead of sending", async () => {
+  const wizard = await read("app/apliko/ApplicationWizard.tsx");
+  const source = compact(wizard);
+  // A staff refusal is the same warning: the wizard only opens for a member.
+  assert.match(
+    source,
+    /if\(data\.code==="account_mismatch"\|\|data\.code==="staff_account"\)returnsetFailure\(accountFailure\(session\.email\)\);/,
+  );
+  // The warning's own link is the way out: signing in as this account in another tab.
+  assert.match(wizard, /<a className="button" href=\{switchBackHref\} target="_blank"/);
+  // The action bar of the review then holds a quiet button that checks the session again, not "Dorëzo".
+  const actions = source.match(/<divclassName="apply-actionsneeds-script"[\s\S]*?<\/div>/)?.[0] ?? "";
+  assert.match(
+    actions,
+    /\{isReview&&failure\?\.kind==="account"\?\([\s\S]*?<buttontype="button"className="apply-back"onClick=\{\(\)=>voidcheckSession\(true\)\}/,
+  );
+  assert.match(actions, /"Kontrollopërsërillogarinë"/);
+  const recheck = actions.match(/failure\?\.kind==="account"\?\(([\s\S]*?)\):isReview\?/)?.[1] ?? "";
+  assert.doesNotMatch(
+    recheck,
+    /Dorëzo|className="button"|submit\(\)/,
+    "no loud sending button during the warning",
+  );
+  assert.match(
+    actions,
+    /:isReview\?\(<buttontype="button"className="button"onClick=\{\(\)=>voidsubmit\(\)\}/,
+  );
+  // The check clears the warning once the right account is back, says so, and otherwise shows it again.
+  assert.match(
+    source,
+    /if\(current\.userId!==session\.userId\)returnsetFailure\(accountFailure\(session\.email\)\);/,
+  );
+  assert.match(source, /shown\?\.kind==="account"\|\|shown\?\.kind==="session"\?null:shown/);
+  assert.match(
+    source,
+    /if\(pressed\)setSavedNote\(`Jesërish\$\{session\.email\}\.Mundtadorëzoshaplikimin\.`\);/,
+  );
+  // Returning to the tab runs the same check.
+  assert.match(source, /window\.addEventListener\("focus",onReturn\);/);
+});
+
 test("an in-page hash keeps the open module, and in-content links open modules at the top", async () => {
   const navigation = await read("app/components/useModuleNavigation.ts");
   const ts = (await import("typescript")).default;
