@@ -5,6 +5,7 @@ import { DEMO_CENTERS } from "@/lib/organization";
 import { FormErrorSummary, FormField, type FormProblem } from "./FormField";
 import { PasswordRules } from "./PasswordRules";
 import type { AccountNextStep, PublicSession } from "./SiteChrome";
+import type { AddressedProblem } from "../login/addressed-problem";
 import {
   EMAIL_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -18,7 +19,24 @@ import {
 } from "./accountAccess";
 
 type FieldName = "firstName" | "lastName" | "email" | "password" | "municipality";
-type Failure = { title: string; message: string; signInHref?: string; retry?: boolean };
+type Failure = {
+  title: string;
+  message: string;
+  signInHref?: string;
+  retry?: boolean;
+  /** The field the message belongs to, when the card was sent without script and refused for one answer. */
+  field?: FieldName;
+};
+
+/** Sign-in for an address that already has an account; without script the address cannot carry the email. */
+const SIGN_IN_FOR_APPLICATION = "/login?mode=login&return_to=%2Fapliko";
+
+/** The field of the card a refusal names, if it names one of them. */
+function cardField(field: AddressedProblem["field"]): FieldName | undefined {
+  return field === "firstName" || field === "lastName" || field === "email" || field === "password"
+    ? field
+    : undefined;
+}
 
 // Every field starts empty: the card never shows a person or a place the visitor did not choose.
 const emptyValues: Record<FieldName, string> = {
@@ -42,14 +60,30 @@ export function HeroEnrollmentForm({
   session = null,
   next = null,
   passwordAccounts = false,
+  initialProblem = null,
 }: {
   session?: PublicSession | null;
   /** Where the signed-in person goes next, worded for where their account stands. */
   next?: AccountNextStep | null;
   passwordAccounts?: boolean;
+  /** The refusal of the card sent without script, which the server returns here with. */
+  initialProblem?: AddressedProblem | null;
 }) {
-  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
+  // The field a refusal names is marked as the checks of the card mark it; nothing typed is restored.
+  const addressedField = cardField(initialProblem?.field);
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>(
+    addressedField && initialProblem?.fieldMessage ? { [addressedField]: initialProblem.fieldMessage } : {},
+  );
+  const [failure, setFailure] = useState<Failure | null>(
+    initialProblem
+      ? {
+          title: initialProblem.title,
+          message: initialProblem.message,
+          signInHref: initialProblem.offerSignIn ? SIGN_IN_FOR_APPLICATION : undefined,
+          field: addressedField,
+        }
+      : null,
+  );
   const [pending, setPending] = useState(false);
   const [password, setPassword] = useState(emptyValues.password);
   const [showPassword, setShowPassword] = useState(false);
@@ -206,6 +240,8 @@ export function HeroEnrollmentForm({
   const problems: FormProblem[] = failure
     ? [
         {
+          // A message with its own action is not wrapped in a link to the field as well.
+          fieldId: failure.field && !failure.signInHref ? fieldId(failure.field) : undefined,
           message: (
             <>
               {failure.message}
@@ -247,6 +283,8 @@ export function HeroEnrollmentForm({
           <input type="hidden" name="action" value="register" />
           <input type="hidden" name="mode" value="member" />
           <input type="hidden" name="returnTo" value="/apliko" />
+          {/* A refusal then returns here, to the card, instead of to the sign-in page. */}
+          <input type="hidden" name="origin" value="card" />
         </>
       )}
       <p className="account-card-topline">

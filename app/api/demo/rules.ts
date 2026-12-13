@@ -36,6 +36,8 @@ export function oneOf<T extends string | number>(list: readonly T[], value: unkn
  */
 const PERSON_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u;
 const PERSON_NAME_CHARACTERS = /^[\p{L}\p{M} .'’-]*$/u;
+/** The characters a name may hold, in the words every message about a name uses. */
+export const PERSON_NAME_ALLOWED = "shkronja, hapësira, pikë, apostrof ose vizë";
 const PHONE_EXAMPLE = "+383 44 123 456";
 const IDENTIFIER_EXAMPLE = "TEST-QA2026";
 
@@ -62,7 +64,7 @@ export function personNameError(value: string, label: "Emri" | "Mbiemri"): strin
     return `${label} duhet të ketë së paku dy shkronja.`;
   if (value.length > NAME_MAX_LENGTH) return `${label} mund të ketë më së shumti ${NAME_MAX_LENGTH} shenja.`;
   if (!PERSON_NAME_CHARACTERS.test(value))
-    return `${label} mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë.`;
+    return `${label} mund të përmbajë vetëm ${PERSON_NAME_ALLOWED}.`;
   if (!PERSON_NAME_PATTERN.test(value)) return `${label} duhet të fillojë me shkronjë.`;
   return null;
 }

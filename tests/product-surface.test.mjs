@@ -160,7 +160,8 @@ test("public QA accounts require example domains and forms do not expose seeded 
     accountAccess,
     /import \{ NAME_MAX_LENGTH, personNameError \} from "@\/app\/api\/demo\/rules"/,
   );
-  assert.match(authApi, /const nameProblem = displayNameError\(displayName\);/);
+  assert.match(authApi, /const error = displayNameError\(displayName\);/);
+  assert.match(authApi, /const firstProblem = namePartError\(firstName, "Emri"\);/);
   assert.match(authApi, /const QA_EMAIL/);
   assert.match(authApi, /@example\.com/);
   assert.match(activation, /useState\(""\)/);

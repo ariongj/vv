@@ -21,6 +21,7 @@ import {
   sectionHash,
   withSection,
 } from "../login/destination";
+import type { AddressedProblem } from "../login/addressed-problem";
 
 type AccessMode = "login" | "register" | "admin";
 type FieldName = "displayName" | "email" | "password";
@@ -67,10 +68,19 @@ const FIELD_IDS: Record<FieldName, string> = {
   password: "signin-password",
 };
 
-type Failure = { title: string; message: string; offerSignIn?: boolean; retry?: boolean };
+type Failure = {
+  title: string;
+  message: string;
+  offerSignIn?: boolean;
+  retry?: boolean;
+  /** The field the message belongs to, when a form sent without script was refused for one answer. */
+  field?: FieldName;
+};
 
-/** A refusal that reached the page through its address, after a form was sent without script. */
-export type AddressedProblem = { title: string; message: string; offerSignIn?: boolean };
+/** The field of this form a refusal names, if it names one of them. */
+function formField(field: AddressedProblem["field"]): FieldName | undefined {
+  return field === "displayName" || field === "email" || field === "password" ? field : undefined;
+}
 
 /** What the server is sent as the page to return to: a member never lands on the administration. */
 function sentReturnTo(mode: AccessMode, returnTo: string) {
@@ -115,8 +125,21 @@ export function HostingerLoginForm({
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
-  const [failure, setFailure] = useState<Failure | null>(initialProblem);
+  // A refusal of a form sent without script marks the field it names, as the checks on this page do.
+  const addressedField = formField(initialProblem?.field);
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>(
+    addressedField && initialProblem?.fieldMessage ? { [addressedField]: initialProblem.fieldMessage } : {},
+  );
+  const [failure, setFailure] = useState<Failure | null>(
+    initialProblem
+      ? {
+          title: initialProblem.title,
+          message: initialProblem.message,
+          offerSignIn: initialProblem.offerSignIn,
+          field: addressedField,
+        }
+      : null,
+  );
   const [pending, setPending] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   /**
@@ -298,6 +321,8 @@ export function HostingerLoginForm({
   const problems: FormProblem[] = failure
     ? [
         {
+          // A message with its own action is not wrapped in a link to the field as well.
+          fieldId: failure.field && !failure.offerSignIn ? FIELD_IDS[failure.field] : undefined,
           message: (
             <>
               {failure.message}

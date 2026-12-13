@@ -169,6 +169,31 @@ for (const [body, field, message] of [
   assert.equal(refused.response.status, 422, JSON.stringify(refused.data));
   assert.deepEqual(refused.data, { error: message, field });
 }
+// A registration is refused with the field it belongs to, and a name follows the rule of every name.
+for (const [body, field, message] of [
+  [
+    { displayName: "Arta 2", email: "dikush@example.com", password: memberPassword },
+    "displayName",
+    "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë.",
+  ],
+  [
+    { displayName: "Arta Testuesja", email: "dikush@gmail.com", password: memberPassword },
+    "email",
+    "Llogaritë e testimit përdorin vetëm adresa që mbarojnë me @example.com.",
+  ],
+  [
+    { displayName: "Arta Testuesja", email: "dikush@example.com", password: "shumeidobet" },
+    "password",
+    "Fjalëkalimi duhet të ketë së paku 12 shenja, një shkronjë të madhe, një të vogël, një shifër dhe një simbol.",
+  ],
+]) {
+  const refused = await request(
+    "/api/hostinger-auth",
+    authBody({ action: "register", mode: "member", returnTo: "/apliko", ...body }),
+  );
+  assert.equal(refused.response.status, 422, JSON.stringify(refused.data));
+  assert.deepEqual(refused.data, { error: message, field });
+}
 
 const reserved = await request(
   "/api/hostinger-auth",
@@ -552,6 +577,100 @@ const formRegistration = await formPost({
 assert.equal(formRegistration.status, 303);
 assert.equal(formRegistration.headers.get("location"), "/apliko");
 sessionCookie(formRegistration);
+// A form refused for one answer returns with the name of that field, so the page marks it, and
+// never with what was typed. The landing card (origin=card) returns to the card, not to /login.
+// Names hold no digits, so the run's tag is spelled in letters where it is typed.
+const typed = tag.replace(/\d/g, (digit) => "abcdefghij"[Number(digit)]);
+const typedName = `Formë${typed}`;
+for (const [fields, location] of [
+  [
+    {
+      action: "register",
+      displayName: `${typedName} 2`,
+      email: `typed-${typed}@example.com`,
+      password: memberPassword,
+    },
+    "/login?mode=register&problem=invalid&field=displayName&return_to=%2Fapliko",
+  ],
+  [
+    { action: "register", displayName: typedName, email: `typed-${typed}@example.com`, password: "dobet" },
+    "/login?mode=register&problem=invalid&field=password&return_to=%2Fapliko",
+  ],
+  [
+    { action: "login", email: `typed-${typed}@example.com`, password: "" },
+    "/login?mode=login&problem=invalid&field=password&return_to=%2Fapliko",
+  ],
+  [
+    {
+      action: "register",
+      origin: "card",
+      firstName: `${typedName}7`,
+      lastName: "Pa Skript",
+      email: `typed-${typed}@example.com`,
+      password: memberPassword,
+    },
+    "/?problem=invalid&field=firstName#fillo",
+  ],
+  [
+    {
+      action: "register",
+      origin: "card",
+      firstName: typedName,
+      lastName: "",
+      email: `typed-${typed}@example.com`,
+      password: memberPassword,
+    },
+    "/?problem=invalid&field=lastName#fillo",
+  ],
+  [
+    {
+      action: "register",
+      origin: "card",
+      firstName: typedName,
+      lastName: "Pa Skript",
+      email: `typed-${typed}@gmail.com`,
+      password: memberPassword,
+    },
+    "/?problem=invalid&field=email#fillo",
+  ],
+  [
+    {
+      action: "register",
+      origin: "card",
+      firstName: typedName,
+      lastName: "Pa Skript",
+      email: `form-${tag}@example.com`,
+      password: memberPassword,
+    },
+    "/?problem=exists&field=email#fillo",
+  ],
+]) {
+  const refused = await formPost({ mode: "member", returnTo: "/apliko", ...fields });
+  assert.equal(refused.status, 303, JSON.stringify(fields));
+  const target = refused.headers.get("location");
+  assert.equal(target, location);
+  assert.ok(!target.includes(typed) && !target.includes("@"), "nothing typed is put in the address");
+  assert.equal(setCookies(refused).length, 0);
+}
+const refusedCard = await fetch(`${base}/?problem=invalid&field=firstName#fillo`);
+const refusedCardHtml = await refusedCard.text();
+assert.match(
+  refusedCardHtml,
+  /<input[^>]*id="hero-firstName"[^>]*aria-invalid="true"/,
+  "the card marks the field",
+);
+assert.match(refusedCardHtml, /Emri duhet të ketë së paku dy shkronja dhe mund të përmbajë vetëm shkronja/);
+assert.match(refusedCardHtml, /<input type="hidden" name="origin" value="card"\/>/);
+const refusedLogin = await fetch(`${base}/login?mode=register&problem=invalid&field=displayName`);
+assert.match(
+  await refusedLogin.text(),
+  /<input[^>]*id="signin-name"[^>]*aria-invalid="true"/,
+  "the sign-in page marks the field",
+);
+// A field the form does not have, or a name the address makes up, marks nothing.
+const madeUpField = await (await fetch(`${base}/login?mode=login&problem=invalid&field=displayName`)).text();
+assert.doesNotMatch(madeUpField, /aria-invalid="true"/);
+assert.match(madeUpField, /Plotëso emailin dhe fjalëkalimin\./);
 const signOutPage = await fetch(`${base}/dil?return_to=%2Flogin`, { headers: { cookie: formCookie } });
 assert.equal(signOutPage.status, 200);
 const signOutHtml = await signOutPage.text();
@@ -650,7 +769,6 @@ for (const memberAction of [
   assert.equal(refused.data.code, "staff_account");
   assert.match(refused.data.error, /llogari anëtari/);
 }
-
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the
 // same client.
