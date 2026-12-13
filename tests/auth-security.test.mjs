@@ -299,3 +299,25 @@ test("application drafts and prefill are bound to the authenticated account", as
   assert.match(logout, /vv-qa-application-draft-v2/);
   assert.match(logout, /vv-enrollment-prefill-v2/);
 });
+
+test("registration says when an address is taken, on purpose, and every try is throttled first", async () => {
+  const [auth, route, security] = await Promise.all([
+    read("lib/account-auth.ts"),
+    read("app/api/hostinger-auth/route.ts"),
+    read("SECURITY.md"),
+  ]);
+  const register = auth.slice(auth.indexOf("export async function registerMemberAccount"));
+  assert.ok(
+    register.indexOf("await reserveRegistrationCapacity(") < register.indexOf("await findAccount(email)"),
+    "the limit is charged before the address is looked up",
+  );
+  assert.match(register, /"account_exists", "Kjo llogari ekziston\. Përdor hyrjen për të vazhduar\."/);
+  assert.match(route, /error\.code === "account_exists"\s*\?\s*409/);
+  assert.match(auth, /const MAX_REGISTRATIONS_PER_CLIENT = 12;/);
+  // The trade-off is written down where reviewers look for it.
+  assert.match(
+    security,
+    /Registration does reveal it, deliberately: an address that already has an account gets 409/,
+  );
+  assert.match(security, /one visitor address can test at most 12 addresses an hour/);
+});

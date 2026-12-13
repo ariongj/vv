@@ -458,6 +458,25 @@ const unknownAccount = await request(
 assert.equal(wrongPassword.response.status, 401);
 assert.equal(unknownAccount.response.status, 401);
 assert.deepEqual(unknownAccount.data, wrongPassword.data, "unknown and known accounts must answer alike");
+// Registration does tell, by design: an address already registered gets 409 and "Kjo llogari ekziston.", so the
+// person can sign in instead. The registration limit is charged before that lookup, which bounds how many
+// addresses one visitor can try (see SECURITY.md and the limiter check at the end).
+const takenAddress = await request(
+  "/api/hostinger-auth",
+  authBody(
+    {
+      action: "register",
+      mode: "member",
+      displayName: "Audit Tester",
+      email: memberEmail,
+      password: `${memberPassword}-again`,
+      returnTo: "/apliko",
+    },
+    { "x-forwarded-for": "198.51.100.75" },
+  ),
+);
+assert.equal(takenAddress.response.status, 409, JSON.stringify(takenAddress.data));
+assert.match(takenAddress.data.error, /^Kjo llogari ekziston\./);
 
 // --- Password hash upgrade ----------------------------------------------------
 
