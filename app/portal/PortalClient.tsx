@@ -49,7 +49,7 @@ const baseNav: ShellNavItem[] = [
 const moduleIds = baseNav.map((item) => item.id);
 const titles: Record<string, [string, string]> = {
   dashboard: ["Portali yt", "Aplikimi yt, njoftimet dhe takimet e ardhshme."],
-  events: ["Ngjarjet", "Shiko kalendarin dhe regjistrimet e tua në takime."],
+  events: ["Ngjarjet", "Shiko takimet e ardhshme dhe regjistrimet e tua."],
   notifications: ["Njoftimet", "Njoftimet e ekipit dhe përgjigjet për kërkesat e tua."],
   ideas: ["Ide dhe propozime", "Paraqit një propozim dhe ndiq përgjigjen e ekipit."],
   voting: [
@@ -102,6 +102,7 @@ export function MemberPortal({
   const [requestDraft, setRequestDraft] = useState<RequestDraft | null>(null);
   const [profileFocus, setProfileFocus] = useState<ProfileFocus>(null);
   const [eventFocus, setEventFocus] = useState<{ id: string } | null>(null);
+  const [cardFocus, setCardFocus] = useState<{ card: true } | null>(null);
   const loadedAt = useRef(0);
   const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
@@ -222,6 +223,17 @@ export function MemberPortal({
   }
   // Spent once shown: the events opened later from the menu start at the top.
   const eventFocused = useCallback(() => setEventFocus(null), []);
+  /**
+   * Opens the home with the member card brought into view and focused. On a
+   * phone the card sits below the home's other cards, so the top of the home
+   * would not show it.
+   */
+  function openCard() {
+    setCardFocus({ card: true });
+    openModule("dashboard");
+  }
+  // Spent once shown, like the event focus: the home opened later starts at the top.
+  const cardFocused = useCallback(() => setCardFocus(null), []);
 
   function retryLoad() {
     setLoading(true);
@@ -251,6 +263,25 @@ export function MemberPortal({
       throw new PortalError("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
     void load({ quiet: true }).catch(() => undefined);
     return { reference: result.reference, existing: result.existing === true };
+  }
+  /**
+   * Sends the answer to the administration's request for information. It joins
+   * the application's history and the application goes back to its reviewer at
+   * once on screen, before the quiet read confirms it.
+   */
+  async function answerInformationRequest(details: string) {
+    const result = await postDemo({ action: "answer_information_request", details });
+    const status = typeof result.status === "string" ? result.status : "under_local_review";
+    // The same text sent for an earlier request is recognised as that answer, and the application still waits.
+    const waiting = status === "additional_information_requested";
+    if (!waiting)
+      setData((current) =>
+        current.account
+          ? { ...current, account: { ...current.account, status, updated_at: Date.now() } }
+          : current,
+      );
+    void load({ quiet: true }).catch(() => undefined);
+    return { existing: result.existing === true, waiting };
   }
   async function savePreferences(channels: ChannelPreferences) {
     // An answer with existing: true means these channels were stored already: a success too.
@@ -450,6 +481,10 @@ export function MemberPortal({
               onRequest={openRequest}
               votingError={votingError}
               onRetryVoting={() => reloadVoting()}
+              onAnswer={answerInformationRequest}
+              onReload={() => load({ quiet: true })}
+              focusCard={cardFocus}
+              onCardFocused={cardFocused}
             />
           )}
           {active === "events" && (
@@ -468,6 +503,7 @@ export function MemberPortal({
               member={data.hasActiveMembership}
               onMarkRead={markNotificationsRead}
               onNavigate={openModule}
+              onOpenCard={openCard}
             />
           )}
           {active === "ideas" &&

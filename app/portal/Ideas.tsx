@@ -267,7 +267,9 @@ export function Ideas({
           <div className="pt-head">
             <div>
               <h2 id="idea-list-title">Idetë e tua</h2>
-              <p>Çdo ide ka një status që e ndryshon vetëm ekipi i Qendrës.</p>
+              <p>
+                Statusin e ndryshon vetëm ekipi i Qendrës; kur të përgjigjet, përgjigjja shfaqet nën idenë.
+              </p>
             </div>
             {!composing && items.length > 0 && (
               <button className="button button-small" type="button" onClick={openForm}>
@@ -280,6 +282,7 @@ export function Ideas({
               {items.map((item) => {
                 const state = suggestionState(item.status);
                 const text = item.description && item.description !== NO_DESCRIPTION ? item.description : "";
+                const reply = item.response_text?.trim() ?? "";
                 return (
                   <li className="pt-idea" key={item.id}>
                     <h3>{item.title}</h3>
@@ -299,6 +302,16 @@ export function Ideas({
                       <details>
                         <summary>Përshkrimi që dërgove</summary>
                         <p>{text}</p>
+                      </details>
+                    )}
+                    {reply && (
+                      // The reply is what the member came back for, so it starts open.
+                      <details open>
+                        <summary>
+                          {item.status === "closed" ? "Arsyeja e mbylljes nga ekipi" : "Përgjigjja e ekipit"}
+                          {item.responded_at ? `, më ${formatDate(item.responded_at)}` : ""}
+                        </summary>
+                        <p>{reply}</p>
                       </details>
                     )}
                   </li>

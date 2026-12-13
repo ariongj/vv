@@ -3,7 +3,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { dateParts, formatDate, formatNumber, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
-import { MemberEvent, problemOf, Rsvp, rsvpState } from "./portal-data";
+import { eventAudience, MemberEvent, problemOf, Rsvp, rsvpState } from "./portal-data";
 import { Chip, Note, ProblemNote } from "./ui";
 
 type Outcome = { tone: "success" | "warning" | "error"; message: string; signedOut?: boolean };
@@ -206,9 +206,7 @@ export function MemberEvents({
                 <div className="pt-event-body">
                   <div className="pt-chip-row">
                     {state && <Chip tone={state.tone}>{state.label}</Chip>}
-                    <Chip>
-                      {event.visibility === "public" ? "E hapur për publikun" : "Vetëm për anëtarë"}
-                    </Chip>
+                    <Chip>{eventAudience(event)}</Chip>
                     {closed && <Chip>Regjistrimet janë mbyllur</Chip>}
                   </div>
                   <h2>{event.title}</h2>

@@ -1,0 +1,303 @@
+// The member portal rendered with its real modules: what a person sees for an
+// answer the administration asked for, a reply to an idea, who an event is
+// open to and where a notice about the member card leads.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import ts from "typescript";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file) => readFileSync(path.join(root, file), "utf8");
+
+/** Loads a source file and, through it, the real files it imports; stubs replace only what is named. */
+function loader(stubs = {}) {
+  const cache = new Map();
+  function resolve(from, id) {
+    const base = id.startsWith("@/") ? path.join(root, id.slice(2)) : path.resolve(path.dirname(from), id);
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")])
+      if (existsSync(candidate) && !candidate.endsWith(path.sep)) return candidate;
+    throw new Error(`Cannot resolve ${id} from ${from}`);
+  }
+  function load(file) {
+    if (cache.has(file)) return cache.get(file).exports;
+    const mod = { exports: {} };
+    cache.set(file, mod);
+    const code = ts.transpileModule(readFileSync(file, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
+    new Function("require", "module", "exports", code)(
+      (id) => {
+        if (Object.hasOwn(stubs, id)) return stubs[id];
+        if (id.startsWith(".") || id.startsWith("@/")) return load(resolve(file, id));
+        return require(id);
+      },
+      mod,
+      mod.exports,
+    );
+    return mod.exports;
+  }
+  return (file) => load(path.join(root, file));
+}
+
+const now = Date.UTC(2026, 11, 13, 10);
+const account = {
+  id: "app-1",
+  reference_number: "VV-QA-TEST-0001",
+  status: "additional_information_requested",
+  assigned_center_id: "center-prishtina",
+  assigned_point_id: "point-prishtina-dardani",
+  submitted_at: now - 86_400_000,
+  updated_at: now,
+  first_name: "Arta",
+  last_name: "Test",
+  birth_date: "1990-01-01",
+  municipality: "Prishtinë",
+  country: "Kosovë",
+  phone: "+383 44 000 000",
+  preferred_language: "Shqip",
+};
+const empty = {
+  hasActiveMembership: false,
+  account: null,
+  applicationHistory: [],
+  rsvps: [],
+  suggestions: [],
+  contributions: [],
+  annualContributionTotalCents: 0,
+  annualPledgeCents: 0,
+  notifications: [],
+  volunteerInterests: [],
+  privacyRequests: [],
+  preferences: null,
+  events: [],
+  content: [],
+};
+const noop = () => {};
+const resolved = async () => ({ existing: false });
+
+function renderHome(data) {
+  const { Home } = loader()("app/portal/Home.tsx");
+  return renderToStaticMarkup(
+    React.createElement(Home, {
+      data: { ...empty, ...data },
+      voting: null,
+      votingError: null,
+      session: { displayName: "Arta Test", email: "arta@example.com" },
+      onNavigate: noop,
+      onOpenEvent: noop,
+      onRequest: noop,
+      onRetryVoting: resolved,
+      onAnswer: resolved,
+      onReload: resolved,
+    }),
+  );
+}
+
+test("the administration's request for information is answered on the home, not as a privacy request", () => {
+  const asked = renderHome({
+    account,
+    applicationHistory: [
+      {
+        id: "h-2",
+        from_status: "submitted",
+        to_status: "additional_information_requested",
+        public_reason: "Shkruaj adresën e plotë me numrin e hyrjes.",
+        created_at: now,
+      },
+    ],
+  });
+  assert.match(asked, /Përgjigju administratës/);
+  assert.match(asked, /<label[^>]*for="pt-answer-details"[^>]*>[\s\S]*?Të dhënat e kërkuara/);
+  assert.match(asked, /<textarea[^>]*id="pt-answer-details"[^>]*aria-required="true"/);
+  assert.match(asked, /maxLength="2000"/);
+  assert.match(asked, /<button class="button" type="submit"[^>]*>Dërgo të dhënat e kërkuara<\/button>/);
+  assert.match(
+    asked,
+    /Shkruaj adresën e plotë me numrin e hyrjes\./,
+    "the request stays readable above the form",
+  );
+
+  // Once answered, the application waits for its reviewer and no form is offered.
+  const waiting = renderHome({ account: { ...account, status: "under_local_review" } });
+  assert.doesNotMatch(waiting, /pt-answer-details|Dërgo të dhënat e kërkuara/);
+  assert.match(waiting, /Aplikimi yt është në shqyrtim\./);
+
+  // The answer goes to the application through its own action; the privacy form is not involved.
+  const home = read("app/portal/Home.tsx");
+  const portal = read("app/portal/PortalClient.tsx");
+  assert.doesNotMatch(home, /onRequest\("correction"/, "the button no longer opens a correction request");
+  assert.match(portal, /postDemo\(\{ action: "answer_information_request", details \}\)/);
+  assert.match(portal, /onAnswer=\{answerInformationRequest\}/);
+  // A refusal keeps the text: the draft is cleared only after the answer is stored.
+  assert.match(
+    home,
+    /const \{ existing, waiting \} = await onAnswer\(text\);\s*if \(waiting\) \{[^}]*setError\([^}]*return;\s*\}\s*clearDraft\(ANSWER_DRAFT, owner\);\s*onAnswered\(/,
+  );
+  // Text that answered an earlier request is recognised by the server, and the application still waits: the field
+  // says so and keeps the text instead of reporting a success that moved nothing.
+  assert.match(portal, /const waiting = status === "additional_information_requested";/);
+  assert.match(portal, /return \{ existing: result\.existing === true, waiting \};/);
+  assert.match(home, /Këtë tekst e ke dërguar tashmë si përgjigje për një kërkesë të mëparshme\./);
+  // The confirmation stands only while the application waits for its reviewer, not beside a later decision.
+  assert.match(home, /\) : answered && pending \? \(/);
+  assert.match(home, /caught instanceof PortalError && caught\.status === 409\) setStale\(true\)/);
+  assert.match(home, /<ProblemNote\s+problem=\{problem\}\s+module="dashboard"/);
+});
+
+test("an idea shows the team's reply, its date and its state", () => {
+  const { Ideas } = loader()("app/portal/Ideas.tsx");
+  const respondedAt = Date.UTC(2026, 11, 10, 12);
+  const html = renderToStaticMarkup(
+    React.createElement(Ideas, {
+      owner: "arta@example.com",
+      onSubmit: async () => {},
+      items: [
+        {
+          id: "s-1",
+          category: "Komunitet",
+          title: "Kënd leximi në lagje",
+          description: "Një kënd i vogël leximi për fëmijët.",
+          status: "answered",
+          private_submission: 1,
+          response_text: "Faleminderit, e shqyrtojmë në takimin e muajit.",
+          responded_at: respondedAt,
+          created_at: Date.UTC(2026, 11, 1),
+          updated_at: respondedAt,
+        },
+        {
+          id: "s-2",
+          category: "Komunitet",
+          title: "Orar më i gjatë",
+          status: "closed",
+          private_submission: 1,
+          response_text: "Nuk mund ta zgjasim orarin këtë vit.",
+          responded_at: respondedAt,
+          created_at: Date.UTC(2026, 11, 1),
+          updated_at: respondedAt,
+        },
+        {
+          id: "s-3",
+          category: "Komunitet",
+          title: "Ende pa përgjigje",
+          status: "submitted",
+          private_submission: 1,
+          response_text: null,
+          responded_at: null,
+          created_at: Date.UTC(2026, 11, 1),
+          updated_at: Date.UTC(2026, 11, 1),
+        },
+      ],
+    }),
+  );
+  assert.match(html, /Me përgjigje/);
+  assert.match(html, /E mbyllur/);
+  assert.match(html, /<details open=""><summary>Përgjigjja e ekipit, më 10 dhjetor 2026<\/summary>/);
+  assert.match(html, /Faleminderit, e shqyrtojmë në takimin e muajit\./);
+  assert.match(html, /Arsyeja e mbylljes nga ekipi, më 10 dhjetor 2026/);
+  assert.match(html, /Nuk mund ta zgjasim orarin këtë vit\./);
+  assert.equal(html.match(/<details open="">/g)?.length, 2, "an idea without a reply has no reply block");
+});
+
+test("an event says who may come by the console's rule: the public only for national public events", () => {
+  const { eventAudience } = loader()("app/portal/portal-data.ts");
+  assert.equal(eventAudience({ visibility: "public", target_unit_id: "national" }), "E hapur për publikun");
+  assert.equal(eventAudience({ visibility: "public", target_unit_id: null }), "E hapur për publikun");
+  assert.equal(
+    eventAudience({ visibility: "public", target_unit_id: "center-prishtina" }),
+    "E hapur për të gjitha llogaritë e Qendrës",
+  );
+  assert.equal(
+    eventAudience({ visibility: "public", target_unit_id: "point-prishtina-dardani" }),
+    "E hapur për të gjitha llogaritë e Pikës",
+  );
+  assert.equal(eventAudience({ visibility: "members", target_unit_id: "national" }), "Vetëm për anëtarë");
+  assert.equal(
+    eventAudience({ visibility: "members", target_unit_id: "center-prishtina" }),
+    "Vetëm për anëtarët e Qendrës",
+  );
+
+  const { MemberEvents } = loader()("app/portal/MemberEvents.tsx");
+  const event = (id, visibility, target) => ({
+    id,
+    title: `Takim ${id}`,
+    description: "Takim provë.",
+    location: "Salla TEST",
+    event_date: Date.now() + 7 * 86_400_000,
+    visibility,
+    capacity: 20,
+    target_unit_id: target,
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(MemberEvents, {
+      items: [event("a", "public", "national"), event("b", "public", "center-prishtina")],
+      rsvps: [],
+      onStatus: async () => "going",
+      onNavigate: noop,
+    }),
+  );
+  assert.equal(html.match(/E hapur për publikun/g)?.length, 1, "only the national event is public");
+  assert.match(html, /E hapur për të gjitha llogaritë e Qendrës/);
+  assert.match(html, /Organizon<\/dt><dd>Qendra Prishtinë/);
+});
+
+test("a notice about the membership brings the member card into view once, as an event link does", () => {
+  const { Notifications } = loader()("app/portal/Notifications.tsx");
+  const notice = (id, type, title) => ({
+    id,
+    notification_type: type,
+    title,
+    body: "Njoftim prove.",
+    created_at: now,
+    read_at: now,
+  });
+  const items = [
+    notice("n-1", "Anëtarësim", "Aplikimi yt u aprovua"),
+    notice("n-2", "Ide", "Ideja jote mori përgjigje: Kënd leximi"),
+  ];
+  const render = (member) =>
+    renderToStaticMarkup(
+      React.createElement(Notifications, {
+        items,
+        member,
+        onMarkRead: async () => ({ ok: true, updated: 0 }),
+        onNavigate: noop,
+        onOpenCard: noop,
+      }),
+    );
+  const member = render(true);
+  assert.match(member, />Shiko kartelën e anëtarit</);
+  assert.match(member, />Shiko idetë e tua</, "a reply to an idea leads to the ideas");
+  const applicant = render(false);
+  assert.match(applicant, />Shiko statusin e aplikimit</);
+  assert.doesNotMatch(applicant, /Shiko kartelën|Shiko idetë/);
+
+  // The card can take focus, and the request to show it is spent once shown.
+  const html = renderHome({ hasActiveMembership: true, account: { ...account, status: "approved" } });
+  assert.match(
+    html,
+    /<section class="pt-member-card" aria-label="Kartela digjitale e anëtarit" tabindex="-1">/,
+  );
+  const notifications = read("app/portal/Notifications.tsx");
+  const portal = read("app/portal/PortalClient.tsx");
+  const home = read("app/portal/Home.tsx");
+  assert.match(notifications, /followUp\.card \? onOpenCard\(\) : onNavigate\(followUp\.module\)/);
+  assert.match(
+    portal,
+    /function openCard\(\) \{\s*setCardFocus\(\{ card: true \}\);\s*openModule\("dashboard"\);/,
+  );
+  assert.match(portal, /const cardFocused = useCallback\(\(\) => setCardFocus\(null\), \[\]\);/);
+  assert.match(portal, /onOpenCard=\{openCard\}/);
+  assert.match(
+    home,
+    /onCardFocused\?\.\(\);\s*const target = card\.current;\s*if \(!target\) return;\s*target\.scrollIntoView\(\{ block: "center" \}\);\s*target\.focus\(\{ preventScroll: true \}\);/,
+  );
+});

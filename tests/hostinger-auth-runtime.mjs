@@ -82,6 +82,12 @@ assert.equal(loginPage.headers.get("x-frame-options"), "DENY");
 assert.equal(loginPage.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
 assert.equal(loginPage.headers.get("cross-origin-opener-policy"), "same-origin");
 assert.match(loginPage.headers.get("permissions-policy") || "", /camera=\(\)/);
+assert.match(loginPage.headers.get("permissions-policy") || "", /microphone=\(\), midi=\(\), payment=\(\)/);
+assert.doesNotMatch(
+  loginPage.headers.get("permissions-policy") || "",
+  /bluetooth/,
+  "the policy names only features the browser knows",
+);
 assert.match(loginPage.headers.get("cache-control") || "", /no-store/);
 assert.equal(
   loginPage.headers.get("strict-transport-security"),
@@ -212,6 +218,30 @@ const memberAdmin = await request("/api/demo?scope=admin&adminRole=coordinator",
   headers: { cookie: memberCookie },
 });
 assert.equal(memberAdmin.response.status, 403, JSON.stringify(memberAdmin.data));
+
+// The console page refuses the member the same way: 403 and the page that says why, with every header a page
+// carries and stored nowhere.
+const deniedConsole = await fetch(`${base}/admin?rol=finance`, {
+  headers: { cookie: memberCookie },
+  redirect: "manual",
+});
+const deniedConsoleHtml = await deniedConsole.text();
+assert.equal(deniedConsole.status, 403, "a member opening the console is refused with 403");
+assert.match(deniedConsoleHtml, /<main class="access-denied">/);
+assert.match(deniedConsoleHtml, /Kjo llogari nuk ka rol administrativ\./);
+assert.doesNotMatch(deniedConsoleHtml, /id="admin-role"/, "no console is rendered");
+assert.match(deniedConsoleHtml, /<title>Administrata — Platforma e Anëtarësimit<\/title>/);
+assert.match(deniedConsoleHtml, /href="\/portal"/, "the refusal leads to the member portal");
+assert.match(deniedConsole.headers.get("content-type") || "", /text\/html/);
+assert.match(deniedConsole.headers.get("cache-control") || "", /no-store/, "the refusal is never stored");
+assert.equal(deniedConsole.headers.get("x-content-type-options"), "nosniff");
+assert.equal(deniedConsole.headers.get("x-frame-options"), "DENY");
+const deniedNonce = (deniedConsole.headers.get("content-security-policy") || "").match(
+  /'nonce-([^']+)'/,
+)?.[1];
+assert.ok(deniedNonce, "the refusal page has its own script nonce");
+for (const script of deniedConsoleHtml.match(/<script\b[^>]*>/g) || [])
+  assert.ok(script.includes(`nonce="${deniedNonce}"`), `every script carries the nonce: ${script}`);
 
 // The not-found page carries the signed-in person's name like every page, so it is never stored.
 for (const path of ["/portal/nope", "/admin/nope", "/nope-page"]) {
@@ -430,6 +460,25 @@ const unknownAccount = await request(
 assert.equal(wrongPassword.response.status, 401);
 assert.equal(unknownAccount.response.status, 401);
 assert.deepEqual(unknownAccount.data, wrongPassword.data, "unknown and known accounts must answer alike");
+// Registration does tell, by design: an address already registered gets 409 and "Kjo llogari ekziston.", so the
+// person can sign in instead. The registration limit is charged before that lookup, which bounds how many
+// addresses one visitor can try (see SECURITY.md and the limiter check at the end).
+const takenAddress = await request(
+  "/api/hostinger-auth",
+  authBody(
+    {
+      action: "register",
+      mode: "member",
+      displayName: "Audit Tester",
+      email: memberEmail,
+      password: `${memberPassword}-again`,
+      returnTo: "/apliko",
+    },
+    { "x-forwarded-for": "198.51.100.75" },
+  ),
+);
+assert.equal(takenAddress.response.status, 409, JSON.stringify(takenAddress.data));
+assert.match(takenAddress.data.error, /^Kjo llogari ekziston\./);
 
 // --- Password hash upgrade ----------------------------------------------------
 
@@ -603,6 +652,12 @@ const adminState = await request("/api/demo?scope=admin&adminRole=coordinator", 
   headers: { cookie: adminCookie },
 });
 assert.equal(adminState.response.status, 200, JSON.stringify(adminState.data));
+const adminConsole = await fetch(`${base}/admin`, { headers: { cookie: adminCookie }, redirect: "manual" });
+const adminConsoleHtml = await adminConsole.text();
+assert.equal(adminConsole.status, 200, "the administrator opens the console");
+// The refusal page travels in the page data as the fallback for later navigations, but it is not rendered.
+assert.match(adminConsoleHtml, /id="admin-role"/, "the console is rendered");
+assert.doesNotMatch(adminConsoleHtml, /<main class="access-denied"/);
 
 // This runtime has one administrator principal. Results held for an audit need
 // an auditor other than the poll's author, so the rule is neither offered nor
@@ -650,6 +705,117 @@ for (const memberAction of [
   assert.equal(refused.data.code, "staff_account");
   assert.match(refused.data.error, /llogari anëtari/);
 }
+
+// --- Answer to a request for information ---------------------------------------
+// The portal's "Dërgo të dhënat e kërkuara" sends this action with the
+// applicant's session: the answer reaches the application and its reviewer,
+// and nothing reaches the privacy queue. Its own visitor address, so the
+// registration limiter below counts only its own attempts.
+const answeringAddress = "198.51.100.73";
+const answeringEmail = `answer-${tag}@example.com`;
+const answeringRegistration = await request(
+  "/api/hostinger-auth",
+  authBody(
+    {
+      action: "register",
+      mode: "member",
+      displayName: "Answer Tester",
+      email: answeringEmail,
+      password: memberPassword,
+      returnTo: "/portal",
+    },
+    { "x-forwarded-for": answeringAddress },
+  ),
+);
+assert.equal(answeringRegistration.response.status, 200, JSON.stringify(answeringRegistration.data));
+const answeringCookie = sessionCookie(answeringRegistration.response);
+const memberWrite = (cookie, body) =>
+  request("/api/demo", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base, cookie },
+    body: JSON.stringify(body),
+  });
+const answeringApplication = await memberWrite(answeringCookie, {
+  action: "submit_application",
+  termsAccepted: true,
+  declarationAccepted: true,
+  politicalDataConsent: true,
+  codeAccepted: true,
+  firstName: "Përgjigje",
+  lastName: "Provë",
+  birthDate: "1990-01-01",
+  municipality: "Prishtinë",
+  centerId: "center-prishtina",
+  pointId: "point-prishtina-dardani",
+  address: "Rruga TEST 1",
+  country: "Kosovë",
+  phone: "",
+  language: "Shqip",
+  personalNumber: "",
+  channels: ["email"],
+  contribution: 0,
+  cadence: "one_time",
+});
+assert.equal(answeringApplication.response.status, 201, JSON.stringify(answeringApplication.data));
+const answeringId = answeringApplication.data.id;
+const informationRequest = await memberWrite(adminCookie, {
+  action: "review_application",
+  adminRole: "coordinator",
+  applicationId: answeringId,
+  status: "additional_information_requested",
+  reason: "Shkruaj adresën e plotë me numrin e hyrjes.",
+});
+assert.equal(informationRequest.response.status, 200, JSON.stringify(informationRequest.data));
+const tooShortAnswer = await memberWrite(answeringCookie, {
+  action: "answer_information_request",
+  details: "shkurt",
+});
+assert.equal(tooShortAnswer.response.status, 422, JSON.stringify(tooShortAnswer.data));
+assert.equal(tooShortAnswer.data.field, "details");
+const answerText = `Adresa e plotë: Rruga TEST 1, hyrja B. ${tag}`;
+const answered = await memberWrite(answeringCookie, {
+  action: "answer_information_request",
+  details: answerText,
+});
+assert.equal(answered.response.status, 201, JSON.stringify(answered.data));
+assert.equal(answered.data.status, "under_local_review");
+const answeredAgain = await memberWrite(answeringCookie, {
+  action: "answer_information_request",
+  details: "Një përgjigje tjetër, kur asgjë nuk pritet më.",
+});
+assert.equal(answeredAgain.response.status, 409, JSON.stringify(answeredAgain.data));
+assert.equal(answeredAgain.data.code, "not_waiting");
+// The console's list marks the answer ("Aplikanti u përgjigj") and the history
+// shows it as the applicant's answer ("Përgjigjja e aplikantit").
+const reviewQueue = await request(
+  `/api/demo?scope=admin&adminRole=coordinator&limit=100&query=${encodeURIComponent(answeringApplication.data.reference)}`,
+  { headers: { cookie: adminCookie } },
+);
+assert.equal(reviewQueue.response.status, 200, JSON.stringify(reviewQueue.data));
+const answeredRow = reviewQueue.data.applications.find((row) => row.id === answeringId);
+assert.equal(answeredRow?.status, "under_local_review", "the application goes back to its reviewer");
+assert.ok(answeredRow.answered_at > 0, "the console marks that the applicant answered");
+const answerHistory = await request(
+  `/api/demo?scope=application_history&adminRole=coordinator&applicationId=${answeringId}`,
+  { headers: { cookie: adminCookie } },
+);
+assert.equal(answerHistory.response.status, 200, JSON.stringify(answerHistory.data));
+const answerStep = answerHistory.data.history.find((step) => step.is_answer);
+assert.equal(answerStep?.public_reason, answerText, "the reviewer reads the answer in the history");
+const applicantView = await request("/api/demo?scope=member", { headers: { cookie: answeringCookie } });
+assert.equal(applicantView.response.status, 200, JSON.stringify(applicantView.data));
+assert.equal(applicantView.data.account.status, "under_local_review");
+assert.deepEqual(applicantView.data.privacyRequests, [], "the answer opens no privacy request");
+const privacyQueue = await request("/api/demo?scope=admin&adminRole=privacy", {
+  headers: { cookie: adminCookie },
+});
+assert.equal(privacyQueue.response.status, 200, JSON.stringify(privacyQueue.data));
+assert.ok(
+  !privacyQueue.data.privacyRequests.some(
+    (item) => item.requester_application === answeringApplication.data.reference,
+  ),
+  "nothing reaches the privacy queue",
+);
 
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the
@@ -748,6 +914,7 @@ console.log(
       ok: true,
       memberRegistration: registration.response.status,
       memberAdminDenied: memberAdmin.response.status,
+      informationAnswer: answered.response.status,
       crossSiteSignIn: crossSiteForm.response.status,
       crossSiteWrite: crossSiteWrite.response.status,
       forgedIdentityHeaders: forgedIdentity.response.status,

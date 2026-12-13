@@ -217,6 +217,11 @@ test("application, member portal, and admin routes use server identity and autho
   assert.match(activationPage, /requireChatGPTUser\("\/aktivizo"\)/);
   assert.match(adminPage, /getAdminAccess/);
   assert.match(adminPage, /allowedRoles=\{access\.roles\}/);
+  // An account without a role is refused with 403 and the page in forbidden.tsx, not a success page.
+  assert.match(adminPage, /if \(!access\.roles\.length\) forbidden\(\);/);
+  const adminForbidden = await read("app/admin/forbidden.tsx");
+  assert.match(adminForbidden, /Kjo llogari nuk ka rol administrativ\./);
+  assert.match(adminForbidden, /chatGPTSignOutPath\("\/login\?mode=admin"\)/);
   assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
   assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
   assert.match(auth, /return \{ roles: \[\], centerIds: \[\] \}/);
@@ -413,5 +418,8 @@ test("a decision notice says what was decided and leads to where the decision sh
   ])
     assert.ok(route.includes(`"${title}"`) || route.includes(`'${title}'`), title);
   assert.doesNotMatch(route, /Statusi i aplikimit u përditësua|Verifikimi i llogarisë u përditësua/);
-  assert.match(notifications, /member \? "Shiko kartelën e anëtarit" : "Shiko statusin e aplikimit"/);
+  assert.match(
+    notifications,
+    /member\s*\?\s*\{ module: "dashboard", label: "Shiko kartelën e anëtarit", card: true \}\s*:\s*\{ module: "dashboard", label: "Shiko statusin e aplikimit" \}/,
+  );
 });

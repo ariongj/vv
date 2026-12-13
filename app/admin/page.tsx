@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { forbidden } from "next/navigation";
 import { AdminPlatform } from "./AdminClient";
 import {
   chatGPTSignInPath,
@@ -7,8 +8,6 @@ import {
   requireChatGPTUser,
   type AdminRole,
 } from "../chatgpt-auth";
-import { LogoutControl } from "../components/LogoutControl";
-import { ConceptBar } from "../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
 
@@ -25,29 +24,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const named = ROLES.find((role) => role === params.rol);
   const user = await requireChatGPTUser(named ? `/admin?rol=${named}` : "/admin");
   const access = getAdminAccess(user);
-  if (!access.roles.length) {
-    return (
-      <div className="admin-denied-page">
-        <ConceptBar />
-        <main className="access-denied">
-          <span>QASJE E KUFIZUAR</span>
-          <h1>Kjo llogari nuk ka rol administrativ.</h1>
-          <p>Je kyçur si anëtar. CRM/CMS kërkon një llogari administrative me rol të caktuar në server.</p>
-          <div>
-            <a className="button" href="/portal">
-              Hap portalin e anëtarit
-            </a>
-            <LogoutControl className="text-link" href={chatGPTSignOutPath("/login?mode=admin")}>
-              Dil dhe hyr si administrator
-            </LogoutControl>
-            <a className="text-link" href="/">
-              Kthehu në faqen kryesore
-            </a>
-          </div>
-        </main>
-      </div>
-    );
-  }
+  // An account without an administrative role gets 403 and the page in forbidden.tsx, which says so in words.
+  if (!access.roles.length) forbidden();
   return (
     <AdminPlatform
       administrator={{ displayName: user.displayName, email: user.email }}

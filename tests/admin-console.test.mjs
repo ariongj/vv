@@ -300,3 +300,42 @@ test("a waiting-list promotion reads in words in the audit details", () => {
     ["Gjendja e re", "Në listën e pritjes"],
   ]);
 });
+
+test("every action and record the server writes to the audit log reads in words in the console", () => {
+  const source = read("app/admin/adminText.ts");
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const compiled = { exports: {} };
+  const stubs = {
+    "@/lib/organization": { unitName: (id, fallback = "Njësi e panjohur") => id || fallback },
+    "@/lib/format": { formatNumber: String, formatCents: String, formatDateTime: String },
+  };
+  new Function("require", "module", "exports", code)((id) => stubs[id] ?? {}, compiled, compiled.exports);
+  const { auditActionLabel, auditTargetLabel } = compiled.exports;
+
+  // What the data API and the sign-in write: helper calls, and actions named inside SQL.
+  const writers = [read("app/api/demo/route.ts"), read("lib/account-auth.ts")].join("\n");
+  const actions = new Set();
+  const targets = new Set();
+  // The first argument names the action (sometimes one of two), the second the kind of record.
+  for (const [, action, target] of writers.matchAll(/\b(?:recordAudit|audit)\(\s*([^,]+),\s*"([a-z_]+)"/g)) {
+    for (const [, name] of action.matchAll(/"([a-z]+\.[a-z_]+)"/g)) actions.add(name);
+    targets.add(target);
+  }
+  for (const [, action, target] of writers.matchAll(/'([a-z]+\.[a-z_]+)', '([a-z_]+)'/g)) {
+    actions.add(action);
+    targets.add(target);
+  }
+  for (const outcome of ["answered", "closed"]) actions.add(`suggestion.${outcome}`);
+  assert.ok(actions.has("volunteer.interest_withdrawn") && actions.has("application.information_provided"));
+  assert.ok(actions.size > 30, `the scan finds the log's actions (${actions.size})`);
+  for (const action of actions)
+    assert.notEqual(auditActionLabel(action), "Veprim tjetër i regjistruar", `${action} has a label`);
+  for (const target of targets)
+    assert.notEqual(auditTargetLabel(target), "Objekt tjetër", `${target} has a name`);
+
+  assert.equal(auditActionLabel("volunteer.interest_withdrawn"), "Interes për vullnetarizëm i tërhequr");
+  assert.equal(auditActionLabel("volunteer.interest_registered"), "Interes për vullnetarizëm");
+  assert.equal(auditTargetLabel("opportunity"), "Mundësi vullnetare");
+});

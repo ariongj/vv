@@ -1,11 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { FormEvent, type Ref, useEffect, useRef, useState } from "react";
+import { FormField } from "../components/FormField";
 import { SafeLink as Link } from "../components/SafeLink";
-import { dateParts, formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { dateParts, formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
+import { clearDraft, readDraft, writeDraft } from "./drafts";
 import {
   applicationState,
+  errorText,
   initialsOf,
   isOpenPrivacyRequest,
   isPendingStatus,
@@ -13,6 +16,8 @@ import {
   plural,
   PortalData,
   PortalError,
+  Problem,
+  problemOf,
   privacyTypeLabel,
   PublishedContent,
   rsvpState,
@@ -20,15 +25,30 @@ import {
   VotingData,
 } from "./portal-data";
 import type { PrivacyRequestType } from "./PrivacyRequestComposer";
-import { Chip } from "./ui";
+import { Chip, Note, ProblemNote } from "./ui";
 
 type Navigate = (module: string) => void;
 type OpenRequest = (type: PrivacyRequestType, details?: string) => void;
+/**
+ * Sends the answer to a request for information. existing: the same text had arrived already; waiting: the
+ * application still waits, because that text answered an earlier request and not the one open now.
+ */
+export type AnswerInformation = (details: string) => Promise<{ existing: boolean; waiting: boolean }>;
 
 /** How many rows a list on the home screen shows before it points to its module. */
 const HOME_ROWS = 3;
 /** Material longer than this opens on request, so the home screen stays short. */
 const LONG_TEXT = 220;
+/** The length the data API accepts for an answer to a request for information. */
+const ANSWER_MIN = 10;
+const ANSWER_MAX = 2000;
+/** An answer being written survives switching modules and signing in again in this tab. */
+const ANSWER_DRAFT = "information-answer";
+type AnswerDraft = { reference: string; details: string };
+const isAnswerDraft = (value: unknown): value is AnswerDraft => {
+  const draft = value as Partial<AnswerDraft> | null;
+  return typeof draft?.reference === "string" && typeof draft.details === "string";
+};
 
 export function Home({
   data,
@@ -39,6 +59,10 @@ export function Home({
   onOpenEvent,
   onRequest,
   onRetryVoting,
+  onAnswer,
+  onReload,
+  focusCard = null,
+  onCardFocused,
 }: {
   data: PortalData;
   voting: VotingData | null;
@@ -48,16 +72,44 @@ export function Home({
   onNavigate: Navigate;
   /** Opens the events with this one in view. */
   onOpenEvent: (eventId: string) => void;
-  /** Opens a request to the team, for example to send what the administration asked for. */
+  /** Opens a request to the team, for example a question about a decision. */
   onRequest: OpenRequest;
   onRetryVoting: () => Promise<unknown>;
+  /** Sends the answer to the administration's request for information to the application's reviewer. */
+  onAnswer: AnswerInformation;
+  /** Reads the account again, to show a state that changed in the meantime. */
+  onReload: () => Promise<unknown>;
+  /** Another screen pointed to the member card: it is brought into view and focused. */
+  focusCard?: { card: true } | null;
+  /** The card was shown; the request is spent, so a later visit opens at the top. */
+  onCardFocused?: () => void;
 }) {
   const { account } = data;
   const member = data.hasActiveMembership;
+  const card = useRef<HTMLElement>(null);
+  // After the shell has focused the module heading, the card takes the view and the focus.
+  useEffect(() => {
+    if (!focusCard) return;
+    const timer = window.setTimeout(() => {
+      onCardFocused?.();
+      const target = card.current;
+      if (!target) return;
+      target.scrollIntoView({ block: "center" });
+      target.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusCard, onCardFocused]);
   return (
     <div className="pt-home">
       {!member && (
-        <ApplicationStatus data={data} email={session.email} onNavigate={onNavigate} onRequest={onRequest} />
+        <ApplicationStatus
+          data={data}
+          email={session.email}
+          onNavigate={onNavigate}
+          onRequest={onRequest}
+          onAnswer={onAnswer}
+          onReload={onReload}
+        />
       )}
       <div className="pt-home-main">
         <Attention
@@ -73,7 +125,7 @@ export function Home({
         {data.content.length > 0 && <Materials items={data.content} />}
       </div>
       <div className="pt-home-side">
-        {member && account && <DigitalCard account={account} />}
+        {member && account && <DigitalCard account={account} ref={card} />}
         <MemberAffiliation account={account} />
         {member ? <Shortcuts onNavigate={onNavigate} /> : <WhatOpens onNavigate={onNavigate} />}
       </div>
@@ -90,12 +142,23 @@ function ApplicationStatus({
   email,
   onNavigate,
   onRequest,
+  onAnswer,
+  onReload,
 }: {
   data: PortalData;
   email: string;
   onNavigate: Navigate;
   onRequest: OpenRequest;
+  onAnswer: AnswerInformation;
+  onReload: () => Promise<unknown>;
 }) {
+  // Set once an answer is stored; the card then says so where the form was. A new object for every answer, so a
+  // second request answered in the same visit takes the focus again.
+  const [answered, setAnswered] = useState<{ outcome: "sent" | "existing" } | null>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (answered) confirmation.current?.focus();
+  }, [answered]);
   const { account, applicationHistory: history } = data;
   if (!account)
     return (
@@ -133,7 +196,7 @@ function ApplicationStatus({
             ? "Aplikimi yt është tërhequr."
             : "Anëtarësia jote nuk është aktive.";
   const next = needsInformation
-    ? "Lexo shënimin e administratës më poshtë dhe dërgoja të dhënat e kërkuara ekipit. Aplikimi vazhdon sapo t’i marrë."
+    ? "Lexo shënimin e administratës te ecuria më poshtë dhe shkruaj përgjigjen në fund të kësaj karte. Sapo ta dërgosh, aplikimi kthehet te personi që e shqyrton."
     : pending
       ? "Aplikimin e shqyrton një person i administratës, jo një sistem automatik. Sapo të merret vendimi, merr njoftim këtu dhe portali hapet vetë."
       : "Arsyen e gjen te shënimi i administratës më poshtë. Për çdo paqartësi mund t’i shkruash ekipit.";
@@ -182,18 +245,29 @@ function ApplicationStatus({
           </ul>
         </div>
       )}
+      {needsInformation ? (
+        <InformationAnswer
+          key={account.reference_number}
+          reference={account.reference_number}
+          owner={email}
+          onAnswer={onAnswer}
+          onAnswered={(outcome) => setAnswered({ outcome })}
+          onReload={onReload}
+        />
+      ) : answered && pending ? (
+        <div className="pt-timeline-wrap pt-focus-target" ref={confirmation} tabIndex={-1}>
+          <Note tone="success">
+            <strong>
+              {answered.outcome === "existing"
+                ? "Kjo përgjigje ishte dërguar tashmë."
+                : "Përgjigjja jote u dërgua."}
+            </strong>{" "}
+            Aplikimi u kthye te personi që e shqyrton; vendimin e merr këtu dhe në njoftime.
+          </Note>
+        </div>
+      ) : null}
       <div className="pt-actions">
-        {needsInformation ? (
-          <button
-            className="button"
-            type="button"
-            onClick={() =>
-              onRequest("correction", `Të dhënat shtesë për aplikimin ${account.reference_number}: `)
-            }
-          >
-            Dërgo të dhënat e kërkuara
-          </button>
-        ) : pending ? (
+        {needsInformation ? null : pending ? (
           <button className="pt-btn" type="button" onClick={() => onNavigate("notifications")}>
             Shiko njoftimet
           </button>
@@ -207,6 +281,157 @@ function ApplicationStatus({
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * The applicant's answer to the administration's request for information. It
+ * joins the application's history and goes to the person reviewing it; it is
+ * never a privacy request. The text is kept through every failure.
+ */
+function InformationAnswer({
+  reference,
+  owner,
+  onAnswer,
+  onAnswered,
+  onReload,
+}: {
+  reference: string;
+  /** The account the draft belongs to. */
+  owner: string;
+  onAnswer: AnswerInformation;
+  onAnswered: (outcome: "sent" | "existing") => void;
+  onReload: () => Promise<unknown>;
+}) {
+  const [details, setDetails] = useState(() => {
+    const draft = readDraft(ANSWER_DRAFT, owner, isAnswerDraft);
+    return draft?.reference === reference ? draft.details : "";
+  });
+  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
+  // The application stopped waiting for an answer in the meantime.
+  const [stale, setStale] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const sending = useRef(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  function change(value: string) {
+    setDetails(value);
+    if (error) setError("");
+    if (value.trim()) writeDraft(ANSWER_DRAFT, owner, { reference, details: value });
+    else clearDraft(ANSWER_DRAFT, owner);
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (sending.current) return;
+    const text = details.trim();
+    setProblem(null);
+    setStale(false);
+    const found =
+      text.length < ANSWER_MIN
+        ? `Shkruaj përgjigjen me të paktën ${ANSWER_MIN} shenja.`
+        : text.length > ANSWER_MAX
+          ? `Përgjigjja mund të ketë më së shumti ${formatNumber(ANSWER_MAX)} shenja.`
+          : "";
+    setError(found);
+    if (found) {
+      field.current?.focus();
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    try {
+      const { existing, waiting } = await onAnswer(text);
+      if (waiting) {
+        // This exact text answered an earlier request; the one open now still waits for its own answer.
+        setError(
+          "Këtë tekst e ke dërguar tashmë si përgjigje për një kërkesë të mëparshme. Shkruaj çfarë kërkon administrata tani.",
+        );
+        field.current?.focus();
+        return;
+      }
+      clearDraft(ANSWER_DRAFT, owner);
+      onAnswered(existing ? "existing" : "sent");
+    } catch (caught) {
+      const fallback = "Përgjigjja nuk u dërgua. Teksti yt mbetet këtu; provo përsëri.";
+      if (caught instanceof PortalError && caught.field === "details") {
+        setError(errorText(caught, fallback));
+        field.current?.focus();
+      } else if (caught instanceof PortalError && caught.status === 409) setStale(true);
+      else setProblem(problemOf(caught, fallback));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function showCurrentState() {
+    setReloading(true);
+    try {
+      await onReload();
+    } catch {
+      // The note stays with its button; the next press reads again.
+    } finally {
+      setReloading(false);
+    }
+  }
+
+  return (
+    <div className="pt-timeline-wrap">
+      <h3 id="pt-answer-title">Përgjigju administratës</h3>
+      <form className="pt-form" onSubmit={submit} noValidate aria-labelledby="pt-answer-title">
+        <FormField
+          label="Të dhënat e kërkuara"
+          id="pt-answer-details"
+          required
+          error={error}
+          hint={`${formatNumber(details.length)} nga ${formatNumber(ANSWER_MAX)} shenja. E lexon vetëm personi që shqyrton aplikimin. Përdor vetëm të dhëna testimi.`}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              ref={field}
+              rows={5}
+              maxLength={ANSWER_MAX}
+              value={details}
+              onChange={(event) => change(event.target.value)}
+            />
+          )}
+        </FormField>
+        {stale && (
+          <Note tone="error">
+            Aplikimi yt nuk pret më të dhëna shtesë: gjendja e tij ndryshoi ndërkohë, prandaj përgjigjja nuk u
+            dërgua. Teksti yt mbetet këtu.
+            <div className="pt-actions pt-note-actions">
+              <button
+                className="pt-btn"
+                type="button"
+                aria-disabled={reloading}
+                onClick={() => {
+                  if (!reloading) void showCurrentState();
+                }}
+              >
+                {reloading ? "Duke lexuar…" : "Shiko gjendjen e tanishme"}
+              </button>
+            </div>
+          </Note>
+        )}
+        {problem && (
+          <ProblemNote
+            problem={problem}
+            module="dashboard"
+            kept="Përgjigjja jote mbetet e ruajtur në këtë skedë dhe të pret këtu pasi të kyçesh."
+          />
+        )}
+        <div className="pt-form-actions">
+          <button className="button" type="submit" aria-disabled={busy}>
+            {busy ? "Duke dërguar…" : "Dërgo të dhënat e kërkuara"}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -520,12 +745,12 @@ export function MemberAffiliation({ account }: { account: MemberAccount | null }
   );
 }
 
-function DigitalCard({ account }: { account: MemberAccount }) {
+function DigitalCard({ account, ref }: { account: MemberAccount; ref?: Ref<HTMLElement> }) {
   const center = account.assigned_center_id
     ? (organizationUnit(account.assigned_center_id)?.name ?? account.municipality)
     : account.municipality;
   return (
-    <section className="pt-member-card" aria-label="Kartela digjitale e anëtarit">
+    <section className="pt-member-card" aria-label="Kartela digjitale e anëtarit" ref={ref} tabIndex={-1}>
       <div className="pt-member-card-top">
         <span>Kartelë anëtari</span>
         <b>Mjedis testimi</b>
@@ -586,7 +811,7 @@ function WhatOpens({ onNavigate }: { onNavigate: Navigate }) {
       <ul className="pt-opens-now">
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("events")}>
-            Regjistrohu në ngjarjet e hapura për publikun
+            Regjistrohu në ngjarjet që nuk kërkojnë anëtarësi
           </button>
         </li>
         <li>
