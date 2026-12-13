@@ -21,6 +21,16 @@ const followUps = (member: boolean): Record<string, { module: string; label: str
   Ngjarje: { module: "events", label: "Hap ngjarjet" },
 });
 
+/** The notice that an application was received predates any decision, so it never promises the member card. */
+const SUBMITTED_TITLE = "Aplikimi u dorëzua";
+
+function followUpFor(item: PortalNotification, member: boolean) {
+  const followUp = followUps(member)[item.notification_type];
+  if (followUp && member && item.title === SUBMITTED_TITLE)
+    return { ...followUp, label: "Shiko statusin e anëtarësimit" };
+  return followUp;
+}
+
 export function Notifications({
   items,
   member,
@@ -123,7 +133,7 @@ export function Notifications({
               item.target_unit_id && item.target_unit_id !== "national"
                 ? organizationUnit(item.target_unit_id)?.name
                 : null;
-            const followUp = followUps(member)[item.notification_type];
+            const followUp = followUpFor(item, member);
             return (
               <li
                 className={`pt-notice ${isUnread ? "is-unread" : "is-read"}`}
