@@ -527,9 +527,25 @@ test("a place freed by a cancellation is logged for the guest who takes it", () 
 
 test("choices from a list are accepted only from the list the interface offers", () => {
   const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  const strings = (text) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-  const countries = source("app/apliko/wizard-model.ts").match(/export const COUNTRIES = \[([^\]]+)\]/)?.[1];
-  assert.deepEqual(strings(countries), [...rules.RESIDENCE_COUNTRIES], "wizard countries");
+  // The wizard offers the server's list of countries, imported, never a copy that could drift from it.
+  const model = source("app/apliko/wizard-model.ts");
+  const steps = source("app/apliko/WizardSteps.tsx");
+  for (const file of [model, steps])
+    assert.match(file, /import \{[^}]*\bRESIDENCE_COUNTRIES\b[^}]*\} from "@\/app\/api\/demo\/rules";/);
+  assert.match(
+    steps,
+    /\{RESIDENCE_COUNTRIES\.map\(\(item\) => \(\s*<option key=\{item\}>/,
+    "wizard countries",
+  );
+  assert.match(
+    model,
+    /oneOf\(RESIDENCE_COUNTRIES, source\.country\)/,
+    "a restored answer keeps a listed country",
+  );
+  assert.doesNotMatch(model, /\bCOUNTRIES = \[/);
+  for (const country of rules.RESIDENCE_COUNTRIES)
+    for (const file of [model, steps])
+      assert.ok(!file.includes(`"${country}"`), `no copy of the country ${country}`);
   // The portal offers the server's own lists, imported, never a copy that could drift from them.
   const ideas = source("app/portal/Ideas.tsx");
   assert.match(ideas, /import \{[^}]*\bIDEA_CATEGORIES\b[^}]*\} from "@\/app\/api\/demo\/rules";/);
