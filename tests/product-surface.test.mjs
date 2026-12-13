@@ -387,3 +387,21 @@ test("a failed vote or voting list never replaces the portal or claims there is 
     /secret\s*\?\s*"Shfaqen vetëm numrat e përbashkët, kurrë kush si votoi\."\s*:\s*"Kjo ishte votë me emër/,
   );
 });
+
+test("a decision notice says what was decided and leads to where the decision shows", async () => {
+  const [route, notifications] = await Promise.all([
+    read("app/api/demo/route.ts"),
+    read("app/portal/Notifications.tsx"),
+  ]);
+  for (const title of [
+    "Aplikimi yt u aprovua",
+    "Aplikimi yt nuk u aprovua",
+    "Administrata kërkon të dhëna shtesë për aplikimin tënd",
+    "Anëtarësia jote u pezullua",
+    "Anëtarësia jote u lidh me këtë llogari",
+    "Anëtarësia jote nuk u lidh me këtë llogari",
+  ])
+    assert.ok(route.includes(`"${title}"`) || route.includes(`'${title}'`), title);
+  assert.doesNotMatch(route, /Statusi i aplikimit u përditësua|Verifikimi i llogarisë u përditësua/);
+  assert.match(notifications, /member \? "Shiko kartelën e anëtarit" : "Shiko statusin e aplikimit"/);
+});

@@ -1,4 +1,5 @@
 import { ensureDemoTables } from "./demo-db";
+import { formatCents } from "./format";
 
 export type ContributionReceipt = {
   id: string;
@@ -18,12 +19,13 @@ export async function ownedReceipt(userId: string, id: string) {
     .bind(id, userId)
     .first<ContributionReceipt>();
 }
+// The same words and money format as the receipt page and the portal history.
 const RECEIPT_STATUS_LABELS: Record<string, string> = {
-  simulated: "simulim, pa lëvizje parash",
+  simulated: "Simulim, pa pagesë",
 };
 const RECEIPT_TYPE_LABELS: Record<string, string> = {
-  one_time: "kontribut i vetëm",
-  recurring: "kontribut mujor",
+  one_time: "Kontribut i vetëm",
+  recurring: "Kontribut mujor",
 };
 
 /** Calendar date and time as people in Kosovo read it, e.g. 2026-09-13 02:00. */
@@ -45,7 +47,7 @@ export function receiptText(item: ContributionReceipt) {
     "",
     `Referenca: ${item.transaction_reference}`,
     `Data: ${receiptMoment(item.created_at)} (ora e Prishtinës)`,
-    `Shuma: EUR ${(item.amount_cents / 100).toFixed(2)}`,
+    `Shuma: ${formatCents(item.amount_cents, { cents: "always" })}`,
     ...(type ? [`Lloji: ${type}`] : []),
     `Statusi: ${RECEIPT_STATUS_LABELS[item.status] ?? item.status}`,
     "",

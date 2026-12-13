@@ -72,6 +72,14 @@ export function Contributions({
   const typedAmount = parseAmount(amountText);
 
   function checkAmount(): number | null {
+    // In Albanian the comma separates the cents, so "12,345" has no clear
+    // reading: twelve thousand, or twelve euros with three decimals.
+    if (/^\s*\d{1,3},\d{3}\s*(€|eur(o)?)?\s*$/i.test(amountText)) {
+      setAmountError(
+        "Kjo shumë mund të lexohet në dy mënyra. Për centët shkruaj dy shifra pas presjes (12,35); për mijëshet përdor pikën (12.345).",
+      );
+      return null;
+    }
     const amount = parseAmount(amountText);
     if (amount === null) {
       setAmountError("Shkruaj shumën me numra, për shembull 12 ose 12,50.");
@@ -289,7 +297,7 @@ export function Contributions({
                 <a
                   className="pt-btn"
                   href={`/portal/receipt?id=${encodeURIComponent(item.id)}`}
-                  aria-label={`Hap dokumentin e kontributit ${item.transaction_reference}`}
+                  aria-label={`Dokumenti i kontributit ${item.transaction_reference}`}
                 >
                   Dokumenti
                 </a>

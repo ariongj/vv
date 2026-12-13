@@ -51,7 +51,7 @@ const titles: Record<string, [string, string]> = {
     "Votime dhe konsultime",
     "Shiko konsultimet ku ke të drejtë pjesëmarrjeje dhe statusin e votës tënde.",
   ],
-  volunteer: ["Mundësi vullnetare", "Zgjidh aktivitetin, vendin dhe kohën."],
+  volunteer: ["Vullnetarizmi", "Shpreh interes për një aktivitet; orarin e cakton koordinatori me ty."],
   contributions: ["Kontributet", "Histori e kontributeve vullnetare, pa ndryshim të të drejtave."],
   privacy: ["Profili dhe privatësia", "Përditëso preferencat dhe ndiq kërkesat për të dhënat e tua."],
 };
@@ -103,7 +103,7 @@ export function MemberPortal({
           ? "Ajo që pret veprim nga ti, takimet e ardhshme dhe materialet e ekipit."
           : data.account
             ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
-            : "Hapi i parë është aplikimi për anëtarësim.";
+            : "Fillo me aplikimin për anëtarësim.";
   // A module keeps its own name while it loads; the greeting waits for the
   // account, so no name or status flashes before it is known.
   const title =
@@ -317,12 +317,16 @@ export function MemberPortal({
   }
   const unread = data.notifications.filter((item) => !item.read_at).length;
   const openPolls = (voting?.polls ?? []).filter((poll) => poll.status === "open" && !poll.has_voted).length;
+  // Counts are shown only next to an account that was read: after a failed
+  // read they would describe an account the portal could not confirm.
   const nav = baseNav.map((item) =>
-    item.id === "notifications"
-      ? { ...item, count: unread || undefined }
-      : item.id === "voting"
-        ? { ...item, count: openPolls || undefined }
-        : item,
+    !profileReady
+      ? item
+      : item.id === "notifications"
+        ? { ...item, count: unread || undefined }
+        : item.id === "voting"
+          ? { ...item, count: openPolls || undefined }
+          : item,
   );
 
   const profileName = !profileReady
@@ -334,7 +338,9 @@ export function MemberPortal({
       : session.displayName;
   const profileInitials = !profileReady ? "…" : initialsOf(profileName);
   const profileRole = !profileReady
-    ? "Statusi po verifikohet"
+    ? loading
+      ? "Statusi po verifikohet"
+      : "Statusi nuk u lexua"
     : isActiveStatus(data.account?.status)
       ? "Anëtar testues · aktiv"
       : data.account
@@ -431,6 +437,7 @@ export function MemberPortal({
           {active === "notifications" && (
             <Notifications
               items={data.notifications}
+              member={data.hasActiveMembership}
               onMarkRead={markNotificationsRead}
               onNavigate={openModule}
             />
@@ -466,7 +473,7 @@ export function MemberPortal({
               />
             ) : (
               <Gate
-                title="Mundësitë vullnetare"
+                title="Vullnetarizmi"
                 purpose="Këtu anëtarët shprehin interes për aktivitetet vullnetare të Qendrës së tyre."
                 reason={lockReason}
                 action={lockAction}

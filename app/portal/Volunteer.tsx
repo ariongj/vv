@@ -131,7 +131,7 @@ export function Volunteer({
                   <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
                     preferencat e komunikimit
                   </button>
-                  .
+                  . Nëse ndryshon mendje, thuaja koordinatorit kur të kontakton.
                 </p>
               ) : (
                 <button

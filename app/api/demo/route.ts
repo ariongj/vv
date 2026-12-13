@@ -2277,15 +2277,36 @@ async function performAction(request: Request) {
         ),
     ];
     if (previous.auth_user_id) {
+      // The title names the decision; the reason the reviewer wrote is the body.
+      const wasMember = previous.status === "approved" || previous.status === "suspended";
+      const decisionTitle =
+        status === "approved"
+          ? previous.status === "suspended"
+            ? "Anëtarësia jote u rikthye"
+            : "Aplikimi yt u aprovua"
+          : status === "declined"
+            ? "Aplikimi yt nuk u aprovua"
+            : status === "additional_information_requested"
+              ? "Administrata kërkon të dhëna shtesë për aplikimin tënd"
+              : status === "under_local_review"
+                ? "Aplikimi yt është në shqyrtim"
+                : status === "suspended"
+                  ? "Anëtarësia jote u pezullua"
+                  : wasMember
+                    ? "Anëtarësia jote u mbyll"
+                    : status === "withdrawn"
+                      ? "Aplikimi yt u tërhoq"
+                      : "Aplikimi yt u mbyll";
       statements.push(
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        SELECT ?, ?, 'Anëtarësim', 'Statusi i aplikimit u përditësua', ?, ?, NULL WHERE ${decided}`,
+        SELECT ?, ?, 'Anëtarësim', ?, ?, ?, NULL WHERE ${decided}`,
           )
           .bind(
             safeId("notification"),
             previous.auth_user_id,
+            decisionTitle,
             publicReason,
             now,
             applicationId,
@@ -2504,7 +2525,7 @@ async function performAction(request: Request) {
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-          SELECT 'notification-' || lower(hex(randomblob(16))), other.user_id, 'Anëtarësim', 'Verifikimi i llogarisë u përditësua', ?, ?, NULL
+          SELECT 'notification-' || lower(hex(randomblob(16))), other.user_id, 'Anëtarësim', 'Anëtarësia jote nuk u lidh me këtë llogari', ?, ?, NULL
           FROM demo_activation_requests other
           WHERE other.member_number = ? AND other.status = 'human_review' AND other.id != ? AND other.user_id IS NOT NULL AND ${decided}`,
           )
@@ -2522,9 +2543,19 @@ async function performAction(request: Request) {
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        SELECT ?, ?, 'Anëtarësim', 'Verifikimi i llogarisë u përditësua', ?, ?, NULL WHERE ${decided}`,
+        SELECT ?, ?, 'Anëtarësim', ?, ?, ?, NULL WHERE ${decided}`,
           )
-          .bind(safeId("notification"), activation.user_id, reason, now, requestId, reviewToken),
+          .bind(
+            safeId("notification"),
+            activation.user_id,
+            status === "verified"
+              ? "Anëtarësia jote u lidh me këtë llogari"
+              : "Anëtarësia jote nuk u lidh me këtë llogari",
+            reason,
+            now,
+            requestId,
+            reviewToken,
+          ),
       );
     }
     statements.push(
