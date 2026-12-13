@@ -999,8 +999,15 @@ export async function runDataApiChecks(base) {
   );
   assert.deepEqual(tally(flood), { 201: 4, 409: 5 }, "five open requests per account");
   assert.equal(flood.find((result) => result.status === 409).data.code, "open_request_limit");
+  // Completing or restricting a request needs the answer or reason the member reads.
   const move = (requestId, status) =>
-    post(admin, { action: "update_privacy_request", adminRole: "privacy", requestId, status });
+    post(admin, {
+      action: "update_privacy_request",
+      adminRole: "privacy",
+      requestId,
+      status,
+      message: "Përgjigje prove për anëtarin.",
+    });
   await expect(move(exportRequest.id, "completed"), 200, "complete");
   const reopened = await expect(move(exportRequest.id, "in_progress"), 409, "completed stays completed", {
     code: "invalid_transition",

@@ -7,7 +7,7 @@ export const DEMO_USER_ID = "demo-member-001";
 const DEMO_SCHEMA_STATE_ID = "demo-schema";
 // Runtime compatibility gate for the demo only. Bump with schema changes; production
 // deployments should still run explicit, reviewed migrations before serving traffic.
-const DEMO_SCHEMA_VERSION = 8;
+const DEMO_SCHEMA_VERSION = 9;
 const DEMO_MIGRATION_LEASE_MS = 30_000;
 const DEMO_MIGRATION_POLL_MS = 250;
 const DEMO_MIGRATION_MAX_POLLS = 140;
@@ -194,6 +194,12 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
       failed_rows INTEGER NOT NULL, dry_run INTEGER NOT NULL, requested_by_role TEXT NOT NULL,
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, completed_at INTEGER
     )`),
+    // What the privacy team did with a request: answers sent to the member,
+    // internal notes, status changes with their reason, corrections and copies.
+    db.prepare(`CREATE TABLE IF NOT EXISTS demo_privacy_request_notes (
+      id TEXT PRIMARY KEY, request_id TEXT NOT NULL, author_user_id TEXT NOT NULL, kind TEXT NOT NULL,
+      from_status TEXT, to_status TEXT, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+    )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS demo_auth_accounts (
       id TEXT PRIMARY KEY, email TEXT NOT NULL COLLATE NOCASE UNIQUE,
       display_name TEXT NOT NULL, password_hash TEXT NOT NULL, password_salt TEXT NOT NULL,
@@ -307,6 +313,9 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
       "CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_user_expires ON demo_auth_sessions(user_id, expires_at DESC)",
     ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_demo_auth_sessions_expires ON demo_auth_sessions(expires_at)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_demo_privacy_notes_request_created ON demo_privacy_request_notes(request_id, created_at)",
+    ),
     db.prepare("PRAGMA optimize"),
   ]);
   await renewDemoMigrationLease(db, migrationOwner);

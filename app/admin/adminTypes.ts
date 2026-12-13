@@ -51,7 +51,16 @@ export type Suggestion = {
   updated_at: number;
 };
 export type PrivacyRequest = {
-  details?: string;
+  /** The member's own words; sent to the privacy role only. */
+  details?: string | null;
+  /** Who made the request; sent to the privacy role only. */
+  requester_name?: string | null;
+  requester_membership?: string | null;
+  requester_email?: string | null;
+  requester_application?: string | null;
+  requester_application_status?: string | null;
+  requester_phone?: string | null;
+  requester_address?: string | null;
   id: string;
   reference_number: string;
   request_type: string;
@@ -60,6 +69,17 @@ export type PrivacyRequest = {
   due_at: number;
   created_at: number;
   updated_at?: number;
+};
+/** One step in the history of a privacy request: a status change, an answer, a note, a correction or a copy. */
+export type PrivacyNote = {
+  id: string;
+  request_id: string;
+  kind: "status" | "answer" | "note" | "correction" | "export";
+  from_status?: string | null;
+  to_status?: string | null;
+  body: string;
+  created_at: number;
+  by_me?: number;
 };
 export type AdminEvent = {
   id: string;
@@ -164,6 +184,7 @@ export type AdminData = {
   memberPage: ListPage;
   suggestions: Suggestion[];
   privacyRequests: PrivacyRequest[];
+  privacyNotes?: PrivacyNote[];
   adminEvents: AdminEvent[];
   campaignTests: CampaignTest[];
   organizationUnits: OrganizationUnitRow[];

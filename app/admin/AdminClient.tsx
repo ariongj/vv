@@ -531,7 +531,12 @@ export function AdminPlatform({
             <Moderation items={data.suggestions} canAct={coordinator} busy={busy} action={action} />
           )}
           {active === "privacy" && (
-            <PrivacyAdmin items={data.privacyRequests} canAct={role === "privacy"} action={action} />
+            <PrivacyAdmin
+              items={data.privacyRequests}
+              notes={data.privacyNotes}
+              canAct={role === "privacy"}
+              action={action}
+            />
           )}
           {active === "cms" && (
             <CmsAdmin

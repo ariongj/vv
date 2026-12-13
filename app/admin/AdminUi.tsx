@@ -138,16 +138,19 @@ type FilterChipsProps = {
   onChange: (id: string) => void;
   /** Inside the toolbar of a table the chips have no frame of their own. */
   inToolbar?: boolean;
+  /** An id for the pressed chip, where focus can go when the row a person worked on leaves the list. */
+  pressedId?: string;
 };
 
 /* One choice out of a few: which part of the list is shown. The totals are real record counts. */
-export function FilterChips({ label, options, value, onChange, inToolbar }: FilterChipsProps) {
+export function FilterChips({ label, options, value, onChange, inToolbar, pressedId }: FilterChipsProps) {
   return (
     <div className={inToolbar ? "filter-chips" : "filter-chips standalone"} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           type="button"
           key={option.id}
+          id={value === option.id ? pressedId : undefined}
           aria-pressed={value === option.id}
           onClick={() => onChange(option.id)}
         >
@@ -359,6 +362,27 @@ export function Notice({
       <p>{children}</p>
     </div>
   );
+}
+
+/**
+ * After a write the control that was pressed is often gone: the row moved to
+ * another state or left the filtered list. Focus moves to the first of the
+ * named elements that exists once the page shows the new data, so a keyboard
+ * or screen reader user continues where the change happened instead of at the
+ * top of the page.
+ */
+export function focusSoon(...ids: string[]) {
+  window.setTimeout(() => {
+    window.requestAnimationFrame(() => {
+      for (const id of ids) {
+        const target = id ? document.getElementById(id) : null;
+        if (target && target.getClientRects().length > 0) {
+          target.focus();
+          return;
+        }
+      }
+    });
+  }, 0);
 }
 
 /** The current time, refreshed every minute, so deadlines and "sot / nesër" stay true while a module is open. */

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import { runDataApiChecks } from "./runtime-data-api.mjs";
+import { runAdminConsoleChecks } from "./runtime-admin-console.mjs";
 
 const base = (process.argv[2] || "http://localhost:3002").replace(/\/$/, "");
 const api = `${base}/api/demo`;
@@ -713,3 +714,5 @@ console.log(
 // Validation, authorization, repetition and paging rules of the data API,
 // each proven with real requests against the same server.
 console.log(JSON.stringify(await runDataApiChecks(base)));
+// What each staff role may read and do in the administration console.
+console.log(JSON.stringify(await runAdminConsoleChecks(base)));
