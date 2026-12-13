@@ -27,6 +27,7 @@ export async function startDataLayer(databasePath) {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     })
     .outputText.replace('"cloudflare:workers"', JSON.stringify(adapterUrl))
+    .replace('"./admin-credential"', JSON.stringify(new URL("admin-credential.ts", lib).href))
     .replace('"./organization"', JSON.stringify(new URL("organization.ts", lib).href))
     .replace('"./qa-activity.mjs"', JSON.stringify(new URL("qa-activity.mjs", lib).href));
   const directory = await mkdtemp(path.join(tmpdir(), "vv-data-layer-module-"));
