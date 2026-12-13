@@ -4,6 +4,7 @@ import { birthDateError } from "@/lib/birth-date";
 import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { readLimitedText } from "@/lib/request-body";
+import { waitPhrase } from "@/lib/wait-phrase";
 import {
   AdminRole,
   anotherStaffMemberHolds,
@@ -1229,8 +1230,9 @@ async function performAction(request: Request) {
       )
       .bind(userId, userId)
       .first<{ center_id: string | null; point_id: string | null }>();
-  // Atomically takes one slot of a per-account budget; false once it is used up.
-  const reserveAttempt = async (key: string, limit: number, windowMs: number) => {
+  // Atomically takes one slot of a per-account budget. Answers null when a slot
+  // was taken, otherwise the seconds until the window frees one again.
+  const reserveAttempt = async (key: string, limit: number, windowMs: number): Promise<number | null> => {
     const [, reservation] = await db.batch([
       db
         .prepare(
@@ -1254,11 +1256,17 @@ async function performAction(request: Request) {
         )
         .bind(now - 24 * 60 * 60 * 1000),
     ]);
-    return Boolean(reservation.meta.changes);
+    if (reservation.meta.changes) return null;
+    const row = await db
+      .prepare("SELECT window_started_at FROM demo_auth_rate_limits WHERE auth_key = ?")
+      .bind(key)
+      .first<{ window_started_at: number }>();
+    return Math.max(1, Math.ceil((Number(row?.window_started_at ?? now) + windowMs - Date.now()) / 1000));
   };
-  const overBudget = (error: string, retryAfterSeconds: number) =>
+  // The sentence ends with the real wait, and Retry-After says the same.
+  const overBudget = (error: (wait: string) => string, retryAfterSeconds: number) =>
     NextResponse.json(
-      { error, code: "too_many_attempts" },
+      { error: error(waitPhrase(retryAfterSeconds)), code: "too_many_attempts", retryAfterSeconds },
       { status: 429, headers: { ...responseHeaders, "Retry-After": String(retryAfterSeconds) } },
     );
 
@@ -1616,10 +1624,12 @@ async function performAction(request: Request) {
       );
     // Guessing number and email pairs must not turn into a way to read the registry.
     // The answer names its wait like every other budget, so the page can say when to try again.
-    if (!(await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000)))
+    const activationWait = await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000);
+    if (activationWait !== null)
       return overBudget(
-        "Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri pas një ore.",
-        60 * 60,
+        (wait) =>
+          `Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri ${wait}.`,
+        activationWait,
       );
     const member = await db
       .prepare("SELECT id, status, activation_email FROM demo_members WHERE membership_number = ? LIMIT 1")
@@ -1738,10 +1748,12 @@ async function performAction(request: Request) {
         { ok: true, demo: true, id: already.id, status: already.status, existing: true },
         { headers: responseHeaders },
       );
-    if (!(await reserveAttempt(`data-api:suggestion:${userId}`, 20, 24 * 60 * 60 * 1000)))
+    const suggestionWait = await reserveAttempt(`data-api:suggestion:${userId}`, 20, 24 * 60 * 60 * 1000);
+    if (suggestionWait !== null)
       return overBudget(
-        "Ke dërguar shumë ide sot. Idetë e dërguara janë ruajtur; të tjerat mund t'i dërgosh nesër.",
-        3600,
+        (wait) =>
+          `Ke dërguar shumë ide brenda një dite. Idetë e dërguara janë ruajtur; të tjerat mund t'i dërgosh ${wait}.`,
+        suggestionWait,
       );
     const id = safeId("idea");
     const stored = await db
@@ -1844,8 +1856,12 @@ async function performAction(request: Request) {
         { ok: true, demo: true, eventId, status: "cancelled", existing: true },
         { headers: responseHeaders },
       );
-    if (!(await reserveAttempt(`data-api:rsvp:${userId}`, 60, 60 * 60 * 1000)))
-      return overBudget("Shumë ndryshime regjistrimi brenda një ore. Provo përsëri më vonë.", 600);
+    const rsvpWait = await reserveAttempt(`data-api:rsvp:${userId}`, 60, 60 * 60 * 1000);
+    if (rsvpWait !== null)
+      return overBudget(
+        (wait) => `Shumë ndryshime regjistrimi brenda një ore. Provo përsëri ${wait}.`,
+        rsvpWait,
+      );
     const id = safeId("rsvp");
     let status: string = requestedStatus;
     if (requestedStatus === "cancelled") {
@@ -2090,8 +2106,12 @@ async function performAction(request: Request) {
         { ok: true, demo: true, channels, existing: true },
         { headers: responseHeaders },
       );
-    if (!(await reserveAttempt(`data-api:preferences:${userId}`, 60, 60 * 60 * 1000)))
-      return overBudget("Shumë ndryshime të preferencave brenda një ore. Provo përsëri më vonë.", 600);
+    const preferencesWait = await reserveAttempt(`data-api:preferences:${userId}`, 60, 60 * 60 * 1000);
+    if (preferencesWait !== null)
+      return overBudget(
+        (wait) => `Shumë ndryshime të preferencave brenda një ore. Provo përsëri ${wait}.`,
+        preferencesWait,
+      );
     await db
       .prepare(
         `INSERT INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at) VALUES (?, ?, 0, ?, ?)
@@ -2756,10 +2776,11 @@ async function performAction(request: Request) {
     const electorateProblem = secretBallotElectorateError(ballotType, Number(expected?.count ?? 0));
     if (electorateProblem)
       return fail(409, electorateProblem, { field: "ballotType", code: "electorate_too_small" });
-    if (!(await reserveAttempt(`data-api:poll:${userId}`, 30, 60 * 60 * 1000)))
+    const pollWait = await reserveAttempt(`data-api:poll:${userId}`, 30, 60 * 60 * 1000);
+    if (pollWait !== null)
       return overBudget(
-        "Janë hapur shumë votime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
-        600,
+        (wait) => `Janë hapur shumë votime brenda një ore nga kjo llogari. Provo përsëri ${wait}.`,
+        pollWait,
       );
     const results = await db.batch([
       db
@@ -3597,10 +3618,11 @@ async function performAction(request: Request) {
     const recipientIds = audience.results.map((row) => row.user_id);
     const recipientCount = recipientIds.length;
     const delivered = channel === "inapp";
-    if (!(await reserveAttempt(`data-api:campaign:${userId}`, 20, 60 * 60 * 1000)))
+    const campaignWait = await reserveAttempt(`data-api:campaign:${userId}`, 20, 60 * 60 * 1000);
+    if (campaignWait !== null)
       return overBudget(
-        "Janë dërguar shumë njoftime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
-        600,
+        (wait) => `Janë dërguar shumë njoftime brenda një ore nga kjo llogari. Provo përsëri ${wait}.`,
+        campaignWait,
       );
     await db.batch([
       db

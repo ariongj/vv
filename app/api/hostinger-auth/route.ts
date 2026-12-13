@@ -18,6 +18,7 @@ import {
   registerMemberAccount,
 } from "@/lib/account-auth";
 import { readLimitedText } from "@/lib/request-body";
+import { waitPhrase } from "@/lib/wait-phrase";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -176,7 +177,10 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
                 : 422;
         return NextResponse.json(
           { error: error.message },
-          { status, headers: status === 429 ? { "retry-after": "3600" } : undefined },
+          {
+            status,
+            headers: error.retryAfterSeconds ? { "retry-after": String(error.retryAfterSeconds) } : undefined,
+          },
         );
       }
       throw error;
@@ -380,12 +384,6 @@ function displayNameProblem(displayName: string) {
   const length = [...displayName].length;
   if (length < 2 || displayName.length > 80) return "Emri duhet të ketë nga 2 deri në 80 shenja.";
   return "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.";
-}
-
-/** The real wait before another attempt, in words: "pas rreth 20 minutash". */
-function waitPhrase(seconds: number) {
-  const minutes = Math.max(1, Math.ceil(seconds / 60));
-  return minutes === 1 ? "pas rreth një minute" : `pas rreth ${minutes} minutash`;
 }
 
 function strongPassword(password: string) {

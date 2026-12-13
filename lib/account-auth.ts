@@ -1,4 +1,5 @@
 import { audit, ensureDemoTables, safeId } from "./demo-db";
+import { waitPhrase } from "./wait-phrase";
 
 // PBKDF2-HMAC-SHA256 work factor. Older hashes keep verifying with the count
 // stored beside them and are upgraded the next time their owner signs in.
@@ -325,6 +326,8 @@ export class AccountAuthError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** For a limit: the seconds until it frees, sent as Retry-After. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -417,9 +420,19 @@ async function reserveWindow(key: string, limit: number) {
       ),
   ]);
   if (!reservation.meta.changes) {
+    // The window frees when the hour that began with its first registration ends.
+    const row = await db
+      .prepare("SELECT window_started_at FROM demo_auth_rate_limits WHERE auth_key = ?")
+      .bind(key)
+      .first<{ window_started_at: number }>();
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((Number(row?.window_started_at ?? now) + REGISTRATION_WINDOW_MS - Date.now()) / 1000),
+    );
     throw new AccountAuthError(
       "registration_rate_limited",
-      "Shumë llogari QA janë krijuar në këtë interval. Provo përsëri më vonë.",
+      `Shumë llogari QA janë krijuar brenda një ore. Provo përsëri ${waitPhrase(retryAfterSeconds)}.`,
+      retryAfterSeconds,
     );
   }
 }

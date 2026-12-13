@@ -355,7 +355,14 @@ export async function runDataApiChecks(base) {
     guesses.push(await post(guesser, activation(`VV-QA-7${String(attempt).padStart(4, "0")}`, registry[1])));
   assert.deepEqual(tally(guesses), { 404: 10, 429: 2 }, "activation attempts are limited");
   assert.equal(guesses.at(-1).data.code, "too_many_attempts");
-  assert.equal(guesses.at(-1).headers.get("retry-after"), "3600", "the refusal says how long to wait");
+  // The wait is what is left of the hour that began with the first guess, in the header and in words.
+  const activationWait = Number(guesses.at(-1).headers.get("retry-after"));
+  assert.ok(activationWait > 3000 && activationWait <= 3600, `retry-after ${activationWait}`);
+  assert.equal(guesses.at(-1).data.retryAfterSeconds, activationWait);
+  assert.match(
+    guesses.at(-1).data.error,
+    new RegExp(`provo përsëri pas rreth ${Math.ceil(activationWait / 60)} minutash\\.$`, "i"),
+  );
 
   // Administrative actions and read scopes need a role the server assigned.
   const adminActions = [
@@ -1142,6 +1149,17 @@ export async function runDataApiChecks(base) {
     ["isPrivate", "yes"],
   ])
     await expect(post(member.headers, { ...idea, [field]: value }), 422, `idea ${field}`, { field });
+  // The daily idea budget names the real wait in hours, and Retry-After says the same.
+  let ideaRefusal;
+  for (let attempt = 0; attempt < 25 && !ideaRefusal; attempt += 1) {
+    const result = await post(member.headers, { ...idea, title: `Ide e buxhetit ${run} ${attempt}` });
+    if (result.status === 429) ideaRefusal = result;
+    else assert.equal(result.status, 201, JSON.stringify(result.data));
+  }
+  assert.ok(ideaRefusal, "the daily idea budget refuses at last");
+  const ideaWait = Number(ideaRefusal.headers.get("retry-after"));
+  assert.ok(ideaWait > 23 * 3600 && ideaWait <= 24 * 3600, `retry-after ${ideaWait}`);
+  assert.match(ideaRefusal.data.error, new RegExp(`pas rreth ${Math.ceil(ideaWait / 3600)} orësh\\.$`));
   await expect(
     post(member.headers, { action: "volunteer_interest", opportunityId: "volunteer-welcome" }),
     200,
