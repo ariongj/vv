@@ -256,10 +256,15 @@ async function loginThrottles(email: string, clientMarker?: string) {
   return throttles;
 }
 
-export async function createAuthSession(userId: string, authMethod: string, expiresAt: number) {
+export async function createAuthSession(
+  userId: string,
+  authMethod: string,
+  expiresAt: number,
+  idPrefix?: string,
+) {
   const db = await ensureDemoTables();
   const now = Date.now();
-  const id = safeId("session");
+  const id = idPrefix ? `${idPrefix}${crypto.randomUUID()}` : safeId("session");
   await db.batch([
     db
       .prepare(

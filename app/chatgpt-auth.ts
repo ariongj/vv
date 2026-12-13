@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authSessionIsActive, createAuthSession, revokeAuthSession } from "@/lib/account-auth";
+import { adminSessionPrefix } from "@/lib/admin-credential";
 import { DEMO_CENTERS } from "@/lib/organization";
 
 export type AuthMethod = "sites" | "local-qa" | "hostinger-member" | "hostinger-admin";
@@ -251,7 +252,12 @@ export async function createHostingerSessionToken(user: ChatGPTUser): Promise<st
     throw new Error("Hostinger sessions require an explicit Hostinger authentication method.");
   }
   const expiresAt = Date.now() + HOSTINGER_SESSION_SECONDS * 1000;
-  const sessionId = await createAuthSession(user.userId, user.authMethod, expiresAt);
+  const sessionId = await createAuthSession(
+    user.userId,
+    user.authMethod,
+    expiresAt,
+    user.authMethod === "hostinger-admin" ? ((await adminSessionPrefix()) ?? undefined) : undefined,
+  );
   const payload: HostingerSessionPayload = {
     ...user,
     sessionId,
@@ -291,16 +297,24 @@ async function verifyHostingerSessionToken(token: string): Promise<ChatGPTUser |
     ) {
       return null;
     }
-    if (
-      payload.authMethod === "hostinger-admin" &&
-      (payload.email !== (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase() ||
+    if (payload.authMethod === "hostinger-admin") {
+      const prefix = await adminSessionPrefix();
+      if (
+        !prefix ||
+        !payload.sessionId.startsWith(prefix) ||
+        payload.email !== (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase() ||
         !payload.credentialVersion ||
         !(await verifyHostingerValue(
           `admin-credential:${process.env.VV_QA_ADMIN_PASSWORD || ""}`,
           payload.credentialVersion,
-        )))
-    )
-      return null;
+        ))
+      ) {
+        // Opened under another administrator credential: ended for good, so
+        // setting that credential again does not bring the session back.
+        await revokeAuthSession(payload.sessionId, payload.userId);
+        return null;
+      }
+    }
     return {
       userId: payload.userId,
       email: payload.email,

@@ -193,6 +193,31 @@ test("Hostinger sessions are server-revocable and logout rejects GET", async () 
   assert.match(runtime, /CREATE TABLE IF NOT EXISTS demo_auth_sessions/);
 });
 
+test("a changed administrator password ends earlier administrator sessions for good", async () => {
+  const [session, credential, runtime, entry] = await Promise.all([
+    read("app/chatgpt-auth.ts"),
+    read("lib/admin-credential.ts"),
+    read("lib/demo-db.ts"),
+    read("hostinger-entry.mjs"),
+  ]);
+  // The session identifier carries a keyed fingerprint of the credential it was opened under.
+  assert.match(credential, /admin-session-tag:\$\{email\}\\n\$\{password\}/);
+  assert.match(session, /user\.authMethod === "hostinger-admin" \? \(\(await adminSessionPrefix\(\)\)/);
+  // A session presented under another credential is revoked, not merely refused.
+  assert.match(
+    session,
+    /!payload\.sessionId\.startsWith\(prefix\)[\s\S]*?await revokeAuthSession\(payload\.sessionId, payload\.userId\)/,
+  );
+  // At startup every administrator session of another credential is revoked,
+  // and the Node entry opens the database as soon as the application is up.
+  assert.match(runtime, /await endAdminSessionsOfOtherCredentials\(db\)/);
+  assert.match(
+    runtime,
+    /auth_method = 'hostinger-admin' AND revoked_at IS NULL AND substr\(id, 1, \?\) != \?/,
+  );
+  assert.match(entry, /fetch\(`http:\/\/127\.0\.0\.1:\$\{vinextPort\}\$\{HEALTH_PATH\}`\)/);
+});
+
 test("application drafts and prefill are bound to the authenticated account", async () => {
   const [wizard, login, logout] = await Promise.all([
     read("app/apliko/ApplicationWizard.tsx"),

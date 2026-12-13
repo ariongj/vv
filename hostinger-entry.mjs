@@ -124,6 +124,15 @@ publicServer.listen(port, listenAddress, async () => {
     });
     vinextPort = vinextServer.port;
     console.log(`[hostinger-proxy] ready on public port ${port}`);
+    // Opens the database now rather than on the first visit: migrations run,
+    // and administrator sessions opened under another administrator password
+    // are ended before anyone presents one.
+    fetch(`http://127.0.0.1:${vinextPort}${HEALTH_PATH}`)
+      .then((response) => {
+        if (!response.ok) console.warn(`[hostinger-proxy] startup check answered ${response.status}`);
+        return response.body?.cancel();
+      })
+      .catch((error) => console.warn("[hostinger-proxy] startup check failed", error));
   } catch (error) {
     startupError = error;
     console.error("[hostinger-proxy] startup failed", error);
