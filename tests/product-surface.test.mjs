@@ -26,9 +26,17 @@ test("member, admin CRM, CMS, and legal routes exist", async () => {
   assert.match(admin, /cms/i);
   assert.match(content, /applications|aplik/i);
   assert.match(legal, /Privat|privacy/i);
-  assert.match(favicon, /vv-logo\.png/);
-  assert.match(favicon, /location:\s*"\/vv-logo\.png"/);
+  // The favicon is the small mark the header shows, not the full-size original.
+  const target = favicon.match(/location:\s*"(\/[^"]+)"/)?.[1];
+  assert.equal(target, "/vv-logo-mark.png");
   assert.doesNotMatch(favicon, /request\.url/);
+  const mark = await readFile(new URL(`../public${target}`, import.meta.url));
+  // A PNG whose IHDR names a small square: large enough for a sharp tab icon, small enough to load at once.
+  assert.equal(mark.subarray(1, 4).toString("latin1"), "PNG");
+  const [width, height] = [mark.readUInt32BE(16), mark.readUInt32BE(20)];
+  assert.equal(width, height, "the favicon is square");
+  assert.ok(width >= 32 && width <= 256, `the favicon is ${width}px wide`);
+  assert.ok(mark.length < 8 * 1024, `the favicon is ${mark.length} bytes`);
 });
 
 test("mobile navigation, reduced motion, and visible focus states are defined", async () => {
