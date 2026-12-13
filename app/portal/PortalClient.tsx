@@ -6,7 +6,12 @@ import { ProductShell, ShellNavItem } from "../components/ProductShell";
 import { SignInAgain } from "../components/SessionExpired";
 import { useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents } from "./MemberEvents";
-import { PrivacyRequestComposer, PrivacyRequestType, SavedPrivacyRequest } from "./PrivacyRequestComposer";
+import {
+  PrivacyRequestComposer,
+  PrivacyRequestType,
+  SavedPrivacyRequest,
+  SentPrivacyRequest,
+} from "./PrivacyRequestComposer";
 import { Home } from "./Home";
 import { Profile, ProfileFocus } from "./Profile";
 import {
@@ -57,7 +62,13 @@ const titles: Record<string, [string, string]> = {
 };
 
 /** The privacy request being written: its type, the text so far and the sentence it started from. */
-type RequestDraft = { type: PrivacyRequestType; details: string; template: string };
+type RequestDraft = {
+  type: PrivacyRequestType;
+  details: string;
+  template: string;
+  /** Set once the request is stored: the module then shows its confirmation. */
+  sent?: SentPrivacyRequest | null;
+};
 const REQUEST_DRAFT = "privacy-request";
 const requestTypes: PrivacyRequestType[] = ["export", "correction", "withdrawal", "contact"];
 const isRequestDraft = (value: unknown): value is RequestDraft => {
@@ -493,6 +504,11 @@ export function MemberPortal({
                 type={requestDraft.type}
                 initialDetails={requestDraft.details}
                 template={requestDraft.template}
+                sent={requestDraft.sent}
+                onSent={(sent) => {
+                  setRequestDraft({ ...requestDraft, sent });
+                  clearDraft(REQUEST_DRAFT, session.email);
+                }}
                 onChange={changeRequest}
                 onBack={() => closeRequest({ kind: "action", type: requestDraft.type })}
                 onDone={(reference) => closeRequest({ kind: "requests", reference })}

@@ -8,6 +8,8 @@ import { ProblemNote } from "./ui";
 
 export type PrivacyRequestType = "export" | "correction" | "withdrawal" | "contact";
 export type SavedPrivacyRequest = { reference: string; existing: boolean };
+/** A stored request as its confirmation shows it. */
+export type SentPrivacyRequest = SavedPrivacyRequest & { withText: boolean };
 
 const DETAILS_MIN = 10;
 const DETAILS_MAX = 2000;
@@ -52,7 +54,9 @@ export function PrivacyRequestComposer({
   type,
   initialDetails = "",
   template = "",
+  sent = null,
   onChange,
+  onSent,
   onBack,
   onDone,
   onSave,
@@ -62,8 +66,12 @@ export function PrivacyRequestComposer({
   initialDetails?: string;
   /** The start of a sentence another screen prepared; sent unchanged it says nothing and is refused. */
   template?: string;
+  /** The confirmation to show when the request was already stored, for example before switching modules. */
+  sent?: SentPrivacyRequest | null;
   /** Receives every change, so the draft survives switching modules. */
   onChange?: (details: string) => void;
+  /** The request is stored; coming back to the module shows its confirmation, not the form again. */
+  onSent?: (sent: SentPrivacyRequest) => void;
   onBack: () => void;
   /** Leaves the confirmation for the list that holds the request. */
   onDone: (reference: string) => void;
@@ -76,7 +84,7 @@ export function PrivacyRequestComposer({
   const [consentError, setConsentError] = useState("");
   const [formProblem, setFormProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<(SavedPrivacyRequest & { withText: boolean }) | null>(null);
+  const [saved, setSaved] = useState<SentPrivacyRequest | null>(sent);
   const heading = useRef<HTMLHeadingElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const consent = useRef<HTMLInputElement>(null);
@@ -118,7 +126,9 @@ export function PrivacyRequestComposer({
     sending.current = true;
     setBusy(true);
     try {
-      setSaved({ ...(await onSave(type, text)), withText: text.length > 0 });
+      const stored = { ...(await onSave(type, text)), withText: text.length > 0 };
+      setSaved(stored);
+      onSent?.(stored);
     } catch (caught) {
       const fallback = "Kërkesa nuk u dërgua. Teksti yt mbetet këtu; provo përsëri.";
       if (caught instanceof PortalError && caught.field === "details") {
