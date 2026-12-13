@@ -138,7 +138,17 @@ test("the administration's request for information is answered on the home, not 
   assert.match(portal, /postDemo\(\{ action: "answer_information_request", details \}\)/);
   assert.match(portal, /onAnswer=\{answerInformationRequest\}/);
   // A refusal keeps the text: the draft is cleared only after the answer is stored.
-  assert.match(home, /const \{ existing \} = await onAnswer\(text\);\s*clearDraft\(ANSWER_DRAFT, owner\);/);
+  assert.match(
+    home,
+    /const \{ existing, waiting \} = await onAnswer\(text\);\s*if \(waiting\) \{[^}]*setError\([^}]*return;\s*\}\s*clearDraft\(ANSWER_DRAFT, owner\);\s*onAnswered\(/,
+  );
+  // Text that answered an earlier request is recognised by the server, and the application still waits: the field
+  // says so and keeps the text instead of reporting a success that moved nothing.
+  assert.match(portal, /const waiting = status === "additional_information_requested";/);
+  assert.match(portal, /return \{ existing: result\.existing === true, waiting \};/);
+  assert.match(home, /Këtë tekst e ke dërguar tashmë si përgjigje për një kërkesë të mëparshme\./);
+  // The confirmation stands only while the application waits for its reviewer, not beside a later decision.
+  assert.match(home, /\) : answered && pending \? \(/);
   assert.match(home, /caught instanceof PortalError && caught\.status === 409\) setStale\(true\)/);
   assert.match(home, /<ProblemNote\s+problem=\{problem\}\s+module="dashboard"/);
 });

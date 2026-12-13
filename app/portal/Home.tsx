@@ -29,8 +29,11 @@ import { Chip, Note, ProblemNote } from "./ui";
 
 type Navigate = (module: string) => void;
 type OpenRequest = (type: PrivacyRequestType, details?: string) => void;
-/** Sends the answer to a request for information; existing: the same answer had arrived already. */
-export type AnswerInformation = (details: string) => Promise<{ existing: boolean }>;
+/**
+ * Sends the answer to a request for information. existing: the same text had arrived already; waiting: the
+ * application still waits, because that text answered an earlier request and not the one open now.
+ */
+export type AnswerInformation = (details: string) => Promise<{ existing: boolean; waiting: boolean }>;
 
 /** How many rows a list on the home screen shows before it points to its module. */
 const HOME_ROWS = 3;
@@ -149,8 +152,9 @@ function ApplicationStatus({
   onAnswer: AnswerInformation;
   onReload: () => Promise<unknown>;
 }) {
-  // Set once an answer is stored; the card then says so where the form was.
-  const [answered, setAnswered] = useState<"sent" | "existing" | null>(null);
+  // Set once an answer is stored; the card then says so where the form was. A new object for every answer, so a
+  // second request answered in the same visit takes the focus again.
+  const [answered, setAnswered] = useState<{ outcome: "sent" | "existing" } | null>(null);
   const confirmation = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (answered) confirmation.current?.focus();
@@ -247,14 +251,16 @@ function ApplicationStatus({
           reference={account.reference_number}
           owner={email}
           onAnswer={onAnswer}
-          onAnswered={setAnswered}
+          onAnswered={(outcome) => setAnswered({ outcome })}
           onReload={onReload}
         />
-      ) : answered ? (
+      ) : answered && pending ? (
         <div className="pt-timeline-wrap pt-focus-target" ref={confirmation} tabIndex={-1}>
           <Note tone="success">
             <strong>
-              {answered === "existing" ? "Kjo përgjigje ishte dërguar tashmë." : "Përgjigjja jote u dërgua."}
+              {answered.outcome === "existing"
+                ? "Kjo përgjigje ishte dërguar tashmë."
+                : "Përgjigjja jote u dërgua."}
             </strong>{" "}
             Aplikimi u kthye te personi që e shqyrton; vendimin e merr këtu dhe në njoftime.
           </Note>
@@ -337,7 +343,15 @@ function InformationAnswer({
     sending.current = true;
     setBusy(true);
     try {
-      const { existing } = await onAnswer(text);
+      const { existing, waiting } = await onAnswer(text);
+      if (waiting) {
+        // This exact text answered an earlier request; the one open now still waits for its own answer.
+        setError(
+          "Këtë tekst e ke dërguar tashmë si përgjigje për një kërkesë të mëparshme. Shkruaj çfarë kërkon administrata tani.",
+        );
+        field.current?.focus();
+        return;
+      }
       clearDraft(ANSWER_DRAFT, owner);
       onAnswered(existing ? "existing" : "sent");
     } catch (caught) {

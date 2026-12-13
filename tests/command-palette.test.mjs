@@ -106,4 +106,8 @@ test("a palette description names only what its module offers", () => {
     "Njoftime në portal; email, SMS dhe push vetëm si provë",
   );
   assert.equal(modules.moduleMeta("member", "events").hint, "Takimet e ardhshme dhe regjistrimet e tua");
+  // The events module's own subtitle makes the same promise as its palette line, without a calendar.
+  const portal = read("app/portal/PortalClient.tsx");
+  assert.match(portal, /events: \["Ngjarjet", "Shiko takimet e ardhshme dhe regjistrimet e tua\."\]/);
+  assert.doesNotMatch(portal, /kalendarin/);
 });
