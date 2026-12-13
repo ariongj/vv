@@ -50,7 +50,11 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
   --radius-full: 999px;
-  --focus: var(--concept-red);
+  /* The focus ring is blue so a focused field never reads as an invalid one,
+     whose border is red. It clears 3:1 on the page, the cards and the fields. */
+  --focus-ring: #1d5bd8;
+  --focus-ring-inverse: #8fb4ff;
+  --focus: var(--focus-ring);
   --shell-sidebar: 256px;
   --shell-topbar: 60px;
   --shell-bar: 64px;
@@ -126,21 +130,21 @@ textarea {
 .poll-integrity {
   color: var(--inverse-ink);
 }
-/* The focus ring follows its surface: the lighter accent on inverse panels,
-   the label ink on accent fills, and the page accent again on a light card
-   that sits inside one of them. */
+/* The focus ring follows its surface: a lighter blue on inverse panels, the
+   label ink on accent fills, and the page ring again on a light card that sits
+   inside one of them. */
 .public-footer,
 .centers-section,
 .landing-v2 .contribution-section,
 .poll-integrity {
-  --focus: var(--accent-on-inverse);
+  --focus: var(--focus-ring-inverse);
 }
 .portal-story,
 .toast.error {
   --focus: var(--on-accent);
 }
 .empty-state {
-  --focus: var(--concept-red);
+  --focus: var(--focus-ring);
 }
 .poll-integrity p {
   color: var(--inverse-muted);
@@ -177,6 +181,7 @@ textarea {
     --warning-ink: #e8c176;
     --warning-surface: #30291f;
     --warning-line: #79684f;
+    --focus-ring: #8fb4ff;
   }
 }
 @media print {
