@@ -152,6 +152,27 @@ test("the request proxy issues a nonce policy and refuses cross-site writes", as
   // /api itself gets the API headers, like every address below it; /apiary would not.
   assert.match(proxy, /const isApi = isApiPath\(request\.nextUrl\.pathname\)/);
   assert.match(proxy, /return pathname === "\/api" \|\| pathname\.startsWith\("\/api\/"\);/);
+  // Every powerful feature stays off, and the policy names only features browsers know, so none of them logs
+  // "Unrecognized feature" on every page (Chromium does for bluetooth).
+  const permissions = proxy.match(/const PERMISSIONS_POLICY = \[([\s\S]*?)\]\.join/)?.[1] || "";
+  const features = [...permissions.matchAll(/"([a-z-]+)=\(\)"/g)].map((match) => match[1]);
+  for (const feature of [
+    "camera",
+    "microphone",
+    "geolocation",
+    "payment",
+    "usb",
+    "serial",
+    "hid",
+    "browsing-topics",
+  ])
+    assert.ok(features.includes(feature), `${feature} stays off`);
+  assert.ok(!features.includes("bluetooth"), "bluetooth is not a policy-controlled feature in Chromium");
+  assert.equal(
+    features.length,
+    (permissions.match(/"/g) || []).length / 2,
+    "every entry turns a feature off",
+  );
 });
 
 test("every answer under /api is JSON, unknown addresses and refused methods included", async () => {

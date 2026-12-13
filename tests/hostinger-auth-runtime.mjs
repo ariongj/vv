@@ -82,6 +82,12 @@ assert.equal(loginPage.headers.get("x-frame-options"), "DENY");
 assert.equal(loginPage.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
 assert.equal(loginPage.headers.get("cross-origin-opener-policy"), "same-origin");
 assert.match(loginPage.headers.get("permissions-policy") || "", /camera=\(\)/);
+assert.match(loginPage.headers.get("permissions-policy") || "", /microphone=\(\), midi=\(\), payment=\(\)/);
+assert.doesNotMatch(
+  loginPage.headers.get("permissions-policy") || "",
+  /bluetooth/,
+  "the policy names only features the browser knows",
+);
 assert.match(loginPage.headers.get("cache-control") || "", /no-store/);
 assert.equal(
   loginPage.headers.get("strict-transport-security"),

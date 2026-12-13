@@ -15,7 +15,6 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const PERMISSIONS_POLICY = [
   "accelerometer=()",
   "autoplay=()",
-  "bluetooth=()",
   "browsing-topics=()",
   "camera=()",
   "display-capture=()",
