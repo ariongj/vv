@@ -349,6 +349,32 @@ test("a form refused without script names the field, never what was typed", () =
   assert.match(read("app/components/HeroEnrollmentForm.tsx"), /signInLabel: "Hyr në llogari"/);
 });
 
+test("the landing card never puts the typed email in an address", () => {
+  const card = read("app/components/HeroEnrollmentForm.tsx");
+  // The sign-in offered for an existing account is one fixed address, without the email.
+  assert.match(card, /const SIGN_IN_FOR_APPLICATION = "\/login\?mode=login&return_to=%2Fapliko";/);
+  assert.doesNotMatch(card, /encodeURIComponent\(values\.email\)|[?&]email=/);
+  for (const href of card.match(/signInHref: [^,\n]+/g) ?? [])
+    assert.match(href, /SIGN_IN_FOR_APPLICATION/, href);
+  // The email waits in this tab's storage, and the link promises it only when it was stored.
+  const exists = card.match(/if \(result\.status === 409\) \{[\s\S]*?\n {4}\}/)?.[0] ?? "";
+  assert.match(
+    exists,
+    /window\.sessionStorage\.setItem\(PREFILL_KEY, JSON\.stringify\(prefill\)\);\s*handedOver = true;/,
+  );
+  assert.match(exists, /signInLabel: handedOver \? "Hyr me këtë email" : "Hyr në llogari"/);
+  assert.match(
+    card,
+    /const prefill = \{\s*firstName: values\.firstName,\s*lastName: values\.lastName,\s*email: values\.email,/,
+  );
+  // The sign-in page reads it from there when its address names no email.
+  const loginForm = read("app/hostinger-login/HostingerLoginForm.tsx");
+  assert.match(
+    loginForm,
+    /const saved = window\.sessionStorage\.getItem\(PREFILL_KEY\);[\s\S]*?if \(typeof parsed\.email === "string"\) setEmail\(/,
+  );
+});
+
 test("the centre search ignores diacritics and stray spaces and covers every test centre", () => {
   const finder = read("app/components/PublicInteractiveSections.tsx");
   assert.match(finder, /\.normalize\("NFD"\)/);
