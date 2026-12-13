@@ -2,7 +2,7 @@
 
 import { KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ShellIcon, ShellIconName } from "./ShellIcon";
-import { searchKey } from "./shellModules";
+import { ROLE_SWITCH_ID, roleHref, roleMeta, searchKey } from "./shellModules";
 import { useModalOverlay } from "./useModalOverlay";
 
 export type PaletteCommand = {
@@ -32,9 +32,38 @@ function score(command: PaletteCommand, words: string[]) {
 }
 
 /*
- * The command palette: one field that jumps to any module or runs a shell
- * action. It is a modal dialog built on the combobox pattern, so focus stays in
- * the field while the arrow keys move through the results.
+ * The other roles of this staff account, read from the console's own role
+ * switch when the palette opens. Its options are the roles the server granted,
+ * so the palette never offers a role the account does not hold; outside the
+ * console there is no switch and no role to offer.
+ */
+function roleCommands(): PaletteCommand[] {
+  if (typeof document === "undefined") return [];
+  const roleSwitch = document.getElementById(ROLE_SWITCH_ID);
+  if (!(roleSwitch instanceof HTMLSelectElement)) return [];
+  return Array.from(roleSwitch.options).flatMap((option) => {
+    const meta = roleMeta(option.value);
+    if (!meta || option.value === roleSwitch.value) return [];
+    const name = option.text.trim();
+    return [
+      {
+        id: `role-${option.value}`,
+        group: "Rolet",
+        label: `Kalo te roli ${name}`,
+        hint: meta.hint,
+        keywords: `${name} ${meta.keywords}`,
+        icon: meta.icon,
+        run: () => window.location.assign(roleHref(option.value)),
+      },
+    ];
+  });
+}
+
+/*
+ * The command palette: one field that jumps to any module, runs a shell
+ * action or, in the console, switches to another role of the account. It is a
+ * modal dialog built on the combobox pattern, so focus stays in the field
+ * while the arrow keys move through the results.
  */
 export function CommandPalette({ commands, onClose }: { commands: PaletteCommand[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
@@ -43,12 +72,14 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
   const field = useRef<HTMLInputElement>(null);
   const baseId = useId();
   useModalOverlay(surface, onClose, field);
+  // Read once: the roles do not change while the palette is open.
+  const [roles] = useState(roleCommands);
 
-  // Groups keep their order (modules before actions); inside a group the best match leads.
+  // Groups keep their order (modules, then actions, then roles); inside a group the best match leads.
   const groups = useMemo(() => {
     const words = searchKey(query).split(/\s+/).filter(Boolean);
     const byGroup = new Map<string, { command: PaletteCommand; rank: number }[]>();
-    for (const command of commands) {
+    for (const command of [...commands, ...roles]) {
       const rank = words.length ? score(command, words) : 0;
       const members = byGroup.get(command.group) ?? [];
       if (rank >= 0) members.push({ command, rank });
@@ -58,7 +89,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
       name,
       items: members.sort((a, b) => a.rank - b.rank).map((member) => member.command),
     })).filter((group) => group.items.length);
-  }, [commands, query]);
+  }, [commands, roles, query]);
   const results = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const selected = results[Math.min(cursor, results.length - 1)];
   const optionId = (command: PaletteCommand) => `${baseId}-${command.id}`;

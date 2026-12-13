@@ -25,7 +25,7 @@ const member: Record<string, ModuleMeta> = {
   },
   events: {
     icon: "calendar",
-    hint: "Kalendari dhe regjistrimet e tua në takime",
+    hint: "Takimet e ardhshme dhe regjistrimet e tua",
     keywords: "takim takime kalendar regjistrim aktivitet",
   },
   notifications: {
@@ -86,7 +86,7 @@ const admin: Record<string, ModuleMeta> = {
   },
   population: {
     icon: "database",
-    hint: "Kapaciteti, importet me pako dhe gjurmueshmëria",
+    hint: "Kapaciteti dhe planet e thata të importit",
     keywords: "import importe të dhëna pako kapacitet popullsi",
   },
   activations: {
@@ -102,12 +102,12 @@ const admin: Record<string, ModuleMeta> = {
   },
   finance: {
     icon: "banknote",
-    hint: "Kontributet vullnetare dhe pajtimi",
-    keywords: "financa kontribut pagesë pajtim eksport",
+    hint: "Regjistri i kontributeve vullnetare dhe eksportet",
+    keywords: "financa kontribut kontribute pagesë regjistër eksport",
   },
   communications: {
     icon: "megaphone",
-    hint: "Mesazhe vetëm për audiencë me pëlqim të verifikuar",
+    hint: "Njoftime në portal; email, SMS dhe push vetëm si provë",
     keywords: "mesazh fushatë njoftim email sms audiencë komunikim",
   },
   voting: {
@@ -142,6 +142,64 @@ const fallback: ModuleMeta = { icon: "dot", hint: "", keywords: "" };
 
 export function moduleMeta(variant: ShellVariant, id: string): ModuleMeta {
   return (variant === "member" ? member : admin)[id] ?? fallback;
+}
+
+/**
+ * The id of the console's role switch. Its options are the roles the server
+ * granted this staff account, named the way the console names them, and its
+ * value is the role in use.
+ */
+export const ROLE_SWITCH_ID = "admin-role";
+
+type RoleMeta = {
+  icon: ShellIconName;
+  /** The module the role is for; switching opens it. */
+  module: string;
+  /** One line under the command in the palette. */
+  hint: string;
+  /** Extra words people type when they look for the role or its work. */
+  keywords: string;
+};
+
+const roles: Record<string, RoleMeta> = {
+  coordinator: {
+    icon: "clipboard",
+    module: "dashboard",
+    hint: "Aplikimet, anëtarët, ngjarjet dhe komunikimi",
+    keywords: "rol koordinim koordinator aplikime anëtarë ngjarje",
+  },
+  finance: {
+    icon: "banknote",
+    module: "finance",
+    hint: "Hap Financat: regjistri i kontributeve dhe eksportet",
+    keywords: "rol financa financat kontribut kontribute pagesë regjistër eksport",
+  },
+  privacy: {
+    icon: "shield",
+    module: "privacy",
+    hint: "Hap kërkesat e anëtarëve për të dhënat e tyre",
+    keywords: "rol privatësi privatësia kërkesë kërkesa eksport korrigjim",
+  },
+  auditor: {
+    icon: "lock",
+    module: "security",
+    hint: "Pamje vetëm për lexim dhe gjurma e auditit",
+    keywords: "rol auditim auditor audit auditi gjurmë lexim",
+  },
+};
+
+export function roleMeta(role: string): RoleMeta | null {
+  return Object.hasOwn(roles, role) ? roles[role] : null;
+}
+
+/**
+ * The console with another role, at the module that role is for. The address
+ * carries the role, as the console's role switch writes it, and the server
+ * opens it only for an account that holds the role.
+ */
+export function roleHref(role: string) {
+  const meta = roleMeta(role);
+  return meta && meta.module !== "dashboard" ? `/admin?rol=${role}#${meta.module}` : `/admin?rol=${role}`;
 }
 
 /** Lower-cased and stripped of diacritics, so "privatesia" finds "Privatësia". */
