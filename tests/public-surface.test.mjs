@@ -403,3 +403,33 @@ test("the donation preview keeps its review step in the browser history", () => 
   // The contribution button of the landing page opens the donation page, not the sign-in wall.
   assert.match(read("app/page.tsx"), /<Link href="\/donacione" className="button button-white">/);
 });
+
+test("an administrative account is led to the console, never into the member portal", () => {
+  const portal = compact(read("app/portal/page.tsx"));
+  // The portal page tells a staff account where its work is, in the manner of the console's denied page.
+  assert.match(
+    portal,
+    /if\(isAdminUser\(user\)\)\{return\(<divclassName="admin-denied-page"><ConceptBar\/><mainclassName="access-denied">/,
+  );
+  assert.match(portal, /<aclassName="button"href="\/admin">Hapadministratën<\/a>/);
+  assert.match(
+    portal,
+    /href=\{chatGPTSignOutPath\("\/login\?mode=login&return_to=%2Fportal"\)\}>Dildhehyrsianëtar<\/LogoutControl>/,
+  );
+  assert.match(portal, /<aclassName="text-link"href="\/">Kthehunëfaqenkryesore<\/a>/);
+  assert.match(portal, /<MemberPortal/, "members keep their portal");
+  // The landing page's meetings lead a staff account to the console's module for them.
+  const sections = read("app/components/PublicInteractiveSections.tsx");
+  assert.match(sections, /const eventsHref = staff\s*\? "\/admin#events"/);
+  assert.match(sections, /"Hap ngjarjet në administratë"/);
+  assert.match(
+    read("app/page.tsx"),
+    /<PublicInteractiveSections signedIn=\{signedIn\} staff=\{Boolean\(session\?\.admin\)\} \/>/,
+  );
+  // The donation page's way "with an account" leads a staff account to Finance, and the guest preview offers no switch.
+  const donations = read("app/donacione/page.tsx");
+  assert.match(donations, /const staff = Boolean\(user\?\.admin\);/);
+  assert.match(donations, /\{staff \? \(\s*<a className="donation-choice" href="\/admin#finance">/);
+  assert.match(donations, /<GuestDonationPreview accountHref=\{staff \? null : accountHref\} \/>/);
+  assert.match(read("app/donacione/GuestDonationPreview.tsx"), /\{accountHref && \(/);
+});

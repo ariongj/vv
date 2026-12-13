@@ -22,7 +22,8 @@ function reviewFromHistory(): { cents: number; text: string } | null {
   return cents !== null && state?.donationReview === cents ? { cents, text } : null;
 }
 
-export function GuestDonationPreview({ accountHref }: { accountHref: string }) {
+/** `accountHref` is null for an administrative account, which has no member account to switch to. */
+export function GuestDonationPreview({ accountHref }: { accountHref: string | null }) {
   const [amount, setAmount] = useState("");
   const [review, setReview] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -169,9 +170,11 @@ export function GuestDonationPreview({ accountHref }: { accountHref: string }) {
           </button>
         </section>
       )}
-      <a className="donation-account-switch" href={accountHref}>
-        Dëshiron ta përdorësh llogarinë? Vazhdo këtu <span aria-hidden="true">→</span>
-      </a>
+      {accountHref && (
+        <a className="donation-account-switch" href={accountHref}>
+          Dëshiron ta përdorësh llogarinë? Vazhdo këtu <span aria-hidden="true">→</span>
+        </a>
+      )}
     </div>
   );
 }

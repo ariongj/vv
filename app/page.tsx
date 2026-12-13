@@ -211,7 +211,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
         </div>
       </section>
 
-      <PublicInteractiveSections signedIn={signedIn} />
+      <PublicInteractiveSections signedIn={signedIn} staff={Boolean(session?.admin)} />
 
       <section
         className="lp-section lp-dark contribution-section"

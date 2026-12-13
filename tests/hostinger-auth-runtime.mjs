@@ -769,6 +769,23 @@ for (const memberAction of [
   assert.equal(refused.data.code, "staff_account");
   assert.match(refused.data.error, /llogari anëtari/);
 }
+// The pages lead the administrator account to the console, never into a portal that would refuse it.
+const staffPortal = await (await fetch(`${base}/portal`, { headers: { cookie: adminCookie } })).text();
+assert.match(staffPortal, /Kjo llogari është administrative\./);
+assert.match(staffPortal, /<a class="button" href="\/admin">Hap administratën<\/a>/);
+assert.match(staffPortal, /Dil dhe hyr si anëtar/);
+assert.doesNotMatch(staffPortal, /Fillo aplikimin|Regjistrohu/, "no member home for a staff account");
+const staffHome = await (await fetch(`${base}/`, { headers: { cookie: adminCookie } })).text();
+assert.match(staffHome, /href="\/admin#events"[^>]*>Hap ngjarjet në administratë/);
+assert.doesNotMatch(staffHome, /href="\/portal#events"/);
+const staffDonations = await (await fetch(`${base}/donacione`, { headers: { cookie: adminCookie } })).text();
+assert.match(staffDonations, /href="\/admin#finance"/);
+assert.doesNotMatch(staffDonations, /href="\/portal#contributions"/);
+const staffGuest = await (
+  await fetch(`${base}/donacione?menyra=mysafir`, { headers: { cookie: adminCookie } })
+).text();
+assert.doesNotMatch(staffGuest, /donation-account-switch/, "no member account to switch to");
+
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the
 // same client.

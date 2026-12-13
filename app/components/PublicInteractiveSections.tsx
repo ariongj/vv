@@ -199,7 +199,14 @@ export function CenterFinder({
 }
 
 /** Announcements and meetings the administration has published. */
-export function PublicInteractiveSections({ signedIn = false }: { signedIn?: boolean }) {
+export function PublicInteractiveSections({
+  signedIn = false,
+  staff = false,
+}: {
+  signedIn?: boolean;
+  /** An administrative account, which manages the meetings in the console instead of joining them in the portal. */
+  staff?: boolean;
+}) {
   const [selectedEvent, setSelectedEvent] = useState("");
   const [events, setEvents] = useState<PublishedEvent[]>([]);
   const [content, setContent] = useState<PublishedContent[]>([]);
@@ -230,7 +237,12 @@ export function PublicInteractiveSections({ signedIn = false }: { signedIn?: boo
     if (status === "error" && attempt > 0) retryRef.current?.focus();
   }, [status, attempt]);
 
-  const eventsHref = signedIn ? "/portal#events" : "/login?return_to=%2Fportal%23events";
+  // The portal is for members; an administrative account is sent to the console's module for meetings.
+  const eventsHref = staff
+    ? "/admin#events"
+    : signedIn
+      ? "/portal#events"
+      : "/login?return_to=%2Fportal%23events";
 
   return (
     <>
@@ -261,9 +273,15 @@ export function PublicInteractiveSections({ signedIn = false }: { signedIn?: boo
               <h2 id="events-title">Takimet e publikuara.</h2>
             </div>
             <p>
-              Regjistrimi në takime bëhet nga portali.{" "}
+              {staff
+                ? "Takimet i përgatit dhe i publikon administrata."
+                : "Regjistrimi në takime bëhet nga portali."}{" "}
               <Link href={eventsHref} className="lp-link">
-                {signedIn ? "Hap ngjarjet në portal" : "Hyr për t’u regjistruar"}{" "}
+                {staff
+                  ? "Hap ngjarjet në administratë"
+                  : signedIn
+                    ? "Hap ngjarjet në portal"
+                    : "Hyr për t’u regjistruar"}{" "}
                 <span aria-hidden="true">→</span>
               </Link>
             </p>
@@ -274,7 +292,11 @@ export function PublicInteractiveSections({ signedIn = false }: { signedIn?: boo
                 <strong className="needs-script">Duke ngarkuar takimet e publikuara…</strong>
                 <noscript>
                   <strong>Lista e takimeve ka nevojë për JavaScript.</strong>
-                  <p>Pa të, takimet i gjen në portal pas hyrjes, te Ngjarjet.</p>
+                  <p>
+                    {staff
+                      ? "Pa të, takimet i gjen në administratë, te Ngjarjet."
+                      : "Pa të, takimet i gjen në portal pas hyrjes, te Ngjarjet."}
+                  </p>
                 </noscript>
               </div>
             ) : status === "error" ? (
