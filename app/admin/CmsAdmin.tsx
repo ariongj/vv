@@ -146,6 +146,12 @@ export function CmsAdmin({
       : `${place}, për anëtarët e njësisë ${unitLabel(unit)}`;
   };
 
+  /** The surface in words that match its reach: local content marked public is read in the portal of its unit. */
+  const surfaceOf = (item: ContentItem) =>
+    item.surface === "public" && (item.target_unit_id || "national") !== "national"
+      ? "Portali i njësisë (jo faqja publike)"
+      : surfaceLabel(item.surface);
+
   /** After a change: the item's new state, or the item that took its place in the list. */
   function afterChange(item: ContentItem) {
     const index = rows.findIndex((row) => row.id === item.id);
@@ -160,10 +166,7 @@ export function CmsAdmin({
       primary: true,
       width: "minmax(240px, 2.2fr)",
       cell: (item) => (
-        <RecordName
-          name={item.title}
-          note={`${surfaceLabel(item.surface)} · ${unitLabel(item.target_unit_id)}`}
-        />
+        <RecordName name={item.title} note={`${surfaceOf(item)} · ${unitLabel(item.target_unit_id)}`} />
       ),
     },
     {
@@ -297,7 +300,7 @@ export function CmsAdmin({
                   <p className="detail-text">{item.body}</p>
                   <RecordFacts
                     facts={[
-                      ["Vendi i shfaqjes", surfaceLabel(item.surface)],
+                      ["Vendi i shfaqjes", surfaceOf(item)],
                       ["Njësia organizative", unitLabel(item.target_unit_id)],
                       ["Gjuha", languageLabel(item.language)],
                       ["Versioni", `v${item.version}`],

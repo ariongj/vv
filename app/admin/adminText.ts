@@ -54,6 +54,12 @@ export const eventState = reader({
   cancelled: { label: "Anuluar", tone: "neutral" },
 });
 
+/** A member's registration for an event, as the audit log records it; a cancelled one reads as the event's. */
+const rsvpState = reader({
+  going: { label: "Regjistruar", tone: "success" },
+  waitlist: { label: "Në listën e pritjes", tone: "warning" },
+});
+
 export const contentState = reader({
   draft: { label: "Draft", tone: "warning" },
   published: { label: "Publikuar", tone: "success" },
@@ -344,7 +350,7 @@ const PROFILE_FIELDS: Record<string, string> = {
 function anyState(code: string) {
   return (
     APPLICATION_STATES[code]?.label ??
-    [privacyState, activationState, eventState, suggestionState]
+    [privacyState, activationState, eventState, suggestionState, rsvpState]
       .map((read) => read(code).label)
       .find((label) => label !== UNKNOWN.label) ??
     UNKNOWN.label

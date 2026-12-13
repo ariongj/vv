@@ -277,3 +277,26 @@ test("a record leads to its own entries in the audit log, and leaving the log fo
   ])
     assert.match(read(file), new RegExp(`<AuditTrailLink query=\\{${query.replace(".", "\\.")}\\}`), file);
 });
+
+test("a waiting-list promotion reads in words in the audit details", () => {
+  const source = read("app/admin/adminText.ts");
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const compiled = { exports: {} };
+  const stubs = {
+    "@/lib/organization": { unitName: (id, fallback = "Njësi e panjohur") => id || fallback },
+    "@/lib/format": { formatNumber: String, formatCents: String, formatDateTime: String },
+  };
+  new Function("require", "module", "exports", code)((id) => stubs[id] ?? {}, compiled, compiled.exports);
+  const details = compiled.exports.auditDetails(
+    JSON.stringify({ status: "going", fromWaitlist: true, demoOnly: true }),
+  );
+  assert.deepEqual(details, [
+    ["Gjendja e re", "Regjistruar"],
+    ["Nga lista e pritjes", "Po"],
+  ]);
+  assert.deepEqual(compiled.exports.auditDetails(JSON.stringify({ status: "waitlist" })), [
+    ["Gjendja e re", "Në listën e pritjes"],
+  ]);
+});

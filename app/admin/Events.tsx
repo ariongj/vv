@@ -72,6 +72,14 @@ function eventReach(row: Pick<AdminEvent, "visibility" | "target_unit_id">) {
   return `në portal, për ${readers} e njësisë ${unitName(unit, "Niveli kombëtar")}`;
 }
 
+/** Who may read the event, in words that match its reach: "public" leaves the portal only for national events. */
+function eventVisibility(row: Pick<AdminEvent, "visibility" | "target_unit_id">) {
+  const unit = row.target_unit_id || "national";
+  return row.visibility === "public" && unit !== "national"
+    ? "Të gjitha llogaritë e njësisë"
+    : visibilityLabel(row.visibility);
+}
+
 /** Who hears about a cancellation, in a sentence. */
 function registrantsSentence(total: number) {
   if (total === 0) return "Askush nuk është regjistruar ende, prandaj askush nuk njoftohet.";
@@ -205,7 +213,7 @@ export function AdminEvents({
       cell: (row) => (
         <span>
           {unitName(row.target_unit_id || "national", "Niveli kombëtar")}
-          <small>{visibilityLabel(row.visibility)}</small>
+          <small>{eventVisibility(row)}</small>
         </span>
       ),
     },
@@ -307,7 +315,7 @@ export function AdminEvents({
                   ["Data dhe ora", formatDateTime(row.event_date, "weekday")],
                   ["Vendi", row.location || "Pa vend të shënuar"],
                   ["Njësia", unitName(row.target_unit_id || "national", "Niveli kombëtar")],
-                  ["Kush e sheh", visibilityLabel(row.visibility)],
+                  ["Kush e sheh", eventVisibility(row)],
                   ["Ku shfaqet", row.status === "cancelled" ? "Askund; ngjarja u anulua" : eventReach(row)],
                   ["Vende", formatNumber(row.capacity)],
                   ...(row.status !== "draft"
