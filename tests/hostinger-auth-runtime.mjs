@@ -529,6 +529,24 @@ assert.equal(auditedPoll.response.status, 422, JSON.stringify(auditedPoll.data))
 assert.equal(auditedPoll.data.code, "second_auditor_unavailable");
 assert.equal(auditedPoll.data.field, "resultVisibility");
 
+// The administrator account is staff, never a member.
+for (const memberAction of [
+  { action: "submit_application" },
+  { action: "simulate_contribution", amount: 5, cadence: "one_time" },
+  { action: "create_privacy_request", requestType: "export" },
+  { action: "vote", pollId: "poll-civic-priority", optionId: "option-x" },
+  { action: "mark_notifications_read" },
+]) {
+  const refused = await request("/api/demo", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base, cookie: adminCookie },
+    body: JSON.stringify(memberAction),
+  });
+  assert.equal(refused.response.status, 403, `${memberAction.action}: ${JSON.stringify(refused.data)}`);
+  assert.equal(refused.data.code, "staff_account");
+  assert.match(refused.data.error, /llogari anëtari/);
+}
+
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the
 // same client.

@@ -166,6 +166,21 @@ function isAdminAction(action: string) {
   return Object.hasOwn(adminPermissions, action);
 }
 
+/** What a member does for themselves; the administrator principal of the Node runtime does none of it. */
+const MEMBER_ACTIONS = new Set([
+  "submit_application",
+  "activate_membership",
+  "submit_suggestion",
+  "rsvp",
+  "volunteer_interest",
+  "simulate_contribution",
+  "update_preferences",
+  "enable_mfa",
+  "mark_notifications_read",
+  "create_privacy_request",
+  "vote",
+]);
+
 function denied(action: string, role: AdminRole | undefined, assignedRoles: AdminRole[]) {
   if (!isAdminAction(action)) return null;
   const allowed = adminPermissions[action];
@@ -1171,6 +1186,14 @@ async function performAction(request: Request) {
   const user = await getChatGPTUser();
   if (!user)
     return NextResponse.json({ error: "Kyçu për të vazhduar." }, { status: 401, headers: responseHeaders });
+  // The administrator account is staff, never a member: an application, contribution or request it made could only
+  // be decided by itself, and would count in the figures it reviews.
+  if (user.authMethod === "hostinger-admin" && MEMBER_ACTIONS.has(body.action))
+    return fail(
+      403,
+      "Llogaria e administratës nuk vepron si anëtare: nuk aplikon, nuk kontribuon, nuk voton dhe nuk hap kërkesa privatësie. Për të provuar portalin, hyr me një llogari anëtari.",
+      { code: "staff_account" },
+    );
   const adminAccess = getAdminAccess(user);
   if (isAdminAction(body.action) && !adminAccess.roles.length) {
     return NextResponse.json(

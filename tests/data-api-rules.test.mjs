@@ -361,3 +361,22 @@ test("the portal and the wizard share one yearly ceiling and one monthly rule", 
   assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
   assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
 });
+
+test("the administrator principal of the Node runtime never acts as a member", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const gate = route.indexOf('user.authMethod === "hostinger-admin" && MEMBER_ACTIONS.has(body.action)');
+  assert.ok(gate > 0 && gate < route.indexOf('if (body.action === "submit_application")'));
+  // Every action is either administrative or one a member does for themselves.
+  const handled = new Set([...route.matchAll(/body\.action === "([a-z_]+)"/g)].map((match) => match[1]));
+  const permissions = route.slice(
+    route.indexOf("const adminPermissions"),
+    route.indexOf("};", route.indexOf("const adminPermissions")),
+  );
+  const administrative = new Set([...permissions.matchAll(/^ {2}([a-z_]+): \[/gm)].map((match) => match[1]));
+  const memberList = route.slice(
+    route.indexOf("const MEMBER_ACTIONS"),
+    route.indexOf("]);", route.indexOf("const MEMBER_ACTIONS")),
+  );
+  const member = new Set([...memberList.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]));
+  for (const action of handled) assert.ok(administrative.has(action) || member.has(action), action);
+});
