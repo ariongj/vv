@@ -90,9 +90,12 @@ export function ActivationDemo({
   account,
   block: initialBlock,
   canApply = true,
+  anotherNumber = false,
 }: {
   account: { displayName: string; email: string };
   block: ActivationBlock | null;
+  /** Asked from the portal after a refusal: a refused request opens on the form, as "Provo me një numër tjetër" does. */
+  anotherNumber?: boolean;
   /** False when this account already had an application, so a new one would be refused. */
   canApply?: boolean;
 }) {
@@ -145,7 +148,11 @@ export function ActivationDemo({
     if (initialBlock) return;
     const controller = new AbortController();
     void fetchActivation(controller.signal)
-      .then((record) => setResult(record))
+      .then((record) => {
+        setResult(record);
+        // Only a refusal opens on the form; a request still in verification is shown as it is.
+        if (anotherNumber && record?.status === "rejected") setRetrying(true);
+      })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
         setLoadError(
@@ -156,7 +163,7 @@ export function ActivationDemo({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [fetchActivation, initialBlock]);
+  }, [anotherNumber, fetchActivation, initialBlock]);
 
   /* A result or a refusal that replaces the form is a new screen: say its heading. */
   useEffect(() => {

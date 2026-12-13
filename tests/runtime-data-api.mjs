@@ -337,6 +337,24 @@ export async function runDataApiChecks(base) {
     "second number for one account",
     { code: "activation_pending" },
   );
+  // The portal reads the waiting request with the rest of the account, so its home shows the request instead of
+  // offering to apply or to activate again; the claim email stays with the coordinator.
+  const waitingState = await expect(get(winner, { scope: "member" }), 200, "claimant reads the waiting request", {
+    account: null,
+    hasActiveMembership: false,
+  });
+  assert.deepEqual(
+    waitingState.activationRequests.map(({ reference_number, member_number, status }) => ({
+      reference_number,
+      member_number,
+      status,
+    })),
+    [{ reference_number: claim.reference, member_number: registry[0], status: "human_review" }],
+  );
+  assert.equal(typeof waitingState.activationRequests[0].created_at, "number");
+  assert.equal("claim_email" in waitingState.activationRequests[0], false, "no claim email for the member");
+  const rivalState = await expect(get(rivals[0] === winner ? claimant : rivals[0], { scope: "member" }), 200, "rival");
+  assert.deepEqual(rivalState.activationRequests, [], "a refused claim stores no request");
   // Contact details reach the coordinator, who acts on claims and applications, and never the auditor.
   const contacts = async (adminRole) => {
     const view = await expect(get(admin, { scope: "admin", adminRole }), 200, `${adminRole} admin read`);

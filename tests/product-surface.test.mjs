@@ -229,7 +229,16 @@ test("application, member portal, and admin routes use server identity and autho
   ]);
   assert.match(applyPage, /requireChatGPTUser\("\/apliko"\)/);
   assert.match(portalPage, /requireChatGPTUser\("\/portal"\)/);
-  assert.match(activationPage, /requireChatGPTUser\("\/aktivizo"\)/);
+  // Signing in from the portal's "try another number" link returns to the same form; either way the page asks
+  // the server who is signed in before anything renders.
+  assert.match(
+    activationPage,
+    /const user = await requireChatGPTUser\(anotherNumber \? "\/aktivizo\?numer=tjeter" : "\/aktivizo"\);/,
+  );
+  assert.ok(
+    activationPage.indexOf("requireChatGPTUser(") < activationPage.indexOf("<ActivationDemo"),
+    "identity is read before the form renders",
+  );
   assert.match(adminPage, /getAdminAccess/);
   assert.match(adminPage, /allowedRoles=\{access\.roles\}/);
   // An account without a role is refused with 403 and the page in forbidden.tsx, not a success page.

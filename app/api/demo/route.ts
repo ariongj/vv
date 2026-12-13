@@ -569,6 +569,10 @@ export function POST(request: Request) {
   return guarded(() => performAction(request));
 }
 
+/** The account's own activation requests, newest first, as /aktivizo and the portal home read them. */
+const OWN_ACTIVATIONS_SQL =
+  "SELECT id, reference_number, member_number, status, review_reason, created_at, updated_at FROM demo_activation_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 20";
+
 async function readData(request: Request) {
   const url = new URL(request.url);
   const scope = url.searchParams.get("scope") ?? "member";
@@ -695,12 +699,7 @@ async function readData(request: Request) {
   }
 
   if (scope === "activation") {
-    const activations = await db
-      .prepare(
-        "SELECT id, reference_number, member_number, status, review_reason, created_at, updated_at FROM demo_activation_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 20",
-      )
-      .bind(userId)
-      .all();
+    const activations = await db.prepare(OWN_ACTIVATIONS_SQL).bind(userId).all();
     return NextResponse.json({ demo: true, activations: activations.results }, { headers: responseHeaders });
   }
 
@@ -1438,6 +1437,7 @@ async function readData(request: Request) {
     privacyRequests,
     events,
     content,
+    activationRequests,
   ] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
@@ -1512,6 +1512,9 @@ async function readData(request: Request) {
       ) latest ON latest.content_id = v.content_id AND latest.version = v.version
       WHERE v.surface IN ('public', 'member', 'resources') ORDER BY v.created_at DESC LIMIT 100`,
     ),
+    // A request still waiting for its decision is this account's road into membership,
+    // so the portal shows it instead of offering to apply or to activate again.
+    db.prepare(OWN_ACTIVATIONS_SQL).bind(userId),
   ]);
   const linkedRow = linkedMemberRows.results[0] ?? null;
   const account = accountRows.results[0] ?? null,
@@ -1590,6 +1593,7 @@ async function readData(request: Request) {
       privacyRequests: privacyRequests.results,
       events: visibleEvents,
       content: hasActiveMembership ? localized.items : [],
+      activationRequests: activationRequests.results,
     },
     { headers: responseHeaders },
   );

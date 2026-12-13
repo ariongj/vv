@@ -15,11 +15,11 @@ import {
 import { Home } from "./Home";
 import { Profile, ProfileFocus } from "./Profile";
 import {
-  applicationState,
+  accountStatusLine,
+  activationInView,
   ChannelPreferences,
   emptyPortalData,
   initialsOf,
-  isActiveStatus,
   isPendingStatus,
   PortalData,
   PortalError,
@@ -106,6 +106,8 @@ export function MemberPortal({
   const loadedAt = useRef(0);
   const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
+  // An activation request waiting for its decision, or one refused, speaks in place of an application.
+  const activation = activationInView(data);
   const subtitle =
     active !== "dashboard"
       ? configuredSubtitle
@@ -113,9 +115,13 @@ export function MemberPortal({
         ? "Statusi, njoftimet dhe takimet e tua."
         : data.hasActiveMembership
           ? "Ajo që pret veprim nga ti, takimet e ardhshme dhe materialet e ekipit."
-          : data.account
-            ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
-            : "Fillo me aplikimin për anëtarësim.";
+          : activation?.status === "human_review"
+            ? "Kërkesa jote për lidhjen e anëtarësisë dhe ajo që mund të bësh ndërkohë."
+            : activation
+              ? "Vendimi për kërkesën tënde dhe rrugët që mbeten të hapura."
+              : data.account
+                ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
+                : "Fillo me aplikimin për anëtarësim.";
   // A module keeps its own name while it loads; the greeting waits for the
   // account, so no name or status flashes before it is known.
   const title =
@@ -400,24 +406,29 @@ export function MemberPortal({
     ? loading
       ? "Statusi po verifikohet"
       : "Statusi nuk u lexua"
-    : isActiveStatus(data.account?.status)
-      ? "Anëtar testues · aktiv"
-      : data.account
-        ? `Aplikim · ${applicationState(data.account.status).label.toLocaleLowerCase("sq")}`
-        : "Pa aplikim";
+    : accountStatusLine(data);
 
   // Why the member-only modules are closed for this account, and the way out.
   const accountStatus = data.account?.status;
-  const lockReason = !data.account
-    ? "Kjo llogari nuk ka ende një aplikim për anëtarësim. Plotëso aplikimin; pasi ta aprovojë një person i administratës, kjo hapësirë hapet vetë."
-    : isPendingStatus(accountStatus)
-      ? `Aplikimi yt ${data.account.reference_number} është në shqyrtim nga një person i administratës. Sapo të aprovohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
-      : accountStatus === "suspended"
-        ? "Anëtarësia jote është e pezulluar, prandaj kjo hapësirë është e mbyllur. Arsyen e gjen te përmbledhja."
-        : accountStatus === "declined"
-          ? "Aplikimi yt nuk u aprovua, prandaj kjo hapësirë mbetet e mbyllur. Arsyen e gjen te përmbledhja."
-          : "Anëtarësia jote nuk është aktive, prandaj kjo hapësirë është e mbyllur.";
-  const lockAction = !data.account ? (
+  const lockReason =
+    activation?.status === "human_review"
+      ? `Kërkesa jote për lidhjen e anëtarësisë ${activation.member_number} është në verifikim nga një person i autorizuar. Sapo të miratohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
+      : activation
+        ? "Kërkesa jote për lidhjen e anëtarësisë nuk u miratua, prandaj kjo hapësirë mbetet e mbyllur. Vendimin dhe rrugët që mbeten të hapura i gjen te përmbledhja."
+        : !data.account
+          ? "Kjo llogari nuk ka ende një aplikim për anëtarësim. Plotëso aplikimin; pasi ta aprovojë një person i administratës, kjo hapësirë hapet vetë."
+          : isPendingStatus(accountStatus)
+            ? `Aplikimi yt ${data.account.reference_number} është në shqyrtim nga një person i administratës. Sapo të aprovohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
+            : accountStatus === "suspended"
+              ? "Anëtarësia jote është e pezulluar, prandaj kjo hapësirë është e mbyllur. Arsyen e gjen te përmbledhja."
+              : accountStatus === "declined"
+                ? "Aplikimi yt nuk u aprovua, prandaj kjo hapësirë mbetet e mbyllur. Arsyen e gjen te përmbledhja."
+                : "Anëtarësia jote nuk është aktive, prandaj kjo hapësirë është e mbyllur.";
+  const lockAction = activation ? (
+    <button className="button" type="button" onClick={() => openModule("dashboard")}>
+      Shiko statusin e kërkesës
+    </button>
+  ) : !data.account ? (
     <Link className="button" href="/apliko">
       Fillo aplikimin
     </Link>
@@ -573,6 +584,7 @@ export function MemberPortal({
             ) : (
               <Profile
                 account={data.account}
+                activation={activation}
                 session={session}
                 preferences={data.preferences}
                 requests={data.privacyRequests}

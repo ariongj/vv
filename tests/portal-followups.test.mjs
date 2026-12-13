@@ -302,3 +302,150 @@ test("a notice about the membership brings the member card into view once, as an
     /onCardFocused\?\.\(\);\s*const target = card\.current;\s*if \(!target\) return;\s*target\.scrollIntoView\(\{ block: "center" \}\);\s*target\.focus\(\{ preventScroll: true \}\);/,
   );
 });
+
+// An account that asked to link a registry membership, as /aktivizo stores it.
+const activationRequest = (status, extra = {}) => ({
+  id: `activation-${status}`,
+  reference_number: "ACT-QA-AB12-CD34",
+  member_number: "VV-QA-02481",
+  status,
+  review_reason: null,
+  created_at: now - 86_400_000,
+  updated_at: now,
+  ...extra,
+});
+const statusCard = (html) => {
+  const match = html.match(/<section class="pt-card pt-home-status[\s\S]*?<\/section>/);
+  assert.ok(match, "the home opens with a status card");
+  return match[0];
+};
+
+test("a pending activation request is the home's status card, with no offer to apply or activate again", () => {
+  const { formatDate } = loader()("lib/format.ts");
+  const card = statusCard(renderHome({ activationRequests: [activationRequest("human_review")] }));
+  assert.match(card, /Kërkesa jote për lidhjen e anëtarësisë është në verifikim\./);
+  assert.match(card, />Në verifikim</, "its state");
+  assert.match(card, /<dt>Numri i anëtarit<\/dt><dd class="pt-reference">VV-QA-02481<\/dd>/);
+  assert.match(card, /<dt>Referenca e kërkesës<\/dt><dd class="pt-reference">ACT-QA-AB12-CD34<\/dd>/);
+  assert.ok(card.includes(`<dt>Dërguar më</dt><dd>${formatDate(now - 86_400_000)}</dd>`), "the date it was sent");
+  assert.match(card, /<a[^>]*href="\/aktivizo"[^>]*>Hap kërkesën<\/a>/);
+  assert.doesNotMatch(card, /href="\/apliko"|Fillo aplikimin|Jam anëtar|nuk ka ende një aplikim/);
+  assert.doesNotMatch(card, /numer=tjeter|Provo me një numër tjetër/, "no second request while one waits");
+
+  // A closed application does not hide the request that now waits for its decision.
+  const afterDecline = statusCard(
+    renderHome({ account: { ...account, status: "declined" }, activationRequests: [activationRequest("human_review")] }),
+  );
+  assert.match(afterDecline, /Kërkesa jote për lidhjen e anëtarësisë është në verifikim\./);
+});
+
+test("a refused activation request still lets the person try another number, as /aktivizo does", () => {
+  const card = statusCard(
+    renderHome({
+      activationRequests: [
+        activationRequest("rejected", { review_reason: "Emaili i regjistrit nuk i përket kësaj llogarie." }),
+      ],
+    }),
+  );
+  assert.match(card, /Kërkesa jote për lidhjen e anëtarësisë nuk u miratua\./);
+  assert.match(card, />E refuzuar</);
+  assert.match(card, /Emaili i regjistrit nuk i përket kësaj llogarie\./, "the reviewer's reason");
+  assert.match(card, /VV-QA-02481/);
+  assert.match(card, /ACT-QA-AB12-CD34/);
+  assert.match(card, /<a[^>]*href="\/aktivizo\?numer=tjeter"[^>]*>Provo me një numër tjetër<\/a>/);
+  assert.match(card, /<a[^>]*href="\/apliko"[^>]*>Fillo aplikimin<\/a>/, "applying stays open");
+  // Without a reason the card still says what happened.
+  const unexplained = statusCard(renderHome({ activationRequests: [activationRequest("rejected")] }));
+  assert.match(unexplained, /Anëtarësia nuk u lidh me këtë llogari\./);
+
+  // /aktivizo opens on its form for that link, and only after a refusal.
+  const page = read("app/aktivizo/page.tsx");
+  const demo = read("app/aktivizo/ActivationDemo.tsx");
+  assert.match(page, /const anotherNumber = params\.numer === "tjeter";/);
+  assert.match(page, /anotherNumber=\{anotherNumber\}/);
+  assert.match(demo, /if \(anotherNumber && record\?\.status === "rejected"\) setRetrying\(true\);/);
+});
+
+test("without an activation request in view the home keeps its other cards", () => {
+  // Nothing sent: apply, or link an existing membership.
+  const nothing = statusCard(renderHome({}));
+  assert.match(nothing, /Kjo llogari nuk ka ende një aplikim për anëtarësim\./);
+  assert.match(nothing, /href="\/apliko"/);
+  assert.match(nothing, /href="\/aktivizo"/);
+  // An application sent after a refused request is what the home follows.
+  const applied = statusCard(
+    renderHome({
+      account: { ...account, status: "under_local_review" },
+      activationRequests: [activationRequest("rejected")],
+    }),
+  );
+  assert.match(applied, /Aplikimi yt është në shqyrtim\./);
+  assert.doesNotMatch(applied, /ACT-QA-/);
+  // A verified request has linked the account, which is a member: no status card at all.
+  const linked = renderHome({
+    hasActiveMembership: true,
+    account: { ...account, reference_number: "VV-QA-02481", status: "active" },
+    activationRequests: [activationRequest("verified")],
+  });
+  assert.doesNotMatch(linked, /pt-home-status|ACT-QA-/);
+});
+
+test("the header's status line agrees with the home card", () => {
+  const { accountStatusLine, activationInView } = loader()("app/portal/portal-data.ts");
+  const line = (data) => accountStatusLine({ ...empty, ...data });
+  assert.equal(line({}), "Pa aplikim");
+  assert.equal(line({ activationRequests: [activationRequest("human_review")] }), "Aktivizim · në verifikim");
+  assert.equal(line({ activationRequests: [activationRequest("rejected")] }), "Aktivizim · i refuzuar");
+  assert.equal(
+    line({ account: { ...account, status: "declined" }, activationRequests: [activationRequest("human_review")] }),
+    "Aktivizim · në verifikim",
+  );
+  assert.equal(
+    line({ account: { ...account, status: "under_local_review" }, activationRequests: [activationRequest("rejected")] }),
+    "Aplikim · në shqyrtim",
+  );
+  assert.equal(
+    line({
+      hasActiveMembership: true,
+      account: { ...account, status: "active" },
+      activationRequests: [activationRequest("verified")],
+    }),
+    "Anëtar testues · aktiv",
+  );
+  // A request still waiting wins over an older refusal listed after it.
+  assert.equal(
+    activationInView({
+      ...empty,
+      activationRequests: [activationRequest("human_review"), activationRequest("rejected")],
+    })?.status,
+    "human_review",
+  );
+  // The header and the closed modules read the same helper as the home.
+  const portal = read("app/portal/PortalClient.tsx");
+  assert.match(portal, /: accountStatusLine\(data\);/);
+  assert.match(portal, /const activation = activationInView\(data\);/);
+  assert.match(portal, /const lockAction = activation \? \(/);
+  assert.doesNotMatch(portal, /"Pa aplikim"/, "the words live in one place");
+});
+
+test("the profile does not offer an application while an activation request waits", () => {
+  const { Profile } = loader()("app/portal/Profile.tsx");
+  const render = (activation) =>
+    renderToStaticMarkup(
+      React.createElement(Profile, {
+        account: null,
+        activation,
+        session: { displayName: "Arta Test", email: "arta@example.com" },
+        preferences: null,
+        requests: [],
+        focus: null,
+        onSavePreferences: async () => {},
+        onRequest: noop,
+      }),
+    );
+  const waiting = render(activationRequest("human_review"));
+  assert.doesNotMatch(waiting, /href="\/apliko"|Fillo aplikimin/);
+  assert.match(waiting, /<a[^>]*href="\/aktivizo"[^>]*>Hap kërkesën e aktivizimit<\/a>/);
+  const refused = render(activationRequest("rejected"));
+  assert.match(refused, /<a[^>]*href="\/apliko"[^>]*>Fillo aplikimin<\/a>/);
+});

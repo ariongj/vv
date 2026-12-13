@@ -13,8 +13,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ActivatePage() {
-  const user = await requireChatGPTUser("/aktivizo");
+export default async function ActivatePage({ searchParams }: { searchParams: Promise<{ numer?: string }> }) {
+  const params = await searchParams;
+  // The portal's "Provo me një numër tjetër" after a refusal opens the form at once.
+  const anotherNumber = params.numer === "tjeter";
+  const user = await requireChatGPTUser(anotherNumber ? "/aktivizo?numer=tjeter" : "/aktivizo");
 
   // An administrative account has no membership to link; it is sent to the console.
   if (isAdminUser(user))
@@ -43,6 +46,7 @@ export default async function ActivatePage() {
     <ActivationDemo
       account={{ displayName: user.displayName, email: user.email }}
       block={block}
+      anotherNumber={anotherNumber}
       // An account whose application was closed cannot send another one, so it is not invited to.
       canApply={!road.application}
     />

@@ -88,6 +88,18 @@ export type ApplicationHistory = {
   public_reason?: string | null;
   created_at: number;
 };
+/** A request to link an existing registry membership to this account, as /aktivizo sends it. */
+export type ActivationRequest = {
+  id: string;
+  reference_number: string;
+  member_number: string;
+  /** human_review while a person decides; then verified or rejected. */
+  status: string;
+  /** The reviewer's words, written with a refusal. */
+  review_reason?: string | null;
+  created_at: number;
+  updated_at?: number | null;
+};
 export type PortalData = {
   contentLanguage?: { requested: string; resolved: string; fallback: boolean };
   hasActiveMembership: boolean;
@@ -106,6 +118,8 @@ export type PortalData = {
   preferences: { channels: ChannelPreferences; mfaEnabled: boolean; updatedAt?: number } | null;
   events: MemberEvent[];
   content: PublishedContent[];
+  /** The account's activation requests, newest first. */
+  activationRequests: ActivationRequest[];
 };
 export type PollRecord = {
   id: string;
@@ -145,6 +159,7 @@ export const emptyPortalData: PortalData = {
   preferences: null,
   events: [],
   content: [],
+  activationRequests: [],
 };
 export const noChannels: ChannelPreferences = { email: false, sms: false, phone: false, push: false };
 
@@ -264,6 +279,53 @@ export const isPendingStatus = (status: string | null | undefined) =>
   ["submitted", "local_review", "under_local_review", "additional_information_requested"].includes(
     status ?? "",
   );
+
+/** Applications that ended; the account may then take another road into membership. */
+export const isClosedStatus = (status: string | null | undefined) =>
+  ["declined", "withdrawn", "archived"].includes(status ?? "");
+
+const ACTIVATION_STATES: Record<string, StateWords> = {
+  human_review: { label: "Në verifikim", tone: "warning" },
+  verified: { label: "E miratuar", tone: "success" },
+  rejected: { label: "E refuzuar", tone: "neutral" },
+};
+/** An activation request's status as a word a member reads; it agrees with "kërkesa". */
+export function activationState(status: string | null | undefined): StateWords {
+  return ACTIVATION_STATES[status ?? ""] ?? { label: "Në trajtim", tone: "neutral" };
+}
+
+/**
+ * The activation request the portal speaks about in place of an application.
+ * One still waiting for its decision is the account's road into membership, and
+ * the data API refuses an application or a second activation meanwhile; it is
+ * shown unless the account is already a member or has an application that has
+ * not ended. A refused request is shown only to an account that never applied,
+ * which may try another number or apply. A verified request has already linked
+ * the account, which then reads as a member.
+ */
+export function activationInView(
+  data: Pick<PortalData, "account" | "hasActiveMembership" | "activationRequests">,
+): ActivationRequest | null {
+  if (data.hasActiveMembership) return null;
+  const requests = data.activationRequests ?? [];
+  const waiting = requests.find((item) => item.status === "human_review");
+  if (waiting) return !data.account || isClosedStatus(data.account.status) ? waiting : null;
+  const latest = requests[0];
+  return latest?.status === "rejected" && !data.account ? latest : null;
+}
+
+/** The line under the name in the portal header; it agrees with the card on the home. */
+export function accountStatusLine(
+  data: Pick<PortalData, "account" | "hasActiveMembership" | "activationRequests">,
+) {
+  if (isActiveStatus(data.account?.status)) return "Anëtar testues · aktiv";
+  const activation = activationInView(data);
+  if (activation)
+    return activation.status === "human_review" ? "Aktivizim · në verifikim" : "Aktivizim · i refuzuar";
+  return data.account
+    ? `Aplikim · ${applicationState(data.account.status).label.toLocaleLowerCase("sq")}`
+    : "Pa aplikim";
+}
 
 /** The member's own registration for an event; nothing to say when there is none. */
 export function rsvpState(status: string | null | undefined): StateWords | null {

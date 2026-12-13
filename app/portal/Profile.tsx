@@ -7,6 +7,7 @@ import { channelPhoneError } from "@/app/api/demo/rules";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
 import {
+  ActivationRequest,
   CHANNEL_LABELS,
   ChannelPreferences,
   errorText,
@@ -55,6 +56,7 @@ const REQUEST_ACTIONS: { type: PrivacyRequestType; title: string; hint: string }
 
 export function Profile({
   account,
+  activation = null,
   session,
   preferences,
   requests,
@@ -63,6 +65,8 @@ export function Profile({
   onRequest,
 }: {
   account: MemberAccount | null;
+  /** The activation request the home shows in place of an application; while it waits, applying is refused. */
+  activation?: ActivationRequest | null;
   session: { displayName: string; email: string };
   preferences: { channels: ChannelPreferences; updatedAt?: number } | null;
   requests: PrivacyRequest[];
@@ -88,9 +92,15 @@ export function Profile({
   return (
     <div className="pt-profile">
       <div className="pt-profile-main">
-        <ProfileFacts account={account} session={session} onRequest={onRequest} />
+        <ProfileFacts
+          account={account}
+          activationWaiting={activation?.status === "human_review"}
+          session={session}
+          onRequest={onRequest}
+        />
         <Preferences
           account={account}
+          activationWaiting={activation?.status === "human_review"}
           preferences={preferences}
           onSave={onSavePreferences}
           onRequest={onRequest}
@@ -225,10 +235,12 @@ export function Profile({
 /** What the administration keeps about the person, and how to change it. */
 function ProfileFacts({
   account,
+  activationWaiting,
   session,
   onRequest,
 }: {
   account: MemberAccount | null;
+  activationWaiting: boolean;
   session: { displayName: string; email: string };
   onRequest: (type: PrivacyRequestType, initialDetails?: string) => void;
 }) {
@@ -238,7 +250,11 @@ function ProfileFacts({
         <div className="pt-head">
           <div>
             <h2 id="pt-facts-title">Të dhënat e tua</h2>
-            <p>Të dhënat e profilit plotësohen kur dorëzon aplikimin për anëtarësim.</p>
+            <p>
+              {activationWaiting
+                ? "Të dhënat e profilit vijnë nga regjistri pasi një person të miratojë lidhjen e anëtarësisë."
+                : "Të dhënat e profilit plotësohen kur dorëzon aplikimin për anëtarësim."}
+            </p>
           </div>
         </div>
         <dl className="pt-facts">
@@ -252,9 +268,15 @@ function ProfileFacts({
           </div>
         </dl>
         <div className="pt-actions pt-facts-actions">
-          <Link className="button" href="/apliko">
-            Fillo aplikimin
-          </Link>
+          {activationWaiting ? (
+            <Link className="pt-btn" href="/aktivizo">
+              Hap kërkesën e aktivizimit
+            </Link>
+          ) : (
+            <Link className="button" href="/apliko">
+              Fillo aplikimin
+            </Link>
+          )}
         </div>
       </section>
     );
@@ -323,11 +345,13 @@ function ProfileFacts({
 /** The channels the person agrees to be contacted on. */
 function Preferences({
   account,
+  activationWaiting,
   preferences,
   onSave,
   onRequest,
 }: {
   account: MemberAccount | null;
+  activationWaiting: boolean;
   preferences: { channels: ChannelPreferences; updatedAt?: number } | null;
   onSave: (channels: ChannelPreferences) => Promise<void>;
   onRequest: (type: PrivacyRequestType, initialDetails?: string) => void;
@@ -359,10 +383,13 @@ function Preferences({
       setResult({
         tone: "error",
         phone: true,
-        // Without an application there is no profile to correct: the number is given in the application.
+        // Without an application there is no profile to correct: the number is given in the application, or
+        // added once a person has linked the membership the account asked for.
         message: account
           ? "Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm në profil. Kërko korrigjimin e numrit dhe pastaj aktivizo këtë kanal."
-          : "Për SMS ose telefonata nevojitet një numër telefoni. Numrin e jep te aplikimi për anëtarësim; pas aplikimit mund ta aktivizosh këtë kanal.",
+          : activationWaiting
+            ? "Për SMS ose telefonata nevojitet një numër telefoni në profil. Pasi të lidhet anëtarësia, kërko shtimin e numrit dhe pastaj aktivizo këtë kanal."
+            : "Për SMS ose telefonata nevojitet një numër telefoni. Numrin e jep te aplikimi për anëtarësim; pas aplikimit mund ta aktivizosh këtë kanal.",
       });
       return;
     }
@@ -435,12 +462,12 @@ function Preferences({
                 ) : (
                   <Link
                     className="pt-btn"
-                    href="/apliko"
+                    href={activationWaiting ? "/aktivizo" : "/apliko"}
                     ref={(node: HTMLAnchorElement | null) => {
                       phoneAction.current = node;
                     }}
                   >
-                    Fillo aplikimin
+                    {activationWaiting ? "Hap kërkesën e aktivizimit" : "Fillo aplikimin"}
                   </Link>
                 )}
               </div>

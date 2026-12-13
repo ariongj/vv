@@ -7,6 +7,9 @@ import { dateParts, formatDate, formatDateTime, formatNumber, formatTime } from 
 import { organizationUnit } from "@/lib/organization";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
 import {
+  ActivationRequest,
+  activationInView,
+  activationState,
   applicationState,
   errorText,
   initialsOf,
@@ -39,6 +42,8 @@ export type AnswerInformation = (details: string) => Promise<{ existing: boolean
 const HOME_ROWS = 3;
 /** Material longer than this opens on request, so the home screen stays short. */
 const LONG_TEXT = 220;
+/** Opens /aktivizo on its form after a refusal, as its own "Provo me një numër tjetër" does. */
+const ACTIVATE_AGAIN = "/aktivizo?numer=tjeter";
 /** The length the data API accepts for an answer to a request for information. */
 const ANSWER_MIN = 10;
 const ANSWER_MAX = 2000;
@@ -160,6 +165,11 @@ function ApplicationStatus({
     if (answered) confirmation.current?.focus();
   }, [answered]);
   const { account, applicationHistory: history } = data;
+  // An activation request waiting for its decision is this account's road into membership; a refused one
+  // leaves the account free to try another number or to apply.
+  const activation = activationInView(data);
+  if (activation)
+    return <ActivationStatus request={activation} email={email} onNavigate={onNavigate} onRequest={onRequest} />;
   if (!account)
     return (
       <section className="pt-card pt-home-status" aria-labelledby="pt-status-title">
@@ -280,6 +290,97 @@ function ApplicationStatus({
           Kontrollo të dhënat e profilit
         </button>
       </div>
+    </section>
+  );
+}
+
+/**
+ * An account that asked to link an existing membership: the request while a
+ * person verifies it, or the refusal and the ways that stay open. While the
+ * request waits, the data API refuses an application or a second request, so
+ * neither is offered.
+ */
+function ActivationStatus({
+  request,
+  email,
+  onNavigate,
+  onRequest,
+}: {
+  request: ActivationRequest;
+  email: string;
+  onNavigate: Navigate;
+  onRequest: OpenRequest;
+}) {
+  const waiting = request.status === "human_review";
+  const state = activationState(request.status);
+  const reason = request.review_reason?.trim();
+  return (
+    <section className="pt-card pt-home-status" aria-labelledby="pt-status-title">
+      <div className="pt-chip-row">
+        <span className="pt-eyebrow">Lidhja e anëtarësisë</span>
+        <Chip tone={state.tone}>{state.label}</Chip>
+      </div>
+      <h2 id="pt-status-title">
+        {waiting
+          ? "Kërkesa jote për lidhjen e anëtarësisë është në verifikim."
+          : "Kërkesa jote për lidhjen e anëtarësisë nuk u miratua."}
+      </h2>
+      {waiting ? (
+        <p>
+          Numri dhe emaili u përputhën me regjistrin e testimit. Lidhjen e miraton një person i autorizuar, jo
+          një sistem automatik. Sapo të merret vendimi, merr njoftim këtu dhe portali hapet vetë.
+        </p>
+      ) : (
+        <>
+          <p>{reason || "Anëtarësia nuk u lidh me këtë llogari."}</p>
+          <p>Mund të provosh me një numër tjetër anëtari ose të aplikosh për anëtarësim.</p>
+        </>
+      )}
+      <dl className="pt-facts">
+        <div>
+          <dt>Numri i anëtarit</dt>
+          <dd className="pt-reference">{request.member_number}</dd>
+        </div>
+        <div>
+          <dt>Dërguar më</dt>
+          <dd>{formatDate(request.created_at)}</dd>
+        </div>
+        {!waiting && request.updated_at ? (
+          <div>
+            <dt>Vendimi më</dt>
+            <dd>{formatDate(request.updated_at)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>Referenca e kërkesës</dt>
+          <dd className="pt-reference">{request.reference_number}</dd>
+        </div>
+      </dl>
+      <div className="pt-actions">
+        {waiting ? (
+          <>
+            <Link className="pt-btn" href="/aktivizo">
+              Hap kërkesën
+            </Link>
+            <button className="pt-link" type="button" onClick={() => onNavigate("notifications")}>
+              Shiko njoftimet
+            </button>
+          </>
+        ) : (
+          <>
+            <Link className="button" href={ACTIVATE_AGAIN}>
+              Provo me një numër tjetër
+            </Link>
+            <Link className="pt-btn" href="/apliko">
+              Fillo aplikimin
+            </Link>
+            <button className="pt-link" type="button" onClick={() => onRequest("contact")}>
+              Bëj një pyetje
+            </button>
+          </>
+        )}
+      </div>
+      <small>Je kyçur si {email}.</small>
     </section>
   );
 }
@@ -535,7 +636,7 @@ function Attention({
     })),
   ];
 
-  // Without an application the next step is applying, said in the card above.
+  // Without an application the next step, applying or the activation request, is said in the card above.
   if (!tasks.length && !votingUnknown && !data.account) return null;
   return (
     <section className="pt-card pt-attention" aria-labelledby="pt-attention-title" ref={card}>
@@ -816,7 +917,7 @@ function WhatOpens({ onNavigate }: { onNavigate: Navigate }) {
         </li>
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("notifications")}>
-            Lexo njoftimet për aplikimin tënd
+            Lexo njoftimet për anëtarësimin tënd
           </button>
         </li>
         <li>
