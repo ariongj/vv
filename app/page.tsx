@@ -18,8 +18,10 @@ export const metadata: Metadata = {
 
 const SUGGESTED_AMOUNTS = [5, 12, 20];
 
-export default async function Home() {
-  const [session, next] = await Promise.all([getPublicSession(), getAccountNextStep()]);
+export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const [session, next, params] = await Promise.all([getPublicSession(), getAccountNextStep(), searchParams]);
+  // A centre search sent without JavaScript arrives as ?q=; the list is filtered on the server.
+  const centerQuery = (typeof params.q === "string" ? params.q : "").slice(0, 80);
   const signedIn = Boolean(session);
   const forward = session ? next : null;
 
@@ -123,7 +125,7 @@ export default async function Home() {
               .
             </p>
           </div>
-          <CenterFinder signedIn={signedIn} next={forward} />
+          <CenterFinder signedIn={signedIn} next={forward} initialQuery={centerQuery} />
         </div>
       </section>
 

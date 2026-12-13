@@ -9,8 +9,8 @@ export const publicContent = {
     ],
     steps: [
       [
-        "Krijo llogarinë",
-        "Mjafton emri, një adresë testimi dhe një fjalëkalim. Krijimi i llogarisë nuk e dorëzon aplikimin.",
+        "Hap llogarinë",
+        "Emri, një adresë testimi, një fjalëkalim dhe komuna. Krijimi i llogarisë nuk e dorëzon aplikimin.",
       ],
       [
         "Plotëso aplikimin",

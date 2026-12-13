@@ -2477,6 +2477,7 @@
 .apply-status-next h2 {
   margin: 0 0 14px;
   font-size: var(--text-lg);
+  font-weight: 800;
 }
 .apply-status-next ul {
   display: grid;

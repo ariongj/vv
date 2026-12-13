@@ -244,6 +244,45 @@ test("the centre search ignores diacritics and stray spaces and covers every tes
   assert.match(finder, /parts\.year/);
 });
 
+test("the landing card, footer and titles hold up: long names, legal links, one heading per idea", () => {
+  const styles = read("app/landing-unique.css");
+  const chrome = read("app/components/SiteChrome.tsx");
+  // A long unbroken name wraps inside the card, and the card's footer link is a full tap target.
+  assert.match(styles, /\.account-card \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(styles, /\.account-card h2 \{[^}]*overflow-wrap: anywhere/);
+  assert.match(styles, /\.account-card-foot a \{[^}]*min-height: 44px/);
+  // The registration form refers to the terms and the code of conduct; the footer links to both.
+  assert.match(chrome, /<Link href="\/legal#terms">/);
+  assert.match(chrome, /<Link href="\/legal#conduct">/);
+  // The step list does not repeat the card's heading word for word.
+  const content = read("lib/content.ts");
+  assert.doesNotMatch(content, /steps: \[\s*\[\s*"Krijo llogarinë"/);
+  assert.match(read("app/donacione/page.tsx"), /title: "Donacione — Platforma e Anëtarësimit"/);
+});
+
+test("the landing page works before its script runs and without it", () => {
+  const finder = read("app/components/PublicInteractiveSections.tsx");
+  const mobile = read("app/components/PublicMobileNavigation.tsx");
+  const chrome = read("app/components/SiteChrome.tsx");
+  // Until the menu can open, its spot is a link to the footer navigation.
+  assert.match(mobile, /useSyncExternalStore\(\s*noSubscription,\s*\(\) => true,\s*\(\) => false,?\s*\)/);
+  assert.match(
+    mobile,
+    /if \(!interactive\) \{[\s\S]*?<a className="public-menu-toggle" href="#footer-navigation"/,
+  );
+  assert.match(chrome, /<div className="footer-top" id="footer-navigation"/);
+  // Centre cards are native disclosures, and a search sent without script is filtered on the server.
+  assert.match(finder, /<details[\s\S]*?onToggle=/);
+  assert.match(finder, /<summary>/);
+  assert.doesNotMatch(finder, /aria-expanded=\{open\}\s*aria-controls=\{`\$\{center\.id\}/);
+  assert.match(finder, /action="\/#kerko-qendren"/);
+  assert.match(finder, /useState\(initialQuery\)/);
+  assert.match(read("app/page.tsx"), /initialQuery=\{centerQuery\}/);
+  // The events list says what to do without script instead of loading forever.
+  assert.match(finder, /className="needs-script">Duke ngarkuar takimet/);
+  assert.match(finder, /<noscript>[\s\S]*?Lista e takimeve ka nevojë për JavaScript\./);
+});
+
 test("the donation preview keeps its review step in the browser history", () => {
   const preview = read("app/donacione/GuestDonationPreview.tsx");
   assert.match(

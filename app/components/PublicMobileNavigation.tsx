@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { publicContent } from "@/lib/content";
 import { SafeLink as Link } from "./SafeLink";
 import { LogoutControl } from "./LogoutControl";
 import type { PublicSession } from "./SiteChrome";
 
+const noSubscription = () => () => {};
+
 export function PublicMobileNavigation({ session = null }: { session?: PublicSession | null }) {
+  // False in the server HTML and during hydration, true once the menu button can respond.
+  const interactive = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -39,6 +47,16 @@ export function PublicMobileNavigation({ session = null }: { session?: PublicSes
   }, [open]);
 
   const close = () => setOpen(false);
+
+  // Without JavaScript, or while it is still loading, the same spot is a plain link to the
+  // footer, which carries every page and account link the menu would open.
+  if (!interactive) {
+    return (
+      <a className="public-menu-toggle" href="#footer-navigation" aria-label="Navigimi, në fund të faqes">
+        <span aria-hidden="true">☰</span>
+      </a>
+    );
+  }
 
   return (
     <>

@@ -46,7 +46,7 @@ export function ProvisionalMark({ compact = false }: { compact?: boolean }) {
       }
     >
       <span aria-hidden="true" className="wordmark-mark vv-logo-mark">
-        <img src="/vv-logo.png" alt="" width="42" height="42" />
+        <img src="/vv-logo-mark.png" alt="" width="42" height="42" />
       </span>
       {!compact && (
         <span>
@@ -111,7 +111,7 @@ export function PublicHeader({ session = null }: { session?: PublicSession | nul
 export function PublicFooter({ session = null }: { session?: PublicSession | null }) {
   return (
     <footer className="public-footer">
-      <div className="footer-top">
+      <div className="footer-top" id="footer-navigation" tabIndex={-1}>
         <div className="footer-brand">
           <ProvisionalMark />
           <p>
@@ -134,6 +134,8 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
           <Link href="/legal#privacy">Privatësia</Link>
           <Link href="/legal#communications">Komunikimi</Link>
           <Link href="/legal#contributions">Rregullat e kontributeve</Link>
+          <Link href="/legal#terms">Kushtet e mjedisit QA</Link>
+          <Link href="/legal#conduct">Kodi i sjelljes</Link>
           <Link href="/legal#accessibility">Qasshmëria</Link>
         </nav>
         <nav aria-label="Llogaria">

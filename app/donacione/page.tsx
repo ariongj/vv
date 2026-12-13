@@ -5,7 +5,7 @@ import { GuestDonationPreview } from "./GuestDonationPreview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Donacione — Kontribuo edhe ti",
+  title: "Donacione — Platforma e Anëtarësimit",
   description:
     "Zgjidh kontributin vullnetar si mysafir ose me llogarinë tënde. Mjedis testimi pa pagesa reale.",
   robots: { index: false, follow: false },

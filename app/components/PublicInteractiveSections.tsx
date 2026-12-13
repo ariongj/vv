@@ -45,32 +45,42 @@ function matchedPoint(center: Center, needle: string) {
 }
 
 /** The structure section: what a Qendër and a Pikë are, and the test list of them with a search. */
+/** "Pika Dardani" and "Qendra Pejë" are searched by the place they name. */
+function needleOf(query: string) {
+  return fold(query).replace(/^(?:pika|qendra)(?:\s+|$)/u, "");
+}
+
+function centersMatching(needle: string) {
+  return needle
+    ? centers.filter((center) => center.place.includes(needle) || matchedPoint(center, needle))
+    : centers;
+}
+
 export function CenterFinder({
   signedIn = false,
   next = null,
+  initialQuery = "",
 }: {
   signedIn?: boolean;
   /** The signed-in person's way forward; the centre cards offer it instead of a new account. */
   next?: AccountNextStep | null;
+  /** The ?q= of a search sent without JavaScript; the server already lists its matches. */
+  initialQuery?: string;
 }) {
-  const [query, setQuery] = useState("");
-  const [openCenter, setOpenCenter] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [openCenter, setOpenCenter] = useState(() => {
+    const found = centersMatching(needleOf(initialQuery));
+    return initialQuery && found.length === 1 ? found[0].id : "";
+  });
   const listRef = useRef<HTMLDivElement>(null);
-  // "Pika Dardani" and "Qendra Pejë" are searched by the place they name.
-  const needle = fold(query).replace(/^(?:pika|qendra)(?:\s+|$)/u, "");
-  const matches = useMemo(
-    () =>
-      needle
-        ? centers.filter((center) => center.place.includes(needle) || matchedPoint(center, needle))
-        : centers,
-    [needle],
-  );
+  const needle = needleOf(query);
+  const matches = useMemo(() => centersMatching(needle), [needle]);
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // The list already shows the matches; the button takes the person to them.
     if (matches.length === 1) setOpenCenter(matches[0].id);
-    const first = listRef.current?.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    const first = listRef.current?.querySelector<HTMLElement>("summary");
     if (first) first.focus();
     else listRef.current?.focus();
   }
@@ -94,7 +104,15 @@ export function CenterFinder({
 
   return (
     <div className="center-finder">
-      <form className="center-search" role="search" onSubmit={search} noValidate>
+      {/* Without JavaScript the search is a page load: the server lists the matches and the page opens here. */}
+      <form
+        className="center-search"
+        id="kerko-qendren"
+        role="search"
+        action="/#kerko-qendren"
+        onSubmit={search}
+        noValidate
+      >
         <label htmlFor="center-query">Kërko Qendrën sipas komunës ose lagjes</label>
         <div className="lp-search-field">
           <input
@@ -120,20 +138,21 @@ export function CenterFinder({
             const open = openCenter === center.id;
             const point = matchedPoint(center, needle);
             return (
-              <article key={center.id} data-open={open ? "" : undefined}>
-                <h3>
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    aria-controls={`${center.id}-detail`}
-                    onClick={() => setOpenCenter(open ? "" : center.id)}
-                  >
-                    <span>{center.name}</span>
-                    {point ? <small>{point.name}</small> : <span />}
-                    <i aria-hidden="true" />
-                  </button>
-                </h3>
-                <div id={`${center.id}-detail`} className="center-detail" hidden={!open}>
+              // A native disclosure, so the card opens before the script runs and without it.
+              <details
+                key={center.id}
+                open={open}
+                onToggle={(event) => {
+                  const nowOpen = event.currentTarget.open;
+                  setOpenCenter((current) => (nowOpen ? center.id : current === center.id ? "" : current));
+                }}
+              >
+                <summary>
+                  <span>{center.name}</span>
+                  {point ? <small>{point.name}</small> : <span />}
+                  <i aria-hidden="true" />
+                </summary>
+                <div className="center-detail">
                   <ul aria-label={`Pikat e ${center.name}`}>
                     {center.points.map((point) => (
                       <li key={point.id}>{point.name}</li>
@@ -155,16 +174,23 @@ export function CenterFinder({
                     </a>
                   )}
                 </div>
-              </article>
+              </details>
             );
           })
         ) : (
           <div className="empty-state">
             <strong>Nuk u gjet asnjë Qendër.</strong>
             <p>Lista provuese mbulon vetëm disa komuna. Provo një emër tjetër ose shiko të gjitha.</p>
-            <button type="button" className="text-link" onClick={() => setQuery("")}>
+            <a
+              className="text-link"
+              href="/#qendrat"
+              onClick={(event) => {
+                event.preventDefault();
+                setQuery("");
+              }}
+            >
               Shfaq të gjitha Qendrat
-            </button>
+            </a>
           </div>
         )}
       </div>
@@ -245,7 +271,11 @@ export function PublicInteractiveSections({ signedIn = false }: { signedIn?: boo
           <div className="lp-event-list" aria-busy={status === "loading"}>
             {status === "loading" ? (
               <div className="empty-state" role="status">
-                <strong>Duke ngarkuar takimet e publikuara…</strong>
+                <strong className="needs-script">Duke ngarkuar takimet e publikuara…</strong>
+                <noscript>
+                  <strong>Lista e takimeve ka nevojë për JavaScript.</strong>
+                  <p>Pa të, takimet i gjen në portal pas hyrjes, te Ngjarjet.</p>
+                </noscript>
               </div>
             ) : status === "error" ? (
               <div className="empty-state" role="alert">

@@ -80,9 +80,19 @@ test("the public QA boundary is explicit while the verified VV icon renders as a
   ]);
   assert.match(chrome, /MJEDIS PUBLIK QA/);
   assert.match(chrome, /MOS PËRDOR TË DHËNA PERSONALE REALE/);
-  assert.match(chrome, /<img src="\/vv-logo\.png"/);
+  // The header shows a small copy of the verified icon; the full-size original stays for the app icons.
+  assert.match(chrome, /<img src="\/vv-logo-mark\.png"/);
   assert.match(landingStyles, /\.vv-logo-mark img/);
   assert.match(readme, /fictional|fiktiv/i);
+  const [mark, original] = await Promise.all([
+    readFile(new URL("../public/vv-logo-mark.png", import.meta.url)),
+    readFile(new URL("../public/vv-logo.png", import.meta.url)),
+  ]);
+  // PNG width and height sit in the IHDR chunk; the mark covers a 42px box at up to three device pixels.
+  assert.equal(mark.readUInt32BE(16), 128);
+  assert.equal(mark.readUInt32BE(20), 128);
+  assert.ok(mark.length < 8 * 1024, `header logo is ${mark.length} bytes`);
+  assert.equal(original.readUInt32BE(16), 500);
 });
 
 test("fictional runtime records are isolated from the production domain schema", async () => {
