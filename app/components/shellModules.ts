@@ -81,7 +81,7 @@ const admin: Record<string, ModuleMeta> = {
   },
   members: {
     icon: "users",
-    hint: "Kërkim sipas statusit dhe Qendrës",
+    hint: "Kërkim sipas emrit, numrit dhe statusit",
     keywords: "anëtar anëtarë regjistër kërkim",
   },
   population: {
@@ -133,7 +133,7 @@ const admin: Record<string, ModuleMeta> = {
   },
   security: {
     icon: "lock",
-    hint: "Sinjale, seanca dhe gjurma e auditit",
+    hint: "Kontrollet, plani për incidente dhe gjurma e auditit",
     keywords: "siguri audit auditi seancë seanca gjurmë",
   },
 };
