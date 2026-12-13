@@ -120,3 +120,60 @@ test("the summary announces every problem and links to its field", () => {
   // Order is carried by position alone: a plain list, never a numbered one.
   assert.doesNotMatch(html, /<ol/);
 });
+
+test("a summary link focuses its field without changing the address", () => {
+  // The portal and the console read the hash to choose a module; following
+  // the link as an anchor would leave the form and what was typed in it.
+  const tree = FormErrorSummary({
+    title: "Kontrollo fushat e shënuara.",
+    problems: [
+      { fieldId: "idea-title", message: "Shkruaj titullin e idesë." },
+      { fieldId: "idea-visibility", message: "Zgjidh kush e lexon idenë." },
+    ],
+  });
+  const links = [];
+  const collect = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (node.type === "a") links.push(node);
+    collect(node.props?.children);
+  };
+  collect(tree);
+  assert.equal(links.length, 2);
+
+  const focused = [];
+  const control = (id) => ({
+    id,
+    matches: () => true,
+    scrollIntoView: () => {},
+    focus: () => focused.push(id),
+  });
+  const radio = control("idea-visibility-team");
+  const fieldset = {
+    id: "idea-visibility",
+    matches: () => false,
+    querySelector: () => radio,
+    scrollIntoView: () => {},
+    focus: () => focused.push("idea-visibility"),
+  };
+  const elements = { "idea-title": control("idea-title"), "idea-visibility": fieldset };
+  const previous = globalThis.document;
+  globalThis.document = { getElementById: (id) => elements[id] ?? null };
+  try {
+    let prevented = 0;
+    for (const link of links) link.props.onClick({ preventDefault: () => (prevented += 1) });
+    assert.equal(prevented, 2, "the hash stays as it is");
+    assert.deepEqual(
+      focused,
+      ["idea-title", "idea-visibility-team"],
+      "a fieldset passes focus to its control",
+    );
+    // A field that is not on the page leaves the link to work as an anchor.
+    elements["idea-title"] = undefined;
+    let missing = 0;
+    links[0].props.onClick({ preventDefault: () => (missing += 1) });
+    assert.equal(missing, 0);
+  } finally {
+    globalThis.document = previous;
+  }
+});
