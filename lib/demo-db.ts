@@ -7,7 +7,7 @@ export const DEMO_USER_ID = "demo-member-001";
 const DEMO_SCHEMA_STATE_ID = "demo-schema";
 // Runtime compatibility gate for the demo only. Bump with schema changes; production
 // deployments should still run explicit, reviewed migrations before serving traffic.
-const DEMO_SCHEMA_VERSION = 9;
+const DEMO_SCHEMA_VERSION = 10;
 const DEMO_MIGRATION_LEASE_MS = 30_000;
 const DEMO_MIGRATION_POLL_MS = 250;
 const DEMO_MIGRATION_MAX_POLLS = 140;
@@ -199,6 +199,10 @@ async function runDemoMigration(db: typeof env.DB, migrationOwner: string) {
     db.prepare(`CREATE TABLE IF NOT EXISTS demo_privacy_request_notes (
       id TEXT PRIMARY KEY, request_id TEXT NOT NULL, author_user_id TEXT NOT NULL, kind TEXT NOT NULL,
       from_status TEXT, to_status TEXT, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+    )`),
+    // The staff accounts that acted in the console, so the audit can name who did what.
+    db.prepare(`CREATE TABLE IF NOT EXISTS demo_staff_directory (
+      user_id TEXT PRIMARY KEY, email TEXT NOT NULL, display_name TEXT NOT NULL, updated_at INTEGER NOT NULL
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS demo_auth_accounts (
       id TEXT PRIMARY KEY, email TEXT NOT NULL COLLATE NOCASE UNIQUE,

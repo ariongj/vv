@@ -1210,7 +1210,9 @@ export async function runDataApiChecks(base) {
   );
   assert.ok(
     underscore.entries.every((entry) =>
-      `${entry.action}${entry.target_type}${entry.target_id}`.includes("_"),
+      `${entry.action}${entry.target_type}${entry.target_id}${entry.safe_metadata_json}${entry.target_label ?? ""}`.includes(
+        "_",
+      ),
     ),
   );
 

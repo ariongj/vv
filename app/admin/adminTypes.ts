@@ -34,6 +34,14 @@ export type ApiMember = {
 export type AuditEntry = {
   id: string;
   actor_user_id?: string | null;
+  /** The staff member's name, or the name on a member's profile. */
+  actor_name?: string | null;
+  /** The address of a staff account; members are never named by address here. */
+  actor_email?: string | null;
+  /** Unknown: an account that acted before staff accounts were recorded, or one without a profile. */
+  actor_kind?: "staff" | "member" | "system" | "unknown";
+  /** The reference or title of the record the entry concerns, as people know it. */
+  target_label?: string | null;
   action: string;
   target_type: string;
   target_id: string;

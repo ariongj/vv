@@ -255,5 +255,32 @@ export async function runAdminConsoleChecks(base) {
     { code: "wrong_request_type" },
   );
 
+  // The audit names who acted and the record by its reference, and can follow one account.
+  const byReference = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: correction.reference }),
+    200,
+    "audit search by reference",
+  );
+  const staffEntry = byReference.entries.find((entry) => entry.action === "privacy.request_updated");
+  assert.ok(staffEntry, "a privacy change is found by the request's reference");
+  assert.equal(staffEntry.target_label, correction.reference);
+  assert.equal(staffEntry.actor_kind, "staff");
+  assert.equal(staffEntry.actor_email, "admin@demo.example.com", "the staff account is named");
+  const memberEntry = byReference.entries.find((entry) => entry.action === "privacy.request_created");
+  assert.equal(memberEntry.actor_kind, "member");
+  assert.equal(memberEntry.actor_email, null, "a member is not named by address");
+  assert.equal(memberEntry.actor_name, "Provë Konsole");
+  const mine = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", actor: "me", query: correction.reference }),
+    200,
+    "audit of one account",
+  );
+  assert.ok(mine.entries.length > 0);
+  assert.ok(
+    mine.entries.every((entry) => entry.actor_user_id === "local-qa-owner"),
+    "only the chosen account",
+  );
+  assert.ok(byReference.staff.some((item) => item.email === "admin@demo.example.com"));
+
   return { adminConsole: true };
 }

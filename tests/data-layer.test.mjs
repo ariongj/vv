@@ -6,7 +6,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { startDataLayer, temporaryDatabasePath } from "./support/data-layer.mjs";
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 const scalar = async (db, sql, ...bindings) => {
   const row = await db

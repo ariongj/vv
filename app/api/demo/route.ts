@@ -223,6 +223,31 @@ function unitAllowedForScope(unitId: string, scopedCenters: string[]) {
       : false;
 }
 
+/**
+ * An audit entry as the console reads it: who acted (a staff account by name and address, a member account by
+ * the name on its profile) and the reference or title of the record it concerns, so the log can be read and
+ * searched by what people know instead of internal identifiers.
+ */
+const AUDIT_TARGET_LABEL = `CASE l.target_type
+    WHEN 'membership_application' THEN (SELECT reference_number FROM demo_membership_applications WHERE id = l.target_id)
+    WHEN 'privacy_request' THEN (SELECT reference_number FROM demo_privacy_requests WHERE id = l.target_id)
+    WHEN 'activation_request' THEN (SELECT reference_number FROM demo_activation_requests WHERE id = l.target_id)
+    WHEN 'event' THEN (SELECT title FROM demo_admin_events WHERE id = l.target_id)
+    WHEN 'poll' THEN (SELECT title FROM demo_polls WHERE id = l.target_id)
+    WHEN 'content_item' THEN (SELECT title FROM demo_content_items WHERE id = l.target_id)
+    WHEN 'contribution' THEN (SELECT transaction_reference FROM demo_contributions WHERE id = l.target_id)
+  END`;
+const AUDIT_SELECT = `SELECT l.id, l.actor_user_id, l.action, l.target_type, l.target_id, l.safe_metadata_json, l.created_at,
+  ${AUDIT_TARGET_LABEL} AS target_label,
+  COALESCE(s.display_name, NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), acc.display_name) AS actor_name,
+  s.email AS actor_email,
+  CASE WHEN l.actor_user_id IS NULL THEN 'system' WHEN s.user_id IS NOT NULL THEN 'staff'
+    WHEN p.auth_user_id IS NOT NULL OR acc.id IS NOT NULL THEN 'member' ELSE 'unknown' END AS actor_kind
+  FROM demo_audit_logs l
+  LEFT JOIN demo_staff_directory s ON s.user_id = l.actor_user_id
+  LEFT JOIN demo_application_profiles p ON p.auth_user_id = l.actor_user_id
+  LEFT JOIN demo_auth_accounts acc ON acc.id = l.actor_user_id`;
+
 /** The newest version members read of a content item, or null when nothing of it is published. */
 const LIVE_VERSION =
   ", (SELECT MAX(v.version) FROM demo_content_versions v WHERE v.content_id = demo_content_items.id AND v.status = 'published') AS live_version";
@@ -458,34 +483,53 @@ async function readData(request: Request) {
     const where: string[] = [],
       bindings: (string | number)[] = [];
     if (role !== "auditor") {
-      where.push("actor_user_id = ?");
+      where.push("l.actor_user_id = ?");
       bindings.push(userId);
     }
+    // The auditor can follow one account: "me" for the signed-in account, or the account of an entry.
+    const actor = (url.searchParams.get("actor") || "").trim().slice(0, 120);
+    if (role === "auditor" && actor) {
+      where.push("l.actor_user_id = ?");
+      bindings.push(actor === "me" ? userId : actor);
+    }
+    // Searched literally, also in the stored details and in the reference or title of the record.
     const query = (url.searchParams.get("query") || "").trim().slice(0, 80);
     if (query) {
       where.push(
-        "(instr(lower(action), lower(?)) > 0 OR instr(lower(target_type), lower(?)) > 0 OR instr(lower(target_id), lower(?)) > 0)",
+        `(instr(lower(l.action), lower(?)) > 0 OR instr(lower(l.target_type), lower(?)) > 0 OR instr(lower(l.target_id), lower(?)) > 0
+          OR instr(lower(l.safe_metadata_json), lower(?)) > 0 OR instr(lower(COALESCE(${AUDIT_TARGET_LABEL}, '')), lower(?)) > 0)`,
       );
-      bindings.push(query, query, query);
+      bindings.push(query, query, query, query, query);
     }
     const cursor = paginationCursor(url.searchParams.get("cursor"));
     if (cursor) {
-      where.push("(created_at < ? OR (created_at = ? AND id < ?))");
+      where.push("(l.created_at < ? OR (l.created_at = ? AND l.id < ?))");
       bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
     }
-    const rows = await db
-      .prepare(
-        `SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC, id DESC LIMIT 51`,
-      )
-      .bind(...bindings)
-      .all<{ id: string; created_at: number }>();
-    const entries = rows.results.slice(0, 50),
+    const [rows, staff] = await db.batch<Record<string, unknown>>([
+      db
+        .prepare(
+          `${AUDIT_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY l.created_at DESC, l.id DESC LIMIT 51`,
+        )
+        .bind(...bindings),
+      // Who can be followed: the staff accounts that acted in the console.
+      role === "auditor"
+        ? db.prepare(
+            "SELECT user_id, email, display_name FROM demo_staff_directory ORDER BY display_name, email LIMIT 100",
+          )
+        : db
+            .prepare("SELECT user_id, email, display_name FROM demo_staff_directory WHERE user_id = ?")
+            .bind(userId),
+    ]);
+    const entries = rows.results.slice(0, 50) as Array<{ id: string; created_at: number }>,
       last = entries.at(-1);
     return NextResponse.json(
       {
         entries,
         nextCursor: rows.results.length > 50 && last ? `${last.created_at}:${last.id}` : null,
         scope: role === "auditor" ? "all" : "own",
+        staff: staff.results,
+        viewerId: userId,
         checkedAt: Date.now(),
       },
       { headers: responseHeaders },
@@ -769,12 +813,10 @@ async function readData(request: Request) {
         );
     const auditQuery =
       role === "auditor"
-        ? db.prepare(
-            "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs ORDER BY created_at DESC, id DESC LIMIT 50",
-          )
+        ? db.prepare(`${AUDIT_SELECT} ORDER BY l.created_at DESC, l.id DESC LIMIT 50`)
         : db
             .prepare(
-              "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs WHERE actor_user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50",
+              `${AUDIT_SELECT} WHERE l.actor_user_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT 50`,
             )
             .bind(userId);
     const populationQuery = scopedCenters.length
@@ -1163,6 +1205,16 @@ async function performAction(request: Request) {
   const now = Date.now();
   const userId = user.userId;
   const scopedCenters = adminRole ? centerScope(adminRole, adminAccess.centerIds) : [];
+  // A staff action is attributed in the audit by the account's name and address, kept current here.
+  if (isAdminAction(body.action))
+    await db
+      .prepare(
+        `INSERT INTO demo_staff_directory (user_id, email, display_name, updated_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at
+      WHERE demo_staff_directory.email != excluded.email OR demo_staff_directory.display_name != excluded.display_name`,
+      )
+      .bind(userId, user.email.slice(0, 200), (user.displayName || user.email).slice(0, 120), now)
+      .run();
   const recordAudit = (
     action: string,
     targetType: string,

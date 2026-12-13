@@ -219,6 +219,10 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "preferences.updated": "Preferenca të ndryshuara",
   "privacy.request_created": "Kërkesë privatësie e hapur",
   "privacy.request_updated": "Kërkesë privatësie e përditësuar",
+  "privacy.request_answered": "Përgjigje për kërkesën e privatësisë",
+  "privacy.request_noted": "Shënim i brendshëm për kërkesën e privatësisë",
+  "privacy.profile_corrected": "Të dhëna profili të korrigjuara",
+  "privacy.subject_exported": "Kopje e të dhënave e përgatitur",
   "qa.fixture_pack_installed": "Pako provash e instaluar",
   "qa.synthetic_history": "Histori sintetike provash",
   "suggestion.submitted": "Ide e dërguar",
@@ -240,6 +244,8 @@ export const AUDIT_AREAS: Array<{ id: string; label: string; query: string }> = 
   { id: "campaign", label: "Komunikim", query: "campaign." },
   { id: "finance", label: "Financa", query: "finance." },
   { id: "privacy", label: "Privatësi", query: "privacy." },
+  { id: "suggestion", label: "Ide", query: "suggestion." },
+  { id: "population", label: "Të dhënat", query: "population." },
 ];
 
 export const auditTargetLabel = word(
@@ -259,6 +265,7 @@ export const auditTargetLabel = word(
     suggestion: "Ide",
     notification: "Njoftim",
     preferences: "Preferenca",
+    member_preferences: "Preferencat e anëtarit",
     volunteer_interest: "Interes vullnetar",
   },
   "Objekt tjetër",
@@ -315,6 +322,17 @@ const AUDIT_FIELDS: Record<string, [label: string, read: (value: unknown) => str
   version: ["Versioni", (value) => `v${Number(value)}`],
   humanDecision: ["Vendim njerëzor", yesNo],
   memberNumber: ["Numri i anëtarësisë", String],
+  field: ["Fusha e korrigjuar", (value) => PROFILE_FIELDS[String(value)] ?? "Fushë tjetër"],
+  memberNotified: ["Anëtari u njoftua", yesNo],
+  messageLength: ["Gjatësia e mesazhit", (value) => `${formatNumber(Number(value))} shenja`],
+  length: ["Gjatësia e tekstit", (value) => `${formatNumber(Number(value))} shenja`],
+  kind: ["Lloji", (value) => (value === "answer" ? "Përgjigje për anëtarin" : "Shënim i brendshëm")],
+};
+const PROFILE_FIELDS: Record<string, string> = {
+  phone: "Telefoni",
+  first_name: "Emri",
+  last_name: "Mbiemri",
+  address: "Adresa",
 };
 
 function anyState(code: string) {

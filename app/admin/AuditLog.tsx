@@ -18,7 +18,29 @@ import {
   type Column,
 } from "./AdminUi";
 
-type AuditPage = { entries?: AuditEntry[]; nextCursor?: string | null; checkedAt?: number };
+type StaffAccount = { user_id: string; email: string; display_name: string };
+type AuditPage = {
+  entries?: AuditEntry[];
+  nextCursor?: string | null;
+  checkedAt?: number;
+  staff?: StaffAccount[];
+  viewerId?: string;
+};
+
+/** Who did it, in words: a staff member by name, a member by the name on the profile, or the system. */
+function actorName(entry: AuditEntry, viewerId: string) {
+  if (entry.actor_user_id && entry.actor_user_id === viewerId)
+    return `Ti${entry.actor_name ? ` (${entry.actor_name})` : ""}`;
+  if (entry.actor_kind === "system" || !entry.actor_user_id) return "Sistemi";
+  if (entry.actor_name) return entry.actor_name;
+  return entry.actor_kind === "member" ? "Llogari anëtari pa profil" : "Llogari pa emër të ruajtur";
+}
+function actorNote(entry: AuditEntry, viewerId: string) {
+  if (entry.actor_kind === "staff") return entry.actor_email || "Staf";
+  if (entry.actor_user_id && entry.actor_user_id === viewerId) return "Llogaria jote";
+  if (entry.actor_kind === "system" || !entry.actor_user_id) return "Veprim automatik";
+  return entry.actor_kind === "member" ? "Anëtar ose aplikant" : "Ndiqe sipas identifikuesit";
+}
 
 const LOAD_FAILED = "Gjurma e auditit nuk u lexua. Provo përsëri.";
 
@@ -32,12 +54,15 @@ function csvCell(value: string) {
  * words. The auditor reads the whole console; every other role reads its own
  * actions. The loaded entries can be saved as a CSV file.
  */
-export function AuditLog({ role }: { role: AdminRole }) {
+export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initialQuery?: string }) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [actor, setActor] = useState("");
+  const [staff, setStaff] = useState<StaffAccount[]>([]);
+  const [viewerId, setViewerId] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [area, setArea] = useState("all");
-  const [query, setQuery] = useState("");
-  const [applied, setApplied] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [applied, setApplied] = useState(initialQuery);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [checkedAt, setCheckedAt] = useState(0);
@@ -51,6 +76,7 @@ export function AuditLog({ role }: { role: AdminRole }) {
       setLoading(true);
       setError("");
       const params = new URLSearchParams({ scope: "audit", adminRole: role, query: filterText });
+      if (actor) params.set("actor", actor);
       if (nextCursor) params.set("cursor", nextCursor);
       const result = await adminRead<AuditPage>(params, LOAD_FAILED);
       if (run !== sequence.current) return;
@@ -67,8 +93,10 @@ export function AuditLog({ role }: { role: AdminRole }) {
       );
       setCursor(result.data.nextCursor ?? null);
       setCheckedAt(result.data.checkedAt ?? Date.now());
+      if (result.data.staff) setStaff(result.data.staff);
+      if (result.data.viewerId) setViewerId(result.data.viewerId);
     },
-    [role, filterText],
+    [role, filterText, actor],
   );
 
   useEffect(() => {
@@ -81,14 +109,28 @@ export function AuditLog({ role }: { role: AdminRole }) {
   }, [load]);
 
   function exportLoaded() {
-    const header = ["Koha", "Veprimi", "Objekti", "Identifikuesi i objektit", "Detajet"]
+    const header = [
+      "Koha",
+      "Kryer nga",
+      "Llogaria",
+      "Identifikuesi i llogarisë",
+      "Veprimi",
+      "Objekti",
+      "Referenca ose titulli",
+      "Identifikuesi i objektit",
+      "Detajet",
+    ]
       .map(csvCell)
       .join(",");
     const lines = entries.map((entry) =>
       [
         formatDateTime(entry.created_at, "numeric"),
+        actorName(entry, viewerId),
+        actorNote(entry, viewerId),
+        entry.actor_user_id ?? "",
         auditActionLabel(entry.action),
         auditTargetLabel(entry.target_type),
+        entry.target_label ?? "",
         entry.target_id,
         auditDetails(entry.safe_metadata_json)
           .map(([label, value]) => `${label}: ${value}`)
@@ -119,10 +161,23 @@ export function AuditLog({ role }: { role: AdminRole }) {
       id: "action",
       header: "Veprimi",
       primary: true,
-      width: "minmax(220px, 1.6fr)",
+      width: "minmax(200px, 1.5fr)",
       cell: (entry) => (
-        <RecordName name={auditActionLabel(entry.action)} note={auditTargetLabel(entry.target_type)} />
+        <RecordName
+          name={auditActionLabel(entry.action)}
+          note={
+            entry.target_label
+              ? `${auditTargetLabel(entry.target_type)} · ${entry.target_label}`
+              : auditTargetLabel(entry.target_type)
+          }
+        />
       ),
+    },
+    {
+      id: "actor",
+      header: "Kryer nga",
+      width: "minmax(160px, 1fr)",
+      cell: (entry) => <RecordName name={actorName(entry, viewerId)} note={actorNote(entry, viewerId)} />,
     },
     {
       id: "summary",
@@ -175,6 +230,32 @@ export function AuditLog({ role }: { role: AdminRole }) {
           Shkarko si CSV
         </button>
       </SectionHead>
+      {role === "auditor" && (
+        <div className="audit-actor">
+          <label htmlFor="audit-actor">Kryer nga</label>
+          <select
+            id="audit-actor"
+            value={actor}
+            onChange={(event) => {
+              setOpened("");
+              setActor(event.target.value);
+            }}
+          >
+            <option value="">Të gjitha llogaritë</option>
+            <option value="me">Vetëm unë</option>
+            {staff
+              .filter((item) => item.user_id !== viewerId)
+              .map((item) => (
+                <option key={item.user_id} value={item.user_id}>
+                  {item.display_name} · {item.email}
+                </option>
+              ))}
+            {actor && actor !== "me" && !staff.some((item) => item.user_id === actor) && (
+              <option value={actor}>Llogaria e zgjedhur</option>
+            )}
+          </select>
+        </div>
+      )}
       <TableToolbar
         filterLabel="Fusha e veprimeve"
         filters={AUDIT_AREAS.map((item) => ({ id: item.id, label: item.label }))}
@@ -187,7 +268,7 @@ export function AuditLog({ role }: { role: AdminRole }) {
         busy={loading}
         search={{
           label: "Kërko në gjurmë",
-          placeholder: "Identifikuesi ose kodi i veprimit",
+          placeholder: "Referenca, titulli ose identifikuesi",
           value: query,
           onChange: setQuery,
           onSubmit: () => setApplied(query.trim().slice(0, 80)),
@@ -218,14 +299,34 @@ export function AuditLog({ role }: { role: AdminRole }) {
             if (opened !== entry.id) return null;
             const details = auditDetails(entry.safe_metadata_json);
             return (
-              <RecordFacts
-                facts={[
-                  ["Koha e saktë", formatDateTime(entry.created_at, "weekday")],
-                  ["Objekti", auditTargetLabel(entry.target_type)],
-                  ["Identifikuesi i objektit", <code key="target">{entry.target_id}</code>],
-                  ...details,
-                ]}
-              />
+              <>
+                <RecordFacts
+                  facts={[
+                    ["Koha e saktë", formatDateTime(entry.created_at, "weekday")],
+                    ["Kryer nga", `${actorName(entry, viewerId)} · ${actorNote(entry, viewerId)}`],
+                    ["Objekti", auditTargetLabel(entry.target_type)],
+                    ...(entry.target_label
+                      ? ([["Referenca ose titulli", entry.target_label]] as Array<[string, string]>)
+                      : []),
+                    ["Identifikuesi i objektit", <code key="target">{entry.target_id}</code>],
+                    ...details,
+                  ]}
+                />
+                {role === "auditor" && entry.actor_user_id && actor !== entry.actor_user_id ? (
+                  <div className="detail-actions">
+                    <button
+                      type="button"
+                      className="admin-button"
+                      onClick={() => {
+                        setOpened("");
+                        setActor(entry.actor_user_id === viewerId ? "me" : (entry.actor_user_id ?? ""));
+                      }}
+                    >
+                      Shfaq vetëm veprimet e kësaj llogarie
+                    </button>
+                  </div>
+                ) : null}
+              </>
             );
           }}
           empty={
@@ -233,10 +334,12 @@ export function AuditLog({ role }: { role: AdminRole }) {
               <strong>Asnjë veprim nuk përputhet.</strong>
               <p>
                 {applied
-                  ? `Asnjë hyrje nuk përmban «${applied}».`
-                  : area !== "all"
-                    ? "Në këtë fushë nuk ka ende veprime të regjistruara."
-                    : "Veprimet shfaqen këtu sapo të kryhen."}
+                  ? `Asnjë hyrje nuk përmban «${applied}»${actor ? " për këtë llogari" : ""}.`
+                  : actor
+                    ? "Kjo llogari nuk ka veprime në këtë fushë."
+                    : area !== "all"
+                      ? "Në këtë fushë nuk ka ende veprime të regjistruara."
+                      : "Veprimet shfaqen këtu sapo të kryhen."}
               </p>
             </>
           }
