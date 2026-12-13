@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, type Ref, useEffect, useRef, useState } from "react";
 import { FormField } from "../components/FormField";
 import { SafeLink as Link } from "../components/SafeLink";
 import { dateParts, formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
@@ -58,6 +58,8 @@ export function Home({
   onRetryVoting,
   onAnswer,
   onReload,
+  focusCard = null,
+  onCardFocused,
 }: {
   data: PortalData;
   voting: VotingData | null;
@@ -74,9 +76,26 @@ export function Home({
   onAnswer: AnswerInformation;
   /** Reads the account again, to show a state that changed in the meantime. */
   onReload: () => Promise<unknown>;
+  /** Another screen pointed to the member card: it is brought into view and focused. */
+  focusCard?: { card: true } | null;
+  /** The card was shown; the request is spent, so a later visit opens at the top. */
+  onCardFocused?: () => void;
 }) {
   const { account } = data;
   const member = data.hasActiveMembership;
+  const card = useRef<HTMLElement>(null);
+  // After the shell has focused the module heading, the card takes the view and the focus.
+  useEffect(() => {
+    if (!focusCard) return;
+    const timer = window.setTimeout(() => {
+      onCardFocused?.();
+      const target = card.current;
+      if (!target) return;
+      target.scrollIntoView({ block: "center" });
+      target.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusCard, onCardFocused]);
   return (
     <div className="pt-home">
       {!member && (
@@ -103,7 +122,7 @@ export function Home({
         {data.content.length > 0 && <Materials items={data.content} />}
       </div>
       <div className="pt-home-side">
-        {member && account && <DigitalCard account={account} />}
+        {member && account && <DigitalCard account={account} ref={card} />}
         <MemberAffiliation account={account} />
         {member ? <Shortcuts onNavigate={onNavigate} /> : <WhatOpens onNavigate={onNavigate} />}
       </div>
@@ -712,12 +731,12 @@ export function MemberAffiliation({ account }: { account: MemberAccount | null }
   );
 }
 
-function DigitalCard({ account }: { account: MemberAccount }) {
+function DigitalCard({ account, ref }: { account: MemberAccount; ref?: Ref<HTMLElement> }) {
   const center = account.assigned_center_id
     ? (organizationUnit(account.assigned_center_id)?.name ?? account.municipality)
     : account.municipality;
   return (
-    <section className="pt-member-card" aria-label="Kartela digjitale e anëtarit">
+    <section className="pt-member-card" aria-label="Kartela digjitale e anëtarit" ref={ref} tabIndex={-1}>
       <div className="pt-member-card-top">
         <span>Kartelë anëtari</span>
         <b>Mjedis testimi</b>

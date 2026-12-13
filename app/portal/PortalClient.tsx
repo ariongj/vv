@@ -102,6 +102,7 @@ export function MemberPortal({
   const [requestDraft, setRequestDraft] = useState<RequestDraft | null>(null);
   const [profileFocus, setProfileFocus] = useState<ProfileFocus>(null);
   const [eventFocus, setEventFocus] = useState<{ id: string } | null>(null);
+  const [cardFocus, setCardFocus] = useState<{ card: true } | null>(null);
   const loadedAt = useRef(0);
   const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
@@ -222,6 +223,17 @@ export function MemberPortal({
   }
   // Spent once shown: the events opened later from the menu start at the top.
   const eventFocused = useCallback(() => setEventFocus(null), []);
+  /**
+   * Opens the home with the member card brought into view and focused. On a
+   * phone the card sits below the home's other cards, so the top of the home
+   * would not show it.
+   */
+  function openCard() {
+    setCardFocus({ card: true });
+    openModule("dashboard");
+  }
+  // Spent once shown, like the event focus: the home opened later starts at the top.
+  const cardFocused = useCallback(() => setCardFocus(null), []);
 
   function retryLoad() {
     setLoading(true);
@@ -468,6 +480,8 @@ export function MemberPortal({
               onRetryVoting={() => reloadVoting()}
               onAnswer={answerInformationRequest}
               onReload={() => load({ quiet: true })}
+              focusCard={cardFocus}
+              onCardFocused={cardFocused}
             />
           )}
           {active === "events" && (
@@ -486,6 +500,7 @@ export function MemberPortal({
               member={data.hasActiveMembership}
               onMarkRead={markNotificationsRead}
               onNavigate={openModule}
+              onOpenCard={openCard}
             />
           )}
           {active === "ideas" &&

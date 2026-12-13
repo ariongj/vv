@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types -- Test doubles receive the production component's typed props. */
 // The member portal rendered with its real modules: what a person sees for an
-// answer the administration asked for, a reply to an idea and who an event is
-// open to.
+// answer the administration asked for, a reply to an idea, who an event is
+// open to and where a notice about the member card leads.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
@@ -238,4 +238,57 @@ test("an event says who may come by the console's rule: the public only for nati
   assert.equal(html.match(/E hapur për publikun/g)?.length, 1, "only the national event is public");
   assert.match(html, /E hapur për të gjitha llogaritë e Qendrës/);
   assert.match(html, /Organizon<\/dt><dd>Qendra Prishtinë/);
+});
+
+test("a notice about the membership brings the member card into view once, as an event link does", () => {
+  const { Notifications } = loader()("app/portal/Notifications.tsx");
+  const notice = (id, type, title) => ({
+    id,
+    notification_type: type,
+    title,
+    body: "Njoftim prove.",
+    created_at: now,
+    read_at: now,
+  });
+  const items = [
+    notice("n-1", "Anëtarësim", "Aplikimi yt u aprovua"),
+    notice("n-2", "Ide", "Ideja jote mori përgjigje: Kënd leximi"),
+  ];
+  const render = (member) =>
+    renderToStaticMarkup(
+      React.createElement(Notifications, {
+        items,
+        member,
+        onMarkRead: async () => ({ ok: true, updated: 0 }),
+        onNavigate: noop,
+        onOpenCard: noop,
+      }),
+    );
+  const member = render(true);
+  assert.match(member, />Shiko kartelën e anëtarit</);
+  assert.match(member, />Shiko idetë e tua</, "a reply to an idea leads to the ideas");
+  const applicant = render(false);
+  assert.match(applicant, />Shiko statusin e aplikimit</);
+  assert.doesNotMatch(applicant, /Shiko kartelën|Shiko idetë/);
+
+  // The card can take focus, and the request to show it is spent once shown.
+  const html = renderHome({ hasActiveMembership: true, account: { ...account, status: "approved" } });
+  assert.match(
+    html,
+    /<section class="pt-member-card" aria-label="Kartela digjitale e anëtarit" tabindex="-1">/,
+  );
+  const notifications = read("app/portal/Notifications.tsx");
+  const portal = read("app/portal/PortalClient.tsx");
+  const home = read("app/portal/Home.tsx");
+  assert.match(notifications, /followUp\.card \? onOpenCard\(\) : onNavigate\(followUp\.module\)/);
+  assert.match(
+    portal,
+    /function openCard\(\) \{\s*setCardFocus\(\{ card: true \}\);\s*openModule\("dashboard"\);/,
+  );
+  assert.match(portal, /const cardFocused = useCallback\(\(\) => setCardFocus\(null\), \[\]\);/);
+  assert.match(portal, /onOpenCard=\{openCard\}/);
+  assert.match(
+    home,
+    /onCardFocused\?\.\(\);\s*const target = card\.current;\s*if \(!target\) return;\s*target\.scrollIntoView\(\{ block: "center" \}\);\s*target\.focus\(\{ preventScroll: true \}\);/,
+  );
 });

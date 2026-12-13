@@ -408,5 +408,8 @@ test("a decision notice says what was decided and leads to where the decision sh
   ])
     assert.ok(route.includes(`"${title}"`) || route.includes(`'${title}'`), title);
   assert.doesNotMatch(route, /Statusi i aplikimit u përditësua|Verifikimi i llogarisë u përditësua/);
-  assert.match(notifications, /member \? "Shiko kartelën e anëtarit" : "Shiko statusin e aplikimit"/);
+  assert.match(
+    notifications,
+    /member\s*\?\s*\{ module: "dashboard", label: "Shiko kartelën e anëtarit", card: true \}\s*:\s*\{ module: "dashboard", label: "Shiko statusin e aplikimit" \}/,
+  );
 });

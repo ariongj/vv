@@ -8,17 +8,21 @@ import { Chip, ProblemNote } from "./ui";
 
 export type MarkReadResult = { ok: true; updated: number } | ({ ok: false } & Problem);
 
+/** Where a follow-up leads; card: the home with the member card brought into view. */
+type FollowUp = { module: string; label: string; card?: boolean };
+
 /**
  * Where a notification of this kind leads, when it leads anywhere. A decision
  * on the application leads to the home screen: the status and its history
- * while the application is open, the member card once it is approved.
+ * while the application is open, the member card once it is approved. A reply
+ * to an idea leads to the ideas, where it shows under the idea.
  */
-const followUps = (member: boolean): Record<string, { module: string; label: string }> => ({
-  Anëtarësim: {
-    module: "dashboard",
-    label: member ? "Shiko kartelën e anëtarit" : "Shiko statusin e aplikimit",
-  },
+const followUps = (member: boolean): Record<string, FollowUp> => ({
+  Anëtarësim: member
+    ? { module: "dashboard", label: "Shiko kartelën e anëtarit", card: true }
+    : { module: "dashboard", label: "Shiko statusin e aplikimit" },
   Ngjarje: { module: "events", label: "Hap ngjarjet" },
+  ...(member ? { Ide: { module: "ideas", label: "Shiko idetë e tua" } } : {}),
 });
 
 /** The notice that an application was received predates any decision, so it never promises the member card. */
@@ -27,7 +31,7 @@ const SUBMITTED_TITLE = "Aplikimi u dorëzua";
 function followUpFor(item: PortalNotification, member: boolean) {
   const followUp = followUps(member)[item.notification_type];
   if (followUp && member && item.title === SUBMITTED_TITLE)
-    return { ...followUp, label: "Shiko statusin e anëtarësimit" };
+    return { module: followUp.module, label: "Shiko statusin e anëtarësimit" };
   return followUp;
 }
 
@@ -36,6 +40,7 @@ export function Notifications({
   member,
   onMarkRead,
   onNavigate,
+  onOpenCard,
 }: {
   items: PortalNotification[];
   /** Active membership changes where a decision leads. */
@@ -43,6 +48,8 @@ export function Notifications({
   /** Marks one notification, or all of them when no id is given. */
   onMarkRead: (id?: string) => Promise<MarkReadResult>;
   onNavigate: (module: string) => void;
+  /** Opens the home with the member card in view and focused. */
+  onOpenCard: () => void;
 }) {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [pending, setPending] = useState("");
@@ -170,7 +177,11 @@ export function Notifications({
                         </button>
                       )}
                       {followUp && (
-                        <button className="pt-link" type="button" onClick={() => onNavigate(followUp.module)}>
+                        <button
+                          className="pt-link"
+                          type="button"
+                          onClick={() => (followUp.card ? onOpenCard() : onNavigate(followUp.module))}
+                        >
                           {followUp.label}
                         </button>
                       )}
