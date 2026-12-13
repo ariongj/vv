@@ -5,6 +5,7 @@ import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { readLimitedText } from "@/lib/request-body";
 import { waitPhrase } from "@/lib/wait-phrase";
+import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import {
   AdminRole,
   anotherStaffMemberHolds,
@@ -132,16 +133,12 @@ async function guarded(handler: () => Promise<Response>): Promise<Response> {
   }
 }
 
-function methodNotAllowed() {
-  return NextResponse.json(
-    { error: "Kjo adresë pranon vetëm kërkesa GET dhe POST.", code: "method_not_allowed" },
-    { status: 405, headers: { ...responseHeaders, Allow: "GET, POST" } },
-  );
-}
+const refuseMethod = methodNotAllowed(["GET", "POST"]);
 
-export const PUT = methodNotAllowed;
-export const PATCH = methodNotAllowed;
-export const DELETE = methodNotAllowed;
+export const PUT = refuseMethod;
+export const PATCH = refuseMethod;
+export const DELETE = refuseMethod;
+export const OPTIONS = allowedMethods(["GET", "POST"]);
 const adminPermissions: Record<string, AdminRole[]> = {
   review_application: ["coordinator"],
   review_activation: ["coordinator"],
@@ -1866,6 +1863,7 @@ async function performAction(request: Request) {
     let status: string = requestedStatus;
     if (requestedStatus === "cancelled") {
       const promotionToken = `promoted-${crypto.randomUUID()}`;
+      const stamp = Date.now();
       await db.batch([
         db
           .prepare(
@@ -1881,6 +1879,27 @@ async function performAction(request: Request) {
         ) AND (SELECT COUNT(*) FROM demo_rsvps WHERE event_id = ? AND status = 'going') < ?`,
           )
           .bind(promotionToken, now, eventId, eventId, event.capacity),
+        // Both registrations that changed are in the log: the cancellation, and
+        // after it the promotion, under the person whose registration it is.
+        db
+          .prepare(
+            `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+          VALUES (?, ?, 'event.rsvp_changed', 'event', ?, ?, ?)`,
+          )
+          .bind(safeId("audit"), userId, eventId, JSON.stringify({ status, demoOnly: true }), stamp),
+        db
+          .prepare(
+            `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+          SELECT 'audit-' || lower(hex(randomblob(16))), user_id, 'event.rsvp_changed', 'event', ?, ?, ?
+          FROM demo_rsvps WHERE event_id = ? AND status = ?`,
+          )
+          .bind(
+            eventId,
+            JSON.stringify({ status: "going", fromWaitlist: true, demoOnly: true }),
+            stamp + 1,
+            eventId,
+            promotionToken,
+          ),
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
@@ -1925,8 +1944,8 @@ async function performAction(request: Request) {
             { headers: responseHeaders },
           );
       } else status = "going";
+      await recordAudit("event.rsvp_changed", "event", eventId, { status, demoOnly: true });
     }
-    await recordAudit("event.rsvp_changed", "event", eventId, { status, demoOnly: true });
     return NextResponse.json({ ok: true, demo: true, eventId, status }, { headers: responseHeaders });
   }
 

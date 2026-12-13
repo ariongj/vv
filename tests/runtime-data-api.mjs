@@ -744,6 +744,34 @@ export async function runDataApiChecks(base) {
     }
   }
   assert.equal(promoted.length, 1, "exactly one waiting guest takes the free place");
+  // The promotion is a write of its own: the log's last word for that guest is "going".
+  const eventLog = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: capacityEvent.id }),
+    200,
+    "audit of the event registrations",
+  );
+  const registrations = eventLog.entries.filter((entry) => entry.action === "event.rsvp_changed");
+  const statusOf = (entry) => JSON.parse(entry.safe_metadata_json).status;
+  assert.equal(
+    registrations.filter((entry) => statusOf(entry) === "cancelled").length,
+    1,
+    "one cancellation",
+  );
+  const promotion = registrations.filter(
+    (entry) => JSON.parse(entry.safe_metadata_json).fromWaitlist === true,
+  );
+  assert.equal(promotion.length, 1, "one promotion entry");
+  assert.equal(statusOf(promotion[0]), "going");
+  const promotedState = await expect(get(promoted[0], { scope: "member" }), 200, "promoted guest");
+  const promotedEntries = registrations.filter((entry) => entry.actor_user_id === promotion[0].actor_user_id);
+  assert.equal(statusOf(promotedEntries[0]), "going", "newest entry for the promoted guest says going");
+  assert.ok(
+    promotedEntries.some((entry) => statusOf(entry) === "waitlist"),
+    "the waiting entry stays below it",
+  );
+  assert.ok(
+    promotedState.rsvps.some((item) => item.event_id === capacityEvent.id && item.status === "going"),
+  );
   await expect(rsvp(identity("stranger")), 403, "stranger to the Center");
   await expect(
     post(member.headers, { action: "rsvp", eventId: { $ne: "" }, status: "going" }),

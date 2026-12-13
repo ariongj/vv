@@ -28,15 +28,15 @@ These describe what the code does today. They are QA-grade controls for fictiona
 `proxy.ts` runs before every page, API route and public file in both runtimes.
 
 - Pages receive a content security policy built around a fresh nonce for each response: scripts run only from this origin with that nonce, there is no `unsafe-inline` or `unsafe-eval` for scripts, framing is refused, `base-uri` and `object-src` are `none`, and forms may post only to this origin. Inline `style` attributes remain allowed because several components size progress bars that way. Development mode uses a relaxed policy so hot reloading works.
-- API responses receive `default-src 'none'`, `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`.
+- API responses receive `default-src 'none'`, `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`. Every answer under `/api` is JSON with an Albanian sentence: an unknown address gets a JSON 404, a method an address does not take gets a JSON 405 with an `Allow` header, and `OPTIONS` names only the methods that work.
 - Both receive `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that switches off camera, microphone, geolocation, payment and similar features, `Cross-Origin-Opener-Policy: same-origin` and, outside development mode, `X-Frame-Options: DENY`.
 - `Strict-Transport-Security` is sent whenever the request arrived over HTTPS or `PUBLIC_APP_URL` is an HTTPS address. The Node entry adds it, with `nosniff`, to build assets as well.
-- Pages are served `no-store`. Fingerprinted build assets under `/_next/static/` are served `immutable` for a year. On Cloudflare the asset store answers those files before the worker runs, so their headers come from the generated `dist/client/_headers` file.
+- Pages are served `no-store`, the not-found page included, since every page carries the signed-in person's name. Public files such as icons keep their own short caching. Fingerprinted build assets under `/_next/static/` are served `immutable` for a year. On Cloudflare the asset store answers those files before the worker runs, so their headers come from the generated `dist/client/_headers` file.
 
 ### Cross-site requests
 
 - The proxy refuses any request with a write method that a browser marks as coming from another site (`Sec-Fetch-Site`) or whose `Origin` does not match the deployment. Clients that send neither header, such as command-line tools, are not browsers carrying a victim's cookie and are let through.
-- The sign-in endpoint is stricter: it requires positive same-origin evidence, a JSON content type and a small body before it reads anything. A page on another site therefore cannot sign a visitor into an account of the attacker's choosing or sign them out.
+- The sign-in endpoint is stricter: it requires positive same-origin evidence and a JSON or same-origin form body before it reads anything, and it reads at most 8 KB, counting the bytes as they arrive rather than trusting `Content-Length`. The Node entry refuses any request body above 128 KB before it reaches the application, chunked uploads included. A page on another site therefore cannot sign a visitor into an account of the attacker's choosing or sign them out.
 - The session cookie is `SameSite=Strict`.
 - A return path after sign-in must be a path inside this site. It is normalised before it is checked, so a value such as `/.//other.example` or one containing a backslash cannot become a redirect to another host.
 
@@ -66,7 +66,8 @@ Rate limits need an address the visitor cannot choose. The Node entry (`hostinge
 - A ballot in a secret poll is stored without any link to the voter. Whether a member has voted is kept separately from what was chosen, and a secret poll is refused for a group too small to hide a choice. When the results of a secret poll become visible with fewer than five ballots cast, only the number of ballots is shown, not the count by option.
 - Decisions that must not be half-applied (reviews, activations, votes, poll creation and early closing, publishing and withdrawing content, edits of event drafts, privacy requests, contributions) are written together with their log entry in one transaction. Closing a poll early and withdrawing published content each require a written reason, which is kept in the log entry.
 - Contributions share one yearly ceiling per account with the pledge made in the application: a monthly amount, in the wizard or in the portal, may not pass 166 € and counts twelve times, and the ceiling is checked by the insert itself so contributions arriving together cannot pass it.
-- Actions a single account can repeat have a budget per account: ideas sent in a day, and registration changes for events, preference changes, polls opened and test notifications sent in an hour.
+- Actions a single account can repeat have a budget per account: ideas sent in a day, and registration changes for events, preference changes, polls opened and test notifications sent in an hour. A refusal names the time actually left in the window, in its sentence and in `Retry-After`.
+- A place freed by a cancellation goes to whoever has waited longest, and that promotion has its own log entry under the promoted guest, after the cancellation that freed it.
 - On the Node runtime the SQLite file is opened in write-ahead mode with full synchronisation, foreign keys, a busy timeout and secure deletion; the database and its snapshot files are readable by the owner only, and the file is closed cleanly when the server receives a stop signal.
 
 ## Trust model

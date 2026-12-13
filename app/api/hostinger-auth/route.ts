@@ -18,6 +18,7 @@ import {
   registerMemberAccount,
 } from "@/lib/account-auth";
 import { readLimitedText } from "@/lib/request-body";
+import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { waitPhrase } from "@/lib/wait-phrase";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -38,13 +39,13 @@ type AuthBody = {
   returnTo?: unknown;
 } | null;
 
-export async function GET(request: NextRequest) {
-  void request;
-  return NextResponse.json(
-    { error: "Përdor kërkesë POST për të dalë nga llogaria." },
-    { status: 405, headers: { allow: "POST" } },
-  );
-}
+// Sign-in, registration and sign-out are all writes; nothing here is read.
+const refuseMethod = methodNotAllowed(["POST"], "për hyrjen, regjistrimin dhe daljen");
+export const GET = refuseMethod;
+export const PUT = refuseMethod;
+export const PATCH = refuseMethod;
+export const DELETE = refuseMethod;
+export const OPTIONS = allowedMethods(["POST"]);
 
 export async function POST(request: NextRequest) {
   if (!isHostingerRuntime()) {

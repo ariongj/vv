@@ -380,3 +380,22 @@ test("the administrator principal of the Node runtime never acts as a member", (
   const member = new Set([...memberList.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]));
   for (const action of handled) assert.ok(administrative.has(action) || member.has(action), action);
 });
+
+test("a place freed by a cancellation is logged for the guest who takes it", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const start = route.indexOf('if (requestedStatus === "cancelled")');
+  const batch = route.slice(start, route.indexOf("} else {", start));
+  // The promotion, its log entry and its notice are one batch keyed on the same token.
+  const promote = batch.indexOf("UPDATE demo_rsvps SET status = ?, updated_at = ?");
+  const logged = batch.indexOf(
+    "SELECT 'audit-' || lower(hex(randomblob(16))), user_id, 'event.rsvp_changed'",
+  );
+  const settle = batch.indexOf("UPDATE demo_rsvps SET status = 'going' WHERE event_id = ? AND status = ?");
+  assert.ok(
+    promote > 0 && logged > promote && settle > logged,
+    "logged between the promotion and its settling",
+  );
+  assert.match(batch, /status: "going", fromWaitlist: true/);
+  // The cancellation is logged first, so the promotion is the newest word for the promoted guest.
+  assert.match(batch, /stamp \+ 1/);
+});

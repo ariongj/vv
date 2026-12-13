@@ -141,6 +141,11 @@ const getLogout = await request("/api/hostinger-auth?action=logout");
 // A sign-out link opens a page that asks for the POST, so it works without script.
 assert.equal(getLogout.response.status, 405);
 assert.equal(getLogout.response.headers.get("allow"), "POST");
+assert.equal(
+  getLogout.data.error,
+  "Kjo adresë pranon vetëm kërkesa POST për hyrjen, regjistrimin dhe daljen.",
+  "the refusal names every job of the address, not only sign-out",
+);
 
 const reserved = await request(
   "/api/hostinger-auth",
@@ -184,6 +189,70 @@ const memberAdmin = await request("/api/demo?scope=admin&adminRole=coordinator",
   headers: { cookie: memberCookie },
 });
 assert.equal(memberAdmin.response.status, 403, JSON.stringify(memberAdmin.data));
+
+// The not-found page carries the signed-in person's name like every page, so it is never stored.
+for (const path of ["/portal/nope", "/admin/nope", "/nope-page"]) {
+  const missing = await fetch(`${base}${path}`, { headers: { cookie: memberCookie } });
+  const html = await missing.text();
+  assert.equal(missing.status, 404, path);
+  assert.ok(html.includes(memberEmail), `${path} is rendered for the signed-in person`);
+  assert.match(missing.headers.get("cache-control") || "", /no-store/, `${path} must not be stored`);
+}
+// Public files keep their own caching.
+const icon = await fetch(`${base}/icon-192.png`);
+await icon.arrayBuffer();
+assert.doesNotMatch(icon.headers.get("cache-control") || "", /no-store/, "public files may be cached");
+
+// --- Every refusal under /api is JSON ------------------------------------------
+
+const apiAnswer = async (method, path) => {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { cookie: memberCookie, origin: base, "x-forwarded-for": clientAddress },
+  });
+  const text = await response.text();
+  return { response, text };
+};
+for (const [method, path] of [
+  ["GET", "/api/nope"],
+  ["POST", "/api/nope"],
+  ["DELETE", "/api/nope/deeper"],
+  ["GET", "/api/demo/rules"],
+  ["OPTIONS", "/api/nope"],
+]) {
+  const { response, text } = await apiAnswer(method, path);
+  assert.equal(response.status, 404, `${method} ${path}`);
+  assert.match(response.headers.get("content-type") || "", /application\/json/, `${method} ${path}`);
+  const data = JSON.parse(text);
+  assert.equal(data.code, "not_found");
+  assert.match(data.error, /nuk ekziston/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+}
+for (const [method, path, allow] of [
+  ["PUT", "/api/hostinger-auth", "POST"],
+  ["DELETE", "/api/hostinger-auth", "POST"],
+  ["POST", "/api/health", "GET, HEAD"],
+  ["PUT", "/api/health", "GET, HEAD"],
+  ["POST", "/api/contribution-receipt", "GET"],
+  ["PATCH", "/api/demo", "GET, POST"],
+]) {
+  const { response, text } = await apiAnswer(method, path);
+  assert.equal(response.status, 405, `${method} ${path}`);
+  assert.equal(response.headers.get("allow"), allow, `${method} ${path}`);
+  const data = JSON.parse(text);
+  assert.equal(data.code, "method_not_allowed", `${method} ${path}`);
+  assert.match(data.error, /^Kjo adresë pranon vetëm kërkesa /);
+}
+for (const [path, allow] of [
+  ["/api/demo", "GET, POST"],
+  ["/api/hostinger-auth", "POST"],
+  ["/api/health", "GET, HEAD"],
+  ["/api/contribution-receipt", "GET"],
+]) {
+  const { response } = await apiAnswer("OPTIONS", path);
+  assert.equal(response.status, 204, `OPTIONS ${path}`);
+  assert.equal(response.headers.get("allow"), allow, `OPTIONS ${path} names only what works`);
+}
 
 // --- Session integrity --------------------------------------------------------
 

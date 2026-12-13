@@ -143,6 +143,46 @@ test("the request proxy issues a nonce policy and refuses cross-site writes", as
   assert.match(proxy, /frame-ancestors 'none'/);
   assert.match(proxy, /!SAFE_METHODS\.has\(request\.method\) && !sameOriginStateChange\(request\)/);
   assert.match(proxy, /headers\.set\("cache-control", "no-store"\)/);
+  // Page responses, the not-found page included, are never stored; public files keep their caching.
+  assert.match(
+    proxy,
+    /if \(isDocumentPath\(request\.nextUrl\.pathname\)\)\s*response\.headers\.set\("cache-control", "no-store, must-revalidate"\)/,
+  );
+  assert.match(proxy, /return !\/\\\.\[a-z0-9\]\+\$\/i\.test\(pathname\)/);
+});
+
+test("every answer under /api is JSON, unknown addresses and refused methods included", async () => {
+  const methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+  const catchAll = await read("app/api/[...path]/route.ts");
+  for (const method of methods) assert.match(catchAll, new RegExp(`export const ${method} = apiNotFound;`));
+  const errors = await read("lib/api-errors.ts");
+  assert.match(errors, /code: "not_found"/);
+  assert.match(errors, /code: "method_not_allowed"/);
+  assert.match(errors, /allow: allowed\.join\(", "\)/);
+  // Each route answers every method: its own handlers, a JSON 405 for the rest, and an honest OPTIONS.
+  for (const [path, allowed] of [
+    ["app/api/demo/route.ts", ["GET", "POST"]],
+    ["app/api/hostinger-auth/route.ts", ["POST"]],
+    ["app/api/health/route.ts", ["GET", "HEAD"]],
+    ["app/api/contribution-receipt/route.ts", ["GET"]],
+  ]) {
+    const route = await read(path);
+    assert.match(
+      route,
+      new RegExp(
+        `export const OPTIONS = allowedMethods\\(\\[${allowed.map((m) => `"${m}"`).join(", ")}\\]\\)`,
+      ),
+      path,
+    );
+    for (const method of methods.filter((m) => m !== "OPTIONS" && m !== "HEAD")) {
+      const handled = new RegExp(`export (async )?function ${method}\\(|export const ${method} =`).test(
+        route,
+      );
+      assert.ok(handled, `${path} answers ${method}`);
+      if (!allowed.includes(method))
+        assert.match(route, new RegExp(`export const ${method} = refuseMethod;`), `${path} ${method}`);
+    }
+  }
 });
 
 test("return paths cannot collapse into another host", async () => {
@@ -184,7 +224,9 @@ test("Hostinger sessions are server-revocable and logout rejects GET", async () 
     read("app/chatgpt-auth.ts"),
     read("lib/demo-db.ts"),
   ]);
-  assert.match(route, /status: 405/);
+  // GET (a sign-out link) is refused with a JSON 405 that names POST.
+  assert.match(route, /export const GET = refuseMethod;/);
+  assert.match(route, /methodNotAllowed\(\["POST"\], "për hyrjen, regjistrimin dhe daljen"\)/);
   assert.match(route, /action === "logout"/);
   assert.match(route, /sameOriginRequest/);
   assert.match(session, /createAuthSession/);

@@ -66,6 +66,10 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("content-security-policy", policy);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   applySecurityHeaders(response.headers, policy, secureTransport, false);
+  // Rendered pages already say no-store, but the not-found page does not, and
+  // it carries the signed-in person's name and email like every page.
+  if (isDocumentPath(request.nextUrl.pathname))
+    response.headers.set("cache-control", "no-store, must-revalidate");
   return response;
 }
 
@@ -111,6 +115,12 @@ function applySecurityHeaders(headers: Headers, policy: string, secureTransport:
     headers.set("cache-control", "no-store");
     headers.set("cross-origin-resource-policy", "same-origin");
   }
+}
+
+// Page paths have no file extension; public files (icons, robots.txt, the
+// manifest) do and keep the caching their handler gives them.
+function isDocumentPath(pathname: string) {
+  return !/\.[a-z0-9]+$/i.test(pathname);
 }
 
 // Browsers attach Sec-Fetch-Site (and Origin on every cross-origin write), and
