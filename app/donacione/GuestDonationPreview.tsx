@@ -111,7 +111,7 @@ export function GuestDonationPreview({ accountHref }: { accountHref: string }) {
           <FormField
             id="guest-amount"
             label="Ose shkruaj një shumë tjetër, në euro"
-            hint={`Nga ${formatMoney(PREVIEW_MINIMUM_EUR)} deri në ${formatMoney(PREVIEW_MAXIMUM_EUR)}. Ky është interval prove, jo deklarim i kufirit ligjor.`}
+            hint={`Nga ${formatMoney(PREVIEW_MINIMUM_EUR)} deri në ${formatMoney(PREVIEW_MAXIMUM_EUR)}, edhe me cent, për shembull 12,50. Ky është interval prove, jo deklarim i kufirit ligjor.`}
             error={error}
           >
             {(control) => (

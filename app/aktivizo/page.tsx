@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { ActivationDemo, type ActivationBlock } from "./ActivationDemo";
 import { accountRoad } from "../apliko/account-state";
-import { requireChatGPTUser } from "../chatgpt-auth";
+import { AccountStatusPage } from "../apliko/AccountStatusPage";
+import { ApplicationStatus } from "../apliko/ApplicationStatus";
+import { chatGPTSignOutPath, isAdminUser, requireChatGPTUser } from "../chatgpt-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,18 @@ export const metadata: Metadata = {
 
 export default async function ActivatePage() {
   const user = await requireChatGPTUser("/aktivizo");
+
+  // An administrative account has no membership to link; it is sent to the console.
+  if (isAdminUser(user))
+    return (
+      <AccountStatusPage home={{ href: "/admin", label: "Administrata" }}>
+        <ApplicationStatus
+          kind="staff"
+          signOutHref={chatGPTSignOutPath("/login?mode=login&return_to=%2Faktivizo")}
+        />
+      </AccountStatusPage>
+    );
+
   const road = await accountRoad(user.userId);
 
   // Activation is for members who have no account yet. An account that is
@@ -25,5 +39,12 @@ export default async function ActivatePage() {
   else if (road.application && !["declined", "withdrawn", "archived"].includes(road.application.status))
     block = { kind: "application", reference: road.application.reference };
 
-  return <ActivationDemo account={{ displayName: user.displayName, email: user.email }} block={block} />;
+  return (
+    <ActivationDemo
+      account={{ displayName: user.displayName, email: user.email }}
+      block={block}
+      // An account whose application was closed cannot send another one, so it is not invited to.
+      canApply={!road.application}
+    />
+  );
 }

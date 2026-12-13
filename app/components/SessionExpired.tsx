@@ -1,3 +1,5 @@
+import { signInPath } from "../login/destination";
+
 /**
  * The way back when a session ends in the middle of an action, for example
  * after signing out in another tab: a link to sign in again that returns to
@@ -22,8 +24,11 @@ export function SignInAgain({
   );
 }
 
-/** The sign-in address that comes back to returnTo; anything but a local path returns to the start. */
+/**
+ * The sign-in address that comes back to returnTo, built the same way as every
+ * other sign-in link: the #section travels inside return_to, and an /admin
+ * page opens the administration tab. Anything but a local path returns to the start.
+ */
 export function signInAgainHref(returnTo: string) {
-  const local = returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\");
-  return `/login?return_to=${encodeURIComponent(local ? returnTo : "/")}`;
+  return signInPath(returnTo);
 }

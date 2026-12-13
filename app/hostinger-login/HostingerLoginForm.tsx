@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, MouseEvent, useEffect, useRef, useState } from "react";
 import { FormErrorSummary, FormField, type FormProblem } from "../components/FormField";
 import {
   EMAIL_MAX_LENGTH,
@@ -14,6 +14,13 @@ import {
   transferEnrollmentPrefill,
 } from "../components/accountAccess";
 import { PasswordRules } from "../components/PasswordRules";
+import {
+  LOGIN_TITLES,
+  destinationName,
+  isAdministrationPath,
+  sectionHash,
+  withSection,
+} from "../login/destination";
 
 type AccessMode = "login" | "register" | "admin";
 type FieldName = "displayName" | "email" | "password";
@@ -41,7 +48,7 @@ const COPY: Record<
     title: "Fillo me një llogari.",
     lead: "Me llogarinë plotëson aplikimin dhe kthehesh për të parë përgjigjen. Krijimi i llogarisë nuk e dorëzon aplikimin.",
     heading: "Krijo llogarinë tënde.",
-    help: "Mjafton emri, një adresë testimi dhe një fjalëkalim. Aplikimi hapet menjëherë pas kësaj.",
+    help: "Këtu mjafton emri, një adresë testimi dhe një fjalëkalim. Aplikimi hapet menjëherë pas kësaj dhe aty plotëson pjesën tjetër.",
     action: "Krijo llogarinë dhe vazhdo",
   },
   admin: {
@@ -65,19 +72,43 @@ type Failure = { title: string; message: string; offerSignIn?: boolean; retry?: 
 /** A refusal that reached the page through its address, after a form was sent without script. */
 export type AddressedProblem = { title: string; message: string; offerSignIn?: boolean };
 
+/** What the server is sent as the page to return to: a member never lands on the administration. */
+function sentReturnTo(mode: AccessMode, returnTo: string) {
+  return mode !== "admin" && /^\/admin(?:[/?#]|$)/u.test(returnTo) ? "/login" : returnTo;
+}
+
+/**
+ * Where signing in on a tab really leads, in words, or null when the page the
+ * visitor came from does not apply to that tab: the administration always
+ * opens for an administrator, and a member is never sent there.
+ */
+function tabDestination(mode: AccessMode, returnTo: string): string | null {
+  if (mode === "register") return null;
+  const administration = isAdministrationPath(returnTo);
+  if (mode === "admin") return administration ? "Administrata" : null;
+  return administration ? null : destinationName(returnTo);
+}
+
+/** The address of a tab, so the tabs also work as plain links when script is off. */
+function tabHref(mode: AccessMode, returnTo: string, hasReturnTo: boolean) {
+  const query = new URLSearchParams({ mode });
+  if (hasReturnTo) query.set("return_to", returnTo);
+  return `/login?${query}`;
+}
+
 export function HostingerLoginForm({
   returnTo,
   initialMode = "login",
   initialEmail = "",
   initialProblem = null,
-  destination = null,
+  hasReturnTo = false,
 }: {
   returnTo: string;
   initialMode?: AccessMode;
   initialEmail?: string;
   initialProblem?: AddressedProblem | null;
-  /** The page that asked for sign-in, in words; shown so the card explains why it appeared. */
-  destination?: string | null;
+  /** True when a page sent the visitor here; the card then says where sign-in continues. */
+  hasReturnTo?: boolean;
 }) {
   const [mode, setMode] = useState<AccessMode>(initialMode);
   const [displayName, setDisplayName] = useState("");
@@ -88,9 +119,34 @@ export function HostingerLoginForm({
   const [failure, setFailure] = useState<Failure | null>(initialProblem);
   const [pending, setPending] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  /**
+   * The page to return to, with its #section. Links put the section inside
+   * return_to; only a server redirect leaves it on this page's address, and it
+   * is folded into return_to once, so everything below reads one value.
+   */
+  const [returnPath, setReturnPath] = useState(returnTo);
   const summaryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const copy = COPY[mode];
+  const destination = hasReturnTo ? tabDestination(mode, returnPath) : null;
+
+  useEffect(() => {
+    if (!hasReturnTo) return;
+    const timer = window.setTimeout(() => {
+      const hash = sectionHash(window.location.hash);
+      // A fragment that names something on this page (the skip link's target) is not the visitor's section.
+      if (!hash || document.getElementById(hash.slice(1))) return;
+      const folded = withSection(returnTo, hash);
+      if (folded === returnTo) return;
+      setReturnPath(folded);
+      // /login?return_to=/portal#privacy becomes /login?return_to=%2Fportal%23privacy, so a reload keeps it too.
+      const url = new URL(window.location.href);
+      url.searchParams.set("return_to", folded);
+      url.hash = "";
+      window.history.replaceState(window.history.state, "", url);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [hasReturnTo, returnTo]);
 
   // Answers given on the landing page before sign-in are offered again here.
   useEffect(() => {
@@ -112,6 +168,11 @@ export function HostingerLoginForm({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [initialEmail]);
+
+  // The browser title names the open tab.
+  useEffect(() => {
+    document.title = LOGIN_TITLES[mode];
+  }, [mode]);
 
   // A failure that belongs to no single field is announced and receives focus.
   useEffect(() => {
@@ -135,7 +196,7 @@ export function HostingerLoginForm({
     if (focusAfter) window.setTimeout(() => document.getElementById(focusAfter)?.focus(), 0);
   }
 
-  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+  function onTabKeyDown(event: KeyboardEvent<HTMLAnchorElement>) {
     const current = TABS.findIndex((tab) => tab.id === mode);
     const next =
       event.key === "ArrowRight"
@@ -150,6 +211,13 @@ export function HostingerLoginForm({
     if (next < 0) return;
     event.preventDefault();
     changeMode(TABS[next].id, `access-tab-${TABS[next].id}`);
+  }
+
+  /** The tabs and the recovery's way to registration are links; with script they switch in place. */
+  function followTab(event: MouseEvent<HTMLAnchorElement>, nextMode: AccessMode, focusAfter?: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    changeMode(nextMode, focusAfter);
   }
 
   function update(field: FieldName, value: string) {
@@ -197,10 +265,11 @@ export function HostingerLoginForm({
       email: cleanEmail,
       password,
       // A member never lands on the administration, whatever link brought them here.
-      returnTo: mode !== "admin" && /^\/admin(?:[/?#]|$)/u.test(returnTo) ? "/login" : returnTo,
+      returnTo: sentReturnTo(mode, returnPath),
     });
     if (result.ok) {
       transferEnrollmentPrefill(mode !== "admin" ? result.userId : undefined, cleanEmail);
+      // The server answers with the page and its section, from the return path it was sent.
       window.location.assign(result.redirectTo);
       return;
     }
@@ -266,19 +335,19 @@ export function HostingerLoginForm({
       <section className="account-access-card" aria-label="Hyrja dhe krijimi i llogarisë">
         <div className="access-tabs" role="tablist" aria-label="Lloji i qasjes">
           {TABS.map((tab) => (
-            <button
+            <a
               key={tab.id}
-              type="button"
+              href={tabHref(tab.id, returnPath, hasReturnTo)}
               role="tab"
               id={`access-tab-${tab.id}`}
               aria-selected={mode === tab.id}
               aria-controls="access-panel"
               tabIndex={mode === tab.id ? 0 : -1}
-              onClick={() => changeMode(tab.id)}
+              onClick={(event) => followTab(event, tab.id)}
               onKeyDown={onTabKeyDown}
             >
               {tab.label}
-            </button>
+            </a>
           ))}
         </div>
         <div id="access-panel" role="tabpanel" aria-labelledby={`access-tab-${mode}`}>
@@ -294,11 +363,7 @@ export function HostingerLoginForm({
             {/* Read only when script is off: the form is then sent as it is and the server answers with a redirect. */}
             <input type="hidden" name="action" value={mode === "register" ? "register" : "login"} />
             <input type="hidden" name="mode" value={mode === "admin" ? "admin" : "member"} />
-            <input
-              type="hidden"
-              name="returnTo"
-              value={mode !== "admin" && /^\/admin(?:[/?#]|$)/u.test(returnTo) ? "/login" : returnTo}
-            />
+            <input type="hidden" name="returnTo" value={sentReturnTo(mode, returnPath)} />
             <header>
               <h2>{copy.heading}</h2>
               <p>{copy.help}</p>
@@ -377,9 +442,11 @@ export function HostingerLoginForm({
                     value={password}
                     onChange={(event) => update("password", event.target.value)}
                   />
+                  {/* The name says what a press does next, so it carries no pressed state as well.
+                      Without script it could not work, so it is not shown. */}
                   <button
                     type="button"
-                    aria-pressed={showPassword}
+                    className="needs-script"
                     aria-controls={FIELD_IDS.password}
                     aria-label={showPassword ? "Fshih fjalëkalimin" : "Shfaq fjalëkalimin"}
                     onClick={() => setShowPassword((current) => !current)}
@@ -400,16 +467,13 @@ export function HostingerLoginForm({
               )}
             </button>
             {mode !== "register" && (
-              <div className="access-recovery">
-                <button
-                  type="button"
-                  aria-expanded={recoveryOpen}
-                  aria-controls="access-recovery-panel"
-                  onClick={() => setRecoveryOpen((current) => !current)}
-                >
-                  Ke harruar fjalëkalimin?
-                </button>
-                <div id="access-recovery-panel" hidden={!recoveryOpen}>
+              <details
+                className="access-recovery"
+                open={recoveryOpen}
+                onToggle={(event) => setRecoveryOpen(event.currentTarget.open)}
+              >
+                <summary>Ke harruar fjalëkalimin?</summary>
+                <div id="access-recovery-panel">
                   {mode === "admin" ? (
                     <p>
                       Fjalëkalimi i administratës caktohet në server dhe nuk ndryshohet nga kjo faqe. Kërkoja
@@ -431,20 +495,20 @@ export function HostingerLoginForm({
                           @example.com dhe vazhdo testimin.
                         </li>
                       </ul>
-                      <button
-                        type="button"
+                      <a
                         className="access-inline-action"
-                        onClick={() => changeMode("register", FIELD_IDS.displayName)}
+                        href={tabHref("register", returnPath, hasReturnTo)}
+                        onClick={(event) => followTab(event, "register", FIELD_IDS.displayName)}
                       >
                         Krijo një llogari të re
-                      </button>
+                      </a>
                       <p>
                         Rivendosja e fjalëkalimit duhet të ndërtohet dhe të miratohet para përdorimit zyrtar.
                       </p>
                     </>
                   )}
                 </div>
-              </div>
+              </details>
             )}
             <p className="hostinger-auth-help">
               Mjedis publik QA: përdor vetëm adresa testimi <strong>@example.com</strong>. Mos vendos të dhëna

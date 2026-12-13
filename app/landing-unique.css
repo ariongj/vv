@@ -60,6 +60,54 @@
 :is(.login-page, .status-shell) .flow-header {
   padding-inline: var(--lp-gutter);
 }
+/* "You signed out", said once on the page a sign-out leads to. The live region
+   floats, so it never takes a place in the layout of the page under it. */
+.signed-out-region {
+  position: fixed;
+  z-index: var(--layer-toast);
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 48px));
+}
+.signed-out-notice {
+  display: flex;
+  box-shadow: var(--shadow-overlay);
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--success-line);
+  border-radius: var(--radius-md);
+  background: var(--success-surface);
+  color: var(--success-ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.signed-out-notice > span:nth-child(2) {
+  flex: 1;
+}
+@media (max-width: 760px) {
+  .signed-out-region {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+  }
+}
+.signed-out-notice button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 
 /* Header: stays in reach while the page scrolls. */
 .site-header {
@@ -464,6 +512,8 @@
 /* Account card: registration on the landing page, or the way forward for someone signed in. */
 .account-card {
   display: grid;
+  /* One column that can shrink below its longest word, so a long name wraps instead of widening the card. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
   padding: clamp(20px, 2.4vw, 28px);
@@ -498,6 +548,7 @@
   font-size: 26px;
   line-height: 1.15;
   letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
 }
 .account-card > p {
   margin: 0;
@@ -545,6 +596,9 @@
   overflow-wrap: anywhere;
 }
 .account-card-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--ink);
   font-weight: 700;
   text-decoration: underline;
@@ -767,36 +821,32 @@
   margin-top: 14px;
   border-top: 1px solid var(--inverse-line);
 }
-.lp-center-list article {
+.lp-center-list details {
   border-bottom: 1px solid var(--inverse-line);
 }
-.lp-center-list h3 {
-  margin: 0;
-  font-size: 17px;
-}
-.lp-center-list h3 button {
-  width: 100%;
+.lp-center-list summary {
   min-height: 56px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 16px;
   align-items: center;
   gap: 14px;
   padding: 8px 6px 8px 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
+  font-size: 17px;
   font-weight: 700;
-  text-align: left;
+  list-style: none;
   cursor: pointer;
 }
-.lp-center-list h3 small {
+.lp-center-list summary::-webkit-details-marker {
+  display: none;
+}
+.lp-center-list summary small {
   color: var(--inverse-muted);
   font-family: var(--font-body), "IBM Plex Sans", Arial, sans-serif;
   font-size: var(--text-sm);
   font-weight: 500;
 }
-.lp-center-list h3 i {
+.lp-center-list summary i {
   width: 9px;
   height: 9px;
   border-right: 2px solid currentColor;
@@ -804,7 +854,7 @@
   transform: translateY(-2px) rotate(45deg);
   transition: transform 0.2s ease;
 }
-.lp-center-list h3 button[aria-expanded="true"] i {
+.lp-center-list details[open] summary i {
   transform: translateY(2px) rotate(-135deg);
 }
 .center-detail {
@@ -844,12 +894,15 @@
 .lp-center-list .empty-state {
   margin-top: 16px;
 }
-.lp-center-list .empty-state button {
+.lp-center-list .empty-state a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   margin-top: 6px;
-  border-width: 0 0 1px;
-  background: none;
   color: var(--ink);
-  cursor: pointer;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* Portal: what the account is for after the application */
@@ -1353,10 +1406,15 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   border-bottom: 1px solid var(--line);
 }
-.access-tabs button {
+.access-tabs a {
   position: relative;
   min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 8px 6px;
+  text-align: center;
+  text-decoration: none;
   border: 0;
   border-right: 1px solid var(--line);
   background: var(--paper);
@@ -1366,21 +1424,21 @@
   line-height: 1.25;
   cursor: pointer;
 }
-.access-tabs button:first-child {
+.access-tabs a:first-child {
   border-top-left-radius: calc(var(--radius-lg) - 1px);
 }
-.access-tabs button:last-child {
+.access-tabs a:last-child {
   border-right: 0;
   border-top-right-radius: calc(var(--radius-lg) - 1px);
 }
-.access-tabs button:focus-visible {
+.access-tabs a:focus-visible {
   outline-offset: -3px;
 }
-.access-tabs button[aria-selected="true"] {
+.access-tabs a[aria-selected="true"] {
   background: var(--surface);
   color: var(--ink);
 }
-.access-tabs button[aria-selected="true"]::after {
+.access-tabs a[aria-selected="true"]::after {
   content: "";
   position: absolute;
   right: 0;
@@ -1418,8 +1476,12 @@
   font-size: var(--text-md);
   line-height: 1.55;
 }
-.access-recovery > button {
+.access-recovery > summary {
+  width: fit-content;
   min-height: 44px;
+  display: flex;
+  align-items: center;
+  list-style: none;
   padding: 0;
   border: 0;
   background: none;
@@ -1429,6 +1491,12 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
+}
+.access-recovery > summary::-webkit-details-marker {
+  display: none;
+}
+.access-recovery > summary:focus-visible {
+  outline-offset: 2px;
 }
 .access-recovery > div {
   margin-top: 6px;
@@ -1522,11 +1590,19 @@
   }
 }
 @media (max-width: 620px) {
-  .access-tabs button {
+  .access-tabs a {
     font-size: var(--text-xs);
   }
   .session-actions {
     flex-direction: column;
     align-items: stretch;
   }
+}
+/* Before the menu script runs, the menu spot is a link to the footer navigation, which lands below the sticky header. */
+#footer-navigation {
+  scroll-margin-top: 88px;
+}
+a.public-menu-toggle {
+  color: var(--ink);
+  text-decoration: none;
 }

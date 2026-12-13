@@ -158,7 +158,11 @@ test("public QA accounts require example domains and forms do not expose seeded 
   assert.match(authApi, /const QA_EMAIL/);
   assert.match(authApi, /@example\.com/);
   assert.match(activation, /useState\(""\)/);
-  assert.doesNotMatch(activation, /arta\.berisha/);
+  // The fields start empty and are never filled with a registry record. The fictional
+  // pairs of the QA registry are only listed in the page's QA note, for testers to copy.
+  assert.doesNotMatch(activation, /useState\("[^"]+"\)/);
+  assert.doesNotMatch(activation, /(?:value|defaultValue)=\{?"[^"]*(?:VV-QA|@)/);
+  assert.match(activation, /aria-label="Çiftet e testimit"[\s\S]*TEST_PAIRS\.map/);
 });
 
 test("poll settings are submitted rather than decorative", async () => {
@@ -231,7 +235,8 @@ test("public entry points open the correct enrollment, member, and admin journey
     read("app/login/page.tsx"),
     read("app/components/LogoutControl.tsx"),
   ]);
-  assert.match(compact(chrome), /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
+  // "Apliko" opens the landing card, the registration form that also asks for the municipality.
+  assert.match(compact(chrome), /href="\/#fillo">Apliko/);
   assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Hyr/);
   assert.match(compact(chrome), /href="\/login\?mode=admin&return_to=\/admin">Admin/);
   assert.match(mobile, /Apliko \/ krijo llogari/);

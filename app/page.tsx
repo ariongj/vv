@@ -2,7 +2,7 @@ import { SafeLink as Link } from "./components/SafeLink";
 import { PublicFrame } from "./components/SiteChrome";
 import { CenterFinder, PublicInteractiveSections } from "./components/PublicInteractiveSections";
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
-import { getPublicSession } from "./components/publicSession";
+import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { isHostingerRuntime } from "./chatgpt-auth";
 import { publicContent } from "@/lib/content";
 import { formatMoney } from "@/lib/format";
@@ -18,14 +18,12 @@ export const metadata: Metadata = {
 
 const SUGGESTED_AMOUNTS = [5, 12, 20];
 
-export default async function Home() {
-  const session = await getPublicSession();
+export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const [session, next, params] = await Promise.all([getPublicSession(), getAccountNextStep(), searchParams]);
+  // A centre search sent without JavaScript arrives as ?q=; the list is filtered on the server.
+  const centerQuery = (typeof params.q === "string" ? params.q : "").slice(0, 80);
   const signedIn = Boolean(session);
-  const forward = session
-    ? session.admin
-      ? { href: "/admin", label: "Hap administratën" }
-      : { href: "/apliko", label: "Vazhdo te aplikimi" }
-    : null;
+  const forward = session ? next : null;
 
   return (
     <PublicFrame session={session} className="landing-page">
@@ -60,7 +58,7 @@ export default async function Home() {
               </p>
             </aside>
           </div>
-          <HeroEnrollmentForm session={session} passwordAccounts={isHostingerRuntime()} />
+          <HeroEnrollmentForm session={session} next={forward} passwordAccounts={isHostingerRuntime()} />
         </div>
       </section>
 
@@ -127,7 +125,7 @@ export default async function Home() {
               .
             </p>
           </div>
-          <CenterFinder signedIn={signedIn} />
+          <CenterFinder signedIn={signedIn} next={forward} initialQuery={centerQuery} />
         </div>
       </section>
 
@@ -145,8 +143,13 @@ export default async function Home() {
                 <li key={title}>{title}</li>
               ))}
             </ul>
-            <Link className="button button-white" href={signedIn ? "/portal" : "/login?return_to=/portal"}>
-              {signedIn ? "Hap portalin" : "Hyr në portal"} <span aria-hidden="true">→</span>
+            {/* The portal is for members; an administrative account is sent to its console instead. */}
+            <Link
+              className="button button-white"
+              href={session?.admin ? "/admin" : signedIn ? "/portal" : "/login?return_to=/portal"}
+            >
+              {session?.admin ? "Hap administratën" : signedIn ? "Hap portalin" : "Hyr në portal"}{" "}
+              <span aria-hidden="true">→</span>
             </Link>
           </div>
           <figure className="lp-preview">
@@ -244,8 +247,8 @@ export default async function Home() {
       <section className="lp-section lp-final" aria-labelledby="final-title">
         <div className="lp-inner">
           <div>
-            <span className="section-kicker">GATI PËR TË FILLUAR?</span>
-            <h2 id="final-title">Aplikimi yt fillon me një llogari.</h2>
+            <span className="section-kicker">{forward ? "LLOGARIA JOTE" : "GATI PËR TË FILLUAR?"}</span>
+            <h2 id="final-title">{forward ? forward.title : "Aplikimi yt fillon me një llogari."}</h2>
           </div>
           {forward ? (
             <Link className="button" href={forward.href}>

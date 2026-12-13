@@ -277,4 +277,7 @@ test("application drafts and prefill are bound to the authenticated account", as
   assert.match(login, /transferEnrollmentPrefill/);
   assert.match(logout, /vv-qa-application-draft-v2/);
   assert.match(logout, /vv-enrollment-prefill-v2/);
+  // The portal's drafts (app/portal/drafts.ts) leave with the account too.
+  assert.match(logout, /"vv-portal-draft-v1"/);
+  assert.match(await read("app/portal/drafts.ts"), /const PREFIX = "vv-portal-draft-v1";/);
 });

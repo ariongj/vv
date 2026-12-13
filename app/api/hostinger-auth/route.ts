@@ -21,6 +21,7 @@ import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "@/app/components/accountA
 import { readLimitedText } from "@/lib/request-body";
 import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { waitPhrase } from "@/lib/wait-phrase";
+import { isAdministrationPath } from "@/app/login/destination";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -244,7 +245,8 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
         fullName: "Administratori",
         authMethod: "hostinger-admin",
       },
-      "/admin",
+      // The administration opens at its own address, with the section a link asked for (/admin#audit).
+      isAdministrationPath(returnTo) ? returnTo : "/admin",
     );
   }
 

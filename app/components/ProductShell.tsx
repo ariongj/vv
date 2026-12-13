@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccountMenu } from "./AccountMenu";
 import { CommandPalette, PaletteCommand } from "./CommandPalette";
-import { LogoutControl, logoutMessage, signOut } from "./LogoutControl";
+import { LogoutControl, LogoutFailureNotice, logoutMessage, signOut } from "./LogoutControl";
 import { ShellIcon } from "./ShellIcon";
 import { ConceptBar, ProvisionalMark } from "./SiteChrome";
 import { moduleMeta } from "./shellModules";
@@ -295,9 +295,7 @@ export function ProductShell({
             </div>
           </header>
           {logoutError ? (
-            <p className="logout-error" role="alert">
-              {logoutError}
-            </p>
+            <LogoutFailureNotice message={logoutError} onDismiss={() => setLogoutError("")} />
           ) : null}
           <main ref={contentRef} className="product-main" id="module-content" tabIndex={-1}>
             <header className="product-header">

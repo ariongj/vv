@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { ApplicationWizard } from "./ApplicationWizard";
 import { ApplicationStatus, kindForApplicationStatus } from "./ApplicationStatus";
 import { accountRoad } from "./account-state";
-import { chatGPTSignOutPath, requireChatGPTUser } from "../chatgpt-auth";
-import { ConceptBar, ProvisionalMark } from "../components/SiteChrome";
+import { chatGPTSignOutPath, isAdminUser, requireChatGPTUser } from "../chatgpt-auth";
+import { AccountStatusPage } from "./AccountStatusPage";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +15,19 @@ export const metadata: Metadata = {
 
 export default async function ApplyPage() {
   const user = await requireChatGPTUser("/apliko");
+
+  // An administrative account belongs in the console. It is told so here, as on
+  // the sign-in page, instead of being handed a membership form.
+  if (isAdminUser(user))
+    return (
+      <AccountStatusPage home={{ href: "/admin", label: "Administrata" }}>
+        <ApplicationStatus
+          kind="staff"
+          signOutHref={chatGPTSignOutPath("/login?mode=login&return_to=%2Fapliko")}
+        />
+      </AccountStatusPage>
+    );
+
   const road = await accountRoad(user.userId);
 
   // One road into membership per account: whoever already applied, is already
@@ -22,12 +35,7 @@ export default async function ApplyPage() {
   // instead of a form the server would refuse.
   if (road.application || road.linkedMember || road.pendingActivation)
     return (
-      <main className="apply-page">
-        <ConceptBar />
-        <header className="flow-header">
-          <ProvisionalMark />
-          <a href="/portal">Portali</a>
-        </header>
+      <AccountStatusPage home={{ href: "/portal", label: "Portali" }}>
         {road.application ? (
           <ApplicationStatus
             kind={kindForApplicationStatus(road.application.status)}
@@ -44,7 +52,7 @@ export default async function ApplyPage() {
             referenceLabel="Referenca e kërkesës"
           />
         )}
-      </main>
+      </AccountStatusPage>
     );
 
   return (

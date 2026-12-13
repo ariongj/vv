@@ -593,9 +593,11 @@ assert.equal(replay.response.status, 401, "revoked copied session must not be ac
 const adminCredentials = { action: "login", mode: "admin", email: adminEmail, returnTo: "/admin" };
 const adminLogin = await request(
   "/api/hostinger-auth",
-  authBody({ ...adminCredentials, password: adminPassword }),
+  authBody({ ...adminCredentials, password: adminPassword, returnTo: "/admin#audit" }),
 );
 assert.equal(adminLogin.response.status, 200, JSON.stringify(adminLogin.data));
+// The section a link asked for travels inside return_to, also for the administration.
+assert.equal(adminLogin.data.redirectTo, "/admin#audit");
 const adminCookie = sessionCookie(adminLogin.response);
 const adminState = await request("/api/demo?scope=admin&adminRole=coordinator", {
   headers: { cookie: adminCookie },

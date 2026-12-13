@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { SafeLink as Link } from "./SafeLink";
 import { publicContent } from "@/lib/content";
 import { PublicMobileNavigation } from "./PublicMobileNavigation";
-import { LogoutControl } from "./LogoutControl";
+import { LogoutControl, SignedOutNotice } from "./LogoutControl";
 
 /** What the public pages need to know about the person who is signed in. */
 export type PublicSession = {
@@ -11,6 +11,15 @@ export type PublicSession = {
   /** True for an account with an administrative role; it opens the administration instead of the portal. */
   admin: boolean;
   signOutHref: string;
+};
+
+/** The way forward the home page offers a signed-in person, worded for where the account stands. */
+export type AccountNextStep = {
+  href: string;
+  label: string;
+  title: string;
+  body: string;
+  secondary?: { href: string; label: string };
 };
 
 export function ConceptBar() {
@@ -37,7 +46,7 @@ export function ProvisionalMark({ compact = false }: { compact?: boolean }) {
       }
     >
       <span aria-hidden="true" className="wordmark-mark vv-logo-mark">
-        <img src="/vv-logo.png" alt="" width="42" height="42" />
+        <img src="/vv-logo-mark.png" alt="" width="42" height="42" />
       </span>
       {!compact && (
         <span>
@@ -88,7 +97,8 @@ export function PublicHeader({ session = null }: { session?: PublicSession | nul
             <Link className="header-login" href="/login?return_to=/portal">
               Hyr
             </Link>
-            <Link className="button button-small" href="/login?mode=register&return_to=/apliko">
+            {/* The landing card is the one registration form that also asks for the municipality. */}
+            <Link className="button button-small" href="/#fillo">
               Apliko
             </Link>
           </>
@@ -101,7 +111,7 @@ export function PublicHeader({ session = null }: { session?: PublicSession | nul
 export function PublicFooter({ session = null }: { session?: PublicSession | null }) {
   return (
     <footer className="public-footer">
-      <div className="footer-top">
+      <div className="footer-top" id="footer-navigation" tabIndex={-1}>
         <div className="footer-brand">
           <ProvisionalMark />
           <p>
@@ -124,6 +134,8 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
           <Link href="/legal#privacy">Privatësia</Link>
           <Link href="/legal#communications">Komunikimi</Link>
           <Link href="/legal#contributions">Rregullat e kontributeve</Link>
+          <Link href="/legal#terms">Kushtet e mjedisit QA</Link>
+          <Link href="/legal#conduct">Kodi i sjelljes</Link>
           <Link href="/legal#accessibility">Qasshmëria</Link>
         </nav>
         <nav aria-label="Llogaria">
@@ -138,7 +150,7 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
           ) : (
             <>
               <Link href="/login?return_to=/portal">Hyr në portal</Link>
-              <Link href="/login?mode=register&return_to=/apliko">Krijo llogari</Link>
+              <Link href="/#fillo">Krijo llogari</Link>
               {/* The fragment travels inside return_to, so the member lands on the section after signing in. */}
               <Link href="/login?return_to=%2Fportal%23privacy">Privatësia ime në portal</Link>
               <Link href="/login?return_to=%2Faktivizo">Aktivizo llogarinë</Link>
@@ -178,6 +190,7 @@ export function PublicFrame({
       <ConceptBar />
       <PublicHeader session={session} />
       <main id="main-content" tabIndex={-1} className={mainClassName}>
+        <SignedOutNotice className="signed-out-region" />
         {children}
       </main>
       <PublicFooter session={session} />

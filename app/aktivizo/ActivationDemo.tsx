@@ -27,6 +27,16 @@ type Field = "memberNumber" | "email";
 
 const FIELD_ID: Record<Field, string> = { memberNumber: "aktivizo-memberNumber", email: "aktivizo-email" };
 
+/** The fictional registry pairs seeded into a fresh database, as README.md lists them. */
+const TEST_PAIRS: ReadonlyArray<{ number: string; email: string; note?: string }> = [
+  { number: "VV-QA-02481", email: "arta.berisha@demo.example.com" },
+  { number: "VV-QA-01730", email: "besnik.rexha@demo.example.com" },
+  { number: "VV-QA-00914", email: "lira.dervishi@demo.example.com", note: "anëtarësi e pezulluar" },
+];
+
+/** The shape of an application reference (VV-QA-AB12-CD34), which people mistake for a member number. */
+const APPLICATION_REFERENCE = /^VV-QA-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
 const LOAD_FAILED = "Lidhja me serverin dështoi ose shërbimi nuk u përgjigj si duhet.";
 const SEND_FAILED =
   "Kërkesa nuk u dërgua: lidhja me serverin dështoi. Ajo që shkrove është ende këtu; provo përsëri.";
@@ -82,9 +92,12 @@ async function readJson<T>(response: Response): Promise<T | null> {
 export function ActivationDemo({
   account,
   block: initialBlock,
+  canApply = true,
 }: {
   account: { displayName: string; email: string };
   block: ActivationBlock | null;
+  /** False when this account already had an application, so a new one would be refused. */
+  canApply?: boolean;
 }) {
   const [memberNo, setMemberNo] = useState("");
   const [email, setEmail] = useState("");
@@ -219,7 +232,9 @@ export function ActivationDemo({
     const memberNumber = normalizeMemberNumber(memberNo);
     const registryEmail = email.trim().toLowerCase();
     const found: Partial<Record<Field, string>> = {};
-    const numberProblem = memberNumberError(memberNumber);
+    const numberProblem = APPLICATION_REFERENCE.test(memberNumber)
+      ? "Kjo është referencë aplikimi, jo numër anëtari. Statusin e aplikimit e sheh te faqja e aplikimit dhe në portal."
+      : memberNumberError(memberNumber);
     if (numberProblem) found.memberNumber = numberProblem;
     const emailProblem = registryEmailError(registryEmail);
     if (emailProblem) found.email = emailProblem;
@@ -261,198 +276,230 @@ export function ActivationDemo({
   ];
 
   return (
-    <main className="apply-page">
+    <div className="apply-page">
+      <a className="skip-to-content" href="#main-content">
+        Kalo te përmbajtja
+      </a>
       <ConceptBar />
       <header className="flow-header">
         <ProvisionalMark />
         <a href="/">Mbyll</a>
       </header>
-      <section className="apply-status" aria-busy={loading || busy}>
-        <div className="apply-status-card">
-          <p className="apply-status-kicker">Anëtar ekzistues</p>
-          <h1 ref={headingRef} tabIndex={-1}>
-            {blocked
-              ? blocked.title
-              : loading
-                ? "Duke kontrolluar kërkesat e tua…"
-                : loadError
-                  ? "Kërkesat e tua nuk u ngarkuan."
-                  : status
-                    ? status.title
-                    : "Lidhe anëtarësinë me llogarinë tënde."}
-          </h1>
+      <main id="main-content" tabIndex={-1}>
+        <section className="apply-status" aria-busy={loading || busy}>
+          <div className="apply-status-card">
+            <p className="apply-status-kicker">Anëtar ekzistues</p>
+            <h1 ref={headingRef} tabIndex={-1}>
+              {blocked
+                ? blocked.title
+                : loading
+                  ? [
+                      <span className="needs-script" key="checking">
+                        Duke kontrolluar kërkesat e tua…
+                      </span>,
+                      <noscript key="no-script">Aktivizimi ka nevojë për JavaScript.</noscript>,
+                    ]
+                  : loadError
+                    ? "Kërkesat e tua nuk u ngarkuan."
+                    : status
+                      ? status.title
+                      : "Lidhe anëtarësinë me llogarinë tënde."}
+            </h1>
 
-          {blocked ? (
-            <>
-              <p>{block?.message || blocked.body}</p>
-              {block?.reference ? (
-                <CopyReference
-                  reference={block.reference}
-                  label={block.kind === "member" ? "Numri i anëtarit" : "Referenca e aplikimit"}
-                />
-              ) : null}
-              <div className="apply-status-actions">
-                <a className="button" href={blocked.href}>
-                  Hap portalin <span aria-hidden="true">→</span>
-                </a>
-              </div>
-            </>
-          ) : loading ? (
-            <p className="activation-loading" role="status">
-              <span aria-hidden="true" />
-              Po kontrollohet nëse ke tashmë një kërkesë, që të mos krijohet një e dytë.
-            </p>
-          ) : loadError ? (
-            <div className="apply-failure" role="alert">
-              <strong>{loadError}</strong>
-              <p>Forma hapet vetëm pasi të kontrollohen kërkesat e tua, që të mos krijohet një e dytë.</p>
-              <div>
-                {loadError === SESSION_ENDED ? (
-                  <a className="button" href="/login?mode=login&return_to=%2Faktivizo">
-                    Kyçu përsëri <span aria-hidden="true">→</span>
-                  </a>
-                ) : (
-                  <button type="button" className="button" onClick={() => void load()}>
-                    Provo përsëri
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : shownResult && status ? (
-            <>
-              <p>
-                {shownResult.status === "rejected" ? shownResult.review_reason || status.body : status.body}
-              </p>
-              <dl className="apply-facts">
-                <div>
-                  <dt>Statusi</dt>
-                  <dd>{status.name}</dd>
-                </div>
-                {shownResult.member_number ? (
-                  <div>
-                    <dt>Numri i anëtarit</dt>
-                    <dd>{shownResult.member_number}</dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>Dërguar më</dt>
-                  <dd>{formatDate(shownResult.created_at)}</dd>
-                </div>
-              </dl>
-              <CopyReference
-                reference={shownResult.reference_number}
-                label="Referenca e kërkesës"
-                hint="Përmende kur i shkruan ekipit të anëtarësimit."
-              />
-              <div className="apply-status-actions">
-                <a className="button" href="/portal">
-                  Hap portalin <span aria-hidden="true">→</span>
-                </a>
-                {shownResult.status === "rejected" && (
-                  <button
-                    className="apply-back"
-                    type="button"
-                    onClick={() => {
-                      announce.current = true;
-                      setRetrying(true);
-                    }}
-                  >
-                    Provo me një numër tjetër
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <form onSubmit={submit} className="activation-fields" noValidate>
-              <p className="apply-account-line">
-                Anëtarësia do të lidhet me llogarinë <strong>{account.displayName}</strong> ({account.email}).
-              </p>
-              <p className="apply-callout">
-                <strong>Mjedis publik QA.</strong> Përdor një çift testimi nga regjistri QA: një numër që
-                fillon me VV-QA- dhe emailin e tij të testimit, që mbaron me example.com. Mos shkruaj të dhëna
-                reale.
-              </p>
-              <div ref={summaryRef} tabIndex={-1}>
-                <FormErrorSummary key={turn} title="Kërkesa nuk u dërgua:" problems={problems} />
-                {formError?.signIn ? (
-                  <a className="apply-quiet-link" href="/login?mode=login&return_to=%2Faktivizo">
-                    Kyçu përsëri →
-                  </a>
-                ) : formError?.portal ? (
-                  <a className="apply-quiet-link" href="/portal#privacy">
-                    Hap portalin →
-                  </a>
-                ) : null}
-              </div>
-              <FormField
-                label="Numri i anëtarit"
-                required
-                id={FIELD_ID.memberNumber}
-                error={errors.memberNumber}
-                hint="Për shembull VV-QA-02481. Shkronjat e mëdha dhe të vogla lexohen njësoj."
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    name="memberNumber"
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    maxLength={32}
-                    value={memberNo}
-                    onChange={(event) => {
-                      setMemberNo(event.target.value.toUpperCase());
-                      setErrors((current) => ({ ...current, memberNumber: undefined }));
-                    }}
+            {blocked ? (
+              <>
+                <p>{block?.message || blocked.body}</p>
+                {block?.reference ? (
+                  <CopyReference
+                    reference={block.reference}
+                    label={block.kind === "member" ? "Numri i anëtarit" : "Referenca e aplikimit"}
                   />
-                )}
-              </FormField>
-              <FormField
-                label="Emaili yt në regjistrin e anëtarëve"
-                required
-                id={FIELD_ID.email}
-                error={errors.email}
-                hint="Emaili me të cilin je regjistruar si anëtar. Mund të jetë i ndryshëm nga emaili i kësaj llogarie."
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="email"
-                    name="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    enterKeyHint="send"
-                    maxLength={254}
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                      setErrors((current) => ({ ...current, email: undefined }));
-                    }}
-                  />
-                )}
-              </FormField>
-              <div className="activation-submit">
-                <button className="button" type="submit" disabled={busy || resting > 0}>
-                  {busy ? "Duke dërguar…" : "Dërgo për verifikim"}
-                  {busy ? null : <span aria-hidden="true">→</span>}
-                </button>
-                <p role="status">
-                  {resting
-                    ? "Pas shumë përpjekjeve butoni pushon për pak. Mesazhi më lart tregon kur mund të provosh përsëri."
-                    : "Anëtarësia lidhet vetëm pasi një person i autorizuar ta miratojë kërkesën."}
+                ) : null}
+                <div className="apply-status-actions">
+                  <a className="button" href={blocked.href}>
+                    Hap portalin <span aria-hidden="true">→</span>
+                  </a>
+                </div>
+              </>
+            ) : loading ? (
+              <>
+                <p className="activation-loading needs-script" role="status">
+                  <span aria-hidden="true" />
+                  Po kontrollohet nëse ke tashmë një kërkesë, që të mos krijohet një e dytë.
                 </p>
+                <noscript>
+                  <p className="apply-noscript">
+                    Kjo faqe kontrollon kërkesat e tua dhe dërgon formën me JavaScript. Aktivizoje në
+                    shfletues dhe rifreskoje faqen, ose hap <a href="/portal">portalin</a>.
+                  </p>
+                </noscript>
+              </>
+            ) : loadError ? (
+              <div className="apply-failure" role="alert">
+                <strong>{loadError}</strong>
+                <p>Forma hapet vetëm pasi të kontrollohen kërkesat e tua, që të mos krijohet një e dytë.</p>
+                <div>
+                  {loadError === SESSION_ENDED ? (
+                    <a className="button" href="/login?mode=login&return_to=%2Faktivizo">
+                      Kyçu përsëri <span aria-hidden="true">→</span>
+                    </a>
+                  ) : (
+                    <button type="button" className="button" onClick={() => void load()}>
+                      Provo përsëri
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="activation-other">
-                Nuk je ende anëtar? <a href="/apliko">Apliko për anëtarësim</a>
-              </p>
-            </form>
-          )}
-        </div>
-      </section>
-    </main>
+            ) : shownResult && status ? (
+              <>
+                <p>
+                  {shownResult.status === "rejected" ? shownResult.review_reason || status.body : status.body}
+                </p>
+                <dl className="apply-facts">
+                  <div>
+                    <dt>Statusi</dt>
+                    <dd>{status.name}</dd>
+                  </div>
+                  {shownResult.member_number ? (
+                    <div>
+                      <dt>Numri i anëtarit</dt>
+                      <dd>{shownResult.member_number}</dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>Dërguar më</dt>
+                    <dd>{formatDate(shownResult.created_at)}</dd>
+                  </div>
+                </dl>
+                <CopyReference
+                  reference={shownResult.reference_number}
+                  label="Referenca e kërkesës"
+                  hint="Përmende kur i shkruan ekipit të anëtarësimit."
+                />
+                <div className="apply-status-actions">
+                  <a className="button" href="/portal">
+                    Hap portalin <span aria-hidden="true">→</span>
+                  </a>
+                  {shownResult.status === "rejected" && (
+                    <button
+                      className="apply-back"
+                      type="button"
+                      onClick={() => {
+                        announce.current = true;
+                        setRetrying(true);
+                      }}
+                    >
+                      Provo me një numër tjetër
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <form onSubmit={submit} className="activation-fields" noValidate>
+                <p className="apply-account-line">
+                  Anëtarësia do të lidhet me llogarinë <strong>{account.displayName}</strong> ({account.email}
+                  ).
+                </p>
+                <div className="apply-callout">
+                  <p>
+                    <strong>Mjedis publik QA.</strong> Përdor një nga çiftet fiktive të regjistrit të
+                    testimit. Mos shkruaj të dhëna reale.
+                  </p>
+                  <ul className="activation-pairs" aria-label="Çiftet e testimit">
+                    {TEST_PAIRS.map((pair) => (
+                      <li key={pair.number}>
+                        <code>{pair.number}</code>
+                        <span>me</span>
+                        <code>{pair.email}</code>
+                        {pair.note ? <small>({pair.note})</small> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div ref={summaryRef} tabIndex={-1}>
+                  <FormErrorSummary key={turn} title="Kërkesa nuk u dërgua:" problems={problems} />
+                  {formError?.signIn ? (
+                    <a className="apply-quiet-link" href="/login?mode=login&return_to=%2Faktivizo">
+                      Kyçu përsëri →
+                    </a>
+                  ) : formError?.portal ? (
+                    <a className="apply-quiet-link" href="/portal#privacy">
+                      Hap portalin →
+                    </a>
+                  ) : null}
+                </div>
+                <FormField
+                  label="Numri i anëtarit"
+                  required
+                  id={FIELD_ID.memberNumber}
+                  error={errors.memberNumber}
+                  hint="Për shembull VV-QA-02481. Referenca e aplikimit, si VV-QA-AB12-CD34, nuk është numër anëtari."
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      name="memberNumber"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      maxLength={32}
+                      value={memberNo}
+                      onChange={(event) => {
+                        setMemberNo(event.target.value.toUpperCase());
+                        setErrors((current) => ({ ...current, memberNumber: undefined }));
+                      }}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  label="Emaili yt në regjistrin e anëtarëve"
+                  required
+                  id={FIELD_ID.email}
+                  error={errors.email}
+                  hint="Emaili me të cilin je regjistruar si anëtar. Mund të jetë i ndryshëm nga emaili i kësaj llogarie."
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="email"
+                      name="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="send"
+                      maxLength={254}
+                      value={email}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        setErrors((current) => ({ ...current, email: undefined }));
+                      }}
+                    />
+                  )}
+                </FormField>
+                <div className="activation-submit">
+                  <button className="button" type="submit" disabled={busy || resting > 0}>
+                    {busy ? "Duke dërguar…" : "Dërgo për verifikim"}
+                    {busy ? null : <span aria-hidden="true">→</span>}
+                  </button>
+                  <p role="status">
+                    {resting
+                      ? "Pas shumë përpjekjeve butoni pushon për pak. Mesazhi më lart tregon kur mund të provosh përsëri."
+                      : "Anëtarësia lidhet vetëm pasi një person i autorizuar ta miratojë kërkesën."}
+                  </p>
+                </div>
+                {canApply ? (
+                  <p className="activation-other">
+                    Nuk je ende anëtar? <a href="/apliko">Apliko për anëtarësim</a>
+                  </p>
+                ) : null}
+              </form>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
   );
 }
