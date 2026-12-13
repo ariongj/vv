@@ -2,6 +2,7 @@ import { SafeLink as Link } from "./components/SafeLink";
 import { PublicFrame } from "./components/SiteChrome";
 import { CenterFinder, PublicInteractiveSections } from "./components/PublicInteractiveSections";
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
+import { ShellIcon } from "./components/ShellIcon";
 import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { isHostingerRuntime } from "./chatgpt-auth";
 import { CARD_FIELDS, addressValue, addressedProblem } from "./login/addressed-problem";
@@ -52,10 +53,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
         <div className="lp-inner lp-hero-grid">
           <div className="lp-hero-copy">
             <p className="section-kicker">KONCEPT DEMONSTRUES · TË DHËNA FIKTIVE</p>
-            <h1 id="hero-title">Hapësira jote për anëtarësim dhe angazhim.</h1>
+            <h1 id="hero-title">Portali i anëtarit</h1>
             <p className="lp-lead">
-              Apliko për anëtarësim, lidhu me Qendrën dhe Pikën tënde dhe ndiq takimet e konsultimet nga një
-              llogari e vetme.
+              Nga llogaria jote mund të ndjekësh aplikimin, të shohësh takimet e Qendrës dhe të lexosh
+              njoftimet e Pikës.
             </p>
             {!signedIn && (
               <div className="lp-hero-actions">
@@ -63,16 +64,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
                   Fillo aplikimin <span aria-hidden="true">↓</span>
                 </a>
                 <Link className="text-link" href="/login?return_to=/portal">
-                  Kam një llogari
+                  <ShellIcon name="user" size={18} />
+                  Hyr në llogari
                 </Link>
               </div>
             )}
             <aside className="lp-concept-note" aria-label="Çfarë është kjo faqe">
-              <strong>Çfarë është kjo faqe?</strong>
+              <ShellIcon name="shield" size={21} />
               <p>
-                Një koncept i platformës së anëtarësimit për Lëvizjen VETËVENDOSJE!, i hapur për testim
-                publik. Çdo emër, numër dhe regjistër këtu është fiktiv, dhe një llogari ose një aplikim këtu
-                nuk të bën anëtar.{" "}
+                Kjo nuk është faqja zyrtare e Lëvizjes VETËVENDOSJE! Testi nuk të bën anëtar.{" "}
                 <a href="https://www.vetevendosje.org/" target="_blank" rel="noreferrer">
                   Faqja zyrtare e Lëvizjes ↗
                 </a>

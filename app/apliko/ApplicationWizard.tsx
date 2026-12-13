@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FormErrorSummary } from "../components/FormField";
+import { ShellIcon } from "../components/ShellIcon";
 import { LogoutControl } from "../components/LogoutControl";
 import { SafeLink as Link } from "../components/SafeLink";
 import { ConceptBar, ProvisionalMark } from "../components/SiteChrome";
@@ -78,6 +79,7 @@ const FAILURES: Record<"network" | "unreadable", Failure> = {
 export function ApplicationWizard({ session, signOutHref }: { session: Session; signOutHref: string }) {
   const [form, setForm] = useState<FormState>(initialForm);
   const [stepIndex, setStepIndex] = useState(0);
+  const [stepsOpen, setStepsOpen] = useState(false);
   const [furthest, setFurthest] = useState(0);
   const [returnToReview, setReturnToReview] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
@@ -343,6 +345,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
      back to the review, as the review's own "Ndrysho" does. */
   function open(target: number, note = "", fromList = false) {
     if (sendingRef.current) return;
+    if (fromList) setStepsOpen(false);
     if (fromList && target < REVIEW_INDEX && furthest === REVIEW_INDEX) {
       setReturnToReview(true);
       showStep(target);
@@ -587,8 +590,19 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
         </div>
 
         <div className="apply-layout">
-          <aside className="apply-sidebar">
-            <nav aria-label="Hapat e aplikimit">
+          <aside className="apply-sidebar" data-open={stepsOpen || undefined}>
+            <button
+              type="button"
+              className="apply-route-toggle needs-script"
+              aria-expanded={stepsOpen}
+              aria-controls="application-steps"
+              onClick={() => setStepsOpen((wasOpen) => !wasOpen)}
+              disabled={sending}
+            >
+              {stepsOpen ? "Mbyll hapat" : "Hapat e aplikimit"}
+              <ShellIcon name="chevron" size={18} />
+            </button>
+            <nav aria-label="Hapat e aplikimit" id="application-steps">
               <ol className="apply-steps">
                 {STEPS.map((item, index) => {
                   const state =

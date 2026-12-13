@@ -14,6 +14,7 @@ import {
   transferEnrollmentPrefill,
 } from "../components/accountAccess";
 import { PasswordRules } from "../components/PasswordRules";
+import { ShellIcon } from "../components/ShellIcon";
 import {
   LOGIN_TITLES,
   destinationName,
@@ -39,7 +40,7 @@ const COPY: Record<
   login: {
     kicker: "LLOGARIA JOTE",
     title: "Rikthehu aty ku e le.",
-    lead: "Hyr për të vazhduar aplikimin ose për të hapur portalin. Nëse je këtu për herë të parë, zgjidh “Krijo llogari”.",
+    lead: "Hyr për të vazhduar aplikimin ose për të hapur portalin.",
     heading: "Hyr me llogarinë tënde.",
     help: "Përdor emailin dhe fjalëkalimin me të cilët e krijove llogarinë.",
     action: "Hyr në llogari",
@@ -47,15 +48,15 @@ const COPY: Record<
   register: {
     kicker: "LLOGARI E RE",
     title: "Fillo me një llogari.",
-    lead: "Me llogarinë plotëson aplikimin dhe kthehesh për të parë përgjigjen. Krijimi i llogarisë nuk e dorëzon aplikimin.",
+    lead: "Krijimi i llogarisë nuk e dorëzon aplikimin. Mund të kthehesh kur të duash për ta vazhduar.",
     heading: "Krijo llogarinë tënde.",
-    help: "Këtu mjafton emri, një adresë testimi dhe një fjalëkalim. Aplikimi hapet menjëherë pas kësaj dhe aty plotëson pjesën tjetër.",
+    help: "Përdor vetëm të dhëna fiktive dhe një adresë që mbaron me @example.com.",
     action: "Krijo llogarinë dhe vazhdo",
   },
   admin: {
     kicker: "QASJE E AUTORIZUAR",
     title: "Hyrja e ekipit administrues.",
-    lead: "Vetëm për llogaritë që i ka caktuar serveri. Llogaria e anëtarit nuk e hap administratën; anëtarët hyjnë te skeda “Hyr si anëtar”.",
+    lead: "Vetëm për stafin e autorizuar. Për llogarinë personale zgjidh “Hyr si anëtar”.",
     heading: "Hyr në administratë.",
     help: "Përdor llogarinë që të ka caktuar administratori i platformës.",
     action: "Hyr në administratë",
@@ -548,14 +549,17 @@ export function HostingerLoginForm({
       </section>
       <div className="login-assurances">
         <article>
+          <ShellIcon name="key" />
           <strong>Fjalëkalim vetëm për këtë llogari</strong>
           <p>Zgjidh një fjalëkalim që nuk e përdor askund tjetër.</p>
         </article>
         <article>
-          <strong>Mbrojtje nga tentimet</strong>
+          <ShellIcon name="shield" />
+          <strong>Mbrojtje nga hyrjet e paautorizuara</strong>
           <p>Pas disa hyrjeve të pasakta, hyrja bllokohet përkohësisht.</p>
         </article>
         <article>
+          <ShellIcon name="lock" />
           <strong>Hyrje e veçantë për stafin</strong>
           <p>Llogaria e anëtarit nuk mund ta hapë administratën.</p>
         </article>

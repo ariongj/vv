@@ -2,6 +2,7 @@
 
 import { FormEvent, type Ref, useEffect, useRef, useState } from "react";
 import { FormField } from "../components/FormField";
+import { ShellIcon } from "../components/ShellIcon";
 import { SafeLink as Link } from "../components/SafeLink";
 import { dateParts, formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
@@ -87,20 +88,33 @@ export function Home({
   const { account } = data;
   const member = data.hasActiveMembership;
   const card = useRef<HTMLElement>(null);
+  function showCard(onCardFocused?: () => void) {
+    onCardFocused?.();
+    const target = card.current;
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.focus({ preventScroll: true });
+  }
   // After the shell has focused the module heading, the card takes the view and the focus.
   useEffect(() => {
     if (!focusCard) return;
     const timer = window.setTimeout(() => {
-      onCardFocused?.();
-      const target = card.current;
-      if (!target) return;
-      target.scrollIntoView({ block: "center" });
-      target.focus({ preventScroll: true });
+      showCard(onCardFocused);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [focusCard, onCardFocused]);
   return (
     <div className="pt-home">
+      {member && account && (
+        <nav className="pt-quick-access" aria-label="Kartela dhe profili">
+          <button type="button" onClick={() => showCard()}>
+            <ShellIcon name="wallet" size={19} /> Kartela ime
+          </button>
+          <button type="button" onClick={() => onNavigate("privacy")}>
+            <ShellIcon name="user" size={19} /> Profili im
+          </button>
+        </nav>
+      )}
       {!member && (
         <ApplicationStatus
           data={data}

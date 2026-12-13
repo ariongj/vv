@@ -1,0 +1,245 @@
+/* Member-facing paths: match the contrast of the digital card without
+   changing the paper surface of the forms or the staff workspace. */
+.landing-page .lp-hero {
+  background:
+    linear-gradient(
+      115deg,
+      transparent 60%,
+      color-mix(in srgb, var(--inverse-ink) 4%, transparent) 60% 76%,
+      transparent 76%
+    ),
+    var(--inverse);
+}
+.landing-page .lp-hero-grid {
+  align-items: center;
+}
+@media (min-width: 1024px) {
+  .landing-page .lp-hero-copy {
+    align-self: start;
+    margin-top: clamp(48px, 8vh, 104px);
+  }
+}
+.lp-hero .lp-hero-copy {
+  --focus: var(--focus-ring-inverse);
+  color: var(--inverse-ink);
+}
+.lp-hero-copy :is(h1, .section-kicker),
+.lp-hero-copy .lp-concept-note a,
+.lp-hero-copy .lp-hero-actions .text-link {
+  color: var(--inverse-ink);
+}
+.lp-hero-copy .section-kicker {
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-on-inverse);
+  line-height: 1.45;
+}
+.lp-hero-copy .lp-lead {
+  color: color-mix(in srgb, var(--inverse-muted), var(--inverse-ink));
+}
+.lp-hero-actions .text-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--inverse-muted);
+  text-decoration: none;
+}
+.lp-hero-actions .text-link:hover {
+  background: var(--inverse-line);
+}
+.lp-hero-actions :is(.button, .text-link) {
+  min-height: 48px;
+  border-radius: var(--radius-md);
+}
+.lp-hero-copy .lp-concept-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 18px 0 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--inverse-line);
+  color: var(--inverse-muted);
+}
+.lp-hero-copy .lp-concept-note p {
+  color: inherit;
+}
+.lp-hero-copy .lp-concept-note a {
+  white-space: normal;
+}
+.lp-hero .account-card,
+.login-experience .account-access-card {
+  border-radius: var(--radius-xl);
+}
+.login-assurances article {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 14px;
+}
+.login-assurances article > svg {
+  grid-row: span 2;
+  color: var(--accent-ink);
+}
+.account-access-card .access-tabs {
+  margin: 12px 12px 0;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.account-access-card .access-tabs a {
+  min-height: 46px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.account-access-card .access-tabs a[aria-selected="true"] {
+  color: var(--accent-ink);
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 8%);
+}
+.account-access-card .access-tabs a[aria-selected="true"]::after {
+  content: none;
+}
+:is(.hostinger-auth-form, .account-card, .apply-layout, .pt-home)
+  :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
+  font-size: 16px;
+  min-height: 48px;
+  scroll-margin-block: 110px;
+}
+:is(.hostinger-auth-form, .account-card, .apply-actions, .pt-home) .button {
+  min-height: 48px;
+  border-radius: var(--radius-md);
+}
+.apply-sidebar .apply-route-toggle,
+.pt-home .pt-quick-access {
+  display: none;
+}
+.pt-home .pt-member-card {
+  border-radius: var(--radius-xl);
+  scroll-margin-block: 96px;
+}
+@media (max-width: 1100px) {
+  .pt-home .pt-quick-access {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pt-quick-access button,
+  .apply-sidebar .apply-route-toggle {
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .pt-quick-access button {
+    display: flex;
+  }
+  .pt-quick-access button svg,
+  .apply-route-toggle svg {
+    color: var(--accent-ink);
+    flex-shrink: 0;
+  }
+  .pt-quick-access button:active,
+  .apply-route-toggle:active {
+    background: var(--soft-red);
+  }
+}
+@media (max-width: 900px) {
+  .apply-page .apply-layout {
+    gap: 16px;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+  .apply-page .apply-sidebar {
+    display: grid;
+    position: static;
+    gap: 8px;
+  }
+  .apply-sidebar .apply-route-toggle {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 14px;
+  }
+  .apply-route-toggle svg {
+    transform: rotate(90deg);
+  }
+  .apply-route-toggle[aria-expanded="true"] svg {
+    transform: rotate(-90deg);
+  }
+  .apply-sidebar:not([data-open]) > nav,
+  .apply-sidebar > .apply-account,
+  .apply-sidebar > .apply-help {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .landing-page .lp-hero {
+    padding-block: 24px;
+  }
+  .landing-page .lp-hero-grid {
+    gap: 22px;
+  }
+  .lp-hero-copy h1 {
+    margin-bottom: 12px;
+    max-width: none;
+    font-size: clamp(32px, 9vw, 46px);
+  }
+  .lp-hero-copy .lp-lead {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .lp-hero-copy .lp-hero-actions {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+    gap: 10px;
+  }
+  .lp-hero-actions :is(.button, .text-link) {
+    font-size: 14px;
+    padding-inline: 6px;
+    text-align: center;
+  }
+  .lp-hero-copy .lp-concept-note {
+    margin-top: 18px;
+    padding-top: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .login-experience .login-intro h1 {
+    font-size: clamp(28px, 8vw, 36px);
+    margin-bottom: 8px;
+  }
+  .login-experience .login-intro > p:not(.section-kicker) {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .account-access-card .hostinger-auth-form {
+    gap: 14px;
+    padding: 18px 16px;
+  }
+  .account-access-card .access-tabs {
+    margin: 8px 8px 0;
+  }
+  .account-access-card .access-tabs a {
+    padding-inline: 2px;
+  }
+  .mobile-product-nav button[aria-current] .bar-icon {
+    background: var(--concept-red);
+    color: var(--on-accent);
+  }
+  .mobile-product-nav button[aria-current] b {
+    font-weight: 700;
+  }
+  .pt-home :is(a, button, input, textarea) {
+    scroll-margin-bottom: calc(var(--shell-bar) + env(safe-area-inset-bottom) + 16px);
+  }
+}

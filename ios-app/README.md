@@ -4,7 +4,7 @@ A native iOS shell, built with Capacitor, that opens the fictional-data QA deplo
 
 ## What the app is
 
-- It opens one deployment, by default the Node runtime at `https://mediumseagreen-ferret-808197.hostingersite.com`. That runtime signs people in with email and password, which works inside the app. The Sites runtime relies on ChatGPT identity headers and does not work here.
+- It opens the Node QA runtime at `https://portal.itdks.tech`. That runtime signs people in with email and password, which works inside the app. The Sites runtime relies on ChatGPT identity headers and does not work here.
 - Links to any other host open in Safari. Pages of the platform that the site opens in a new tab, such as the terms behind the consent boxes of the application form, open in a sheet inside the app instead, so the form behind them stays as it was.
 - If the deployment cannot be reached, the app shows a native screen in Albanian with a button to try again. Trying again reopens the page that failed with the session intact; a form that could not be sent is not sent again, its page is shown instead. When the page before is still intact there is also a way back to it. The sheet for new-tab documents shows the same screen when it cannot load.
 - Inside the app, every CSV export and the text copy of the contribution receipt open the iOS share sheet, which offers Save to Files, Mail and the other apps. A web view cannot download on its own. The receipt's Print button opens the iOS print dialog, which also saves a PDF. In a browser nothing changes.
