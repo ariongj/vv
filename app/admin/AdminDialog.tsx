@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { useModalOverlay } from "../components/useModalOverlay";
 import type { ApiFailure } from "./adminApi";
+import { SessionNotice } from "./AdminUi";
 
 type AdminDialogProps = {
   title: string;
@@ -57,7 +58,7 @@ export function AdminDialog({
 
   const content = (
     <>
-      <header className="admin-dialog-head">
+      <div className="admin-dialog-head">
         <div>
           <h2 id={titleId}>{title}</h2>
           {subtitle ? <p>{subtitle}</p> : null}
@@ -67,8 +68,11 @@ export function AdminDialog({
             <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" />
           </svg>
         </button>
-      </header>
-      <div className="admin-dialog-body">{children}</div>
+      </div>
+      <div className="admin-dialog-body">
+        <SessionNotice />
+        {children}
+      </div>
       <footer className="admin-dialog-actions">{actions}</footer>
     </>
   );

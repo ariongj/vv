@@ -1700,6 +1700,18 @@ button.figure:hover {
   flex: 1;
   min-height: 0;
 }
+/* The large heading keeps its words apart: "nuk ka" must not read as one word. */
+.admin-denied-page .access-denied h1 {
+  letter-spacing: -0.01em;
+}
+/* The session ended: the sign-in link sits under the explanation, in the page and in every open dialog. */
+.session-notice .admin-button {
+  margin-top: 10px;
+  text-decoration: none;
+}
+.admin-dialog-body > .session-notice {
+  margin-bottom: 14px;
+}
 
 /* Seven figures, the widest role, sit in two full rows instead of six and one. */
 .figure-row:has(> :nth-child(7):last-child) {

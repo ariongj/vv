@@ -1,6 +1,18 @@
 "use client";
 
-import { CSSProperties, FormEvent, Fragment, ReactNode, useEffect, useId, useState } from "react";
+import {
+  CSSProperties,
+  FormEvent,
+  Fragment,
+  ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { sessionHasEnded, subscribeToSession } from "./adminApi";
 import type { StateText } from "./adminText";
 
 /** A stored state as a word on a tinted pill; the colour repeats what the word says. */
@@ -354,13 +366,57 @@ export function ModuleFailure({
   onRetry: () => void;
   busy?: boolean;
 }) {
+  const ended = useSessionEnded();
   return (
     <div className="module-state failed" role="alert">
       <strong>{title}</strong>
       <p>{message}</p>
-      <button type="button" className="admin-button primary" onClick={onRetry} disabled={busy}>
-        {busy ? "Duke provuar…" : "Provo përsëri"}
-      </button>
+      {ended ? (
+        <SignInAgain />
+      ) : (
+        <button type="button" className="admin-button primary" onClick={onRetry} disabled={busy}>
+          {busy ? "Duke provuar…" : "Provo përsëri"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Where a person signs in again; the console page knows the address for its runtime. */
+export const SignInContext = createContext("/login?mode=admin&return_to=%2Fadmin");
+
+export function useSessionEnded() {
+  return useSyncExternalStore(subscribeToSession, sessionHasEnded, () => false);
+}
+
+/** A link that opens the sign-in page in a new tab, so what is typed here is kept. */
+export function SignInAgain({ quiet }: { quiet?: boolean }) {
+  const href = useContext(SignInContext);
+  return (
+    <a
+      className={quiet ? "admin-button" : "admin-button primary"}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Hyr përsëri
+      <span className="sr-only"> (hapet në një skedë të re)</span>
+    </a>
+  );
+}
+
+/** Shown wherever work continues while the session has ended: the page and every open dialog. */
+export function SessionNotice() {
+  const ended = useSessionEnded();
+  if (!ended) return null;
+  return (
+    <div className="admin-notice warning session-notice" role="alert">
+      <strong>Seanca ka përfunduar.</strong>
+      <p>
+        Hyr përsëri në skedën e re që hapet; ajo që ke shkruar këtu mbetet. Pastaj kthehu këtu dhe provo
+        përsëri.
+      </p>
+      <SignInAgain quiet />
     </div>
   );
 }

@@ -151,3 +151,35 @@ test("a finance period is a month in Kosovo time, and each file answers its own 
     "2026-12-01,1,10.00,0.00,Jo (simulim)",
   ]);
 });
+
+test("the console keeps its role in the address and offers a way back in when the session ends", () => {
+  const page = read("app/admin/page.tsx");
+  assert.match(
+    page,
+    /chatGPTSignOutPath\("\/login\?mode=admin"\)/,
+    "signing out returns to the staff sign-in",
+  );
+  assert.match(
+    page,
+    /ROLES\.find\(\(role\) => role === params\.rol\)/,
+    "only a known role is read from the address",
+  );
+  assert.match(page, /access\.roles\.includes\(named\)/, "and only one the account holds");
+  const client = read("app/admin/AdminClient.tsx");
+  assert.match(client, /url\.searchParams\.set\("rol", next\)/);
+  const api = read("app/admin/adminApi.ts");
+  assert.match(
+    api,
+    /response\.status === 401[\s\S]*code: "session_ended"/,
+    "a 401 is always a sign-in, never a retry",
+  );
+  const ui = read("app/admin/AdminUi.tsx");
+  assert.match(
+    ui,
+    /target="_blank"\s+rel="noopener noreferrer"/,
+    "sign-in opens beside the work that is kept",
+  );
+  const dialog = read("app/admin/AdminDialog.tsx");
+  assert.match(dialog, /<SessionNotice \/>/, "an open dialog shows the way back in");
+  assert.doesNotMatch(dialog, /<header/, "a dialog adds no second banner landmark");
+});
