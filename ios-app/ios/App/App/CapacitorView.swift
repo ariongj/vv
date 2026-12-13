@@ -23,6 +23,8 @@ final class AppViewController: CAPBridgeViewController {
     private var failedURL: URL?
     /// The latest main-frame request, so that trying again never repeats a form submission as a plain page load.
     private var lastRequest: (url: URL?, method: String)?
+    /// False from launch until a page has loaded, and again once a page fails after it began to show.
+    private var pageIntact = false
 
     static let printMessage = "anetariPrint"
 
@@ -99,20 +101,25 @@ final class AppViewController: CAPBridgeViewController {
             offlineView.retryFinished()
             return
         }
+        if !provisional { pageIntact = false }
         let failing = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL
-        let open = provisional ? webView.backForwardList.currentItem?.url : nil
-        if lastRequest?.method ?? "GET" == "GET", isAppHost(failing) {
+        let open = webView.backForwardList.currentItem?.url
+        // Once the failed page has begun to show, it is the current item and the page that asked for it is the one
+        // before.
+        let requester = provisional ? open : webView.backForwardList.backItem?.url
+        if (lastRequest?.method ?? "GET") == "GET", isAppHost(failing) {
             failedURL = failing
-        } else if isAppHost(open) {
+        } else if isAppHost(requester) {
             // A form that could not be sent: show its page again rather than load the form's address.
-            failedURL = open
+            failedURL = requester
         } else {
             failedURL = serverURL
         }
-        showOffline(in: webView, canReturn: open != nil)
+        showOffline(in: webView, canReturn: provisional && pageIntact && open != nil)
     }
 
     func navigationFinished() {
+        pageIntact = true
         offlineView.retryFinished()
         hideOffline()
     }
@@ -228,18 +235,20 @@ private final class NavigationProxy: NSObject, WKNavigationDelegate, WKUIDelegat
         return super.forwardingTarget(for: aSelector)
     }
 
-    // Notes the method of each page request, then leaves the decision to Capacitor (allowed hosts, Safari for the
-    // rest, plugins).
+    // Capacitor decides (allowed hosts, Safari for the rest, plugins). The method of each page request it lets
+    // through is noted, so that trying again after a failure knows whether a form was being sent.
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        owner?.navigationRequested(navigationAction)
-        if let capacitor = capacitorNavigation as? WebViewDelegationHandler {
-            capacitor.webView(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
-        } else {
-            decisionHandler(.allow)
+        guard let capacitor = capacitorNavigation as? WebViewDelegationHandler else {
+            owner?.navigationRequested(navigationAction)
+            return decisionHandler(.allow)
+        }
+        capacitor.webView(webView, decidePolicyFor: navigationAction) { [weak self] policy in
+            if policy == .allow { self?.owner?.navigationRequested(navigationAction) }
+            decisionHandler(policy)
         }
     }
 

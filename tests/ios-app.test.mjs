@@ -54,17 +54,17 @@ test("the iOS shell handles an unreachable deployment, new-tab documents and pri
   );
   assert.match(
     swift,
-    /capacitor\.webView\(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler\)/,
+    /capacitor\.webView\(webView, decidePolicyFor: navigationAction\) \{[^\n]*policy in\s+if policy == \.allow \{[^\n]*\}\s+decisionHandler\(policy\)/,
     "Capacitor still decides every navigation",
   );
   assert.match(
     swift,
-    /lastRequest\?\.method \?\? "GET" == "GET", isAppHost\(failing\)/,
+    /\(lastRequest\?\.method \?\? "GET"\) == "GET", isAppHost\(failing\)/,
     "trying again never resends a form as a plain page load",
   );
   assert.match(
     swift,
-    /showOffline\(in: webView, canReturn: open != nil\)/,
+    /showOffline\(in: webView, canReturn: provisional && pageIntact && open != nil\)/,
     "the way back only to a page still open",
   );
   assert.match(swift, /width > 760 \? \.light : \.unspecified/, "the app's appearance matches the page's");
