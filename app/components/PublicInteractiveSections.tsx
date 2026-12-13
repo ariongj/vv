@@ -138,7 +138,8 @@ export function CenterFinder({
             const open = openCenter === center.id;
             const point = matchedPoint(center, needle);
             return (
-              // A native disclosure, so the card opens before the script runs and without it.
+              // A native disclosure, so the card opens before the script runs and without it. The
+              // centre's name is a heading inside the summary, so heading navigation lists every centre.
               <details
                 key={center.id}
                 open={open}
@@ -148,7 +149,7 @@ export function CenterFinder({
                 }}
               >
                 <summary>
-                  <span>{center.name}</span>
+                  <h3>{center.name}</h3>
                   {point ? <small>{point.name}</small> : <span />}
                   <i aria-hidden="true" />
                 </summary>

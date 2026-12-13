@@ -395,6 +395,10 @@ test("the landing page works before its script runs and without it", () => {
   // Centre cards are native disclosures, and a search sent without script is filtered on the server.
   assert.match(finder, /<details[\s\S]*?onToggle=/);
   assert.match(finder, /<summary>/);
+  // Each centre keeps a heading, inside its summary, so heading navigation lists the centres.
+  assert.match(finder, /<summary>\s*<h3>\{center\.name\}<\/h3>/);
+  const styles = compact(read("app/landing-unique.css"));
+  assert.match(styles, /\.lp-center-listsummaryh3\{[^}]*margin:0;[^}]*color:inherit;[^}]*font:inherit;/);
   assert.doesNotMatch(finder, /aria-expanded=\{open\}\s*aria-controls=\{`\$\{center\.id\}/);
   assert.match(finder, /action="\/#kerko-qendren"/);
   assert.match(finder, /useState\(initialQuery\)/);
