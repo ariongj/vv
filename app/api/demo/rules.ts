@@ -34,7 +34,19 @@ const IDENTIFIER_EXAMPLE = "TEST-QA2026";
 
 /** Albanian thousands separator, without relying on the runtime's locale data. */
 export function formatEuro(amount: number) {
-  return `${String(Math.trunc(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} €`;
+  return `${groupThousands(Math.trunc(amount))} €`;
+}
+
+/** An amount kept in cents, written as formatCents of lib/format writes it: "2.000 €", "41,66 €". */
+export function formatEuroCents(cents: number) {
+  const total = Math.round(Math.abs(cents));
+  const rest = total % 100;
+  const fraction = rest ? `,${rest < 10 ? "0" : ""}${rest}` : "";
+  return `${cents < 0 && total ? "-" : ""}${groupThousands(Math.floor(total / 100))}${fraction} €`;
+}
+
+function groupThousands(whole: number) {
+  return String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
 export function personNameError(value: string, label: "Emri" | "Mbiemri"): string | null {
@@ -95,6 +107,47 @@ export function pledgeAmount(value: unknown): number | null {
 
 /** Why a monthly amount is too high; the same sentence in the wizard and in the portal. */
 export const MONTHLY_LIMIT_MESSAGE = `Kontributi mujor paguhet dymbëdhjetë herë në vit, ndaj kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)} lejon më së shumti ${formatEuro(MONTHLY_PLEDGE_MAXIMUM_EUR)} në muaj.`;
+
+/** The smallest contribution the portal records, in cents. */
+export const CONTRIBUTION_MINIMUM_CENTS = 100;
+
+/**
+ * Whole cents a month that twelve payments keep within what is left of the
+ * yearly ceiling, and never above the monthly maximum.
+ */
+export function monthlyRoomCents(remainingCents: number) {
+  return Math.min(MONTHLY_PLEDGE_MAXIMUM_EUR * 100, Math.floor(Math.max(0, remainingCents) / 12));
+}
+
+/**
+ * Why a contribution does not fit in what is left of the yearly ceiling: the
+ * sentence the data API answers with, which the portal shows before sending.
+ * Nothing below the smallest accepted amount (1 €) is offered, for a month or
+ * for the year, and a pledge made with the application is named when it counts.
+ */
+export function annualCeilingMessage(
+  cadence: "monthly" | "one_time",
+  remainingCents: number,
+  pledgeCents: number,
+) {
+  const ceiling = formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR);
+  const monthly = monthlyRoomCents(remainingCents);
+  const monthlyAdvice =
+    monthly >= CONTRIBUTION_MINIMUM_CENTS
+      ? `, pra më së shumti ${formatEuroCents(monthly)} në muaj.`
+      : ", por vetëm si kontribut i njëhershëm.";
+  const pledgeNote = pledgeCents
+    ? ` Në këtë kufi llogaritet edhe kontributi prej ${formatEuroCents(pledgeCents)} i premtuar në aplikim.`
+    : "";
+  return (
+    (remainingCents < CONTRIBUTION_MINIMUM_CENTS
+      ? `Kufiri vjetor QA prej ${ceiling} është arritur për këtë vit.`
+      : cadence === "monthly"
+        ? `Ky kontribut mujor paguhet dymbëdhjetë herë dhe do ta kalonte kufirin vjetor QA prej ${ceiling}. Këtë vit mund të shtosh edhe ${formatEuroCents(remainingCents)}${monthlyAdvice}`
+        : `Ky kontribut do ta kalonte kufirin vjetor QA prej ${ceiling}. Këtë vit mund të shtosh edhe ${formatEuroCents(remainingCents)}.`) +
+    pledgeNote
+  );
+}
 
 /**
  * How much of the yearly ceiling an amount takes. A monthly amount is paid

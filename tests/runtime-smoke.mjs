@@ -379,7 +379,7 @@ const ballot = await post(
   "cast secret ballot",
 );
 assert.equal(ballot.secretBallot, true);
-assert.match(ballot.receipt, /^RECEIPT-/);
+assert.match(ballot.receipt, /^VOTA-/);
 await post(
   { action: "vote", pollId: poll.id, optionId: votingOption.id },
   409,

@@ -2,7 +2,14 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { FormField } from "../components/FormField";
-import { ANNUAL_CONTRIBUTION_CEILING_EUR } from "@/app/api/demo/rules";
+import {
+  ANNUAL_CONTRIBUTION_CEILING_EUR,
+  annualCeilingMessage,
+  CONTRIBUTION_MINIMUM_CENTS,
+  MONTHLY_LIMIT_MESSAGE,
+  MONTHLY_PLEDGE_MAXIMUM_EUR,
+  monthlyRoomCents,
+} from "@/app/api/demo/rules";
 import { downloadText } from "@/lib/download-text";
 import { formatCents, formatDateTime, formatMoney, parseAmount } from "@/lib/format";
 import {
@@ -17,7 +24,9 @@ import {
 import { Note, ProblemNote } from "./ui";
 
 const QUICK_AMOUNTS = [5, 12, 20];
-const MINIMUM_EUR = 1;
+const MINIMUM_EUR = CONTRIBUTION_MINIMUM_CENTS / 100;
+/** Said wherever a monthly amount is chosen, so the yearly total is never a surprise. */
+const COUNTS_TWELVE_TIMES = "Një shumë mujore llogaritet dymbëdhjetë herë në kufirin vjetor.";
 type Cadence = "one_time" | "monthly";
 export type ContributionReceiptLink = { id: string; reference: string };
 
@@ -43,10 +52,14 @@ function recordsCsv(records: Contribution[]) {
 export function Contributions({
   records,
   annualTotalCents,
+  annualPledgeCents,
   onSimulate,
 }: {
   records: Contribution[];
+  /** What counts against the yearly ceiling: contributions, a monthly one twelve times, and the pledge. */
   annualTotalCents: number;
+  /** The part of that total that is the pledge made with the application. */
+  annualPledgeCents: number;
   /** Stores the record and refreshes the history; rejects with a PortalError. */
   onSimulate: (amount: number, cadence: Cadence) => Promise<ContributionReceiptLink>;
 }) {
@@ -68,8 +81,18 @@ export function Contributions({
   const remainingCents = Math.max(0, ceilingCents - annualTotalCents);
   const share = Math.min(100, (annualTotalCents / ceilingCents) * 100);
   const year = new Date().getUTCFullYear();
-  const ceilingReached = remainingCents < MINIMUM_EUR * 100;
+  const ceilingReached = remainingCents < CONTRIBUTION_MINIMUM_CENTS;
+  // A monthly amount is paid twelve times, so it may take a twelfth of what is
+  // left at most, and never more than the monthly maximum the server applies.
+  const monthlyCents = monthlyRoomCents(remainingCents);
+  const roomCents = cadence === "monthly" ? monthlyCents : remainingCents;
   const typedAmount = parseAmount(amountText);
+  const amountHint =
+    cadence === "one_time"
+      ? `Nga ${formatMoney(MINIMUM_EUR)} deri në ${formatCents(remainingCents)}.`
+      : monthlyCents >= CONTRIBUTION_MINIMUM_CENTS
+        ? `Nga ${formatMoney(MINIMUM_EUR)} deri në ${formatCents(monthlyCents)} në muaj. ${COUNTS_TWELVE_TIMES}`
+        : `${COUNTS_TWELVE_TIMES} Këtë vit mbeten ${formatCents(remainingCents)}, që mund të shtohen vetëm si kontribut i njëhershëm.`;
 
   function checkAmount(): number | null {
     // In Albanian the comma separates the cents, so "12,345" has no clear
@@ -89,10 +112,16 @@ export function Contributions({
       setAmountError(`Shuma më e vogël është ${formatMoney(MINIMUM_EUR)}.`);
       return null;
     }
-    if (Math.round(amount * 100) > remainingCents) {
-      setAmountError(
-        `Kjo shumë e kalon kufirin vjetor. Këtë vit mund të regjistrosh edhe ${formatCents(remainingCents)}.`,
-      );
+    // The server's own checks in the server's order, with its sentences, so the
+    // form and the data API never answer the same amount differently. The hint
+    // already names the smaller monthly cap when the yearly ceiling is closer.
+    const cents = Math.round(amount * 100);
+    if (cadence === "monthly" && cents > MONTHLY_PLEDGE_MAXIMUM_EUR * 100) {
+      setAmountError(MONTHLY_LIMIT_MESSAGE);
+      return null;
+    }
+    if (cents > roomCents) {
+      setAmountError(annualCeilingMessage(cadence, remainingCents, annualPledgeCents));
       return null;
     }
     return Math.round(amount * 100) / 100;
@@ -153,7 +182,12 @@ export function Contributions({
       <section className="pt-card pt-ceiling" aria-labelledby="pt-ceiling-title">
         <span className="pt-eyebrow">Viti {year}</span>
         <h2 id="pt-ceiling-title">
-          {formatCents(annualTotalCents)} <small>të regjistruara në mjedisin e testimit</small>
+          {formatCents(annualTotalCents)}{" "}
+          <small>
+            {annualPledgeCents
+              ? `të llogaritura në kufirin vjetor, përfshirë ${formatCents(annualPledgeCents)} të premtuara në aplikim`
+              : "të llogaritura në kufirin vjetor"}
+          </small>
         </h2>
         <div
           className="pt-meter"
@@ -166,6 +200,7 @@ export function Contributions({
           {ceilingReached
             ? `Kufiri vjetor prej ${formatMoney(ANNUAL_CONTRIBUTION_CEILING_EUR)} është arritur.`
             : `Mbeten ${formatCents(remainingCents)} nga kufiri vjetor prej ${formatMoney(ANNUAL_CONTRIBUTION_CEILING_EUR)}.`}
+          {records.some((item) => item.payment_type === "recurring") && ` ${COUNTS_TWELVE_TIMES}`}
         </p>
         <p className="pt-ceiling-note">
           Kontributi është vullnetar. Nuk është kusht për anëtarësim dhe nuk ndryshon asnjë të drejtë.
@@ -188,7 +223,7 @@ export function Contributions({
                   type="button"
                   key={value}
                   aria-pressed={typedAmount === value}
-                  disabled={value * 100 > remainingCents}
+                  disabled={value * 100 > roomCents}
                   onClick={() => {
                     setAmountText(String(value));
                     setAmountError("");
@@ -203,7 +238,7 @@ export function Contributions({
               required
               id="contribution-amount"
               error={amountError}
-              hint={`Nga ${formatMoney(MINIMUM_EUR)} deri në ${formatCents(Math.min(remainingCents, ceilingCents))}.`}
+              hint={amountHint}
             >
               {(control) => (
                 <input
@@ -228,7 +263,10 @@ export function Contributions({
                   type="radio"
                   name="contribution-cadence"
                   checked={cadence === "one_time"}
-                  onChange={() => setCadence("one_time")}
+                  onChange={() => {
+                    setCadence("one_time");
+                    setAmountError("");
+                  }}
                 />
                 <span>Një herë</span>
               </label>
@@ -237,7 +275,10 @@ export function Contributions({
                   type="radio"
                   name="contribution-cadence"
                   checked={cadence === "monthly"}
-                  onChange={() => setCadence("monthly")}
+                  onChange={() => {
+                    setCadence("monthly");
+                    setAmountError("");
+                  }}
                 />
                 <span>
                   Çdo muaj

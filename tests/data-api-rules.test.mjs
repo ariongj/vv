@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 
@@ -145,9 +145,26 @@ test("new references are short, readable and collision-checked", () => {
     ["ACT-QA", "demo_activation_requests"],
     ["PRIV-QA", "demo_privacy_requests"],
     ["QA-TX", "demo_contributions"],
-    ["RECEIPT", "demo_poll_receipts"],
+    ["VOTA", "demo_poll_receipts"],
   ])
     assert.match(api, new RegExp(`uniqueReference\\("${prefix}", "${table}"`));
+  // The participation code is written in the language of the interface. Codes
+  // issued earlier as RECEIPT-… stay as they are, so nothing may read the prefix.
+  assert.doesNotMatch(api, /uniqueReference\("RECEIPT"/);
+  const sources = ["app", "lib"].flatMap((folder) =>
+    readdirSync(new URL(`../${folder}/`, import.meta.url), { recursive: true })
+      .filter((name) => /\.(ts|tsx|mjs)$/.test(name))
+      .map((name) => [
+        `${folder}/${name}`,
+        readFileSync(new URL(`../${folder}/${name}`, import.meta.url), "utf8"),
+      ]),
+  );
+  for (const [name, text] of sources)
+    assert.doesNotMatch(
+      text,
+      /["'`/^]RECEIPT-|["'`/^]VOTA-/,
+      `${name} reads a participation code by its prefix`,
+    );
 });
 
 test("a log entry depends on the record as it was read, never on the clock", () => {
@@ -360,6 +377,64 @@ test("the portal and the wizard share one yearly ceiling and one monthly rule", 
   assert.match(simulate, /yearlyCents\(amount, cadence\)/);
   assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
   assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
+  // The refusal is written by the shared rules, not by the handler.
+  assert.match(simulate, /error: annualCeilingMessage\(cadence, remainingCents, pledgeCents\)/);
+  assert.doesNotMatch(simulate, /do ta kalonte kufirin/);
+});
+
+test("the contribution form caps a monthly amount and words its refusals as the server does", () => {
+  const format = load("lib/format.ts");
+  for (const cents of [0, 1, 5, 99, 100, 800, 4166, 16600, 100000, 123456, 199200, 200000])
+    assert.equal(rules.formatEuroCents(cents), format.formatCents(cents), String(cents));
+  // A twelfth of what is left, in whole cents, and never above the monthly maximum.
+  assert.equal(rules.monthlyRoomCents(200_000), 16_600);
+  assert.equal(rules.monthlyRoomCents(60_000), 5_000);
+  assert.equal(rules.monthlyRoomCents(50_000), 4_166);
+  assert.equal(rules.monthlyRoomCents(800), 66);
+  assert.equal(rules.monthlyRoomCents(-5), 0);
+  assert.equal(
+    rules.annualCeilingMessage("one_time", 800, 0),
+    "Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe 8 €.",
+  );
+  assert.equal(
+    rules.annualCeilingMessage("monthly", 50_000, 0),
+    "Ky kontribut mujor paguhet dymbëdhjetë herë dhe do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe 500 €, pra më së shumti 41,66 € në muaj.",
+  );
+  // Less than 1 € a month fits: the rest can only be added once.
+  assert.match(rules.annualCeilingMessage("monthly", 800, 0), /8 €, por vetëm si kontribut i njëhershëm\.$/);
+  assert.equal(
+    rules.annualCeilingMessage("one_time", 0, 200_000),
+    "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit. Në këtë kufi llogaritet edhe kontributi prej 2.000 € i premtuar në aplikim.",
+  );
+  const form = readFileSync(new URL("../app/portal/Contributions.tsx", import.meta.url), "utf8");
+  assert.match(form, /const monthlyCents = monthlyRoomCents\(remainingCents\);/);
+  assert.match(form, /const roomCents = cadence === "monthly" \? monthlyCents : remainingCents;/);
+  // The checks run in the server's order: the monthly maximum, then what is
+  // left of the year, so the same amount never gets two different refusals.
+  assert.match(
+    form,
+    /if \(cadence === "monthly" && cents > MONTHLY_PLEDGE_MAXIMUM_EUR \* 100\) \{\s*setAmountError\(MONTHLY_LIMIT_MESSAGE\);\s*return null;\s*\}\s*if \(cents > roomCents\) \{\s*setAmountError\(annualCeilingMessage\(cadence, remainingCents, annualPledgeCents\)\);/,
+  );
+  const server = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const handler = server.slice(server.indexOf('body.action === "simulate_contribution"'));
+  assert.ok(
+    handler.indexOf("MONTHLY_LIMIT_MESSAGE") < handler.indexOf("annualCeilingMessage("),
+    "the server checks the monthly maximum before the yearly ceiling",
+  );
+  // The hint names the monthly cap, says a monthly amount counts twelve times,
+  // and says when only a one-off amount still fits.
+  assert.match(form, /deri në \$\{formatCents\(monthlyCents\)\} në muaj\. \$\{COUNTS_TWELVE_TIMES\}/);
+  assert.match(
+    form,
+    /COUNTS_TWELVE_TIMES = "Një shumë mujore llogaritet dymbëdhjetë herë në kufirin vjetor\."/,
+  );
+  assert.match(form, /që mund të shtohen vetëm si kontribut i njëhershëm/);
+  assert.match(form, /disabled=\{value \* 100 > roomCents\}/);
+  // The total includes the pledge, and the label says so.
+  assert.match(form, /përfshirë \$\{formatCents\(annualPledgeCents\)\} të premtuara në aplikim/);
+  assert.doesNotMatch(form, /Kjo shumë e kalon kufirin vjetor/);
+  const portal = readFileSync(new URL("../app/portal/PortalClient.tsx", import.meta.url), "utf8");
+  assert.match(portal, /annualPledgeCents=\{data\.annualPledgeCents\}/);
 });
 
 test("the administrator principal of the Node runtime never acts as a member", () => {
@@ -405,12 +480,33 @@ test("choices from a list are accepted only from the list the interface offers",
   const strings = (text) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   const countries = source("app/apliko/wizard-model.ts").match(/export const COUNTRIES = \[([^\]]+)\]/)?.[1];
   assert.deepEqual(strings(countries), [...rules.RESIDENCE_COUNTRIES], "wizard countries");
-  const categories = source("app/portal/Ideas.tsx").match(/const CATEGORIES = \[([^\]]+)\]/)?.[1];
-  assert.deepEqual(strings(categories), [...rules.IDEA_CATEGORIES], "idea categories");
-  const opportunities = [...source("app/portal/Volunteer.tsx").matchAll(/id: "(volunteer-[a-z-]+)"/g)].map(
-    (match) => match[1],
+  // The portal offers the server's own lists, imported, never a copy that could drift from them.
+  const ideas = source("app/portal/Ideas.tsx");
+  assert.match(ideas, /import \{[^}]*\bIDEA_CATEGORIES\b[^}]*\} from "@\/app\/api\/demo\/rules";/);
+  assert.match(ideas, /\{IDEA_CATEGORIES\.map\(\(item\) => \(\s*<option key=\{item\}>/, "idea categories");
+  assert.match(
+    ideas,
+    /oneOf\(IDEA_CATEGORIES, draft\.category\)/,
+    "a restored draft keeps a listed category",
   );
-  assert.deepEqual(opportunities, [...rules.VOLUNTEER_OPPORTUNITY_IDS], "volunteer opportunities");
+  for (const category of rules.IDEA_CATEGORIES)
+    assert.ok(!ideas.includes(`"${category}"`), `no copy of the category ${category}`);
+  const volunteer = source("app/portal/Volunteer.tsx");
+  assert.match(
+    volunteer,
+    /import \{[^}]*\bVOLUNTEER_OPPORTUNITY_IDS\b[^}]*\} from "@\/app\/api\/demo\/rules";/,
+  );
+  assert.match(volunteer, /const details: Record<OpportunityId, Opportunity> = \{/);
+  assert.match(
+    volunteer,
+    /const opportunities = VOLUNTEER_OPPORTUNITY_IDS\.map\(\(id\) => \(\{ id, \.\.\.details\[id\] \}\)\);/,
+  );
+  // Every id the server accepts has a description, and nothing else does.
+  const described = [...volunteer.matchAll(/^ {2}"(volunteer-[a-z-]+)": \{$/gm)].map((match) => match[1]);
+  assert.deepEqual(described, [...rules.VOLUNTEER_OPPORTUNITY_IDS], "volunteer opportunities");
+  assert.doesNotMatch(volunteer, /id: "volunteer-/, "no list of ids of its own");
+  // The shared module stays safe for the browser: it imports nothing.
+  assert.doesNotMatch(source("app/api/demo/rules.ts"), /^import /m);
   assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "Kosovë"), true);
   assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "kosovë"), false);
   assert.equal(rules.oneOf(rules.POPULATION_BATCH_SIZES, "5000"), false);
@@ -423,4 +519,33 @@ test("choices from a list are accepted only from the list the interface offers",
   assert.doesNotMatch(route, /String\(body\.sourceLabel/);
   assert.match(route, /const labelInput = textInput\(body\.sourceLabel\)/);
   assert.match(route, /typeof targetRows !== "number"/);
+});
+
+test("a volunteer interest can be withdrawn, and the portal shows only current interests", () => {
+  const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const route = source("app/api/demo/route.ts");
+  const handler = route.slice(
+    route.indexOf('if (body.action === "volunteer_interest")'),
+    route.indexOf('if (body.action === "simulate_contribution")'),
+  );
+  // The flag is a true boolean, and only the request that changes the row logs the change.
+  assert.match(handler, /typeof body\.withdraw !== "boolean"\)\s*return fail\(422,[^)]*field: "withdraw"/);
+  assert.match(
+    handler,
+    /SET status = 'withdrawn', updated_at = \?\s*WHERE user_id = \? AND opportunity_id = \? AND status != 'withdrawn'/,
+  );
+  assert.match(
+    handler,
+    /if \(!withdrawn\.meta\.changes\)[\s\S]*?existing: true[\s\S]*?recordAudit\("volunteer\.interest_withdrawn"/,
+  );
+  // Expressing interest again turns the kept row back.
+  assert.match(
+    handler,
+    /DO UPDATE SET status = 'interested'[\s\S]*?WHERE demo_volunteer_interests\.status != 'interested'/,
+  );
+  const portal = source("app/portal/Volunteer.tsx");
+  assert.match(portal, /interests\.filter\(\(item\) => item\.status === "interested"\)/);
+  assert.match(portal, /"Tërhiq interesin"/);
+  assert.doesNotMatch(portal, /thuaja koordinatorit/);
+  assert.match(source("app/portal/PortalClient.tsx"), /\.\.\.\(withdraw \? \{ withdraw: true \} : \{\}\)/);
 });

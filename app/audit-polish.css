@@ -1947,11 +1947,18 @@
   font-weight: 600;
 }
 .pt-opportunity > .pt-btn,
-.pt-opportunity > p.pt-opportunity-next {
+.pt-opportunity > .pt-opportunity-next {
   margin-top: auto;
 }
-.pt-opportunity > p.pt-opportunity-next {
+.pt-opportunity-next {
+  display: grid;
+  gap: 12px;
+}
+.pt-opportunity-next > p {
+  margin: 0;
   color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.55;
 }
 .pt-opportunity-next .pt-link {
   display: inline;

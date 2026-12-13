@@ -3,12 +3,12 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { FormErrorSummary, FormField, FormProblem } from "../components/FormField";
+import { IDEA_CATEGORIES, oneOf } from "@/app/api/demo/rules";
 import { formatDate, formatNumber } from "@/lib/format";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
 import { errorText, PortalError, Problem, problemOf, Suggestion, suggestionState } from "./portal-data";
 import { Chip, Note, ProblemNote } from "./ui";
 
-const CATEGORIES = ["Shërbime lokale", "Organizim", "Politika publike", "Tjetër"];
 const TITLE_MIN = 4;
 const TITLE_MAX = 120;
 const DESCRIPTION_MAX = 2000;
@@ -24,7 +24,7 @@ const isIdeaDraft = (value: unknown): value is IdeaDraft => {
   return (
     typeof draft?.title === "string" &&
     typeof draft.description === "string" &&
-    CATEGORIES.includes(String(draft.category)) &&
+    oneOf(IDEA_CATEGORIES, draft.category) &&
     (draft.visibility === "team" || draft.visibility === "anonymous")
   );
 };
@@ -62,7 +62,7 @@ export function Ideas({
   const [restored] = useState(() => readDraft(DRAFT, owner, isIdeaDraft));
   const [composing, setComposing] = useState(Boolean(restored));
   const [title, setTitle] = useState(restored?.title ?? "");
-  const [category, setCategory] = useState(restored?.category ?? CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(restored?.category ?? IDEA_CATEGORIES[0]);
   const [description, setDescription] = useState(restored?.description ?? "");
   const [visibility, setVisibility] = useState<Visibility>(restored?.visibility ?? "team");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -188,7 +188,7 @@ export function Ideas({
               <FormField label="Kategoria" id={fieldIds.category} error={errors.category}>
                 {(control) => (
                   <select {...control} value={category} onChange={(event) => setCategory(event.target.value)}>
-                    {CATEGORIES.map((item) => (
+                    {IDEA_CATEGORIES.map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>

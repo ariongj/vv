@@ -1,7 +1,7 @@
 import { localizedContent } from "@/lib/content-language";
 import { NextResponse } from "next/server";
 import { birthDateError } from "@/lib/birth-date";
-import { formatCents, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { readLimitedText } from "@/lib/request-body";
 import { waitPhrase } from "@/lib/wait-phrase";
@@ -17,6 +17,7 @@ import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from
 import {
   ADDRESS_MAX_LENGTH,
   ANNUAL_CONTRIBUTION_CEILING_EUR,
+  annualCeilingMessage,
   CONTACT_CHANNELS,
   caseVariants,
   PREFERRED_LANGUAGES,
@@ -1966,8 +1967,31 @@ async function performAction(request: Request) {
     const opportunityId = textInput(body.opportunityId);
     if (!oneOf(VOLUNTEER_OPPORTUNITY_IDS, opportunityId))
       return fail(422, "Zgjidh një mundësi vullnetarizmi nga lista.", { field: "opportunityId" });
+    if (body.withdraw !== undefined && typeof body.withdraw !== "boolean")
+      return fail(422, "Zgjidh nëse interesi shprehet apo tërhiqet.", { field: "withdraw" });
     if (!(await activeMembership()))
       return fail(403, "Vetëm anëtarët aktivë mund të regjistrojnë interes vullnetar.");
+    // Withdrawing keeps the row, so expressing interest again reuses it. Only
+    // the request that changes the row logs the change.
+    if (body.withdraw === true) {
+      const withdrawn = await db
+        .prepare(
+          `UPDATE demo_volunteer_interests SET status = 'withdrawn', updated_at = ?
+        WHERE user_id = ? AND opportunity_id = ? AND status != 'withdrawn'`,
+        )
+        .bind(now, userId, opportunityId)
+        .run();
+      if (!withdrawn.meta.changes)
+        return NextResponse.json(
+          { ok: true, demo: true, opportunityId, status: "withdrawn", existing: true },
+          { headers: responseHeaders },
+        );
+      await recordAudit("volunteer.interest_withdrawn", "opportunity", opportunityId, { demoOnly: true });
+      return NextResponse.json(
+        { ok: true, demo: true, opportunityId, status: "withdrawn" },
+        { headers: responseHeaders },
+      );
+    }
     // Repeating the same choice stores nothing new and logs nothing.
     const registered = await db
       .prepare(
@@ -2073,29 +2097,10 @@ async function performAction(request: Request) {
         0,
         ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - Number(used?.contribution_cents ?? 0) - pledgeCents,
       );
-      // Whole cents a month that twelve payments keep within what is left.
-      const monthlyRemainingCents = Math.min(
-        MONTHLY_PLEDGE_MAXIMUM_EUR * 100,
-        Math.floor(remainingCents / 12),
-      );
-      const pledgeNote = pledgeCents
-        ? ` Në këtë kufi llogaritet edhe kontributi prej ${formatCents(pledgeCents)} i premtuar në aplikim.`
-        : "";
-      // Nothing below the smallest accepted amount (1 €) can still be added, so
-      // the sentence never offers less than that, for a month or for the year.
-      const monthlyAdvice =
-        monthlyRemainingCents >= 100
-          ? `, pra më së shumti ${formatCents(monthlyRemainingCents)} në muaj.`
-          : ", por vetëm si kontribut i njëhershëm.";
       return NextResponse.json(
         {
-          error:
-            (remainingCents < 100
-              ? "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit."
-              : cadence === "monthly"
-                ? `Ky kontribut mujor paguhet dymbëdhjetë herë dhe do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${formatCents(remainingCents)}${monthlyAdvice}`
-                : `Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${formatCents(remainingCents)}.`) +
-            pledgeNote,
+          // The same sentence the portal shows before sending, from the same rules.
+          error: annualCeilingMessage(cadence, remainingCents, pledgeCents),
           code: "annual_ceiling",
           field: "amount",
           remainingCents,
@@ -2967,7 +2972,8 @@ async function performAction(request: Request) {
         { error: "Vota QA është regjistruar tashmë." },
         { status: 409, headers: responseHeaders },
       );
-    const receipt = await uniqueReference("RECEIPT", "demo_poll_receipts", { groups: 3 }),
+    // Codes issued before as RECEIPT-… keep their spelling; nothing reads the prefix.
+    const receipt = await uniqueReference("VOTA", "demo_poll_receipts", { groups: 3 }),
       ballotProof = reference("BALLOT-PROOF"),
       consumptionToken = crypto.randomUUID();
     const results = await db.batch([
