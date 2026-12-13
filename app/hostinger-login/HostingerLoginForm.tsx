@@ -42,7 +42,7 @@ const COPY: Record<
     lead: "Hyr për të vazhduar aplikimin ose për të hapur portalin. Nëse je këtu për herë të parë, zgjidh “Krijo llogari”.",
     heading: "Hyr me llogarinë tënde.",
     help: "Përdor emailin dhe fjalëkalimin me të cilët e krijove llogarinë.",
-    action: "Hyr në portal",
+    action: "Hyr në llogari",
   },
   register: {
     kicker: "LLOGARI E RE",
