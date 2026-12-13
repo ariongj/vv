@@ -14,6 +14,7 @@ import {
   SessionNotice,
   SignInAgain,
   SignInContext,
+  AuditTrailContext,
   useSessionEnded,
 } from "./AdminUi";
 import { AdminDashboard } from "./Dashboard";
@@ -207,6 +208,14 @@ export function AdminPlatform({
   });
   const loadOptions = useRef<AdminLoadOptions>({});
   const [applicationTarget, setApplicationTarget] = useState<ApplicationTarget | null>(null);
+  /** The reference or title the audit log opens filtered to, when a record's trail was asked for. */
+  const [auditQuery, setAuditQuery] = useState("");
+  // Leaving the log by any way (menu, back button, a link) forgets the record it was opened for.
+  const [shownModule, setShownModule] = useState(active);
+  if (shownModule !== active) {
+    setShownModule(active);
+    if (active !== "security" && auditQuery) setAuditQuery("");
+  }
   const running = useRef(false);
   const feedbackTimer = useRef(0);
 
@@ -397,226 +406,241 @@ export function AdminPlatform({
 
   const reload = () => void load();
   const coordinator = role === "coordinator";
+  const openAudit = useCallback(
+    (query: string) => {
+      setAuditQuery(query.trim());
+      setActive("security");
+    },
+    [setActive],
+  );
 
   return (
     <SignInContext.Provider value={signInHref}>
-      <ProductShell
-        variant="admin"
-        active={active}
-        onChange={setActive}
-        nav={nav}
-        title={title}
-        subtitle={subtitle}
-        logoutHref={logoutHref}
-        profile={{ initials, name: administrator.displayName, role: roleName(role) }}
-      >
-        <div className="admin-feedback">
-          <div role="status" aria-live="polite">
-            {feedback?.type === "success" && (
-              <FeedbackToast feedback={feedback} onClose={() => setFeedback(null)} />
-            )}
+      <AuditTrailContext.Provider value={roles[role].modules.includes("security") ? openAudit : null}>
+        <ProductShell
+          variant="admin"
+          active={active}
+          onChange={(module) => {
+            setAuditQuery("");
+            setActive(module);
+          }}
+          nav={nav}
+          title={title}
+          subtitle={subtitle}
+          logoutHref={logoutHref}
+          profile={{ initials, name: administrator.displayName, role: roleName(role) }}
+        >
+          <div className="admin-feedback">
+            <div role="status" aria-live="polite">
+              {feedback?.type === "success" && (
+                <FeedbackToast feedback={feedback} onClose={() => setFeedback(null)} />
+              )}
+            </div>
+            <div role="alert">
+              {feedback?.type === "error" && (
+                <FeedbackToast feedback={feedback} onClose={() => setFeedback(null)} />
+              )}
+            </div>
           </div>
-          <div role="alert">
-            {feedback?.type === "error" && (
-              <FeedbackToast feedback={feedback} onClose={() => setFeedback(null)} />
-            )}
-          </div>
-        </div>
-        <div className="console-bar">
-          <div className="console-role">
-            <label htmlFor="admin-role">Roli aktiv</label>
-            <select
-              id="admin-role"
-              value={role}
-              onChange={(event) => changeRole(event.target.value as AdminRole)}
-            >
-              {allowedRoles.map((key) => (
-                <option value={key} key={key}>
-                  {roleName(key)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p className="console-scope">
-            <span>
-              Fusha e rolit: <strong>{scopeLabel}</strong>
-            </span>
-            {readOnly && <span className="state-pill neutral">Vetëm lexim</span>}
-          </p>
-          <div
-            className={`console-sync${loadError ? " failed" : refreshing ? " working" : ""}`}
-            aria-live="polite"
-          >
-            <span>
-              {loadError
-                ? lastUpdated
-                  ? `Rifreskimi dështoi · të dhënat janë nga ora ${formatTime(lastUpdated)}`
-                  : "Baza nuk u lexua"
-                : refreshing
-                  ? "Duke rifreskuar…"
-                  : lastUpdated
-                    ? `Baza e lidhur · përditësuar në ${formatTime(lastUpdated)}`
-                    : "Duke u lidhur me bazën…"}
-            </span>
-            {sessionEnded ? (
-              <SignInAgain quiet />
-            ) : (
-              (lastUpdated || !loadError) && (
-                <button type="button" className="admin-button" disabled={refreshing} onClick={reload}>
-                  {loadError ? "Provo përsëri" : "Rifresko"}
-                </button>
-              )
-            )}
-          </div>
-        </div>
-        <SessionNotice />
-        {loadError && lastUpdated && !sessionEnded ? (
-          <Notice tone="warning" title="Të dhënat nuk u rifreskuan.">
-            {loadError} Lista më poshtë mbetet ajo e orës {formatTime(lastUpdated)}.
-          </Notice>
-        ) : null}
-        {forbidden && (
-          <Notice tone="warning" title={`Moduli «${forbidden.label}» nuk hapet me rolin ${roleName(role)}.`}>
-            {rolesWithForbidden.length ? (
-              <>
-                Ai i përket një roli tjetër të kësaj llogarie:{" "}
-                {rolesWithForbidden.map((key) => (
-                  <button type="button" className="admin-button" key={key} onClick={() => changeRole(key)}>
-                    Kalo te roli {roleName(key)}
-                  </button>
+          <div className="console-bar">
+            <div className="console-role">
+              <label htmlFor="admin-role">Roli aktiv</label>
+              <select
+                id="admin-role"
+                value={role}
+                onChange={(event) => changeRole(event.target.value as AdminRole)}
+              >
+                {allowedRoles.map((key) => (
+                  <option value={key} key={key}>
+                    {roleName(key)}
+                  </option>
                 ))}
-              </>
-            ) : (
-              "Kjo llogari nuk ka një rol që e sheh këtë modul. Po shfaqet paneli kryesor."
-            )}
-          </Notice>
-        )}
-        {initialLoading ? (
-          <ModuleLoading label="Duke ngarkuar të dhënat e rolit…" />
-        ) : loadError && !lastUpdated ? (
-          <ModuleFailure
-            title="Të dhënat nuk u ngarkuan."
-            message={`${loadError} Asnjë numër nuk shfaqet derisa të lexohet baza.`}
-            onRetry={reload}
-            busy={refreshing}
-          />
-        ) : (
-          <>
-            {active === "dashboard" && (
-              <AdminDashboard
-                role={role}
-                roleLabel={roleName(role)}
-                roleDescription={roleDescription}
-                modules={roles[role].modules}
-                onNavigate={(module, open) => {
-                  if (module === "applications" && open) setApplicationTarget(open);
-                  setActive(module);
-                }}
-                data={data}
-                scopeLabel={scopeLabel}
-              />
-            )}
-            {active === "structure" && (
-              <OrganizationStructure units={data.organizationUnits} scopeLabel={scopeLabel} />
-            )}
-            {active === "applications" && (
-              <Applications
-                rows={data.applications}
-                page={data.applicationPage}
-                counts={data.applicationCounts}
-                canAct={coordinator}
-                role={role}
-                target={applicationTarget}
-                onTargetShown={() => setApplicationTarget(null)}
-                onLoad={load}
-                action={action}
-              />
-            )}
-            {active === "activations" && (
-              <ActivationQueue items={data.activationRequests} canAct={coordinator} action={action} />
-            )}
-            {active === "members" && (
-              <Members
-                rows={data.members}
-                page={data.memberPage}
-                onLoad={load}
-                onOpenApplication={(open) => {
-                  setApplicationTarget(open);
-                  setActive("applications");
-                }}
-              />
-            )}
-            {active === "population" && (
-              <PopulationOperations
-                capacity={data.capacity}
-                population={data.population}
-                operations={data.dataOperations}
-                canPlan={coordinator}
-                busy={busy === "population-plan"}
-                action={action}
-              />
-            )}
-            {active === "events" && (
-              <AdminEvents
-                items={data.adminEvents}
-                units={data.organizationUnits}
-                canAct={coordinator}
-                action={action}
-              />
-            )}
-            {active === "finance" && (
-              <Finance
-                items={data.contributions}
-                summary={data.financeSummary}
-                role={role}
-                canExport={role === "finance"}
-                busy={busy}
-                action={action}
-              />
-            )}
-            {active === "communications" && (
-              <Communications
-                tests={data.campaignTests}
-                units={data.organizationUnits}
-                canAct={coordinator}
-                action={action}
-              />
-            )}
-            {active === "voting" && (
-              <VotingAdmin
-                actorRole={role}
-                access={data.access}
-                units={data.organizationUnits}
-                onDone={(message, type) => {
-                  flash(message, type);
-                  void load();
-                }}
-              />
-            )}
-            {active === "suggestions" && (
-              <Moderation items={data.suggestions} canAct={coordinator} busy={busy} action={action} />
-            )}
-            {active === "privacy" && (
-              <PrivacyAdmin
-                items={data.privacyRequests}
-                notes={data.privacyNotes}
-                canAct={role === "privacy"}
-                action={action}
-              />
-            )}
-            {active === "cms" && (
-              <CmsAdmin
-                actorRole={role}
-                onDone={(message, type) => {
-                  flash(message, type);
-                  void load();
-                }}
-              />
-            )}
-            {active === "security" && <Security key={role} role={role} />}
-          </>
-        )}
-      </ProductShell>
+              </select>
+            </div>
+            <p className="console-scope">
+              <span>
+                Fusha e rolit: <strong>{scopeLabel}</strong>
+              </span>
+              {readOnly && <span className="state-pill neutral">Vetëm lexim</span>}
+            </p>
+            <div
+              className={`console-sync${loadError ? " failed" : refreshing ? " working" : ""}`}
+              aria-live="polite"
+            >
+              <span>
+                {loadError
+                  ? lastUpdated
+                    ? `Rifreskimi dështoi · të dhënat janë nga ora ${formatTime(lastUpdated)}`
+                    : "Baza nuk u lexua"
+                  : refreshing
+                    ? "Duke rifreskuar…"
+                    : lastUpdated
+                      ? `Baza e lidhur · përditësuar në ${formatTime(lastUpdated)}`
+                      : "Duke u lidhur me bazën…"}
+              </span>
+              {sessionEnded ? (
+                <SignInAgain quiet />
+              ) : (
+                (lastUpdated || !loadError) && (
+                  <button type="button" className="admin-button" disabled={refreshing} onClick={reload}>
+                    {loadError ? "Provo përsëri" : "Rifresko"}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+          <SessionNotice />
+          {loadError && lastUpdated && !sessionEnded ? (
+            <Notice tone="warning" title="Të dhënat nuk u rifreskuan.">
+              {loadError} Lista më poshtë mbetet ajo e orës {formatTime(lastUpdated)}.
+            </Notice>
+          ) : null}
+          {forbidden && (
+            <Notice
+              tone="warning"
+              title={`Moduli «${forbidden.label}» nuk hapet me rolin ${roleName(role)}.`}
+            >
+              {rolesWithForbidden.length ? (
+                <>
+                  Ai i përket një roli tjetër të kësaj llogarie:{" "}
+                  {rolesWithForbidden.map((key) => (
+                    <button type="button" className="admin-button" key={key} onClick={() => changeRole(key)}>
+                      Kalo te roli {roleName(key)}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                "Kjo llogari nuk ka një rol që e sheh këtë modul. Po shfaqet paneli kryesor."
+              )}
+            </Notice>
+          )}
+          {initialLoading ? (
+            <ModuleLoading label="Duke ngarkuar të dhënat e rolit…" />
+          ) : loadError && !lastUpdated ? (
+            <ModuleFailure
+              title="Të dhënat nuk u ngarkuan."
+              message={`${loadError} Asnjë numër nuk shfaqet derisa të lexohet baza.`}
+              onRetry={reload}
+              busy={refreshing}
+            />
+          ) : (
+            <>
+              {active === "dashboard" && (
+                <AdminDashboard
+                  role={role}
+                  roleLabel={roleName(role)}
+                  roleDescription={roleDescription}
+                  modules={roles[role].modules}
+                  onNavigate={(module, open) => {
+                    if (module === "applications" && open) setApplicationTarget(open);
+                    setActive(module);
+                  }}
+                  data={data}
+                  scopeLabel={scopeLabel}
+                />
+              )}
+              {active === "structure" && (
+                <OrganizationStructure units={data.organizationUnits} scopeLabel={scopeLabel} />
+              )}
+              {active === "applications" && (
+                <Applications
+                  rows={data.applications}
+                  page={data.applicationPage}
+                  counts={data.applicationCounts}
+                  canAct={coordinator}
+                  role={role}
+                  target={applicationTarget}
+                  onTargetShown={() => setApplicationTarget(null)}
+                  onLoad={load}
+                  action={action}
+                />
+              )}
+              {active === "activations" && (
+                <ActivationQueue items={data.activationRequests} canAct={coordinator} action={action} />
+              )}
+              {active === "members" && (
+                <Members
+                  rows={data.members}
+                  page={data.memberPage}
+                  onLoad={load}
+                  onOpenApplication={(open) => {
+                    setApplicationTarget(open);
+                    setActive("applications");
+                  }}
+                />
+              )}
+              {active === "population" && (
+                <PopulationOperations
+                  capacity={data.capacity}
+                  population={data.population}
+                  operations={data.dataOperations}
+                  canPlan={coordinator}
+                  busy={busy === "population-plan"}
+                  action={action}
+                />
+              )}
+              {active === "events" && (
+                <AdminEvents
+                  items={data.adminEvents}
+                  units={data.organizationUnits}
+                  canAct={coordinator}
+                  action={action}
+                />
+              )}
+              {active === "finance" && (
+                <Finance
+                  items={data.contributions}
+                  summary={data.financeSummary}
+                  role={role}
+                  canExport={role === "finance"}
+                  busy={busy}
+                  action={action}
+                />
+              )}
+              {active === "communications" && (
+                <Communications
+                  tests={data.campaignTests}
+                  units={data.organizationUnits}
+                  canAct={coordinator}
+                  action={action}
+                />
+              )}
+              {active === "voting" && (
+                <VotingAdmin
+                  actorRole={role}
+                  access={data.access}
+                  units={data.organizationUnits}
+                  onDone={(message, type) => {
+                    flash(message, type);
+                    void load();
+                  }}
+                />
+              )}
+              {active === "suggestions" && (
+                <Moderation items={data.suggestions} canAct={coordinator} busy={busy} action={action} />
+              )}
+              {active === "privacy" && (
+                <PrivacyAdmin
+                  items={data.privacyRequests}
+                  notes={data.privacyNotes}
+                  canAct={role === "privacy"}
+                  action={action}
+                />
+              )}
+              {active === "cms" && (
+                <CmsAdmin
+                  actorRole={role}
+                  onDone={(message, type) => {
+                    flash(message, type);
+                    void load();
+                  }}
+                />
+              )}
+              {active === "security" && <Security key={role} role={role} auditQuery={auditQuery} />}
+            </>
+          )}
+        </ProductShell>
+      </AuditTrailContext.Provider>
     </SignInContext.Provider>
   );
 }

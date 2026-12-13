@@ -405,6 +405,22 @@ export function SignInAgain({ quiet }: { quiet?: boolean }) {
   );
 }
 
+/** Opens the audit log filtered to one record; null where the console offers no log. */
+export const AuditTrailContext = createContext<((query: string) => void) | null>(null);
+
+/** A way from a record to the log entries about it, found by its reference or title. */
+export function AuditTrailLink({ query, name }: { query: string; name: string }) {
+  const open = useContext(AuditTrailContext);
+  if (!open || !query.trim()) return null;
+  return (
+    <p className="detail-trail">
+      <button type="button" className="admin-button quiet" onClick={() => open(query)}>
+        Gjurma në audit<span className="sr-only"> për {name}</span>
+      </button>
+    </p>
+  );
+}
+
 /** Shown wherever work continues while the session has ended: the page and every open dialog. */
 export function SessionNotice() {
   const ended = useSessionEnded();

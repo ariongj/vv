@@ -248,6 +248,7 @@ const AUDIT_TARGET_LABEL = `CASE l.target_type
     WHEN 'content_item' THEN (SELECT title FROM demo_content_items WHERE id = l.target_id)
     WHEN 'contribution' THEN (SELECT transaction_reference FROM demo_contributions WHERE id = l.target_id)
     WHEN 'suggestion' THEN (SELECT title FROM demo_suggestions WHERE id = l.target_id)
+    WHEN 'campaign' THEN (SELECT title FROM demo_campaign_tests WHERE id = l.target_id)
   END`;
 const AUDIT_SELECT = `SELECT l.id, l.actor_user_id, l.action, l.target_type, l.target_id, l.safe_metadata_json, l.created_at,
   ${AUDIT_TARGET_LABEL} AS target_label,

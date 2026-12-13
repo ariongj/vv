@@ -15,6 +15,7 @@ import {
 } from "./adminText";
 import type { AdminAction, AdminReload, ApiApplication, ApplicationStep, ListPage } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   Notice,
   Pagination,
@@ -584,6 +585,7 @@ function ApplicationDetail({
           ["Dorëzuar", row.submitted_at ? formatDateTime(row.submitted_at) : "Pa datë"],
         ]}
       />
+      <AuditTrailLink query={row.reference_number} name={`aplikimin ${row.reference_number}`} />
       <h3 className="detail-heading">Historia e aplikimit</h3>
       {history.loading ? (
         <p className="detail-note" role="status">

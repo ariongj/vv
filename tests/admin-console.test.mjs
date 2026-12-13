@@ -205,3 +205,28 @@ test("an idea is answered or closed with words its author reads, through the ide
   assert.match(moderation, /Mbyll me arsye/);
   assert.match(moderation, /focusSoon\(`idea-\$\{row\.id\}-state`/);
 });
+
+test("a record leads to its own entries in the audit log, and leaving the log forgets them", () => {
+  const ui = read("app/admin/AdminUi.tsx");
+  assert.match(ui, /export const AuditTrailContext = createContext/);
+  assert.match(ui, /Gjurma në audit/);
+  const client = read("app/admin/AdminClient.tsx");
+  assert.match(
+    client,
+    /AuditTrailContext\.Provider value=\{roles\[role\]\.modules\.includes\("security"\) \? openAudit : null\}/,
+  );
+  assert.match(client, /if \(active !== "security" && auditQuery\) setAuditQuery\(""\)/);
+  assert.match(
+    read("app/admin/Security.tsx"),
+    /<AuditLog role=\{role\} key=\{auditQuery\} initialQuery=\{auditQuery\} \/>/,
+  );
+  for (const [file, query] of [
+    ["app/admin/Applications.tsx", "row.reference_number"],
+    ["app/admin/PrivacyAdmin.tsx", "row.reference_number"],
+    ["app/admin/Events.tsx", "row.title"],
+    ["app/admin/Moderation.tsx", "row.title"],
+    ["app/admin/CmsAdmin.tsx", "item.title"],
+    ["app/admin/Communications.tsx", "row.title"],
+  ])
+    assert.match(read(file), new RegExp(`<AuditTrailLink query=\\{${query.replace(".", "\\.")}\\}`), file);
+});

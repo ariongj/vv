@@ -1186,6 +1186,13 @@ button.figure:hover {
   font-size: var(--text-sm);
   line-height: 1.5;
 }
+/* The way from an opened record to the audit entries about it. */
+.detail-trail {
+  margin: 0;
+}
+.detail-trail .admin-button.quiet {
+  padding-inline: 0;
+}
 .mono-value,
 .record-facts code,
 .export-result code {

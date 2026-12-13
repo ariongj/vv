@@ -8,6 +8,7 @@ import { AdminDialog, ConfirmDialog } from "./AdminDialog";
 import { contentState, languageLabel, surfaceLabel, unitName, unitOptionName } from "./adminText";
 import type { AdminRole } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   FilterChips,
   ModuleFailure,
@@ -314,6 +315,7 @@ export function CmsAdmin({
                     </p>
                   ) : null}
                   <ContentHistory item={item} actorRole={actorRole} />
+                  <AuditTrailLink query={item.title} name={item.title} />
                   {canEdit && (
                     <div className="detail-actions">
                       <button

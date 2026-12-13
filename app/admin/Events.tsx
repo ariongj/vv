@@ -15,6 +15,7 @@ import {
 } from "./adminText";
 import type { AdminAction, AdminEvent, OrganizationUnitRow } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   FilterChips,
   Notice,
@@ -317,6 +318,7 @@ export function AdminEvents({
                     : []),
                 ]}
               />
+              <AuditTrailLink query={row.title} name={row.title} />
               {canAct && (
                 <div className="detail-actions">
                   {row.status === "draft" && (

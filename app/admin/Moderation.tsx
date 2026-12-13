@@ -6,6 +6,7 @@ import { ConfirmDialog } from "./AdminDialog";
 import { suggestionState } from "./adminText";
 import type { AdminAction, Suggestion } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   FilterChips,
   focusSoon,
@@ -177,6 +178,7 @@ export function Moderation({
                     : []),
                 ]}
               />
+              <AuditTrailLink query={row.title} name={row.title} />
               {canAct && OPEN_STATES.includes(row.status) && (
                 <div className="detail-actions">
                   <button

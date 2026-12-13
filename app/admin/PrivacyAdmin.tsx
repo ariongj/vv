@@ -10,6 +10,7 @@ import { AdminDialog, ConfirmDialog, type ReasonRule } from "./AdminDialog";
 import { applicationState, privacyState, privacyTypeLabel, relativeDay, roleLabel } from "./adminText";
 import type { AdminAction, PrivacyNote, PrivacyRequest } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   Figure,
   FilterChips,
@@ -307,6 +308,7 @@ export function PrivacyAdmin({
             ["Ndryshimi i fundit", row.updated_at ? formatDateTime(row.updated_at) : "Pa ndryshime"],
           ]}
         />
+        <AuditTrailLink query={row.reference_number} name={`kërkesën ${row.reference_number}`} />
         {canAct && (
           <>
             <h3 className="detail-heading">Historia e kërkesës</h3>

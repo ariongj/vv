@@ -736,5 +736,29 @@ export async function runAdminConsoleChecks(base) {
   );
   assert.equal(opened.eligibilityCount, expectedVoters, "the preview and the frozen list agree");
 
+  // A message and the audit entry about it are found by the message's title.
+  const notice = `Njoftim prove për gjurmën ${run}`;
+  await expect(
+    coordinatorPost({
+      action: "test_campaign",
+      channel: "sms",
+      language: "sq",
+      title: notice,
+      message: "Mesazh prove që nuk dërgohet jashtë portalit.",
+      targetUnitId: "center-prishtina",
+    }),
+    201,
+    "message test",
+  );
+  const noticeTrail = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: notice }),
+    200,
+    "audit by message title",
+  );
+  assert.ok(
+    noticeTrail.entries.some((entry) => entry.target_type === "campaign" && entry.target_label === notice),
+    "the entry names the message",
+  );
+
   return { adminConsole: true };
 }

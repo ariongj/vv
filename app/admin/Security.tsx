@@ -76,10 +76,10 @@ const INCIDENTS: Array<{ title: string; steps: string[] }> = [
  * when something goes wrong. The controls are descriptions of how the system
  * works; nothing here is a switch that pretends to change it.
  */
-export function Security({ role }: { role: AdminRole }) {
+export function Security({ role, auditQuery = "" }: { role: AdminRole; auditQuery?: string }) {
   return (
     <div className="security-view">
-      <AuditLog role={role} />
+      <AuditLog role={role} key={auditQuery} initialQuery={auditQuery} />
 
       <section className="admin-section">
         <SectionHead
