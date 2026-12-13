@@ -24,6 +24,7 @@ const auth = loadSource("app/chatgpt-auth.ts", {
   "next/headers": {},
   "next/navigation": {},
   "@/lib/account-auth": {},
+  "@/lib/admin-credential": {},
   "@/lib/organization": organization,
 });
 const principal = { userId: "hostinger-admin", email: "staff@example.com", authMethod: "hostinger-admin" };

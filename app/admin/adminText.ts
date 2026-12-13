@@ -298,6 +298,7 @@ const AUDIT_FIELDS: Record<string, [label: string, read: (value: unknown) => str
   recipientCount: ["Marrës", (value) => formatNumber(Number(value))],
   period: ["Periudha", (value) => (value === "all" ? "Gjithë regjistri" : String(value))],
   notified: ["Të regjistruar të njoftuar", (value) => formatNumber(Number(value))],
+  fromWaitlist: ["Nga lista e pritjes", yesNo],
   deliveryPerformed: ["Dërgim i kryer", yesNo],
   amountCents: ["Shuma", (value) => formatCents(Number(value), { cents: "always" })],
   paymentMoved: ["Lëvizje parash", yesNo],

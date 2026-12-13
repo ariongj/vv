@@ -25,6 +25,8 @@ type AuditPage = {
   checkedAt?: number;
   staff?: StaffAccount[];
   viewerId?: string;
+  /** What the server let this role read: the whole log, the log of its Centers, or its own actions. */
+  scope?: "all" | "centers" | "own";
 };
 
 /** Who did it, in words: a staff member by name, a member by the name on the profile, or the system. */
@@ -51,14 +53,16 @@ function csvCell(value: string) {
 
 /*
  * The audit trail as a person reads it: what happened, to what and when, in
- * words. The auditor reads the whole console; every other role reads its own
- * actions. The loaded entries can be saved as a CSV file.
+ * words. The auditor reads the whole console, or what concerns its Centers when
+ * the assignment lists them; every other role reads its own actions. The loaded
+ * entries can be saved as a CSV file.
  */
 export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initialQuery?: string }) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [actor, setActor] = useState("");
   const [staff, setStaff] = useState<StaffAccount[]>([]);
   const [viewerId, setViewerId] = useState("");
+  const [reach, setReach] = useState<AuditPage["scope"]>(role === "auditor" ? undefined : "own");
   const [cursor, setCursor] = useState<string | null>(null);
   const [area, setArea] = useState("all");
   const [query, setQuery] = useState(initialQuery);
@@ -95,6 +99,7 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
       setCheckedAt(result.data.checkedAt ?? Date.now());
       if (result.data.staff) setStaff(result.data.staff);
       if (result.data.viewerId) setViewerId(result.data.viewerId);
+      if (result.data.scope) setReach(result.data.scope);
     },
     [role, filterText, actor],
   );
@@ -140,7 +145,7 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
         .join(","),
     );
     void downloadText(
-      `auditi-${role === "auditor" ? "i-plote" : "veprimet-e-mia"}-${localToday()}.csv`,
+      `auditi-${reach === "own" ? "veprimet-e-mia" : reach === "centers" ? "i-qendrave" : "i-plote"}-${localToday()}.csv`,
       [header, ...lines].join("\n"),
     );
   }
@@ -218,9 +223,11 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
       <SectionHead
         title="Gjurma e auditit"
         note={
-          role === "auditor"
-            ? "Të gjitha veprimet e regjistruara në konsolë dhe në portal, më e reja në krye."
-            : "Veprimet e kryera nga kjo llogari. Gjurmën e plotë e lexon roli Auditim."
+          reach === "own"
+            ? "Veprimet e kryera nga kjo llogari. Gjurmën e plotë e lexon roli Auditim."
+            : reach === "centers"
+              ? "Veprimet që lidhen me Qendrat e caktuara dhe me anëtarët e tyre, më e reja në krye."
+              : "Të gjitha veprimet e regjistruara në konsolë dhe në portal, më e reja në krye."
         }
       >
         <button type="button" className="admin-button" disabled={loading} onClick={() => void load()}>

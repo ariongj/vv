@@ -46,6 +46,8 @@ type VotingRead = {
   pollOptions?: PollOption[];
   pollVotes?: PollVote[];
   voters?: Voters;
+  /** Whether results may wait for an audit: only when an auditor other than this person could release them. */
+  resultRules?: { afterClose: boolean; afterAudit: boolean };
 };
 
 type AudienceRule = { audience?: "center" | "all_active"; centerId?: string | null };
@@ -110,6 +112,7 @@ export function VotingAdmin({
   const [pollOptions, setPollOptions] = useState<PollOption[]>([]);
   const [pollVotes, setPollVotes] = useState<PollVote[]>([]);
   const [voters, setVoters] = useState<Voters | null>(null);
+  const [afterAudit, setAfterAudit] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
@@ -138,6 +141,7 @@ export function VotingAdmin({
     setPollOptions(result.data.pollOptions ?? []);
     setPollVotes(result.data.pollVotes ?? []);
     setVoters(result.data.voters ?? null);
+    setAfterAudit(result.data.resultRules?.afterAudit !== false);
   }, [actorRole]);
 
   useEffect(() => {
@@ -223,6 +227,7 @@ export function VotingAdmin({
           access={access}
           units={units}
           voters={voters}
+          afterAudit={afterAudit}
           actorRole={actorRole}
           onCreated={(message) => {
             onDone(message);
@@ -508,12 +513,15 @@ function PollBuilder({
   access,
   units,
   voters,
+  afterAudit,
   actorRole,
   onCreated,
 }: {
   access?: AdminAccess | null;
   units: OrganizationUnitRow[];
   voters: Voters | null;
+  /** False when no other auditor could release held results, so the builder does not offer that rule. */
+  afterAudit: boolean;
   actorRole: AdminRole;
   onCreated: (message: string) => void;
 }) {
@@ -526,7 +534,8 @@ function PollBuilder({
   const [ballotType, setBallotType] = useState("secret");
   const [audience, setAudience] = useState("center");
   const [centerId, setCenterId] = useState("");
-  const [resultVisibility, setResultVisibility] = useState("after_close");
+  const [chosenVisibility, setResultVisibility] = useState("after_close");
+  const resultVisibility = afterAudit ? chosenVisibility : "after_close";
   const [durationDays, setDurationDays] = useState("7");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
   const [failure, setFailure] = useState("");
@@ -810,7 +819,9 @@ function PollBuilder({
           hint={
             resultVisibility === "after_audit"
               ? "Pas mbylljes, një auditor tjetër i liron rezultatet."
-              : "Anëtarët i shohin rezultatet sapo votimi mbyllet."
+              : afterAudit
+                ? "Anëtarët i shohin rezultatet sapo votimi mbyllet."
+                : "Anëtarët i shohin rezultatet sapo votimi mbyllet. Lirimi pas auditit kërkon një auditor tjetër, që këtu nuk ekziston."
           }
         >
           {(control) => (
@@ -820,7 +831,7 @@ function PollBuilder({
               onChange={(event) => setResultVisibility(event.target.value)}
             >
               <option value="after_close">Pas mbylljes</option>
-              <option value="after_audit">Pas miratimit të auditit</option>
+              {afterAudit && <option value="after_audit">Pas miratimit të auditit</option>}
             </select>
           )}
         </FormField>

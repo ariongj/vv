@@ -1,3 +1,4 @@
+import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { ensureDemoTables } from "@/lib/demo-db";
 
 // Uptime probe. It answers whether the application can reach its database and
@@ -17,6 +18,13 @@ export async function GET() {
 export async function HEAD() {
   return new Response(null, responseInit(await databaseReachable()));
 }
+
+const refuseMethod = methodNotAllowed(["GET", "HEAD"]);
+export const POST = refuseMethod;
+export const PUT = refuseMethod;
+export const PATCH = refuseMethod;
+export const DELETE = refuseMethod;
+export const OPTIONS = allowedMethods(["GET", "HEAD"]);
 
 function responseInit(healthy: boolean): ResponseInit {
   return {

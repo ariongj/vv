@@ -33,6 +33,10 @@ process.env.VV_CLIENT_ADDRESS_TOKEN = clientAddressToken;
 const CLIENT_ADDRESS_HEADER = "x-vv-client-address";
 const IDENTITY_HEADER_PREFIX = "oai-authenticated-user-";
 const HEALTH_PATH = "/api/health";
+// Nothing this application accepts is larger than a CMS version (64 KB), so a
+// bigger upload is refused here, before any application code buffers it,
+// whether it announces its length or arrives in chunks without one.
+const MAX_REQUEST_BODY_BYTES = 128 * 1024;
 const STRICT_TRANSPORT_SECURITY = "max-age=31536000; includeSubDomains";
 
 let vinextPort = null;
@@ -56,6 +60,12 @@ const publicServer = createServer((incomingRequest, outgoingResponse) => {
     return;
   }
 
+  if (Number(incomingRequest.headers["content-length"] || 0) > MAX_REQUEST_BODY_BYTES) {
+    sendTooLarge(incomingRequest, outgoingResponse, secureTransport);
+    return;
+  }
+
+  let refused = false;
   const proxyRequest = createProxyRequest(
     {
       headers: forwardedRequestHeaders(incomingRequest),
@@ -76,7 +86,7 @@ const publicServer = createServer((incomingRequest, outgoingResponse) => {
   );
 
   proxyRequest.on("error", (error) => {
-    if (outgoingResponse.destroyed) return;
+    if (refused || outgoingResponse.destroyed) return;
     console.error("[hostinger-proxy] request failed", error);
     if (outgoingResponse.headersSent) {
       outgoingResponse.destroy();
@@ -87,6 +97,16 @@ const publicServer = createServer((incomingRequest, outgoingResponse) => {
   // A visitor who leaves must not keep the inner request running.
   outgoingResponse.on("close", () => {
     if (!outgoingResponse.writableFinished) proxyRequest.destroy();
+  });
+  let received = 0;
+  incomingRequest.on("data", (chunk) => {
+    received += chunk.length;
+    if (refused || received <= MAX_REQUEST_BODY_BYTES) return;
+    refused = true;
+    incomingRequest.unpipe(proxyRequest);
+    proxyRequest.destroy();
+    if (outgoingResponse.headersSent) outgoingResponse.destroy();
+    else sendTooLarge(incomingRequest, outgoingResponse, secureTransport);
   });
   incomingRequest.pipe(proxyRequest);
 });
@@ -104,6 +124,15 @@ publicServer.listen(port, listenAddress, async () => {
     });
     vinextPort = vinextServer.port;
     console.log(`[hostinger-proxy] ready on public port ${port}`);
+    // Opens the database now rather than on the first visit: migrations run,
+    // and administrator sessions opened under another administrator password
+    // are ended before anyone presents one.
+    fetch(`http://127.0.0.1:${vinextPort}${HEALTH_PATH}`)
+      .then((response) => {
+        if (!response.ok) console.warn(`[hostinger-proxy] startup check answered ${response.status}`);
+        return response.body?.cancel();
+      })
+      .catch((error) => console.warn("[hostinger-proxy] startup check failed", error));
   } catch (error) {
     startupError = error;
     console.error("[hostinger-proxy] startup failed", error);
@@ -196,6 +225,26 @@ function sendPlainText(outgoingResponse, status, message, secureTransport, extra
     ),
   );
   outgoingResponse.end(message);
+}
+
+// The application's own refusals are JSON with an Albanian sentence; this one
+// keeps that shape for API callers. The connection is closed so the rest of
+// the upload is not read.
+function sendTooLarge(incomingRequest, outgoingResponse, secureTransport) {
+  const apiRequest = String(incomingRequest.url).startsWith("/api/");
+  const message = "Kërkesa është shumë e madhe. Shkurto tekstin dhe provo përsëri.";
+  outgoingResponse.writeHead(
+    413,
+    withTransportHeaders(
+      {
+        "content-type": apiRequest ? "application/json; charset=utf-8" : "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        connection: "close",
+      },
+      secureTransport,
+    ),
+  );
+  outgoingResponse.end(apiRequest ? JSON.stringify({ error: message, code: "payload_too_large" }) : message);
 }
 
 function readTrustedProxyHops(value) {

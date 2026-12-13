@@ -282,6 +282,94 @@ export async function runAdminConsoleChecks(base) {
   );
   assert.ok(byReference.staff.some((item) => item.email === "admin@demo.example.com"));
 
+  // Privacy requests follow the Centers of the assignment, and nobody handles a request of their own.
+  const nationalAuditor = {
+    "Content-Type": "application/json",
+    "oai-authenticated-user-id": `admin-console-auditor-${run}`,
+    "oai-authenticated-user-email": "auditor@demo.example.com",
+  };
+  const elsewhere = identity("prizren-requester");
+  await expect(
+    post(
+      elsewhere,
+      application({ centerId: "center-prizren", pointId: "point-prizren-qender", municipality: "Prizren" }),
+    ),
+    201,
+    "a member of another Center applies",
+  );
+  const distant = await expect(
+    post(elsewhere, { action: "create_privacy_request", requestType: "export" }),
+    201,
+    "a request from another Center",
+  );
+  for (const adminRole of ["privacy", "auditor"])
+    assert.equal(
+      (
+        await expect(get(admin, { scope: "admin", adminRole }), 200, `${adminRole} queue of one Center`)
+      ).privacyRequests.some((item) => item.id === distant.id),
+      false,
+      `the Prishtina ${adminRole} role does not see a Prizren request`,
+    );
+  await expect(
+    post(admin, {
+      action: "update_privacy_request",
+      adminRole: "privacy",
+      requestId: distant.id,
+      status: "in_progress",
+    }),
+    404,
+    "a request outside the Centers is not handled",
+    { code: "not_found" },
+  );
+  assert.ok(
+    (
+      await expect(get(nationalAuditor, { scope: "admin", adminRole: "auditor" }), 200, "national queue")
+    ).privacyRequests.some((item) => item.id === distant.id),
+    "a national auditor sees every Center",
+  );
+  const centerTrail = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: distant.reference }),
+    200,
+    "Center audit search",
+  );
+  assert.equal(centerTrail.scope, "centers");
+  assert.equal(centerTrail.entries.length, 0, "the Prishtina auditor does not read Prizren entries");
+  const nationalTrail = await expect(
+    get(nationalAuditor, { scope: "audit", adminRole: "auditor", query: distant.reference }),
+    200,
+    "national audit search",
+  );
+  assert.equal(nationalTrail.scope, "all");
+  assert.ok(nationalTrail.entries.some((entry) => entry.action === "privacy.request_created"));
+  const ownRequest = await expect(
+    post(admin, { action: "create_privacy_request", requestType: "export" }),
+    201,
+    "a staff account asks for its own data",
+  );
+  await expect(
+    post(admin, {
+      action: "update_privacy_request",
+      adminRole: "privacy",
+      requestId: ownRequest.id,
+      status: "in_progress",
+    }),
+    403,
+    "nobody handles their own request",
+    { code: "own_request" },
+  );
+  await expect(
+    post(admin, {
+      action: "answer_privacy_request",
+      adminRole: "privacy",
+      requestId: ownRequest.id,
+      kind: "note",
+      body: "Shënim për kërkesën time.",
+    }),
+    403,
+    "nor writes in it",
+    { code: "own_request" },
+  );
+
   // An answer to a request for information lands on the application, in front of the reviewer.
   const tag = run.replace(/\d/g, (digit) => "abcdefghij"[Number(digit)]);
   const surname = `Çela-${tag[0].toUpperCase()}${tag.slice(1)}`;

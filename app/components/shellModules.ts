@@ -47,7 +47,7 @@ const member: Record<string, ModuleMeta> = {
   },
   volunteer: {
     icon: "heart",
-    hint: "Zgjidh aktivitetin, vendin dhe kohën",
+    hint: "Shpreh interes për një aktivitet vullnetar",
     keywords: "vullnetar vullnetare angazhim ndihmë",
   },
   contributions: {

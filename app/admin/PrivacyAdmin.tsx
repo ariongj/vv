@@ -254,7 +254,7 @@ export function PrivacyAdmin({
           aria-expanded={opened === row.id}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
         >
-          {opened === row.id ? "Mbyll" : canAct && STEPS[row.status] ? "Trajto" : "Hap"}
+          {opened === row.id ? "Mbyll" : canAct && !row.is_own && STEPS[row.status] ? "Trajto" : "Hap"}
           <span className="sr-only"> kërkesën {row.reference_number}</span>
         </button>
       ),
@@ -346,7 +346,12 @@ export function PrivacyAdmin({
             {copyState.text}
           </p>
         )}
-        {canAct && STEPS[row.status]?.length ? (
+        {canAct && row.is_own && row.status !== "completed" ? (
+          <Notice title="Kjo është kërkesa jote.">
+            E trajton një person tjetër i ekipit të privatësisë. Ti nuk e ndryshon, nuk i përgjigjesh dhe nuk
+            përgatit kopjen e saj.
+          </Notice>
+        ) : canAct && STEPS[row.status]?.length ? (
           <>
             {working && row.request_type === "correction" ? (
               <Notice title="Korrigjimi bëhet këtu.">

@@ -59,7 +59,7 @@ test("the member's words and identity in a privacy request reach only the privac
   const auditorProjection = api.slice(start, api.indexOf("if (canSeeOperations)", start));
   assert.match(
     auditorProjection,
-    /} else if \(canSeePrivacy\)[\s\S]*NULL AS details FROM demo_privacy_requests r/,
+    /} else if \(canSeePrivacy\)[\s\S]*NULL AS details\s+FROM demo_privacy_requests r/,
   );
   assert.doesNotMatch(
     auditorProjection.slice(auditorProjection.indexOf("} else if (canSeePrivacy)")),
@@ -68,6 +68,53 @@ test("the member's words and identity in a privacy request reach only the privac
   );
   for (const action of ["answer_privacy_request", "correct_privacy_profile", "export_privacy_subject"])
     assert.match(api, new RegExp(`${action}: \\["privacy"\\]`), `${action} belongs to the privacy role`);
+});
+
+test("privacy requests follow the Centers of the assignment and are never handled by the person who asked", () => {
+  const api = read("app/api/demo/route.ts");
+  const start = api.indexOf('const privacyScope = contributionScopeSql(scopedCenters, "r.user_id")');
+  assert.ok(start > 0, "the privacy read is limited to the members of the role's Centers");
+  const projections = api.slice(start, api.indexOf("if (canSeeOperations)", start));
+  // The privacy role, its notes and the auditor all read through the same Center rule.
+  assert.equal(projections.match(/\$\{privacyWhere\}/g)?.length, 3);
+  const refusal = api.slice(
+    api.indexOf("const privacyRequestRefusal = async"),
+    api.indexOf("const activeMembership"),
+  );
+  assert.match(refusal, /requester === userId[\s\S]*code: "own_request"/);
+  assert.match(refusal, /contributionScopeSql\(scopedCenters, "\?"\)/);
+  for (const action of [
+    "update_privacy_request",
+    "answer_privacy_request",
+    "correct_privacy_profile",
+    "export_privacy_subject",
+  ]) {
+    const handler = api.slice(
+      api.indexOf(`if (body.action === "${action}")`),
+      api.indexOf("if (body.action ===", api.indexOf(`if (body.action === "${action}")`) + 10),
+    );
+    assert.match(
+      handler,
+      /await privacyRequestRefusal\(\w+\.user_id\)/,
+      `${action} checks who may handle it`,
+    );
+  }
+});
+
+test("an auditor limited to Centers reads the audit of those Centers", () => {
+  const api = read("app/api/demo/route.ts");
+  const audit = api.slice(api.indexOf('if (scope === "audit")'), api.indexOf('if (scope === "activation")'));
+  assert.match(audit, /role === "auditor" \? centerScope\(adminAccess\.centerIds\) : \[\]/);
+  assert.match(audit, /auditScopeSql\(auditCenters, userId\)/);
+  assert.match(audit, /"centers"/);
+  const adminRead = api.slice(api.indexOf("const auditCenterRule"), api.indexOf("const populationQuery"));
+  assert.match(adminRead, /auditScopeSql\(scopedCenters, userId\)/);
+  // The finance register follows the same rule as the totals and the exports.
+  const finance = api.slice(
+    api.indexOf('if (scope === "finance")'),
+    api.indexOf('if (scope === "application_history")'),
+  );
+  assert.match(finance, /contributionScopeSql\(centerScope\(adminAccess\.centerIds\)\)/);
 });
 
 test("the focus ring is not the red of an error", () => {

@@ -53,7 +53,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       administrator={{ displayName: user.displayName, email: user.email }}
       allowedRoles={access.roles}
       initialRole={named && access.roles.includes(named) ? named : undefined}
-      coordinatorScope={access.centerIds.includes("*") ? "national" : "centers"}
+      assignmentScope={access.centerIds.includes("*") || !access.centerIds.length ? "national" : "centers"}
       logoutHref={chatGPTSignOutPath("/login?mode=admin")}
       signInHref={chatGPTSignInPath(named ? `/admin?rol=${named}` : "/admin")}
     />

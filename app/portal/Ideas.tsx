@@ -4,8 +4,9 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { FormErrorSummary, FormField, FormProblem } from "../components/FormField";
 import { formatDate, formatNumber } from "@/lib/format";
-import { errorText, PortalError, Suggestion, suggestionState } from "./portal-data";
-import { Chip, Note } from "./ui";
+import { clearDraft, readDraft, writeDraft } from "./drafts";
+import { errorText, PortalError, Problem, problemOf, Suggestion, suggestionState } from "./portal-data";
+import { Chip, Note, ProblemNote } from "./ui";
 
 const CATEGORIES = ["Shërbime lokale", "Organizim", "Politika publike", "Tjetër"];
 const TITLE_MIN = 4;
@@ -15,6 +16,18 @@ const DESCRIPTION_MAX = 2000;
 const NO_DESCRIPTION = "[DEMO CONTENT REDACTED]";
 
 type Fields = "title" | "category" | "description";
+type Visibility = "team" | "anonymous";
+type IdeaDraft = { title: string; category: string; description: string; visibility: Visibility };
+const DRAFT = "idea";
+const isIdeaDraft = (value: unknown): value is IdeaDraft => {
+  const draft = value as Partial<IdeaDraft> | null;
+  return (
+    typeof draft?.title === "string" &&
+    typeof draft.description === "string" &&
+    CATEGORIES.includes(String(draft.category)) &&
+    (draft.visibility === "team" || draft.visibility === "anonymous")
+  );
+};
 type FieldErrors = Partial<Record<Fields, string>>;
 const fieldIds: Record<Fields, string> = {
   title: "idea-title",
@@ -36,19 +49,24 @@ function validate(title: string, description: string): FieldErrors {
 
 export function Ideas({
   items,
+  owner,
   onSubmit,
 }: {
   items: Suggestion[];
+  /** The account the draft belongs to. */
+  owner: string;
   /** Stores the idea and refreshes the list; rejects with a PortalError. */
   onSubmit: (body: Record<string, unknown>) => Promise<void>;
 }) {
-  const [composing, setComposing] = useState(false);
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState(CATEGORIES[0]);
-  const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<"team" | "anonymous">("team");
+  // A draft written before switching modules or signing in again opens as it was left.
+  const [restored] = useState(() => readDraft(DRAFT, owner, isIdeaDraft));
+  const [composing, setComposing] = useState(Boolean(restored));
+  const [title, setTitle] = useState(restored?.title ?? "");
+  const [category, setCategory] = useState(restored?.category ?? CATEGORIES[0]);
+  const [description, setDescription] = useState(restored?.description ?? "");
+  const [visibility, setVisibility] = useState<Visibility>(restored?.visibility ?? "team");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [formProblem, setFormProblem] = useState("");
+  const [formProblem, setFormProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const sending = useRef(false);
@@ -66,6 +84,11 @@ export function Ideas({
   useEffect(() => {
     if (composing) titleInput.current?.focus();
   }, [composing]);
+  useEffect(() => {
+    if (!composing) return;
+    if (title || description) writeDraft(DRAFT, owner, { title, category, description, visibility });
+    else clearDraft(DRAFT, owner);
+  }, [composing, owner, title, category, description, visibility]);
 
   function openForm() {
     setSent(false);
@@ -74,7 +97,8 @@ export function Ideas({
   function closeForm() {
     setComposing(false);
     setErrors({});
-    setFormProblem("");
+    setFormProblem(null);
+    clearDraft(DRAFT, owner);
   }
 
   async function submit(event: FormEvent) {
@@ -84,7 +108,7 @@ export function Ideas({
     const cleanDescription = description.trim();
     const found = validate(cleanTitle, cleanDescription);
     setErrors(found);
-    setFormProblem("");
+    setFormProblem(null);
     if (Object.keys(found).length) {
       setFocusSummary((count) => count + 1);
       return;
@@ -104,13 +128,14 @@ export function Ideas({
       setVisibility("team");
       setComposing(false);
       setSent(true);
+      clearDraft(DRAFT, owner);
     } catch (caught) {
-      const message = errorText(caught, "Ideja nuk u dërgua. Teksti yt mbetet këtu; provo përsëri.");
+      const fallback = "Ideja nuk u dërgua. Teksti yt mbetet këtu; provo përsëri.";
       const field = caught instanceof PortalError ? caught.field : undefined;
       if (field === "title" || field === "category" || field === "description") {
-        setErrors({ [field]: message });
+        setErrors({ [field]: errorText(caught, fallback) });
         setFocusSummary((count) => count + 1);
-      } else setFormProblem(message);
+      } else setFormProblem(problemOf(caught, fallback));
     } finally {
       sending.current = false;
       setBusy(false);
@@ -220,7 +245,13 @@ export function Ideas({
                 problems={problems}
                 summaryRef={summary}
               />
-              {formProblem && <Note tone="error">{formProblem}</Note>}
+              {formProblem && (
+                <ProblemNote
+                  problem={formProblem}
+                  module="ideas"
+                  kept="Ideja jote mbetet e ruajtur në këtë skedë dhe të pret këtu pasi të kyçesh."
+                />
+              )}
               <div className="pt-form-actions">
                 <button className="pt-btn" type="button" disabled={busy} onClick={closeForm}>
                   Anulo

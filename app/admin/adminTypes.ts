@@ -88,6 +88,8 @@ export type PrivacyRequest = {
   requester_application_status?: string | null;
   requester_phone?: string | null;
   requester_address?: string | null;
+  /** The signed-in account made this request, so someone else on the team handles it. */
+  is_own?: number | boolean | null;
   id: string;
   reference_number: string;
   request_type: string;

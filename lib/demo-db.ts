@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { adminSessionPrefix } from "./admin-credential";
 import { DEMO_CENTERS, DEMO_ORGANIZATION_UNITS } from "./organization";
 import { seedQaActivity } from "./qa-activity.mjs";
 
@@ -26,6 +27,7 @@ export function ensureDemoTables() {
     demoInitialization = initializeDemoTables()
       .then(async (db) => {
         await seedQaActivity(db, DEMO_CENTERS);
+        await endAdminSessionsOfOtherCredentials(db);
         return db;
       })
       .catch((error) => {
@@ -34,6 +36,24 @@ export function ensureDemoTables() {
       });
   }
   return demoInitialization;
+}
+
+/**
+ * Runs once per process, so at startup on the Node runtime: administrator
+ * sessions opened under another administrator credential are revoked, and a
+ * password set back to an earlier value cannot revive them.
+ */
+export async function endAdminSessionsOfOtherCredentials(db: typeof env.DB) {
+  const prefix = await adminSessionPrefix();
+  if (!prefix) return;
+  const now = Date.now();
+  await db
+    .prepare(
+      `UPDATE demo_auth_sessions SET revoked_at = ?, updated_at = ?
+      WHERE auth_method = 'hostinger-admin' AND revoked_at IS NULL AND substr(id, 1, ?) != ?`,
+    )
+    .bind(now, now, prefix.length, prefix)
+    .run();
 }
 
 async function initializeDemoTables() {

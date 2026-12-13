@@ -1,6 +1,13 @@
 import { getChatGPTUser } from "@/app/chatgpt-auth";
+import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { ownedReceipt, receiptText } from "@/lib/contribution-receipt";
 export const dynamic = "force-dynamic";
+const refuseMethod = methodNotAllowed(["GET"], "për të shkarkuar dëftesën");
+export const POST = refuseMethod;
+export const PUT = refuseMethod;
+export const PATCH = refuseMethod;
+export const DELETE = refuseMethod;
+export const OPTIONS = allowedMethods(["GET"]);
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 export async function GET(request: Request) {
   const user = await getChatGPTUser();

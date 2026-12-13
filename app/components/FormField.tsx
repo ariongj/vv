@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
 
 /** The attributes a control needs so its label, hint and error belong to it. */
 export type FieldControlProps = {
@@ -109,6 +109,23 @@ type FormErrorSummaryProps = {
 };
 
 /**
+ * Moves focus to the control a summary link names, without changing the
+ * address: pages that read the hash to pick a module or a step would
+ * otherwise leave the form, and what was typed with it. A fieldset or a
+ * wrapper passes focus to its first control.
+ */
+function focusField(event: MouseEvent<HTMLAnchorElement>, fieldId: string) {
+  const target = document.getElementById(fieldId);
+  if (!target) return;
+  event.preventDefault();
+  const control = target.matches("input, select, textarea, button, [tabindex]")
+    ? target
+    : target.querySelector<HTMLElement>("input:not([disabled]), select, textarea, button, [tabindex]");
+  (control ?? target).scrollIntoView({ block: "center", behavior: "instant" });
+  (control ?? target).focus({ preventScroll: true });
+}
+
+/**
  * The problems of a form in one announced block, each linking to its field.
  * Render it above the form's actions and move focus to it after a failed
  * submit; it renders nothing while there are no problems.
@@ -124,9 +141,15 @@ export function FormErrorSummary({ title, problems, summaryRef, className }: For
     >
       <p className="form-error-summary-title">{title}</p>
       <ul>
-        {problems.map((problem, index) => (
-          <li key={problem.fieldId ?? index}>
-            {problem.fieldId ? <a href={`#${problem.fieldId}`}>{problem.message}</a> : problem.message}
+        {problems.map(({ fieldId, message }, index) => (
+          <li key={fieldId ?? index}>
+            {fieldId ? (
+              <a href={`#${fieldId}`} onClick={(event) => focusField(event, fieldId)}>
+                {message}
+              </a>
+            ) : (
+              message
+            )}
           </li>
         ))}
       </ul>

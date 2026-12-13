@@ -1,27 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { dateParts, formatDate, formatNumber, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
-import { errorText, MemberEvent, Rsvp, rsvpState } from "./portal-data";
-import { Chip, Note } from "./ui";
+import { MemberEvent, problemOf, Rsvp, rsvpState } from "./portal-data";
+import { Chip, Note, ProblemNote } from "./ui";
 
-type Outcome = { tone: "success" | "warning" | "error"; message: string };
+type Outcome = { tone: "success" | "warning" | "error"; message: string; signedOut?: boolean };
 type View = "upcoming" | "mine";
 
 const fold = (text: string) => text.toLocaleLowerCase("sq");
+/** A description longer than this opens on request, so the action stays near the title on a phone. */
+const LONG_DESCRIPTION = 180;
 
 export function MemberEvents({
   items,
   rsvps,
   onStatus,
   onNavigate,
+  focus = null,
+  onFocused,
 }: {
   items: MemberEvent[];
   rsvps: Rsvp[];
   /** Stores the registration and answers with the stored state; rejects with a PortalError. */
   onStatus: (eventId: string, status: "going" | "cancelled") => Promise<string>;
   onNavigate: (module: string) => void;
+  /** An event another screen pointed to: it is brought into view with its action focused. */
+  focus?: { id: string } | null;
+  /** The pointed event was shown; the request is spent, so a later visit opens at the top. */
+  onFocused?: () => void;
 }) {
   const [view, setView] = useState<View>("upcoming");
   const [query, setQuery] = useState("");
@@ -30,6 +38,7 @@ export function MemberEvents({
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [focusRequest, setFocusRequest] = useState<{ id: string; target: "action" | "keep" } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [expanded, setExpanded] = useState<string[]>([]);
   const sending = useRef(false);
   const cards = useRef(new Map<string, HTMLLIElement>());
 
@@ -48,6 +57,20 @@ export function MemberEvents({
       ?.focus();
   }, [focusRequest]);
 
+  // Coming from the home screen for one event: that event is brought into
+  // view and its action takes focus, after the shell has focused the heading.
+  useEffect(() => {
+    if (!focus) return;
+    const timer = window.setTimeout(() => {
+      const card = cards.current.get(focus.id);
+      onFocused?.();
+      if (!card) return;
+      card.scrollIntoView({ block: "center" });
+      card.querySelector<HTMLElement>('[data-focus="action"]')?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focus, onFocused]);
+
   const statusOf = (id: string) => rsvps.find((item) => item.event_id === id)?.status ?? "";
   const isMine = (id: string) => ["going", "waitlist"].includes(statusOf(id));
   const mine = items.filter((item) => isMine(item.id));
@@ -55,6 +78,14 @@ export function MemberEvents({
   const visible = (view === "mine" ? mine : items).filter(
     (item) => !needle || fold(`${item.title} ${item.location}`).includes(needle),
   );
+
+  /** Escape in the cancel confirmation keeps the registration, as its first button does. */
+  function keepOnEscape(keyEvent: KeyboardEvent, eventId: string) {
+    if (keyEvent.key !== "Escape" || pending) return;
+    keyEvent.preventDefault();
+    setConfirming("");
+    setFocusRequest({ id: eventId, target: "action" });
+  }
 
   function show(next: View) {
     setView(next);
@@ -92,7 +123,7 @@ export function MemberEvents({
         ...current,
         [event.id]: {
           tone: "error",
-          message: errorText(
+          ...problemOf(
             caught,
             status === "going"
               ? "Regjistrimi nuk u ruajt. Provo përsëri."
@@ -181,7 +212,34 @@ export function MemberEvents({
                     {closed && <Chip>Regjistrimet janë mbyllur</Chip>}
                   </div>
                   <h2>{event.title}</h2>
-                  {event.description?.trim() && <p className="pt-event-text">{event.description.trim()}</p>}
+                  {event.description?.trim() &&
+                    (event.description.trim().length > LONG_DESCRIPTION ? (
+                      <div className="pt-event-more">
+                        <p
+                          className={`pt-event-text ${expanded.includes(event.id) ? "" : "is-clamped"}`}
+                          id={`pt-event-text-${event.id}`}
+                        >
+                          {event.description.trim()}
+                        </p>
+                        <button
+                          className="pt-link"
+                          type="button"
+                          aria-expanded={expanded.includes(event.id)}
+                          aria-controls={`pt-event-text-${event.id}`}
+                          onClick={() =>
+                            setExpanded((current) =>
+                              current.includes(event.id)
+                                ? current.filter((id) => id !== event.id)
+                                : [...current, event.id],
+                            )
+                          }
+                        >
+                          {expanded.includes(event.id) ? "Shfaq më pak" : "Lexo më shumë"}
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="pt-event-text">{event.description.trim()}</p>
+                    ))}
                   <dl>
                     <div>
                       <dt>Kur</dt>
@@ -206,7 +264,15 @@ export function MemberEvents({
                   </dl>
                 </div>
                 <div className="pt-event-action">
-                  {outcome && <Note tone={outcome.tone}>{outcome.message}</Note>}
+                  {outcome &&
+                    (outcome.tone === "error" ? (
+                      <ProblemNote
+                        problem={{ message: outcome.message, signedOut: Boolean(outcome.signedOut) }}
+                        module="events"
+                      />
+                    ) : (
+                      <Note tone={outcome.tone}>{outcome.message}</Note>
+                    ))}
                   {confirming === event.id ? (
                     <div className="pt-confirm" role="group" aria-label="Konfirmo anulimin">
                       <p>
@@ -220,6 +286,7 @@ export function MemberEvents({
                           type="button"
                           data-focus="keep"
                           disabled={busy}
+                          onKeyDown={(keyEvent) => keepOnEscape(keyEvent, event.id)}
                           onClick={() => {
                             setConfirming("");
                             setFocusRequest({ id: event.id, target: "action" });
@@ -232,6 +299,7 @@ export function MemberEvents({
                           type="button"
                           data-focus="action"
                           aria-disabled={busy}
+                          onKeyDown={(keyEvent) => keepOnEscape(keyEvent, event.id)}
                           onClick={() => void change(event, "cancelled")}
                         >
                           {busy ? "Duke anuluar…" : waiting ? "Po, më hiq" : "Po, anuloje"}

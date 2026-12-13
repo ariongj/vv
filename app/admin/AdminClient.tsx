@@ -53,13 +53,13 @@ export const roles: Record<AdminRole, { label: string; description: string; modu
     ],
   },
   finance: {
-    label: "Financa · kombëtare",
+    label: "Financa · sipas caktimit",
     description:
       "Regjistri i kontributeve dhe eksportet financiare; pa qasje në ide private ose vendime anëtarësimi.",
     modules: ["dashboard", "finance", "security"],
   },
   privacy: {
-    label: "Privatësi · kombëtare",
+    label: "Privatësi · sipas caktimit",
     description: "Kërkesat e privatësisë dhe auditimi përkatës; pa qasje në financa ose vendime anëtarësimi.",
     modules: ["dashboard", "privacy", "security"],
   },
@@ -176,7 +176,7 @@ export function AdminPlatform({
   administrator,
   allowedRoles,
   initialRole,
-  coordinatorScope,
+  assignmentScope,
   logoutHref,
   signInHref,
 }: {
@@ -184,8 +184,11 @@ export function AdminPlatform({
   allowedRoles: AdminRole[];
   /** The role named in the address (?rol=…), so a reload or a bookmark keeps it. */
   initialRole?: AdminRole;
-  /** Known on the server from the account's assignment, so the coordinator's name never changes on screen. */
-  coordinatorScope?: "national" | "centers";
+  /**
+   * Known on the server from the account's assignment, whose Centers limit every role in it, so a role's name
+   * never changes on screen.
+   */
+  assignmentScope?: "national" | "centers";
   logoutHref: string;
   signInHref: string;
 }) {
@@ -381,15 +384,15 @@ export function AdminPlatform({
       .toUpperCase() || "AD";
   const readOnly = role === "auditor";
   const scopeLabel = data.access || !loadError ? accessScopeLabel(data.access) : "e paverifikuar";
-  const knownScope =
-    coordinatorScope ?? (data.access?.role === "coordinator" ? data.access.scope : undefined);
-  const coordinatorLabel =
-    knownScope === "national"
-      ? "Koordinim · kombëtar"
-      : knownScope
-        ? "Koordinim · Qendrat e caktuara"
-        : roles.coordinator.label;
-  const roleName = (key: AdminRole) => (key === "coordinator" ? coordinatorLabel : roles[key].label);
+  const knownScope = assignmentScope ?? data.access?.scope;
+  // The Centers of an assignment limit every role in it, so each name says where the role works.
+  const scopedNames: Record<Exclude<AdminRole, "auditor">, [national: string, centers: string]> = {
+    coordinator: ["Koordinim · kombëtar", "Koordinim · Qendrat e caktuara"],
+    finance: ["Financa · kombëtare", "Financa · Qendrat e caktuara"],
+    privacy: ["Privatësi · kombëtare", "Privatësi · Qendrat e caktuara"],
+  };
+  const roleName = (key: AdminRole) =>
+    key === "auditor" || !knownScope ? roles[key].label : scopedNames[key][knownScope === "national" ? 0 : 1];
   const roleDescription =
     role === "coordinator" && data.access?.scope === "national"
       ? "Autoritet kombëtar: kjo llogari punon në të gjitha Qendrat. Llogaritë lokale kërkojnë caktim të veçantë në server."
@@ -575,6 +578,7 @@ export function AdminPlatform({
                   population={data.population}
                   operations={data.dataOperations}
                   canPlan={coordinator}
+                  national={(assignmentScope ?? data.access?.scope) !== "centers"}
                   busy={busy === "population-plan"}
                   action={action}
                 />
