@@ -23,6 +23,7 @@ import {
   PREFERRED_LANGUAGES,
   channelPhoneError,
   contributionCents,
+  formatEuro,
   IDEA_CATEGORIES,
   isRecordId,
   memberNumberError,
@@ -1822,6 +1823,40 @@ async function performAction(request: Request) {
     const contributionError = pledgeError(body.contribution, cadence);
     if (contributionError) return fail(422, contributionError, { field: "contribution" });
     const contribution = pledgeAmount(body.contribution) ?? 0;
+    // The pledge shares one yearly ceiling with what the account has already
+    // contributed in the portal this year, whichever of the two came first.
+    if (contribution > 0) {
+      const usage = ceilingUsage(
+        userId,
+        Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
+        Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1),
+      );
+      const contributed = await db
+        .prepare(`SELECT ${usage.sql} AS cents`)
+        .bind(...usage.bindings)
+        .first<{ cents: number }>();
+      const contributedCents = Number(contributed?.cents ?? 0);
+      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - contributedCents);
+      if (yearlyCents(contribution * 100, cadence) > remainingCents) {
+        const used = `Këtë vit ke kontribuar tashmë ${formatEuro(Math.ceil(contributedCents / 100))} në portal nga kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)}`;
+        const largest =
+          cadence === "monthly"
+            ? Math.min(MONTHLY_PLEDGE_MAXIMUM_EUR, Math.floor(remainingCents / 1200))
+            : Math.floor(remainingCents / 100);
+        return NextResponse.json(
+          {
+            error:
+              largest > 0
+                ? `${used}, ndaj kontributi në aplikim mund të jetë më së shumti ${formatEuro(largest)}${cadence === "monthly" ? " në muaj" : ""}.`
+                : `${used}, ndaj zgjidh 0 € si kontribut në aplikim.`,
+            field: "contribution",
+            code: "annual_ceiling",
+            remainingCents,
+          },
+          { status: 422, headers: responseHeaders },
+        );
+      }
+    }
     const center = centerForMunicipality(municipality);
     const centerId = String(body.centerId ?? center?.id ?? "");
     const pointId = String(body.pointId ?? "");

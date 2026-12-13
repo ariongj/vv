@@ -387,6 +387,14 @@ test("the portal and the wizard share one yearly ceiling and one monthly rule", 
   // The insert itself checks the ceiling, counting the application's pledge too.
   assert.match(simulate, /WHERE \? \+ \$\{usage\.sql\} \+ \$\{usage\.pledgeSql\} <= \?/);
   assert.match(simulate, /yearlyCents\(amount, cadence\)/);
+  // In the other order, the pledge of an application is held to what the portal contributions left.
+  const apply = route.slice(
+    route.indexOf('body.action === "submit_application"'),
+    route.indexOf('body.action === "activate_membership"'),
+  );
+  assert.match(apply, /const usage = ceilingUsage\(/);
+  assert.match(apply, /if \(yearlyCents\(contribution \* 100, cadence\) > remainingCents\)/);
+  assert.match(apply, /field: "contribution",\s*code: "annual_ceiling"/);
   assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
   assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
   // The refusal is written by the shared rules, not by the handler.

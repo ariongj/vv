@@ -918,6 +918,34 @@ export async function runDataApiChecks(base) {
   const pledgerState = await expect(get(pledger, { scope: "member" }), 200, "pledge total");
   assert.equal(pledgerState.annualContributionTotalCents, 200_000);
   assert.equal(pledgerState.annualPledgeCents, 200_000);
+  // In the other order the same ceiling holds: what was contributed in the
+  // portal this year leaves only the rest for the pledge of the application.
+  const earlyContributor = identity("early-contributor");
+  await expect(
+    post(earlyContributor, { action: "simulate_contribution", amount: 1500, cadence: "one_time" }),
+    201,
+    "portal contribution before applying",
+  );
+  for (const [contribution, cadence, largest] of [
+    [600, "one_time", /më së shumti 500 €\.$/],
+    [50, "monthly", /më së shumti 41 € në muaj\.$/],
+  ])
+    await expect(
+      post(earlyContributor, application({ contribution, cadence })),
+      422,
+      `pledge of ${contribution} ${cadence} beyond what the portal left`,
+      { field: "contribution", code: "annual_ceiling", remainingCents: 50_000, error: largest },
+    );
+  await expect(
+    post(earlyContributor, application({ contribution: 500, cadence: "one_time" })),
+    201,
+    "pledge of what the portal left",
+  );
+  assert.equal(
+    (await expect(get(earlyContributor, { scope: "member" }), 200, "contributor total"))
+      .annualContributionTotalCents,
+    200_000,
+  );
   const txReference = contributions.find((result) => result.status === 201).data.reference;
   assert.match(txReference, new RegExp(`^QA-TX-${REFERENCE_CODE}$`));
 
