@@ -201,6 +201,7 @@ export function relativeDay(value: number, now: number) {
 const AUDIT_ACTIONS: Record<string, string> = {
   "application.submitted": "Aplikim i dorëzuar",
   "application.reviewed": "Vendim për aplikim",
+  "application.information_provided": "Përgjigje e aplikantit për informatat e kërkuara",
   "activation.requested": "Kërkesë aktivizimi",
   "activation.reviewed": "Vendim për aktivizim",
   "auth.account_created": "Llogari e krijuar",
@@ -237,6 +238,7 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "suggestion.answered": "Ide me përgjigje",
   "suggestion.closed": "Ide e mbyllur",
   "volunteer.interest_registered": "Interes për vullnetarizëm",
+  "volunteer.interest_withdrawn": "Interes për vullnetarizëm i tërhequr",
 };
 export function auditActionLabel(action: string) {
   return AUDIT_ACTIONS[action] ?? "Veprim tjetër i regjistruar";
@@ -276,6 +278,7 @@ export const auditTargetLabel = word(
     preferences: "Preferenca",
     member_preferences: "Preferencat e anëtarit",
     volunteer_interest: "Interes vullnetar",
+    opportunity: "Mundësi vullnetare",
   },
   "Objekt tjetër",
 );
