@@ -229,11 +229,15 @@ test("sign-in refusals keep one wording whether or not the account exists", () =
   assert.equal(route.match(/nuk është i saktë për administratën/g)?.length, 1);
   assert.match(route, /Provo përsëri \$\{waitPhrase\(rate\.retryAfterSeconds\)\}/);
   assert.match(route, /import \{ waitPhrase \} from "@\/lib\/wait-phrase"/);
-  // An answer that is filled in but too long is told its limit, with the field it belongs to.
-  assert.match(route, /`Emaili mund të ketë më së shumti \$\{EMAIL_MAX_LENGTH\} shenja\.`, field: "email"/);
+  // An answer that is filled in but too long is told its limit, with the field it belongs to, and
+  // is not counted as left empty.
   assert.match(
     route,
-    /`Fjalëkalimi mund të ketë më së shumti \$\{PASSWORD_MAX_LENGTH\} shenja\.`,\s*field: "password"/,
+    /fieldRefusal\(`Emaili mund të ketë më së shumti \$\{EMAIL_MAX_LENGTH\} shenja\.`, "email", false\)/,
+  );
+  assert.match(
+    route,
+    /fieldRefusal\(\s*`Fjalëkalimi mund të ketë më së shumti \$\{PASSWORD_MAX_LENGTH\} shenja\.`,\s*"password",\s*false,?\s*\)/,
   );
   assert.match(
     route,
@@ -297,10 +301,10 @@ test("a form refused without script names the field, never what was typed", () =
   assert.equal(name.fieldMessage, name.message);
   assert.ok(name.message.includes(rules.PERSON_NAME_ALLOWED), "the words of the name rule");
   assert.doesNotMatch(name.message, /shifr/);
-  assert.equal(
-    addressedProblem("invalid", undefined, "login", "password").fieldMessage,
-    "Shkruaj fjalëkalimin.",
-  );
+  // Sign-in refuses a filled-in password only for its length, never with the rules of a new one.
+  const signInPassword = addressedProblem("invalid", undefined, "login", "password").fieldMessage;
+  assert.match(signInPassword, /^Fjalëkalimi mund të ketë më së shumti \d+ shenja\.$/);
+  assert.doesNotMatch(signInPassword, /shkronjë të madhe/);
   // The sign-in tab has no name field, and a made-up field marks nothing.
   for (const [mode, field] of [
     ["login", "displayName"],
@@ -347,6 +351,62 @@ test("a form refused without script names the field, never what was typed", () =
     /for \(const name of \["problem", "field", "wait"\]\) url\.searchParams\.delete\(name\);/,
   );
   assert.match(read("app/components/HeroEnrollmentForm.tsx"), /signInLabel: "Hyr në llogari"/);
+});
+
+test("an answer left empty without script is asked for, not told the rule of its field", () => {
+  const { addressedProblem, CARD_FIELDS } = run(read("app/login/addressed-problem.ts"));
+  const access = run(read("app/components/accountAccess.ts"));
+  // The landing card says what its own checks say about an empty answer.
+  for (const [field, sentence] of [
+    ["firstName", "Shkruaj emrin."],
+    ["lastName", "Shkruaj mbiemrin."],
+    ["email", access.emailError("")],
+    ["password", access.newPasswordError("")],
+  ]) {
+    const problem = addressedProblem("empty", undefined, "register", field, CARD_FIELDS);
+    assert.equal(problem.field, field);
+    assert.equal(problem.fieldMessage, sentence, field);
+    assert.equal(problem.message, sentence, field);
+    // One filled in against the rule is still told the rule.
+    assert.notEqual(addressedProblem("invalid", undefined, "register", field, CARD_FIELDS).message, sentence);
+  }
+  // So does the registration and the sign-in on /login.
+  assert.equal(
+    addressedProblem("empty", undefined, "register", "displayName").fieldMessage,
+    "Shkruaj emrin.",
+  );
+  assert.equal(
+    addressedProblem("empty", undefined, "login", "password").fieldMessage,
+    "Shkruaj fjalëkalimin.",
+  );
+  assert.equal(addressedProblem("empty", undefined, "admin", "email").fieldMessage, access.emailError(""));
+  // A made-up code or field, a field the form lacks, or "empty" without a field shows nothing.
+  for (const [problem, mode, field, fields] of [
+    ["empty", "register", undefined, CARD_FIELDS],
+    ["empty", "register", "<b>x</b>", CARD_FIELDS],
+    ["empty", "register", "displayName", CARD_FIELDS],
+    ["empty", "login", "displayName", undefined],
+    ["Empty", "register", "firstName", CARD_FIELDS],
+    ["blank", "register", "firstName", CARD_FIELDS],
+  ])
+    assert.equal(addressedProblem(problem, undefined, mode, field, fields), null, `${problem} ${field}`);
+  // The server tells the two apart by a fixed word, from a fixed code of its own answer.
+  const route = read("app/api/hostinger-auth/route.ts");
+  assert.match(route, /const EMPTY_FIELD = "field_empty";/);
+  assert.match(route, /const empty = response\.status === 422 && payload\?\.code === EMPTY_FIELD;/);
+  assert.match(
+    route,
+    /query\.set\("problem", empty \? "empty" : \(PROBLEM_BY_STATUS\[response\.status\] \?\? "failed"\)\);/,
+  );
+  for (const [field, part] of [
+    ["firstName", "firstName"],
+    ["lastName", "lastName"],
+  ])
+    assert.match(
+      route,
+      new RegExp(`fieldRefusal\\(\\w+Problem, "${field}", !accountDisplayName\\(${part}\\)\\)`),
+    );
+  assert.match(route, /fieldRefusal\(error, "displayName", !accountDisplayName\(displayName\)\)/);
 });
 
 test("the landing card never puts the typed email in an address", () => {

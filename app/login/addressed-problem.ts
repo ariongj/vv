@@ -1,10 +1,20 @@
 // The refusal of a sign-in or registration form sent without script. The
 // server redirects back with the kind of refusal and, when it belongs to one
 // answer, the name of that field (field=email); never with what was typed.
-// Only the fixed sentences below are shown, so a link cannot put its own words
-// on a page. The sign-in page and the landing card both read it.
+// An answer left empty comes back as problem=empty, one that breaks the rule of
+// its field as problem=invalid. Only the fixed sentences below are shown, so a
+// link cannot put its own words on a page. The sign-in page and the landing
+// card both read it.
 
 import { PERSON_NAME_ALLOWED } from "@/app/api/demo/rules";
+import {
+  EMAIL_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  displayNameError,
+  emailError,
+  namePartError,
+  newPasswordError,
+} from "@/app/components/accountAccess";
 
 export type AddressedMode = "login" | "register" | "admin";
 export type AddressedField = "displayName" | "firstName" | "lastName" | "email" | "password";
@@ -29,7 +39,22 @@ export function addressValue(value: string | string[] | undefined) {
   return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
 }
 
-/** What the named field needs, for the kind of form it belongs to. */
+/** What the named field asks for when it was left empty: the words the page's own checks use. */
+function emptySentence(field: AddressedField, mode: AddressedMode): string {
+  const sentence =
+    field === "displayName"
+      ? displayNameError("")
+      : field === "firstName" || field === "lastName"
+        ? namePartError("", field === "firstName" ? "Emri" : "Mbiemri")
+        : field === "email"
+          ? emailError("")
+          : mode === "register"
+            ? newPasswordError("")
+            : "Shkruaj fjalëkalimin.";
+  return sentence ?? "Plotëso këtë fushë.";
+}
+
+/** What the named field needs when it was filled in against its rule, for the kind of form it belongs to. */
 function fieldSentence(field: AddressedField, mode: AddressedMode): string {
   switch (field) {
     case "displayName":
@@ -37,14 +62,15 @@ function fieldSentence(field: AddressedField, mode: AddressedMode): string {
       return `Emri duhet të ketë së paku dy shkronja dhe mund të përmbajë vetëm ${PERSON_NAME_ALLOWED}.`;
     case "lastName":
       return `Mbiemri duhet të ketë së paku dy shkronja dhe mund të përmbajë vetëm ${PERSON_NAME_ALLOWED}. Emri dhe mbiemri bashkë kanë më së shumti 80 shenja.`;
+    // Sign-in refuses a filled-in email or password only for its length.
     case "email":
       return mode === "register"
         ? "Shkruaj një adresë testimi që mbaron me @example.com."
-        : "Shkruaj emailin e llogarisë.";
+        : `Emaili mund të ketë më së shumti ${EMAIL_MAX_LENGTH} shenja.`;
     case "password":
       return mode === "register"
         ? "Fjalëkalimi duhet të ketë së paku 12 shenja, një shkronjë të madhe, një të vogël, një shifër dhe një simbol."
-        : "Shkruaj fjalëkalimin.";
+        : `Fjalëkalimi mund të ketë më së shumti ${PASSWORD_MAX_LENGTH} shenja.`;
   }
 }
 
@@ -86,6 +112,12 @@ export function addressedProblem(
           ? { field: named, fieldMessage: "Me këtë adresë ekziston tashmë një llogari." }
           : {}),
       };
+    case "empty": {
+      // The server names the empty field every time; without one, the address was made up.
+      if (!named) return null;
+      const sentence = emptySentence(named, mode);
+      return { title, message: sentence, field: named, fieldMessage: sentence };
+    }
     case "invalid": {
       if (named) {
         const sentence = fieldSentence(named, mode);
