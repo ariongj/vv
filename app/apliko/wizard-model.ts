@@ -8,7 +8,9 @@ import {
   ANNUAL_CONTRIBUTION_CEILING_EUR,
   CONTACT_CHANNELS,
   PREFERRED_LANGUAGES,
+  RESIDENCE_COUNTRIES,
   channelPhoneError,
+  oneOf,
   personNameError,
   phoneError,
   pledgeAmount,
@@ -25,7 +27,6 @@ import {
 } from "@/lib/organization";
 
 export const MUNICIPALITIES = DEMO_CENTERS.map((center) => center.municipality);
-export const COUNTRIES = ["Kosovë", "Shqipëri", "Gjermani", "Zvicër", "Tjetër"] as const;
 
 export type Channel = (typeof CONTACT_CHANNELS)[number];
 
@@ -118,7 +119,7 @@ export const initialForm: FormState = {
   municipality: "",
   pointId: "",
   address: "",
-  country: COUNTRIES[0],
+  country: RESIDENCE_COUNTRIES[0],
   channels: { email: false, sms: false, phone: false, push: false },
   phone: "",
   language: PREFERRED_LANGUAGES[0],
@@ -536,8 +537,8 @@ export function answersFromDraft(saved: unknown): Partial<DraftAnswers> {
     const points = pointsForMunicipality(source.municipality);
     answers.pointId = points.find((point) => point.id === source.pointId)?.id ?? "";
   }
-  if ((COUNTRIES as readonly string[]).includes(String(source.country)))
-    answers.country = String(source.country);
+  // The server's own list of countries, so a restored answer is one it accepts.
+  if (oneOf(RESIDENCE_COUNTRIES, source.country)) answers.country = source.country;
   if ((PREFERRED_LANGUAGES as readonly string[]).includes(String(source.language)))
     answers.language = String(source.language);
   if (source.channels && typeof source.channels === "object") {

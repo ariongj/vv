@@ -20,6 +20,8 @@ Sites uses ChatGPT sign-in. Hostinger uses individual QA email/password accounts
 
 To try activation of an existing membership at `/aktivizo`, sign in with any test account and use one of the fictional registry pairs seeded into a fresh database: `VV-QA-02481` with `arta.berisha@demo.example.com`, or `VV-QA-01730` with `besnik.rexha@demo.example.com`. `VV-QA-00914` belongs to a suspended record and shows the refusal for suspended memberships. Each number can be linked to one account; the request waits for a coordinator of the Prishtina Center to verify it.
 
+Member numbers begin with `VV-QA-`. Application references begin with `APL-QA-` (for example `APL-QA-7K3M-9XQ2`), so the two are not taken for each other; references issued before carry `VV-QA-` and are still read, searched and recognised everywhere. A reference of either kind typed into the member-number field of `/aktivizo` is named as an application reference rather than refused as a malformed number.
+
 Applications persist per account and appear in the scoped admin CRM. Human review creates status history and a portal notification. Existing-member activation is isolated per account. Roles selected in the browser never grant authority. Logout revokes the server-side Hostinger session; administrator password rotation invalidates previous admin sessions.
 
 Public Hostinger registration accepts fictional `@example.com` / `@demo.example.com` accounts only, with pre-hash registration limits (12 per client/hour, 80 globally/hour, 1,000 accounts total). This is a controlled QA limit, not a production registration system. Email ownership verification, password recovery, MFA, and multiple individually provisioned Hostinger staff accounts still require production implementation.

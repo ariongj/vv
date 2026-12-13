@@ -7,6 +7,8 @@ const base = (process.argv[2] || "http://localhost:3002").replace(/\/$/, "");
 const api = `${base}/api/demo`;
 const runId = randomUUID().replaceAll("-", "");
 const tag = runId.slice(0, 12).toUpperCase();
+// Names hold no digits, so the part of the tag used in a surname spells them as letters.
+const nameTag = tag.slice(0, 6).replace(/\d/g, (digit) => "ABCDEFGHIJ"[Number(digit)]);
 const memberHeaders = {
   "Content-Type": "application/json",
   "oai-authenticated-user-id": `runtime-member-${runId}`,
@@ -105,7 +107,7 @@ const applicationPayload = {
   politicalDataConsent: true,
   codeAccepted: true,
   firstName: "Runtime",
-  lastName: `Tester-${tag.slice(0, 6)}`,
+  lastName: `Tester-${nameTag}`,
   birthDate: "1990-01-01",
   municipality: "Prishtinë",
   centerId: "center-prishtina",
@@ -192,7 +194,7 @@ assert.equal(
   correctionDetails,
 );
 assert.equal(application.status, "submitted");
-assert.match(application.reference, /^VV-QA-/);
+assert.match(application.reference, /^APL-QA-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
 
 let memberState = await get({ scope: "member" }, 200, memberHeaders, "submitted member state");
 assert.equal(memberState.account.reference_number, application.reference);
@@ -329,7 +331,7 @@ const lateApplication = await post(
   {
     ...applicationPayload,
     firstName: "Late",
-    lastName: `Tester-${tag.slice(0, 6)}`,
+    lastName: `Tester-${nameTag}`,
     personalNumber: `TEST-LATE-${tag}`,
   },
   201,

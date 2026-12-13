@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { FormField } from "../components/FormField";
-import { ADDRESS_MAX_LENGTH, NAME_MAX_LENGTH, PREFERRED_LANGUAGES } from "@/app/api/demo/rules";
+import {
+  ADDRESS_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  PREFERRED_LANGUAGES,
+  RESIDENCE_COUNTRIES,
+} from "@/app/api/demo/rules";
 import { BIRTH_DATE_RULE } from "@/lib/birth-date";
 import { formatMoney } from "@/lib/format";
 import { pointsForMunicipality } from "@/lib/organization";
@@ -12,7 +17,6 @@ import {
   CONSENTS,
   CONTRIBUTION_CEILING,
   CUSTOM_AMOUNT_MAX_LENGTH,
-  COUNTRIES,
   MUNICIPALITIES,
   amountText,
   centerName,
@@ -267,7 +271,7 @@ export function CenterStep({ form, errors, update }: StepProps) {
             value={form.country}
             onChange={(event) => update("country", event.target.value)}
           >
-            {COUNTRIES.map((item) => (
+            {RESIDENCE_COUNTRIES.map((item) => (
               <option key={item}>{item}</option>
             ))}
           </select>

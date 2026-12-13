@@ -18,6 +18,9 @@ export default async function DonationsPage({
 }) {
   const [params, user] = await Promise.all([searchParams, getPublicSession("/donacione")]);
   const guest = params.menyra === "mysafir";
+  // An administrative account does not contribute as a member: its way leads to the console's
+  // Finance module, where contributions are followed, and never into the member portal.
+  const staff = Boolean(user?.admin);
   const accountHref = user ? "/portal#contributions" : "/login?return_to=%2Fportal%23contributions";
   return (
     <PublicFrame session={user} className="donation-page" mainClassName="donation-layout">
@@ -43,7 +46,7 @@ export default async function DonationsPage({
           <p>Pagesat reale nuk janë aktivizuar. Mos vendos të dhëna karte, bankare apo personale reale.</p>
         </div>
         {guest ? (
-          <GuestDonationPreview accountHref={accountHref} />
+          <GuestDonationPreview accountHref={staff ? null : accountHref} />
         ) : (
           <>
             <div className="donation-choice-heading">
@@ -60,15 +63,30 @@ export default async function DonationsPage({
                 </strong>
               </div>
             </a>
-            <a className="donation-choice" href={accountHref}>
-              <div>
-                <h3>Me llogari</h3>
-                <p>Hap zonën e kontributeve në portal dhe ndiq regjistrat e tu të testimit.</p>
-                <strong>
-                  {user ? "Vazhdo me llogarinë time" : "Hyr dhe vazhdo"} <span aria-hidden="true">→</span>
-                </strong>
-              </div>
-            </a>
+            {staff ? (
+              <a className="donation-choice" href="/admin#finance">
+                <div>
+                  <h3>Në administratë</h3>
+                  <p>
+                    Llogaria jote është administrative dhe nuk kontribuon si anëtare. Kontributet e anëtarëve
+                    i ndjek te Financat.
+                  </p>
+                  <strong>
+                    Hap Financat në administratë <span aria-hidden="true">→</span>
+                  </strong>
+                </div>
+              </a>
+            ) : (
+              <a className="donation-choice" href={accountHref}>
+                <div>
+                  <h3>Me llogari</h3>
+                  <p>Hap zonën e kontributeve në portal dhe ndiq regjistrat e tu të testimit.</p>
+                  <strong>
+                    {user ? "Vazhdo me llogarinë time" : "Hyr dhe vazhdo"} <span aria-hidden="true">→</span>
+                  </strong>
+                </div>
+              </a>
+            )}
             {!user && (
               <p className="donation-account-note">
                 Nuk ke llogari?{" "}

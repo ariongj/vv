@@ -28,7 +28,16 @@ export function oneOf<T extends string | number>(list: readonly T[], value: unkn
   return (list as readonly unknown[]).includes(value);
 }
 
-const NAME_PATTERN = /^[\p{L}\p{M}\p{N}'’ .-]+$/u;
+/**
+ * The one rule for a person's name, wherever it is typed: the application, a
+ * correction of the profile and the name of an account. Letters with their
+ * combining marks, spaces, full stops, apostrophes and hyphens, beginning with
+ * a letter. Digits are never part of a name.
+ */
+const PERSON_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u;
+const PERSON_NAME_CHARACTERS = /^[\p{L}\p{M} .'’-]*$/u;
+/** The characters a name may hold, in the words every message about a name uses. */
+export const PERSON_NAME_ALLOWED = "shkronja, hapësira, pikë, apostrof ose vizë";
 const PHONE_EXAMPLE = "+383 44 123 456";
 const IDENTIFIER_EXAMPLE = "TEST-QA2026";
 
@@ -49,12 +58,13 @@ function groupThousands(whole: number) {
   return String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+/** Why a name breaks PERSON_NAME_PATTERN, in the same sentence on every form and in every answer of the server. */
 export function personNameError(value: string, label: "Emri" | "Mbiemri"): string | null {
   if ([...value].filter((character) => /\p{L}/u.test(character)).length < 2)
     return `${label} duhet të ketë së paku dy shkronja.`;
   if (value.length > NAME_MAX_LENGTH) return `${label} mund të ketë më së shumti ${NAME_MAX_LENGTH} shenja.`;
-  if (!NAME_PATTERN.test(value))
-    return `${label} mund të përmbajë vetëm shkronja, shifra, hapësira, vizë ose apostrof.`;
+  if (!PERSON_NAME_CHARACTERS.test(value)) return `${label} mund të përmbajë vetëm ${PERSON_NAME_ALLOWED}.`;
+  if (!PERSON_NAME_PATTERN.test(value)) return `${label} duhet të fillojë me shkronjë.`;
   return null;
 }
 
@@ -195,8 +205,32 @@ export function normalizeMemberNumber(value: unknown) {
     : "";
 }
 
+/**
+ * Application references begin with APL-QA-, so they no longer look like
+ * member numbers (VV-QA-02481, VV-QA-M-…). References issued before carry
+ * VV-QA- and stay valid wherever a reference is read or searched.
+ */
+export const APPLICATION_REFERENCE_PREFIX = "APL-QA";
+export const LEGACY_APPLICATION_REFERENCE_PREFIX = "VV-QA";
+const APPLICATION_REFERENCE_SHAPE = /^(?:APL-QA|VV-QA)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+/** True for an application reference of either spelling, whatever the letter case or stray spaces. */
+export function isApplicationReference(value: string) {
+  return APPLICATION_REFERENCE_SHAPE.test(value.replace(/\s+/g, "").toUpperCase());
+}
+
+/**
+ * The part of a typed reference after its fixed beginning, in either
+ * spelling, so a search finds a reference whichever beginning was copied.
+ */
+export function applicationReferenceCode(value: string) {
+  return value.replace(/^(?:APL-QA|VV-QA)-/i, "");
+}
+
 export function memberNumberError(value: string): string | null {
   if (!value) return "Shkruaj numrin e anëtarit.";
+  if (isApplicationReference(value))
+    return "Kjo është referencë aplikimi, jo numër anëtari. Statusin e aplikimit e sheh te faqja e aplikimit dhe në portal.";
   if (!/^VV-QA-[A-Z0-9][A-Z0-9-]{2,23}$/.test(value))
     return "Numri i anëtarit fillon me VV-QA- dhe vazhdon me shkronja ose shifra, për shembull VV-QA-02481.";
   return null;

@@ -132,7 +132,8 @@ test("a name is found with or without its diacritics, by any word", () => {
   const folded = search.foldedNameSql("name");
   for (const letter of ["Ë", "ë", "Ç", "ç"]) assert.ok(folded.includes(`'${letter}'`), `${letter} is folded`);
   assert.match(folded, /replace\(lower\(/, "the name is lowered after the folding");
-  assert.ok(search.looksLikeReference("VV-QA-7K2D"));
+  assert.ok(search.looksLikeReference("APL-QA-7K2D"));
+  assert.ok(search.looksLikeReference("VV-QA-7K2D"), "a reference issued before APL-QA-");
   assert.ok(search.looksLikeReference("7K2D"));
   assert.ok(search.looksLikeReference("ucuj-wsap"), "a reference copied in lower case");
   assert.equal(search.looksLikeReference("Çela"), false, "a name with Ç is not cut down to a reference");

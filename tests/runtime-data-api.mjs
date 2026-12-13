@@ -256,7 +256,8 @@ export async function runDataApiChecks(base) {
   assert.deepEqual(tally(submissions), { 200: 5, 201: 1 }, "one application from parallel submissions");
   assert.equal(new Set(submissions.map((result) => result.data.reference)).size, 1);
   const submitted = submissions.find((result) => result.status === 201).data;
-  assert.match(submitted.reference, new RegExp(`^VV-QA-${REFERENCE_CODE}$`), "short readable reference");
+  // An application reference begins with APL-QA-, so it cannot be taken for a member number (VV-QA-…).
+  assert.match(submitted.reference, new RegExp(`^APL-QA-${REFERENCE_CODE}$`), "short readable reference");
   await expect(post(applicant, application()), 200, "repeated application", {
     existing: true,
     reference: submitted.reference,
@@ -276,6 +277,16 @@ export async function runDataApiChecks(base) {
   await expect(post(claimant, activation("12345", registry[1])), 422, "malformed number", {
     field: "memberNumber",
   });
+  // An application reference typed where the member number belongs is named as one, in either spelling.
+  for (const reference of ["APL-QA-AB12-CD34", "vv-qa-ab12-cd34"]) {
+    const mistaken = await expect(
+      post(claimant, activation(reference, registry[1])),
+      422,
+      `application reference ${reference}`,
+      { field: "memberNumber" },
+    );
+    assert.match(mistaken.error, /referencë aplikimi, jo numër anëtari/);
+  }
   await expect(post(claimant, activation(registry[0], "jo-email")), 422, "malformed email", {
     field: "email",
   });
@@ -1460,8 +1471,14 @@ export async function runDataApiChecks(base) {
   const lookup = async (query) =>
     (await expect(get(admin, { scope: "admin", adminRole: "coordinator", query }), 200, `search ${query}`))
       .applications;
-  const code = member.application.reference.replace("VV-QA-", "");
-  for (const query of [member.application.reference, code, code.toLowerCase(), ` ${code} `]) {
+  const code = member.application.reference.replace("APL-QA-", "");
+  for (const query of [
+    member.application.reference,
+    code,
+    code.toLowerCase(),
+    ` ${code} `,
+    `VV-QA-${code}`,
+  ]) {
     const found = await lookup(query);
     assert.deepEqual(
       found.map((row) => row.id),
@@ -1469,6 +1486,13 @@ export async function runDataApiChecks(base) {
       `search ${query}`,
     );
   }
+  // A reference issued before applications took APL-QA- is still found, whole, by its code or with either beginning.
+  for (const query of ["VV-QA-2026-A81F", "2026-A81F", "vv-qa-2026-a81f", "APL-QA-2026-A81F"])
+    assert.deepEqual(
+      (await lookup(query)).map((row) => row.id),
+      ["seed-app-1"],
+      `stored reference ${query}`,
+    );
   assert.equal((await lookup("ZZZZ-ZZZZ")).length, 0);
   // Names that begin with Ë or Ç are found whichever case is typed.
   const accented = identity("accented");

@@ -17,7 +17,14 @@ import {
   recordLoginFailure,
   registerMemberAccount,
 } from "@/lib/account-auth";
-import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "@/app/components/accountAccess";
+import {
+  EMAIL_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  accountDisplayName,
+  displayNameError,
+  namePartError,
+} from "@/app/components/accountAccess";
 import { readLimitedText } from "@/lib/request-body";
 import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { waitPhrase } from "@/lib/wait-phrase";
@@ -27,7 +34,6 @@ import { NextRequest, NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 const QA_EMAIL = /^[a-z0-9._%+-]+@(demo\.)?example\.com$/iu;
-const DISPLAY_NAME = /^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]{1,79}$/u;
 const LEGACY_QA_MEMBER_EMAIL = "member01@demo.example.com";
 const MAX_BODY_BYTES = 8_192;
 const UNKNOWN_CLIENT = "unknown-client";
@@ -37,8 +43,13 @@ type AuthBody = {
   email?: unknown;
   password?: unknown;
   displayName?: unknown;
+  /** The two parts of the name the landing card asks for, when it is sent without script. */
+  firstName?: unknown;
+  lastName?: unknown;
   mode?: unknown;
   returnTo?: unknown;
+  /** "card" when the landing card sent the form, so a refusal returns to the card. */
+  origin?: unknown;
 } | null;
 
 // Sign-in, registration and sign-out are all writes; nothing here is read.
@@ -128,7 +139,7 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
   const action = body?.action === "register" ? "register" : body?.action === "logout" ? "logout" : "login";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  const displayName = typeof body?.displayName === "string" ? body.displayName.trim() : "";
+  const displayName = typeof body?.displayName === "string" ? accountDisplayName(body.displayName) : "";
   const mode = body?.mode === "admin" ? "admin" : "member";
   const returnTo = safeReturnTo(typeof body?.returnTo === "string" ? body.returnTo : "/login");
 
@@ -142,6 +153,13 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
     return response;
   }
 
+  // The name comes first on both registration forms, so it is answered first. It follows the rule
+  // of every person's name in the platform, so the account and the application agree.
+  if (action === "register" && mode === "member") {
+    const nameProblem = namePartsProblem(body) ?? displayNameProblem(displayName);
+    if (nameProblem) return NextResponse.json(nameProblem, { status: 422 });
+  }
+
   const fieldProblem = credentialFieldProblem(email, password);
   if (fieldProblem) return NextResponse.json(fieldProblem, { status: 422 });
 
@@ -153,18 +171,20 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
       );
     if (!QA_EMAIL.test(email))
       return NextResponse.json(
-        { error: "Llogaritë e testimit përdorin vetëm adresa që mbarojnë me @example.com." },
+        { error: "Llogaritë e testimit përdorin vetëm adresa që mbarojnë me @example.com.", field: "email" },
         { status: 422 },
       );
     if (isReservedHostingerAdminEmail(email))
-      return NextResponse.json({ error: "Kjo adresë është e rezervuar për administratën." }, { status: 403 });
-    if (!DISPLAY_NAME.test(displayName))
-      return NextResponse.json({ error: displayNameProblem(displayName) }, { status: 422 });
+      return NextResponse.json(
+        { error: "Kjo adresë është e rezervuar për administratën.", field: "email" },
+        { status: 403 },
+      );
     if (!strongPassword(password))
       return NextResponse.json(
         {
           error:
             "Fjalëkalimi duhet të ketë së paku 12 shenja, një shkronjë të madhe, një të vogël, një shifër dhe një simbol.",
+          field: "password",
         },
         { status: 422 },
       );
@@ -197,7 +217,8 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
                 ? 503
                 : 422;
         return NextResponse.json(
-          { error: error.message },
+          // An address that already has an account is the answer of the email field.
+          { error: error.message, ...(status === 409 ? { field: "email" } : {}) },
           {
             status,
             headers: error.retryAfterSeconds ? { "retry-after": String(error.retryAfterSeconds) } : undefined,
@@ -339,6 +360,7 @@ function formBody(text: string): AuthBody {
   if (!text) return null;
   const fields = new URLSearchParams(text);
   const field = (name: string) => fields.get(name) ?? undefined;
+  const parts = field("displayName") === undefined && (fields.has("firstName") || fields.has("lastName"));
   const fullName = [field("firstName"), field("lastName")]
     .map((part) => part?.trim())
     .filter(Boolean)
@@ -348,10 +370,38 @@ function formBody(text: string): AuthBody {
     email: field("email"),
     password: field("password"),
     displayName: field("displayName") ?? (fullName || undefined),
+    ...(parts ? { firstName: field("firstName") ?? "", lastName: field("lastName") ?? "" } : {}),
     mode: field("mode"),
     returnTo: field("returnTo"),
+    origin: field("origin"),
   };
 }
+
+/** A name sent in two parts is checked part by part, so the refusal names the part to correct. */
+function namePartsProblem(body: AuthBody) {
+  if (typeof body?.firstName !== "string" && typeof body?.lastName !== "string") return null;
+  const firstName = typeof body?.firstName === "string" ? body.firstName : "";
+  const lastName = typeof body?.lastName === "string" ? body.lastName : "";
+  const firstProblem = namePartError(firstName, "Emri");
+  if (firstProblem) return { error: firstProblem, field: "firstName" };
+  const lastProblem = namePartError(lastName, "Mbiemri");
+  if (lastProblem) return { error: lastProblem, field: "lastName" };
+  if (accountDisplayName(`${firstName} ${lastName}`).length > NAME_MAX_LENGTH)
+    return {
+      error: `Emri dhe mbiemri së bashku mund të kenë më së shumti ${NAME_MAX_LENGTH} shenja.`,
+      field: "lastName",
+    };
+  return null;
+}
+
+/** The name of the account, refused with the field it belongs to. */
+function displayNameProblem(displayName: string) {
+  const error = displayNameError(displayName);
+  return error ? { error, field: "displayName" } : null;
+}
+
+/** The fields a refusal may name in the address of the page that explains it. */
+const ADDRESSED_FIELDS = new Set(["displayName", "firstName", "lastName", "email", "password"]);
 
 /** The kind of refusal, named in the address of the sign-in page that explains it. */
 const PROBLEM_BY_STATUS: Record<number, string> = {
@@ -366,25 +416,33 @@ const PROBLEM_BY_STATUS: Record<number, string> = {
 
 /**
  * Turns the JSON answer into what a browser without script can follow: the
- * page to open next, with the session cookie, or the sign-in page again with
- * the kind of refusal. Nothing the visitor typed is put in the address.
+ * page to open next, with the session cookie, or the form again with the kind
+ * of refusal and, when it belongs to one answer, the name of that field. A
+ * registration from the landing card returns to the card; every other form to
+ * the sign-in page. Nothing the visitor typed is put in the address.
  */
 async function browserRedirect(response: NextResponse, body: AuthBody): Promise<NextResponse> {
   let location: string;
+  const payload = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { redirectTo?: unknown; field?: unknown } | null;
   if (response.ok) {
-    const payload = (await response
-      .clone()
-      .json()
-      .catch(() => null)) as { redirectTo?: unknown } | null;
     location = safeReturnTo(typeof payload?.redirectTo === "string" ? payload.redirectTo : "/login");
   } else {
-    const mode = body?.action === "register" ? "register" : body?.mode === "admin" ? "admin" : "login";
-    const query = new URLSearchParams({ mode, problem: PROBLEM_BY_STATUS[response.status] ?? "failed" });
+    const register = body?.action === "register";
+    const mode = register ? "register" : body?.mode === "admin" ? "admin" : "login";
+    const card = register && body?.origin === "card";
+    const query = new URLSearchParams(card ? {} : { mode });
+    query.set("problem", PROBLEM_BY_STATUS[response.status] ?? "failed");
+    // Only the name of a field, from the fixed set, ever reaches the address.
+    if (typeof payload?.field === "string" && ADDRESSED_FIELDS.has(payload.field))
+      query.set("field", payload.field);
     const returnTo = safeReturnTo(typeof body?.returnTo === "string" ? body.returnTo : "/login");
-    if (returnTo !== "/login") query.set("return_to", returnTo);
+    if (returnTo !== "/login" && !card) query.set("return_to", returnTo);
     const wait = Number(response.headers.get("retry-after"));
     if (wait > 0) query.set("wait", String(Math.max(1, Math.ceil(wait / 60))));
-    location = `/login?${query}`;
+    location = card ? `/?${query}#fillo` : `/login?${query}`;
   }
   const redirect = new NextResponse(null, { status: 303, headers: { location } });
   for (const cookie of response.headers.getSetCookie()) redirect.headers.append("set-cookie", cookie);
@@ -399,13 +457,6 @@ function requestClientMarker(request: NextRequest) {
   const vouched = request.headers.get("x-vv-client-address");
   if (!token || !vouched || !vouched.startsWith(`${token}:`)) return UNKNOWN_CLIENT;
   return vouched.slice(token.length + 1).trim() || UNKNOWN_CLIENT;
-}
-
-/** Says which of the two name rules was broken: the length or the allowed characters. */
-function displayNameProblem(displayName: string) {
-  const length = [...displayName].length;
-  if (length < 2 || displayName.length > 80) return "Emri duhet të ketë nga 2 deri në 80 shenja.";
-  return "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.";
 }
 
 function strongPassword(password: string) {

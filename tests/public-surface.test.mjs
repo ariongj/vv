@@ -9,11 +9,17 @@ const run = (source) => {
   const compiled = { exports: {} };
   new Function(
     "exports",
+    "require",
     ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText,
-  )(compiled.exports);
+  )(compiled.exports, requireLocal);
   return compiled.exports;
+};
+/** The modules of this application a compiled file imports through "@/", compiled the same way. */
+const requireLocal = (specifier) => {
+  assert.ok(specifier.startsWith("@/"), `${specifier} is not a module of this application`);
+  return run(read(`${specifier.slice(2)}.ts`));
 };
 /** One top-level function of a file, compiled on its own so it can be called. */
 const pick = (path, name) => {
@@ -164,8 +170,22 @@ test("the account forms apply the server's rules and never show engine text", as
   assert.equal(access.emailError("admin@gmail.com", false), null);
   assert.match(access.emailError("pa-adrese"), /nuk duket si adresë/);
   assert.equal(access.displayNameError("Arta Testuesja"), null);
-  assert.match(access.displayNameError("A"), /2 deri në 80/);
-  assert.match(access.displayNameError("Arta 2"), /pa shifra/);
+  assert.equal(
+    access.displayNameError("  Arta   Testuesja "),
+    null,
+    "spaces are folded as the server stores them",
+  );
+  assert.equal(access.accountDisplayName("  Arta \t Testuesja "), "Arta Testuesja");
+  assert.match(access.displayNameError(""), /Shkruaj emrin/);
+  assert.match(access.displayNameError("A"), /së paku dy shkronja/);
+  // The account name follows the rule of every person's name: the sentence the application wizard shows.
+  const rules = run(read("app/api/demo/rules.ts"));
+  for (const name of ["Arta 2", "Tester-3F9A2C", "<b>Ana</b>"]) {
+    assert.equal(access.displayNameError(name), rules.personNameError(name, "Emri"), name);
+    assert.doesNotMatch(access.displayNameError(name), /shifr/, name);
+  }
+  assert.equal(access.namePartError("Berisha2", "Mbiemri"), rules.personNameError("Berisha2", "Mbiemri"));
+  assert.match(access.namePartError(" ", "Mbiemri"), /Shkruaj mbiemrin/);
 
   const original = globalThis.fetch;
   try {
@@ -217,7 +237,7 @@ test("sign-in refusals keep one wording whether or not the account exists", () =
   );
   assert.match(
     route,
-    /import \{ EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH \} from "@\/app\/components\/accountAccess"/,
+    /import \{[^}]*\bEMAIL_MAX_LENGTH\b[^}]*\bPASSWORD_MAX_LENGTH\b[^}]*\} from "@\/app\/components\/accountAccess"/,
   );
   const { waitPhrase } = run(read("lib/wait-phrase.ts"));
   assert.equal(waitPhrase(1), "pas rreth një minute");
@@ -260,7 +280,73 @@ test("the landing account card reads its fields when it is sent", () => {
   // Where the app keeps password accounts the card creates the account; elsewhere it hands over to sign-in.
   assert.match(card, /requestAccount\(\{\s*action: "register",\s*mode: "member"/);
   assert.match(card, /if \(!passwordAccounts\) \{/);
-  assert.match(read("app/page.tsx"), /passwordAccounts=\{isHostingerRuntime\(\)\}/);
+  const home = read("app/page.tsx");
+  assert.match(home, /const passwordAccounts = isHostingerRuntime\(\);/);
+  assert.match(home, /passwordAccounts=\{passwordAccounts\}/);
+  // Sent without script, the card says it is the card, so a refusal comes back to it with its message.
+  assert.match(card, /<input type="hidden" name="origin" value="card" \/>/);
+  assert.match(home, /initialProblem=\{cardProblem\}/);
+  assert.match(home, /addressedProblem\(\s*addressValue\(params\.problem\),[\s\S]*?CARD_FIELDS,\s*\)/);
+});
+
+test("a form refused without script names the field, never what was typed", () => {
+  const { addressedProblem, CARD_FIELDS } = run(read("app/login/addressed-problem.ts"));
+  const rules = run(read("app/api/demo/rules.ts"));
+  const name = addressedProblem("invalid", undefined, "register", "displayName");
+  assert.equal(name.field, "displayName");
+  assert.equal(name.fieldMessage, name.message);
+  assert.ok(name.message.includes(rules.PERSON_NAME_ALLOWED), "the words of the name rule");
+  assert.doesNotMatch(name.message, /shifr/);
+  assert.equal(
+    addressedProblem("invalid", undefined, "login", "password").fieldMessage,
+    "Shkruaj fjalëkalimin.",
+  );
+  // The sign-in tab has no name field, and a made-up field marks nothing.
+  for (const [mode, field] of [
+    ["login", "displayName"],
+    ["register", "firstName"],
+    ["register", "<b>x</b>"],
+  ]) {
+    const problem = addressedProblem("invalid", undefined, mode, field);
+    assert.equal(problem.field, undefined, `${mode} ${field}`);
+    assert.equal(problem.fieldMessage, undefined, `${mode} ${field}`);
+  }
+  // The landing card asks for the name in two parts.
+  assert.equal(addressedProblem("invalid", undefined, "register", "lastName", CARD_FIELDS).field, "lastName");
+  assert.equal(
+    addressedProblem("invalid", undefined, "register", "displayName", CARD_FIELDS).field,
+    undefined,
+  );
+  const exists = addressedProblem("exists", undefined, "register", "email", CARD_FIELDS);
+  assert.equal(exists.field, "email");
+  assert.equal(exists.offerSignIn, true);
+  assert.equal(addressedProblem("credentials", undefined, "login", "email").field, undefined);
+  assert.equal(addressedProblem("nope", undefined, "login", "email"), null);
+  // The server puts only a field's name in the address, and the card's registration returns to the card.
+  const route = read("app/api/hostinger-auth/route.ts");
+  assert.match(
+    route,
+    /const ADDRESSED_FIELDS = new Set\(\["displayName", "firstName", "lastName", "email", "password"\]\);/,
+  );
+  assert.match(
+    route,
+    /if \(typeof payload\?\.field === "string" && ADDRESSED_FIELDS\.has\(payload\.field\)\)/,
+  );
+  assert.match(route, /location = card \? `\/\?\$\{query\}#fillo` : `\/login\?\$\{query\}`;/);
+  for (const form of ["app/hostinger-login/HostingerLoginForm.tsx", "app/components/HeroEnrollmentForm.tsx"])
+    assert.match(read(form), /initialProblem\?\.fieldMessage/, `${form} marks the field it is told`);
+  // The sign-in offered for an existing account is a link, so it works without script, and a tab
+  // switched with script leaves the refusal of the tab it left out of the address.
+  const loginForm = read("app/hostinger-login/HostingerLoginForm.tsx");
+  assert.match(
+    loginForm,
+    /href=\{tabHref\("login", returnPath, hasReturnTo\)\}\s*onClick=\{\(event\) => followTab\(event, "login", FIELD_IDS\.password\)\}/,
+  );
+  assert.match(
+    loginForm,
+    /for \(const name of \["problem", "field", "wait"\]\) url\.searchParams\.delete\(name\);/,
+  );
+  assert.match(read("app/components/HeroEnrollmentForm.tsx"), /signInLabel: "Hyr në llogari"/);
 });
 
 test("the centre search ignores diacritics and stray spaces and covers every test centre", () => {
@@ -328,4 +414,34 @@ test("the donation preview keeps its review step in the browser history", () => 
   assert.match(preview, /<FormField\s+id="guest-amount"/);
   // The contribution button of the landing page opens the donation page, not the sign-in wall.
   assert.match(read("app/page.tsx"), /<Link href="\/donacione" className="button button-white">/);
+});
+
+test("an administrative account is led to the console, never into the member portal", () => {
+  const portal = compact(read("app/portal/page.tsx"));
+  // The portal page tells a staff account where its work is, in the manner of the console's denied page.
+  assert.match(
+    portal,
+    /if\(isAdminUser\(user\)\)\{return\(<divclassName="admin-denied-page"><ConceptBar\/><mainclassName="access-denied">/,
+  );
+  assert.match(portal, /<aclassName="button"href="\/admin">Hapadministratën<\/a>/);
+  assert.match(
+    portal,
+    /href=\{chatGPTSignOutPath\("\/login\?mode=login&return_to=%2Fportal"\)\}>Dildhehyrsianëtar<\/LogoutControl>/,
+  );
+  assert.match(portal, /<aclassName="text-link"href="\/">Kthehunëfaqenkryesore<\/a>/);
+  assert.match(portal, /<MemberPortal/, "members keep their portal");
+  // The landing page's meetings lead a staff account to the console's module for them.
+  const sections = read("app/components/PublicInteractiveSections.tsx");
+  assert.match(sections, /const eventsHref = staff\s*\? "\/admin#events"/);
+  assert.match(sections, /"Hap ngjarjet në administratë"/);
+  assert.match(
+    read("app/page.tsx"),
+    /<PublicInteractiveSections signedIn=\{signedIn\} staff=\{Boolean\(session\?\.admin\)\} \/>/,
+  );
+  // The donation page's way "with an account" leads a staff account to Finance, and the guest preview offers no switch.
+  const donations = read("app/donacione/page.tsx");
+  assert.match(donations, /const staff = Boolean\(user\?\.admin\);/);
+  assert.match(donations, /\{staff \? \(\s*<a className="donation-choice" href="\/admin#finance">/);
+  assert.match(donations, /<GuestDonationPreview accountHref=\{staff \? null : accountHref\} \/>/);
+  assert.match(read("app/donacione/GuestDonationPreview.tsx"), /\{accountHref && \(/);
 });

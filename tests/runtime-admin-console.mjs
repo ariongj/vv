@@ -412,7 +412,7 @@ export async function runAdminConsoleChecks(base) {
     "a word is matched from its start",
   );
   assert.ok(
-    await findIn({ query: asked.reference.slice(6) }, "reference search"),
+    await findIn({ query: asked.reference.replace(/^APL-QA-/, "") }, "reference search"),
     "a reference still finds it",
   );
 

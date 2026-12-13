@@ -4,6 +4,7 @@ import { CenterFinder, PublicInteractiveSections } from "./components/PublicInte
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
 import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { isHostingerRuntime } from "./chatgpt-auth";
+import { CARD_FIELDS, addressValue, addressedProblem } from "./login/addressed-problem";
 import { publicContent } from "@/lib/content";
 import { formatMoney } from "@/lib/format";
 import type { Metadata } from "next";
@@ -18,12 +19,32 @@ export const metadata: Metadata = {
 
 const SUGGESTED_AMOUNTS = [5, 12, 20];
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+type HomeSearch = {
+  q?: string | string[];
+  problem?: string | string[];
+  field?: string | string[];
+  wait?: string | string[];
+};
+
+export default async function Home({ searchParams }: { searchParams: Promise<HomeSearch> }) {
   const [session, next, params] = await Promise.all([getPublicSession(), getAccountNextStep(), searchParams]);
   // A centre search sent without JavaScript arrives as ?q=; the list is filtered on the server.
   const centerQuery = (typeof params.q === "string" ? params.q : "").slice(0, 80);
   const signedIn = Boolean(session);
   const forward = session ? next : null;
+  const passwordAccounts = isHostingerRuntime();
+  // The account card sent without JavaScript and refused comes back here, to #fillo, with the kind of
+  // refusal and the field it names; the card shows the message beside that field.
+  const cardProblem =
+    !session && passwordAccounts
+      ? addressedProblem(
+          addressValue(params.problem),
+          addressValue(params.wait),
+          "register",
+          addressValue(params.field),
+          CARD_FIELDS,
+        )
+      : null;
 
   return (
     <PublicFrame session={session} className="landing-page">
@@ -58,7 +79,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
               </p>
             </aside>
           </div>
-          <HeroEnrollmentForm session={session} next={forward} passwordAccounts={isHostingerRuntime()} />
+          <HeroEnrollmentForm
+            session={session}
+            next={forward}
+            passwordAccounts={passwordAccounts}
+            initialProblem={cardProblem}
+          />
         </div>
       </section>
 
@@ -185,7 +211,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
         </div>
       </section>
 
-      <PublicInteractiveSections signedIn={signedIn} />
+      <PublicInteractiveSections signedIn={signedIn} staff={Boolean(session?.admin)} />
 
       <section
         className="lp-section lp-dark contribution-section"
