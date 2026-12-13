@@ -30,8 +30,8 @@ import { Chip, Note, ProblemNote } from "./ui";
 type Navigate = (module: string) => void;
 type OpenRequest = (type: PrivacyRequestType, details?: string) => void;
 /**
- * Sends the answer to a request for information. existing: the same text had arrived already; waiting: the
- * application still waits, because that text answered an earlier request and not the one open now.
+ * Sends the answer to a request for information. existing: the same text had already answered the latest request;
+ * waiting: the application still waits all the same, so the text was not taken as the answer to the request open now.
  */
 export type AnswerInformation = (details: string) => Promise<{ existing: boolean; waiting: boolean }>;
 
@@ -345,7 +345,7 @@ function InformationAnswer({
     try {
       const { existing, waiting } = await onAnswer(text);
       if (waiting) {
-        // This exact text answered an earlier request; the one open now still waits for its own answer.
+        // The text came back as already given while the application still waits: it is not this request's answer.
         setError(
           "Këtë tekst e ke dërguar tashmë si përgjigje për një kërkesë të mëparshme. Shkruaj çfarë kërkon administrata tani.",
         );

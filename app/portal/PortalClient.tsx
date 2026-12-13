@@ -272,7 +272,8 @@ export function MemberPortal({
   async function answerInformationRequest(details: string) {
     const result = await postDemo({ action: "answer_information_request", details });
     const status = typeof result.status === "string" ? result.status : "under_local_review";
-    // The same text sent for an earlier request is recognised as that answer, and the application still waits.
+    // The data API records the same words again for a later request; should an answer ever come back as already
+    // given while the application still waits, the form says so instead of claiming the answer was sent.
     const waiting = status === "additional_information_requested";
     if (!waiting)
       setData((current) =>

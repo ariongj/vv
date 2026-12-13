@@ -454,6 +454,34 @@ export async function runAdminConsoleChecks(base) {
   await expect(answer("Një përgjigje tjetër e mjaftueshme."), 409, "nothing is waiting any more", {
     code: "not_waiting",
   });
+  // A second request is answered on its own, even in the words of the first answer: only an answer given since
+  // the latest request counts as already given.
+  await expect(
+    review("additional_information_requested", "Shkruaj edhe një herë adresën, me hyrjen."),
+    200,
+    "information requested a second time",
+  );
+  await expect(answer(answerText), 201, "the second request is answered in the same words", {
+    status: "under_local_review",
+  });
+  await expect(answer(answerText), 200, "the second answer sent twice", { existing: true });
+  const rounds = (
+    await expect(
+      get(admin, { scope: "application_history", adminRole: "coordinator", applicationId: asked.id }),
+      200,
+      "history after two rounds",
+    )
+  ).history;
+  assert.equal(
+    rounds.filter((step) => step.to_status === "additional_information_requested").length,
+    2,
+    "both requests are in the history",
+  );
+  assert.equal(
+    rounds.filter((step) => step.is_answer && step.public_reason === answerText).length,
+    2,
+    "each request has its own answer",
+  );
   const answered = await findIn({ query: asked.reference }, "answered row");
   assert.equal(answered.status, "under_local_review", "the application goes back to the reviewer");
   assert.ok(answered.answered_at > 0, "the list marks the answer");
