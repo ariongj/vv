@@ -1,4 +1,3 @@
-/* eslint-disable react/prop-types -- Test doubles receive the production component's typed props. */
 // The member portal rendered with its real modules: what a person sees for an
 // answer the administration asked for, a reply to an idea, who an event is
 // open to and where a notice about the member card leads.
