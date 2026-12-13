@@ -335,6 +335,18 @@ test("a form refused without script names the field, never what was typed", () =
   assert.match(route, /location = card \? `\/\?\$\{query\}#fillo` : `\/login\?\$\{query\}`;/);
   for (const form of ["app/hostinger-login/HostingerLoginForm.tsx", "app/components/HeroEnrollmentForm.tsx"])
     assert.match(read(form), /initialProblem\?\.fieldMessage/, `${form} marks the field it is told`);
+  // The sign-in offered for an existing account is a link, so it works without script, and a tab
+  // switched with script leaves the refusal of the tab it left out of the address.
+  const loginForm = read("app/hostinger-login/HostingerLoginForm.tsx");
+  assert.match(
+    loginForm,
+    /href=\{tabHref\("login", returnPath, hasReturnTo\)\}\s*onClick=\{\(event\) => followTab\(event, "login", FIELD_IDS\.password\)\}/,
+  );
+  assert.match(
+    loginForm,
+    /for \(const name of \["problem", "field", "wait"\]\) url\.searchParams\.delete\(name\);/,
+  );
+  assert.match(read("app/components/HeroEnrollmentForm.tsx"), /signInLabel: "Hyr në llogari"/);
 });
 
 test("the centre search ignores diacritics and stray spaces and covers every test centre", () => {

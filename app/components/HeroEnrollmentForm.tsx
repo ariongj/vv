@@ -23,6 +23,8 @@ type Failure = {
   title: string;
   message: string;
   signInHref?: string;
+  /** The words of that link: only a link that carries the email promises it. */
+  signInLabel?: string;
   retry?: boolean;
   /** The field the message belongs to, when the card was sent without script and refused for one answer. */
   field?: FieldName;
@@ -80,6 +82,7 @@ export function HeroEnrollmentForm({
           title: initialProblem.title,
           message: initialProblem.message,
           signInHref: initialProblem.offerSignIn ? SIGN_IN_FOR_APPLICATION : undefined,
+          signInLabel: "Hyr në llogari",
           field: addressedField,
         }
       : null,
@@ -247,7 +250,7 @@ export function HeroEnrollmentForm({
               {failure.message}
               {failure.signInHref && (
                 <a className="access-inline-action" href={failure.signInHref}>
-                  Hyr me këtë email
+                  {failure.signInLabel ?? "Hyr me këtë email"}
                 </a>
               )}
               {failure.retry && (

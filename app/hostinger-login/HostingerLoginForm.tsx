@@ -210,9 +210,11 @@ export function HostingerLoginForm({
       setErrors({});
       setFailure(null);
       setRecoveryOpen(false);
-      // The address names the open tab, so a reload or a shared link returns to it.
+      // The address names the open tab, so a reload or a shared link returns to it. The refusal
+      // it may carry belonged to the tab left behind, so it is not shown again on a reload.
       const url = new URL(window.location.href);
       url.searchParams.set("mode", nextMode);
+      for (const name of ["problem", "field", "wait"]) url.searchParams.delete(name);
       window.history.replaceState(window.history.state, "", url);
     }
     // Focus follows the person to where they continue, once the new tab is drawn.
@@ -327,13 +329,15 @@ export function HostingerLoginForm({
             <>
               {failure.message}
               {failure.offerSignIn && (
-                <button
-                  type="button"
+                // A link, so it also opens the sign-in tab without script. A refusal that came
+                // through the address has no email to carry, so it does not promise one.
+                <a
                   className="access-inline-action"
-                  onClick={() => changeMode("login", FIELD_IDS.password)}
+                  href={tabHref("login", returnPath, hasReturnTo)}
+                  onClick={(event) => followTab(event, "login", FIELD_IDS.password)}
                 >
-                  Hyr me këtë email
-                </button>
+                  {email ? "Hyr me këtë email" : "Hyr në llogari"}
+                </a>
               )}
               {failure.retry && (
                 <button

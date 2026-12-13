@@ -671,6 +671,20 @@ assert.match(
 const madeUpField = await (await fetch(`${base}/login?mode=login&problem=invalid&field=displayName`)).text();
 assert.doesNotMatch(madeUpField, /aria-invalid="true"/);
 assert.match(madeUpField, /Plotëso emailin dhe fjalëkalimin\./);
+// An address that already has an account offers sign-in as a link that works without script, and
+// without promising an email the address does not carry.
+const existsPage = await (
+  await fetch(`${base}/login?mode=register&problem=exists&field=email&return_to=%2Fapliko`)
+).text();
+assert.match(
+  existsPage,
+  /<a class="access-inline-action" href="\/login\?mode=login&amp;return_to=%2Fapliko">Hyr në llogari<\/a>/,
+);
+const existsCard = await (await fetch(`${base}/?problem=exists&field=email#fillo`)).text();
+assert.match(
+  existsCard,
+  /<a class="access-inline-action" href="\/login\?mode=login&amp;return_to=%2Fapliko">Hyr në llogari<\/a>/,
+);
 const signOutPage = await fetch(`${base}/dil?return_to=%2Flogin`, { headers: { cookie: formCookie } });
 assert.equal(signOutPage.status, 200);
 const signOutHtml = await signOutPage.text();
