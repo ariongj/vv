@@ -711,5 +711,30 @@ export async function runAdminConsoleChecks(base) {
   assert.equal(answeredEntry.target_label, ideaTitle, "the entry names the idea");
   assert.equal(JSON.parse(answeredEntry.safe_metadata_json).reason, ideaReply);
 
+  // The poll builder shows the same voter count the poll freezes when it opens.
+  const voting = await expect(
+    get(admin, { scope: "voting", view: "admin", adminRole: "coordinator" }),
+    200,
+    "voting view",
+  );
+  assert.equal(voting.voters.national, null, "a role bound to a Center sees no national count");
+  const expectedVoters = voting.voters.centers["center-prishtina"];
+  assert.ok(Number.isInteger(expectedVoters) && expectedVoters > 0, "the Center has voters");
+  const opened = await expect(
+    coordinatorPost({
+      action: "create_poll",
+      title: `Votim prove për numrin e votuesve ${run}`,
+      options: ["Po", "Jo"],
+      ballotType: "identified",
+      audience: "center",
+      centerId: "center-prishtina",
+      resultVisibility: "after_close",
+      durationDays: 3,
+    }),
+    201,
+    "poll opened",
+  );
+  assert.equal(opened.eligibilityCount, expectedVoters, "the preview and the frozen list agree");
+
   return { adminConsole: true };
 }

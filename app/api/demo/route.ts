@@ -260,6 +260,18 @@ const AUDIT_SELECT = `SELECT l.id, l.actor_user_id, l.action, l.target_type, l.t
   LEFT JOIN demo_application_profiles p ON p.auth_user_id = l.actor_user_id
   LEFT JOIN demo_auth_accounts acc ON acc.id = l.actor_user_id`;
 
+/**
+ * Every account that may vote, with its Center: an approved application, or a member of the register linked to a
+ * portal account. A poll freezes this set when it opens (see create_poll).
+ */
+const ELIGIBLE_VOTERS_BY_CENTER = `SELECT p.auth_user_id AS user_id, a.assigned_center_id AS center_id FROM demo_application_profiles p
+      JOIN demo_membership_applications a ON a.id = p.application_id
+      WHERE a.status = 'approved'
+      UNION
+      SELECT l.user_id AS user_id, m.local_center_id AS center_id FROM demo_member_account_links l
+      JOIN demo_members m ON m.id = l.member_id
+      WHERE l.status = 'active' AND m.status = 'active'`;
+
 /** The newest version members read of a content item, or null when nothing of it is published. */
 const LIVE_VERSION =
   ", (SELECT MAX(v.version) FROM demo_content_versions v WHERE v.content_id = demo_content_items.id AND v.status = 'published') AS live_version";
@@ -603,8 +615,34 @@ async function readData(request: Request) {
           .bind(Date.now(), ...votingCenters),
       ]);
       const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
+      // Who could vote if a poll opened now: the same accounts create_poll freezes as voters. Members in the
+      // register without a portal account are not among them, which is why this differs from the unit totals.
+      const voterRows = await db
+        .prepare(
+          `SELECT center_id, COUNT(DISTINCT user_id) AS voter_count FROM (${ELIGIBLE_VOTERS_BY_CENTER})
+          WHERE center_id IS NOT NULL${votingCenters.length ? ` AND center_id IN (${votingCenters.map(() => "?").join(",")})` : ""}
+          GROUP BY center_id`,
+        )
+        .bind(...votingCenters)
+        .all<{ center_id: string; voter_count: number }>();
+      const national = votingCenters.length
+        ? undefined
+        : await db
+            .prepare(`SELECT COUNT(DISTINCT user_id) AS voter_count FROM (${ELIGIBLE_VOTERS_BY_CENTER})`)
+            .first<{ voter_count: number }>();
       return NextResponse.json(
-        { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
+        {
+          demo: true,
+          polls: tallies.polls,
+          pollOptions: pollOptions.results,
+          pollVotes: tallies.votes,
+          voters: {
+            national: national ? Number(national.voter_count) : null,
+            centers: Object.fromEntries(
+              voterRows.results.map((row) => [row.center_id, Number(row.voter_count)]),
+            ),
+          },
+        },
         { headers: responseHeaders },
       );
     }
