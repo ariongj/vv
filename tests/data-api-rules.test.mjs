@@ -377,6 +377,56 @@ test("the portal and the wizard share one yearly ceiling and one monthly rule", 
   assert.match(simulate, /yearlyCents\(amount, cadence\)/);
   assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
   assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
+  // The refusal is written by the shared rules, not by the handler.
+  assert.match(simulate, /error: annualCeilingMessage\(cadence, remainingCents, pledgeCents\)/);
+  assert.doesNotMatch(simulate, /do ta kalonte kufirin/);
+});
+
+test("the contribution form caps a monthly amount and words its refusals as the server does", () => {
+  const format = load("lib/format.ts");
+  for (const cents of [0, 1, 5, 99, 100, 800, 4166, 16600, 100000, 123456, 199200, 200000])
+    assert.equal(rules.formatEuroCents(cents), format.formatCents(cents), String(cents));
+  // A twelfth of what is left, in whole cents, and never above the monthly maximum.
+  assert.equal(rules.monthlyRoomCents(200_000), 16_600);
+  assert.equal(rules.monthlyRoomCents(60_000), 5_000);
+  assert.equal(rules.monthlyRoomCents(50_000), 4_166);
+  assert.equal(rules.monthlyRoomCents(800), 66);
+  assert.equal(rules.monthlyRoomCents(-5), 0);
+  assert.equal(
+    rules.annualCeilingMessage("one_time", 800, 0),
+    "Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe 8 €.",
+  );
+  assert.equal(
+    rules.annualCeilingMessage("monthly", 50_000, 0),
+    "Ky kontribut mujor paguhet dymbëdhjetë herë dhe do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe 500 €, pra më së shumti 41,66 € në muaj.",
+  );
+  // Less than 1 € a month fits: the rest can only be added once.
+  assert.match(rules.annualCeilingMessage("monthly", 800, 0), /8 €, por vetëm si kontribut i njëhershëm\.$/);
+  assert.equal(
+    rules.annualCeilingMessage("one_time", 0, 200_000),
+    "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit. Në këtë kufi llogaritet edhe kontributi prej 2.000 € i premtuar në aplikim.",
+  );
+  const form = readFileSync(new URL("../app/portal/Contributions.tsx", import.meta.url), "utf8");
+  assert.match(form, /const monthlyCents = monthlyRoomCents\(remainingCents\);/);
+  assert.match(form, /const roomCents = cadence === "monthly" \? monthlyCents : remainingCents;/);
+  assert.match(
+    form,
+    /cents > roomCents\) \{\s*setAmountError\(\s*cadence === "monthly" && monthlyCents === MONTHLY_PLEDGE_MAXIMUM_EUR \* 100\s*\? MONTHLY_LIMIT_MESSAGE\s*: annualCeilingMessage\(cadence, remainingCents, annualPledgeCents\)/,
+  );
+  // The hint names the monthly cap, says a monthly amount counts twelve times,
+  // and says when only a one-off amount still fits.
+  assert.match(form, /deri në \$\{formatCents\(monthlyCents\)\} në muaj\. \$\{COUNTS_TWELVE_TIMES\}/);
+  assert.match(
+    form,
+    /COUNTS_TWELVE_TIMES = "Një shumë mujore llogaritet dymbëdhjetë herë në kufirin vjetor\."/,
+  );
+  assert.match(form, /që mund të shtohen vetëm si kontribut i njëhershëm/);
+  assert.match(form, /disabled=\{value \* 100 > roomCents\}/);
+  // The total includes the pledge, and the label says so.
+  assert.match(form, /përfshirë \$\{formatCents\(annualPledgeCents\)\} të premtuara në aplikim/);
+  assert.doesNotMatch(form, /Kjo shumë e kalon kufirin vjetor/);
+  const portal = readFileSync(new URL("../app/portal/PortalClient.tsx", import.meta.url), "utf8");
+  assert.match(portal, /annualPledgeCents=\{data\.annualPledgeCents\}/);
 });
 
 test("the administrator principal of the Node runtime never acts as a member", () => {

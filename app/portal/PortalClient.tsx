@@ -512,6 +512,7 @@ export function MemberPortal({
             <Contributions
               records={data.contributions}
               annualTotalCents={data.annualContributionTotalCents}
+              annualPledgeCents={data.annualPledgeCents}
               onSimulate={simulateContribution}
             />
           )}

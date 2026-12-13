@@ -91,7 +91,10 @@ export type PortalData = {
   rsvps: Rsvp[];
   suggestions: Suggestion[];
   contributions: Contribution[];
+  /** Contributions of the year, a monthly one twelve times, plus the pledge of the application. */
   annualContributionTotalCents: number;
+  /** The pledge of the application, which the total above already includes. */
+  annualPledgeCents: number;
   notifications: PortalNotification[];
   volunteerInterests: VolunteerInterest[];
   privacyRequests: PrivacyRequest[];
@@ -130,6 +133,7 @@ export const emptyPortalData: PortalData = {
   suggestions: [],
   contributions: [],
   annualContributionTotalCents: 0,
+  annualPledgeCents: 0,
   notifications: [],
   volunteerInterests: [],
   privacyRequests: [],
