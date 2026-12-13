@@ -163,7 +163,8 @@ export function ConfirmDialog({
     if (reason && trimmed.length < reason.minLength) {
       setProblem({
         field: true,
-        message: `Shkruaj arsyen me së paku ${reason.minLength} shenja; tani ka ${trimmed.length}.`,
+        // The same field holds a reason, an answer or a note, so the message names none of them.
+        message: `Shkruaj së paku ${reason.minLength} shenja; tani ka ${trimmed.length}.`,
       });
       document.getElementById(reasonId)?.focus();
       return;
