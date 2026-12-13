@@ -965,7 +965,7 @@ export async function runDataApiChecks(base) {
   );
   assert.deepEqual(tally(ballots), { 201: 1, 409: 7 }, "one ballot from parallel attempts");
   const receipt = ballots.find((result) => result.status === 201).data.receipt;
-  assert.match(receipt, new RegExp(`^RECEIPT-${REFERENCE_CODE}-[2-9A-HJKMNP-Z]{4}$`));
+  assert.match(receipt, new RegExp(`^VOTA-${REFERENCE_CODE}-[2-9A-HJKMNP-Z]{4}$`));
   for (const [headers, query] of [
     [member.headers, { scope: "voting" }],
     [admin, { scope: "voting", view: "admin", adminRole: "coordinator" }],

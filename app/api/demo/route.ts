@@ -2967,7 +2967,8 @@ async function performAction(request: Request) {
         { error: "Vota QA është regjistruar tashmë." },
         { status: 409, headers: responseHeaders },
       );
-    const receipt = await uniqueReference("RECEIPT", "demo_poll_receipts", { groups: 3 }),
+    // Codes issued before as RECEIPT-… keep their spelling; nothing reads the prefix.
+    const receipt = await uniqueReference("VOTA", "demo_poll_receipts", { groups: 3 }),
       ballotProof = reference("BALLOT-PROOF"),
       consumptionToken = crypto.randomUUID();
     const results = await db.batch([

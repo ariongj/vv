@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 
@@ -145,9 +145,26 @@ test("new references are short, readable and collision-checked", () => {
     ["ACT-QA", "demo_activation_requests"],
     ["PRIV-QA", "demo_privacy_requests"],
     ["QA-TX", "demo_contributions"],
-    ["RECEIPT", "demo_poll_receipts"],
+    ["VOTA", "demo_poll_receipts"],
   ])
     assert.match(api, new RegExp(`uniqueReference\\("${prefix}", "${table}"`));
+  // The participation code is written in the language of the interface. Codes
+  // issued earlier as RECEIPT-… stay as they are, so nothing may read the prefix.
+  assert.doesNotMatch(api, /uniqueReference\("RECEIPT"/);
+  const sources = ["app", "lib"].flatMap((folder) =>
+    readdirSync(new URL(`../${folder}/`, import.meta.url), { recursive: true })
+      .filter((name) => /\.(ts|tsx|mjs)$/.test(name))
+      .map((name) => [
+        `${folder}/${name}`,
+        readFileSync(new URL(`../${folder}/${name}`, import.meta.url), "utf8"),
+      ]),
+  );
+  for (const [name, text] of sources)
+    assert.doesNotMatch(
+      text,
+      /["'`/^]RECEIPT-|["'`/^]VOTA-/,
+      `${name} reads a participation code by its prefix`,
+    );
 });
 
 test("a log entry depends on the record as it was read, never on the clock", () => {
