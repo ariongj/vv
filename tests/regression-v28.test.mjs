@@ -103,7 +103,7 @@ test("auditor sees review context and no poll creation inputs", () => {
   assert.ok(!html.includes("Hap votimin QA"));
 });
 test("receipt text is truthful and retains reference amount and time", () => {
-  const { receiptText } = load("lib/contribution-receipt.ts");
+  const { receiptText } = load("lib/contribution-receipt.ts", { "./format": load("lib/format.ts") });
   const text = receiptText({
     transaction_reference: "QA-TEST",
     amount_cents: 1200,
@@ -112,22 +112,24 @@ test("receipt text is truthful and retains reference amount and time", () => {
   });
   for (const value of [
     "QA-TEST",
-    "EUR 12.00",
+    "Shuma: 12,00 €",
     "2026-09-13",
     "nuk është faturë fiskale",
     "Asnjë pagesë reale",
   ])
     assert.ok(text.includes(value));
-  // The time is the reader's local time and the status is a phrase, not a code.
+  // The time is the reader's local time and the status is a phrase, not a code;
+  // amount and status read as they do on the receipt page.
   assert.ok(text.includes("2026-09-13 02:00 (ora e Prishtinës)"));
-  assert.ok(text.includes("Statusi: simulim, pa lëvizje parash"));
+  assert.ok(text.includes("Statusi: Simulim, pa pagesë"));
+  assert.ok(!text.includes("EUR"));
   assert.ok(!text.includes("simulated"));
   assert.ok(
     receiptText({
       ...{ transaction_reference: "QA-TEST", amount_cents: 500, status: "simulated" },
       payment_type: "recurring",
       created_at: Date.UTC(2026, 0, 31, 23, 30),
-    }).includes("Lloji: kontribut mujor"),
+    }).includes("Lloji: Kontribut mujor"),
   );
   // Half past eleven at night in UTC is already the next day in Prishtina.
   assert.ok(

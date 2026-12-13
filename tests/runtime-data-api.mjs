@@ -568,6 +568,13 @@ export async function runDataApiChecks(base) {
     1,
     "one history entry for one decision",
   );
+  // One notice for one decision; its title names the decision and its body is the reviewer's reason.
+  assert.deepEqual(
+    reviewedState.notifications
+      .filter((item) => item.body === "Miratim për kontrollin e rregullave.")
+      .map((item) => item.title),
+    ["Aplikimi yt u aprovua"],
+  );
   await expect(
     post(admin, {
       action: "review_application",

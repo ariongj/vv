@@ -3,30 +3,40 @@
 import { useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
-import { plural, PortalNotification } from "./portal-data";
-import { Chip, Note } from "./ui";
+import { plural, PortalNotification, Problem } from "./portal-data";
+import { Chip, ProblemNote } from "./ui";
 
-export type MarkReadResult = { ok: true; updated: number } | { ok: false; message: string };
+export type MarkReadResult = { ok: true; updated: number } | ({ ok: false } & Problem);
 
-/** Where a notification of this kind leads, when it leads anywhere. */
-const followUps: Record<string, { module: string; label: string }> = {
-  Anëtarësim: { module: "dashboard", label: "Shiko statusin" },
+/**
+ * Where a notification of this kind leads, when it leads anywhere. A decision
+ * on the application leads to the home screen: the status and its history
+ * while the application is open, the member card once it is approved.
+ */
+const followUps = (member: boolean): Record<string, { module: string; label: string }> => ({
+  Anëtarësim: {
+    module: "dashboard",
+    label: member ? "Shiko kartelën e anëtarit" : "Shiko statusin e aplikimit",
+  },
   Ngjarje: { module: "events", label: "Hap ngjarjet" },
-};
+});
 
 export function Notifications({
   items,
+  member,
   onMarkRead,
   onNavigate,
 }: {
   items: PortalNotification[];
+  /** Active membership changes where a decision leads. */
+  member: boolean;
   /** Marks one notification, or all of them when no id is given. */
   onMarkRead: (id?: string) => Promise<MarkReadResult>;
   onNavigate: (module: string) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [pending, setPending] = useState("");
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [announcement, setAnnouncement] = useState("");
   // Read during this visit: they stay in the unread view until it is left,
   // so the row does not vanish under the finger or the keyboard focus.
@@ -47,7 +57,7 @@ export function Notifications({
   async function mark(id?: string) {
     if (pending) return;
     setPending(id ?? "all");
-    setProblem("");
+    setProblem(null);
     setAnnouncement("");
     const flipped = items.filter((item) => !item.read_at && (!id || item.id === id)).map((item) => item.id);
     setKeep((current) => [...current, ...flipped]);
@@ -59,7 +69,7 @@ export function Notifications({
     setPending("");
     if (!result.ok) {
       setKeep((current) => current.filter((item) => !flipped.includes(item)));
-      setProblem(result.message);
+      setProblem({ message: result.message, signedOut: result.signedOut });
       return;
     }
     setAnnouncement(
@@ -102,7 +112,7 @@ export function Notifications({
       </p>
       {problem && (
         <div className="pt-inbox-problem">
-          <Note tone="error">{problem}</Note>
+          <ProblemNote problem={problem} module="notifications" />
         </div>
       )}
       {visible.length ? (
@@ -113,7 +123,7 @@ export function Notifications({
               item.target_unit_id && item.target_unit_id !== "national"
                 ? organizationUnit(item.target_unit_id)?.name
                 : null;
-            const followUp = followUps[item.notification_type];
+            const followUp = followUps(member)[item.notification_type];
             return (
               <li
                 className={`pt-notice ${isUnread ? "is-unread" : "is-read"}`}

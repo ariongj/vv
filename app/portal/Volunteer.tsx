@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { errorText, VolunteerInterest } from "./portal-data";
-import { Chip, Note } from "./ui";
+import { Problem, problemOf, VolunteerInterest } from "./portal-data";
+import { Chip, Note, ProblemNote } from "./ui";
 
 // The opportunities of the concept. The data API stores only the interest;
 // place and duration are part of the description, the time is agreed later.
@@ -46,7 +46,7 @@ export function Volunteer({
 }) {
   const [filter, setFilter] = useState("all");
   const [pending, setPending] = useState("");
-  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [problems, setProblems] = useState<Record<string, Problem | null>>({});
   const [announcement, setAnnouncement] = useState("");
   const saving = useRef(false);
   const cards = useRef(new Map<string, HTMLElement>());
@@ -57,7 +57,7 @@ export function Volunteer({
     if (saving.current) return;
     saving.current = true;
     setPending(id);
-    setProblems((current) => ({ ...current, [id]: "" }));
+    setProblems((current) => ({ ...current, [id]: null }));
     setAnnouncement("");
     try {
       await onInterest(id);
@@ -67,7 +67,7 @@ export function Volunteer({
     } catch (caught) {
       setProblems((current) => ({
         ...current,
-        [id]: errorText(caught, "Interesi nuk u regjistrua. Provo përsëri."),
+        [id]: problemOf(caught, "Interesi nuk u regjistrua. Provo përsëri."),
       }));
     } finally {
       saving.current = false;
@@ -93,6 +93,7 @@ export function Volunteer({
       <ul className="pt-opportunities">
         {visible.map((item) => {
           const done = registered.has(item.id);
+          const problem = problems[item.id];
           return (
             <li
               className="pt-card pt-opportunity"
@@ -123,14 +124,14 @@ export function Volunteer({
                   <dd>Caktohet me koordinatorin</dd>
                 </div>
               </dl>
-              {problems[item.id] && <Note tone="error">{problems[item.id]}</Note>}
+              {problem && <ProblemNote problem={problem} module="volunteer" />}
               {done ? (
                 <p className="pt-opportunity-next">
                   Koordinatori i Qendrës të kontakton për orarin përmes kanaleve që ke lejuar te{" "}
                   <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
                     preferencat e komunikimit
                   </button>
-                  .
+                  . Nëse ndryshon mendje, thuaja koordinatorit kur të kontakton.
                 </p>
               ) : (
                 <button

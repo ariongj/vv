@@ -11,8 +11,10 @@ import {
   contributionTypeLabel,
   errorText,
   PortalError,
+  Problem,
+  problemOf,
 } from "./portal-data";
-import { Note } from "./ui";
+import { Note, ProblemNote } from "./ui";
 
 const QUICK_AMOUNTS = [5, 12, 20];
 const MINIMUM_EUR = 1;
@@ -51,7 +53,7 @@ export function Contributions({
   const [amountText, setAmountText] = useState("12");
   const [cadence, setCadence] = useState<Cadence>("one_time");
   const [amountError, setAmountError] = useState("");
-  const [formProblem, setFormProblem] = useState("");
+  const [formProblem, setFormProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<(ContributionReceiptLink & { amount: number }) | null>(null);
   const [download, setDownload] = useState<{ message: string; failed: boolean } | null>(null);
@@ -70,6 +72,14 @@ export function Contributions({
   const typedAmount = parseAmount(amountText);
 
   function checkAmount(): number | null {
+    // In Albanian the comma separates the cents, so "12,345" has no clear
+    // reading: twelve thousand, or twelve euros with three decimals.
+    if (/^\s*\d{1,3},\d{3}\s*(€|eur(o)?)?\s*$/i.test(amountText)) {
+      setAmountError(
+        "Kjo shumë mund të lexohet në dy mënyra. Për centët shkruaj dy shifra pas presjes (12,35); për mijëshet përdor pikën (12.345).",
+      );
+      return null;
+    }
     const amount = parseAmount(amountText);
     if (amount === null) {
       setAmountError("Shkruaj shumën me numra, për shembull 12 ose 12,50.");
@@ -91,7 +101,7 @@ export function Contributions({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving.current) return;
-    setFormProblem("");
+    setFormProblem(null);
     setAmountError("");
     setSaved(null);
     const amount = checkAmount();
@@ -105,11 +115,11 @@ export function Contributions({
       const receipt = await onSimulate(amount, cadence);
       setSaved({ ...receipt, amount });
     } catch (caught) {
-      const message = errorText(caught, "Kontributi nuk u regjistrua. Provo përsëri.");
+      const fallback = "Kontributi nuk u regjistrua. Provo përsëri.";
       if (caught instanceof PortalError && caught.field === "amount") {
-        setAmountError(message);
+        setAmountError(errorText(caught, fallback));
         amountInput.current?.focus();
-      } else setFormProblem(message);
+      } else setFormProblem(problemOf(caught, fallback));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -237,7 +247,7 @@ export function Contributions({
                 </span>
               </label>
             </fieldset>
-            {formProblem && <Note tone="error">{formProblem}</Note>}
+            {formProblem && <ProblemNote problem={formProblem} module="contributions" />}
             <button className="button" type="submit" disabled={busy}>
               {busy ? "Duke regjistruar…" : "Regjistro kontributin"}
             </button>
@@ -287,7 +297,7 @@ export function Contributions({
                 <a
                   className="pt-btn"
                   href={`/portal/receipt?id=${encodeURIComponent(item.id)}`}
-                  aria-label={`Hap dokumentin e kontributit ${item.transaction_reference}`}
+                  aria-label={`Dokumenti i kontributit ${item.transaction_reference}`}
                 >
                   Dokumenti
                 </a>
