@@ -418,17 +418,20 @@ test("the donation preview keeps its review step in the browser history", () => 
 
 test("an administrative account is led to the console, never into the member portal", () => {
   const portal = compact(read("app/portal/page.tsx"));
-  // The portal page tells a staff account where its work is, in the manner of the console's denied page.
+  // The portal page refuses a staff account with 403 before any portal renders, and the page it gets, like the
+  // console's denied page, tells it where its work is.
+  assert.match(portal, /if\(isAdminUser\(user\)\)forbidden\(\);return\(<MemberPortal/);
+  const denied = compact(read("app/portal/forbidden.tsx"));
   assert.match(
-    portal,
-    /if\(isAdminUser\(user\)\)\{return\(<divclassName="admin-denied-page"><ConceptBar\/><mainclassName="access-denied">/,
+    denied,
+    /return\(<divclassName="admin-denied-page"><ConceptBar\/><mainclassName="access-denied">/,
   );
-  assert.match(portal, /<aclassName="button"href="\/admin">Hapadministratën<\/a>/);
+  assert.match(denied, /<aclassName="button"href="\/admin">Hapadministratën<\/a>/);
   assert.match(
-    portal,
+    denied,
     /href=\{chatGPTSignOutPath\("\/login\?mode=login&return_to=%2Fportal"\)\}>Dildhehyrsianëtar<\/LogoutControl>/,
   );
-  assert.match(portal, /<aclassName="text-link"href="\/">Kthehunëfaqenkryesore<\/a>/);
+  assert.match(denied, /<aclassName="text-link"href="\/">Kthehunëfaqenkryesore<\/a>/);
   assert.match(portal, /<MemberPortal/, "members keep their portal");
   // The landing page's meetings lead a staff account to the console's module for them.
   const sections = read("app/components/PublicInteractiveSections.tsx");

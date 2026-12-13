@@ -86,6 +86,37 @@ assert.equal(adminConsole.status, 200, "administrator opening the console");
 const adminConsoleHtml = await adminConsole.text();
 assert.match(adminConsoleHtml, /id="admin-role"/, "the console is rendered");
 assert.doesNotMatch(adminConsoleHtml, /<main class="access-denied"/);
+// The portal answers an administrative account the same way: 403 and the page that leads to the console, with
+// nothing of the portal in the page or in the page data a later navigation reads.
+const staffPortal = await fetch(`${base}/portal`, { headers: adminHeaders, redirect: "manual" });
+const staffPortalHtml = await staffPortal.text();
+assert.equal(staffPortal.status, 403, "an administrative account opening the portal");
+assert.match(staffPortalHtml, /<main class="access-denied">/);
+assert.match(staffPortalHtml, /Kjo llogari është administrative\./);
+assert.match(staffPortalHtml, /<a class="button" href="\/admin">Hap administratën<\/a>/);
+assert.doesNotMatch(staffPortalHtml, /MemberPortal/, "no portal is rendered or sent");
+assert.match(staffPortal.headers.get("cache-control") || "", /no-store/, "the refusal is never stored");
+assert.match(staffPortal.headers.get("content-security-policy") || "", /script-src 'self' 'nonce-/);
+const staffPortalData = await fetch(`${base}/portal.rsc`, {
+  headers: { ...adminHeaders, RSC: "1" },
+  redirect: "manual",
+});
+const staffPortalPayload = await staffPortalData.text();
+assert.equal(
+  staffPortalData.status,
+  403,
+  "the page data of the portal refuses an administrative account too",
+);
+assert.match(staffPortalPayload, /Kjo llogari është administrative\./);
+assert.doesNotMatch(staffPortalPayload, /MemberPortal/, "the page data holds no portal");
+const memberPortal = await fetch(`${base}/portal`, { headers: memberHeaders, redirect: "manual" });
+const memberPortalHtml = await memberPortal.text();
+assert.equal(memberPortal.status, 200, "a member opening the portal");
+assert.doesNotMatch(memberPortalHtml, /<main class="access-denied"/, "a member is never refused the portal");
+const signedOutPortal = await fetch(`${base}/portal`, { redirect: "manual" });
+await signedOutPortal.arrayBuffer();
+assert.ok([302, 303, 307].includes(signedOutPortal.status), "a signed-out visitor is sent to sign in");
+assert.match(signedOutPortal.headers.get("location") || "", /return_to=%2Fportal/);
 await post(
   {
     action: "create_event",
