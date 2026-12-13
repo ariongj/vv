@@ -409,6 +409,7 @@ export async function runDataApiChecks(base) {
     "close_poll",
     "test_campaign",
     "assign_suggestion",
+    "respond_suggestion",
     "create_population_plan",
     "update_privacy_request",
     "generate_export",
@@ -1209,8 +1210,15 @@ export async function runDataApiChecks(base) {
   );
   assert.deepEqual(tally(flood), { 201: 4, 409: 5 }, "five open requests per account");
   assert.equal(flood.find((result) => result.status === 409).data.code, "open_request_limit");
+  // Completing or restricting a request needs the answer or reason the member reads.
   const move = (requestId, status) =>
-    post(admin, { action: "update_privacy_request", adminRole: "privacy", requestId, status });
+    post(admin, {
+      action: "update_privacy_request",
+      adminRole: "privacy",
+      requestId,
+      status,
+      message: "Përgjigje prove për anëtarin.",
+    });
   await expect(move(exportRequest.id, "completed"), 200, "complete");
   const reopened = await expect(move(exportRequest.id, "in_progress"), 409, "completed stays completed", {
     code: "invalid_transition",
@@ -1475,7 +1483,9 @@ export async function runDataApiChecks(base) {
   );
   assert.ok(
     underscore.entries.every((entry) =>
-      `${entry.action}${entry.target_type}${entry.target_id}`.includes("_"),
+      `${entry.action}${entry.target_type}${entry.target_id}${entry.safe_metadata_json}${entry.target_label ?? ""}`.includes(
+        "_",
+      ),
     ),
   );
 

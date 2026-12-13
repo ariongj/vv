@@ -79,6 +79,10 @@ test("focus ring and empty states are defined once and follow their surface", ()
   const globals = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(compact(globals), /:focus-visible\{outline:3pxsolidvar\(--focus\);outline-offset:2px;?\}/);
   assert.match(compact(globals), /\.empty-state\{[^}]*background:var\(--surface\);color:var\(--ink\)/);
-  assert.match(compact(css), /--focus:var\(--accent-on-inverse\)/);
+  assert.match(compact(css), /--focus:var\(--focus-ring-inverse\)/);
   assert.match(compact(css), /--focus:var\(--on-accent\)/);
+  // A focused field must not look like an invalid one: the ring is not the red of errors.
+  const ring = /--focus-ring:(#[0-9a-f]{6})/.exec(compact(css))?.[1];
+  assert.ok(ring, "a focus ring colour is defined");
+  for (const red of ["#d92831", "#c81e27", "#ff5c60"]) assert.notEqual(ring, red);
 });

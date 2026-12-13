@@ -17,6 +17,22 @@ export type ApiApplication = {
   municipality?: string | null;
   phone?: string | null;
   personal_number_masked?: string | null;
+  /** When the applicant answered a request for information and no one has decided since. */
+  answered_at?: number | null;
+};
+/** One step of an application's decision history. */
+export type ApplicationStep = {
+  id: string;
+  from_status?: string | null;
+  to_status: string;
+  /** The written reason, or the applicant's answer; withheld from the auditor for answers. */
+  public_reason?: string | null;
+  created_at: number;
+  by_applicant?: number;
+  /** The applicant's answer to a request for information. */
+  is_answer?: number;
+  by_me?: number;
+  actor_name?: string | null;
 };
 export type ApiMember = {
   id: string;
@@ -34,6 +50,14 @@ export type ApiMember = {
 export type AuditEntry = {
   id: string;
   actor_user_id?: string | null;
+  /** The staff member's name, or the name on a member's profile. */
+  actor_name?: string | null;
+  /** The address of a staff account; members are never named by address here. */
+  actor_email?: string | null;
+  /** Unknown: an account that acted before staff accounts were recorded, or one without a profile. */
+  actor_kind?: "staff" | "member" | "system" | "unknown";
+  /** The reference or title of the record the entry concerns, as people know it. */
+  target_label?: string | null;
   action: string;
   target_type: string;
   target_id: string;
@@ -47,11 +71,25 @@ export type Suggestion = {
   description?: string | null;
   status: string;
   private_submission: number;
+  /** What the coordinator wrote to the member when the idea was answered or closed. */
+  response_text?: string | null;
+  responded_at?: number | null;
   created_at?: number;
   updated_at: number;
 };
 export type PrivacyRequest = {
-  details?: string;
+  /** The member's own words; sent to the privacy role only. */
+  details?: string | null;
+  /** Who made the request; sent to the privacy role only. */
+  requester_name?: string | null;
+  requester_membership?: string | null;
+  requester_email?: string | null;
+  requester_application?: string | null;
+  requester_application_status?: string | null;
+  requester_phone?: string | null;
+  requester_address?: string | null;
+  /** The signed-in account made this request, so someone else on the team handles it. */
+  is_own?: number | boolean | null;
   id: string;
   reference_number: string;
   request_type: string;
@@ -60,6 +98,17 @@ export type PrivacyRequest = {
   due_at: number;
   created_at: number;
   updated_at?: number;
+};
+/** One step in the history of a privacy request: a status change, an answer, a note, a correction or a copy. */
+export type PrivacyNote = {
+  id: string;
+  request_id: string;
+  kind: "status" | "answer" | "note" | "correction" | "export";
+  from_status?: string | null;
+  to_status?: string | null;
+  body: string;
+  created_at: number;
+  by_me?: number;
 };
 export type AdminEvent = {
   id: string;
@@ -73,6 +122,9 @@ export type AdminEvent = {
   status: string;
   /** Sent back with an edit or a publication, so a draft changed by someone else in between is refused. */
   updated_at: number;
+  /** People registered, and people on the waiting list. */
+  going_count?: number;
+  waitlist_count?: number;
 };
 export type ActivationRequest = {
   id: string;
@@ -154,16 +206,21 @@ export type ListPage = {
   hasMore: boolean;
   query: string;
   status: string;
+  /** "oldest" or "newest" first, by the date the list is ordered by. */
+  order?: string;
 };
 export type AdminAccess = { role: AdminRole; scope: "centers" | "national"; centerIds: string[] };
 export type AdminData = {
   applications: ApiApplication[];
+  /** The oldest applications that wait for a decision, for the dashboard. */
+  pendingApplications?: ApiApplication[];
   applicationPage: ListPage;
   applicationCounts: Array<{ status: string; record_count: number }>;
   members: ApiMember[];
   memberPage: ListPage;
   suggestions: Suggestion[];
   privacyRequests: PrivacyRequest[];
+  privacyNotes?: PrivacyNote[];
   adminEvents: AdminEvent[];
   campaignTests: CampaignTest[];
   organizationUnits: OrganizationUnitRow[];
@@ -180,9 +237,11 @@ export type AdminData = {
 /** What a list asks the console to read: filters, search text and the page cursor. */
 export type AdminLoadOptions = {
   applicationStatus?: string;
+  applicationOrder?: string;
   query?: string;
   cursor?: string | null;
   memberStatus?: string;
+  memberOrder?: string;
   memberQuery?: string;
   memberCursor?: string | null;
 };

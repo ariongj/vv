@@ -1,12 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ANNUAL_CONTRIBUTION_CEILING_EUR } from "@/app/api/demo/rules";
 import { downloadText, type DownloadOutcome } from "@/lib/download-text";
-import { formatCents, formatDate, formatDateTime, formatMoney, formatNumber, formatTime } from "@/lib/format";
+import {
+  dateParts,
+  formatCents,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatTime,
+} from "@/lib/format";
+import { adminRead } from "./adminApi";
 import { contributionState, exportTypeLabel, paymentTypeLabel } from "./adminText";
 import type { AdminAction, AdminData, Contribution } from "./adminTypes";
-import { AdminTable, Figure, Notice, RecordFacts, SectionHead, StatePill, type Column } from "./AdminUi";
+import {
+  AdminTable,
+  Figure,
+  Notice,
+  Pagination,
+  RecordFacts,
+  SectionHead,
+  StatePill,
+  type Column,
+} from "./AdminUi";
+
+type FinancePage = {
+  contributions?: Contribution[];
+  periodSummary?: { record_count: number; amount_cents: number } | null;
+  nextCursor?: string | null;
+  hasMore?: boolean;
+  limit?: number;
+};
+
+/** The whole register, then the last twelve months in Kosovo time, newest first. */
+function periodOptions(now: number) {
+  const today = dateParts(now);
+  const options = [{ id: "all", label: "Të gjitha periudhat" }];
+  if (!today) return options;
+  for (let back = 0; back < 12; back += 1) {
+    const index = today.year * 12 + (today.month - 1) - back;
+    const year = Math.floor(index / 12),
+      month = (index % 12) + 1;
+    const name = dateParts(Date.UTC(year, month - 1, 15))?.monthName ?? "";
+    const label = `${name.charAt(0).toUpperCase()}${name.slice(1)} ${year}`;
+    options.push({ id: `${year}-${String(month).padStart(2, "0")}`, label });
+  }
+  return options;
+}
 
 type ExportResult = {
   exportId?: string;
@@ -16,7 +58,12 @@ type ExportResult = {
   rowCount?: number;
   complete?: boolean;
 };
-type ExportRecord = ExportResult & { type: string; at: number; outcome: DownloadOutcome | "failed" };
+type ExportRecord = ExportResult & {
+  type: string;
+  at: number;
+  periodLabel: string;
+  outcome: DownloadOutcome | "failed";
+};
 
 /** What happened to the file, in the words of the place it went: a download, or the share sheet of the iOS app. */
 const OUTCOME_TEXT: Record<ExportRecord["outcome"], string> = {
@@ -37,10 +84,17 @@ async function saveExport(filename: string, content: string): Promise<ExportReco
 /** The moment an export was received, read outside of rendering. */
 const currentTime = () => Date.now();
 
+/** Three files with three different contents; each says what it holds. */
 const EXPORTS: Array<{ type: string; note: string }> = [
-  { type: "accounting", note: "Të gjitha regjistrimet, për kontabilitetin." },
-  { type: "legal", note: "Regjistrimet për raportimin ligjor." },
-  { type: "settlements", note: "Regjistrimet për pajtimin me bankën." },
+  { type: "accounting", note: "Çdo kontribut në një rresht, me referencën, shumën, llojin dhe kohën." },
+  {
+    type: "legal",
+    note: "Numri dhe shuma sipas muajit dhe llojit, me totalin. Për raportim; nuk është dokument ligjor i verifikuar.",
+  },
+  {
+    type: "settlements",
+    note: "Totalet ditore për t'i krahasuar me bankën. Në këtë mjedis banka nuk merr asgjë, prandaj kolona e saj është zero.",
+  },
 ];
 
 /*
@@ -51,12 +105,14 @@ const EXPORTS: Array<{ type: string; note: string }> = [
 export function Finance({
   items,
   summary,
+  role,
   canExport,
   busy,
   action,
 }: {
   items: Contribution[];
   summary?: AdminData["financeSummary"];
+  role: string;
   canExport: boolean;
   busy: string;
   action: AdminAction;
@@ -65,21 +121,67 @@ export function Finance({
   const total = Number(summary?.amount_cents ?? 0);
   const recordCount = Number(summary?.record_count ?? 0);
   const newest = items[0];
+  const [options] = useState(() => periodOptions(Date.now()));
+  const periodId = useId();
+  // The period, the page and the list change together, once the rows for them have arrived.
+  const [period, setPeriod] = useState("all");
+  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  const [rows, setRows] = useState<Contribution[]>(items);
+  const [page, setPage] = useState<FinancePage>({});
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const sequence = useRef(0);
+  const periodLabel = (id: string) => options.find((item) => item.id === id)?.label ?? id;
+
+  const read = useCallback(
+    async (nextPeriod: string, nextCursors: Array<string | null>) => {
+      const run = ++sequence.current;
+      setLoading(true);
+      setListError("");
+      const params = new URLSearchParams({ scope: "finance", adminRole: role, period: nextPeriod });
+      const cursor = nextCursors[nextCursors.length - 1];
+      if (cursor) params.set("cursor", cursor);
+      const result = await adminRead<FinancePage>(params, "Regjistri nuk u lexua. Provo përsëri.");
+      if (run !== sequence.current) return;
+      setLoading(false);
+      if (!result.ok) {
+        setListError(`${result.error} Lista më poshtë është ajo e mëparshmja.`);
+        return;
+      }
+      setPeriod(nextPeriod);
+      setCursors(nextCursors);
+      setRows(result.data.contributions ?? []);
+      setPage(result.data);
+    },
+    [role],
+  );
+  useEffect(() => {
+    const tracker = sequence;
+    const timer = window.setTimeout(() => void read("all", [null]), 0);
+    return () => {
+      window.clearTimeout(timer);
+      tracker.current += 1;
+    };
+  }, [read]);
 
   async function generate(type: string) {
+    const chosen = period;
     const result = await action<ExportResult>(
       `export-${type}`,
-      { action: "generate_export", exportType: type },
+      { action: "generate_export", exportType: type, period: chosen },
       (data) =>
-        `${exportTypeLabel(type)} u gjenerua me ${formatNumber(data.rowCount ?? 0)} rreshta dhe u ruajt në audit.`,
+        `${exportTypeLabel(type)} për ${periodLabel(chosen).toLowerCase()} u gjenerua me ${formatNumber(data.rowCount ?? 0)} ${data.rowCount === 1 ? "kontribut" : "kontribute"} dhe u ruajt në audit.`,
     );
     if (!result.ok) return;
     const outcome =
       result.data.filename && result.data.content
         ? await saveExport(result.data.filename, result.data.content)
         : "failed";
-    setLastExport({ ...result.data, type, at: currentTime(), outcome });
+    setLastExport({ ...result.data, type, at: currentTime(), periodLabel: periodLabel(chosen), outcome });
   }
+
+  const periodCount = Number(page.periodSummary?.record_count ?? 0);
+  const periodTotal = Number(page.periodSummary?.amount_cents ?? 0);
 
   const columns: Column<Contribution>[] = [
     {
@@ -131,6 +233,27 @@ export function Finance({
         rregull ligjor i verifikuar.
       </Notice>
 
+      <div className="finance-period">
+        <label htmlFor={periodId}>Periudha</label>
+        <select
+          id={periodId}
+          value={period}
+          aria-describedby={`${periodId}-note`}
+          onChange={(event) => void read(event.target.value, [null])}
+        >
+          {options.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <p id={`${periodId}-note`} aria-live="polite">
+          {loading
+            ? "Duke lexuar periudhën…"
+            : `${period === "all" ? "Gjithë regjistri" : periodLabel(period)}: ${formatNumber(periodCount)} ${periodCount === 1 ? "kontribut" : "kontribute"}, ${formatCents(periodTotal, { cents: "always" })}. Lista dhe eksportet përdorin këtë periudhë.`}
+        </p>
+      </div>
+
       <section className="admin-section">
         <SectionHead
           title="Eksportet"
@@ -150,7 +273,7 @@ export function Finance({
               <button
                 type="button"
                 className="admin-button"
-                disabled={!canExport || Boolean(busy)}
+                disabled={!canExport || Boolean(busy) || loading}
                 aria-describedby={canExport ? undefined : "finance-export-role"}
                 onClick={() => void generate(item.type)}
               >
@@ -172,8 +295,12 @@ export function Finance({
             <RecordFacts
               facts={[
                 ["Skedari", lastExport.filename ?? "Pa emër"],
-                ["Rreshta", formatNumber(lastExport.rowCount ?? 0)],
-                ["I plotë", lastExport.complete ? "Po, të gjitha regjistrimet" : "Jo, kontrollo auditin"],
+                ["Periudha", lastExport.periodLabel],
+                ["Kontribute në skedar", formatNumber(lastExport.rowCount ?? 0)],
+                [
+                  "I plotë",
+                  lastExport.complete ? "Po, të gjitha regjistrimet e periudhës" : "Jo, kontrollo auditin",
+                ],
                 ["Gjurma SHA-256", <code key="sha">{lastExport.sha256 ?? "Mungon"}</code>],
               ]}
             />
@@ -203,24 +330,54 @@ export function Finance({
       <section className="admin-section">
         <SectionHead
           title="Regjistri i kontributeve"
-          note={
-            items.length < recordCount
-              ? `Shfaqen ${formatNumber(items.length)} regjistrimet më të reja nga ${formatNumber(recordCount)}. Eksporti përfshin të gjitha.`
-              : "Të gjitha regjistrimet, më i riu në krye."
-          }
+          note={`${period === "all" ? "Gjithë regjistri" : periodLabel(period)}, më i riu në krye. Eksporti përfshin të gjitha regjistrimet e periudhës, jo vetëm këtë faqe.`}
         />
+        {listError && (
+          <div className="table-message failed" role="alert">
+            <span>{listError}</span>
+            <button
+              type="button"
+              className="admin-button"
+              aria-disabled={loading || undefined}
+              onClick={() => {
+                if (!loading) void read(period, cursors);
+              }}
+            >
+              Provo përsëri
+            </button>
+          </div>
+        )}
         <AdminTable
           caption="Regjistri i kontributeve"
           columns={columns}
-          rows={items}
+          rows={rows}
           rowKey={(row) => row.transaction_reference}
+          busy={loading}
           empty={
             <>
-              <strong>Ende nuk ka kontribute.</strong>
-              <p>Kontributet e simuluara nga portali i anëtarit shfaqen këtu.</p>
+              <strong>
+                {period === "all" ? "Ende nuk ka kontribute." : "Asnjë kontribut në këtë periudhë."}
+              </strong>
+              <p>
+                {period === "all"
+                  ? "Kontributet e simuluara nga portali i anëtarit shfaqen këtu."
+                  : "Zgjidh një periudhë tjetër ose të gjitha periudhat."}
+              </p>
             </>
           }
         />
+        {rows.length > 0 && (
+          <Pagination
+            nouns={["kontribut", "kontribute"]}
+            shown={rows.length}
+            limit={page.limit ?? 50}
+            hasPrevious={cursors.length > 1}
+            hasNext={Boolean(page.hasMore)}
+            busy={loading}
+            onPrevious={() => void read(period, cursors.slice(0, -1))}
+            onNext={() => void read(period, [...cursors, page.nextCursor ?? null])}
+          />
+        )}
       </section>
     </div>
   );

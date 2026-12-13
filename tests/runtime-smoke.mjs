@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import { runDataApiChecks } from "./runtime-data-api.mjs";
+import { runAdminConsoleChecks } from "./runtime-admin-console.mjs";
 
 const base = (process.argv[2] || "http://localhost:3002").replace(/\/$/, "");
 const api = `${base}/api/demo`;
@@ -154,6 +155,16 @@ const correction = await post(
   memberHeaders,
   "QA-05 actionable correction",
 );
+const otherMember = await get(
+  { scope: "member" },
+  200,
+  { ...memberHeaders, "oai-authenticated-user-id": "isolated-other-" + runId },
+  "QA-05 other user isolation",
+);
+assert.ok(!otherMember.privacyRequests.some((item) => item.id === correction.id));
+await post({ ...applicationPayload, codeAccepted: false }, 422, memberHeaders, "incomplete consent rejected");
+const application = await post(applicationPayload, 201, memberHeaders, "complete application accepted");
+// The administrator's privacy role is limited to Prishtina, so it reads the request once its author belongs there.
 const privacyView = await get(
   { scope: "admin", adminRole: "privacy" },
   200,
@@ -164,15 +175,6 @@ assert.equal(
   privacyView.privacyRequests.find((item) => item.id === correction.id).details,
   correctionDetails,
 );
-const otherMember = await get(
-  { scope: "member" },
-  200,
-  { ...memberHeaders, "oai-authenticated-user-id": "isolated-other-" + runId },
-  "QA-05 other user isolation",
-);
-assert.ok(!otherMember.privacyRequests.some((item) => item.id === correction.id));
-await post({ ...applicationPayload, codeAccepted: false }, 422, memberHeaders, "incomplete consent rejected");
-const application = await post(applicationPayload, 201, memberHeaders, "complete application accepted");
 assert.equal(application.status, "submitted");
 assert.match(application.reference, /^VV-QA-/);
 
@@ -637,7 +639,8 @@ const auditedExport = await post(
   adminHeaders,
   "QA-08 audited export",
 );
-assert.match(auditedExport.filename, /^kontabiliteti-qa-export-[A-Za-z0-9-]+\.csv$/);
+// The name says what the file is, that it is QA data, its period and the day it was made.
+assert.match(auditedExport.filename, /^kontabiliteti-qa-e-plote-\d{4}-\d{2}-\d{2}-[A-Za-z0-9-]{8}\.csv$/);
 // A finance role limited to a Center exports what it reads: that Center's contributions.
 assert.equal(auditedExport.rowCount, Number(financeBeforeExport.financeSummary.record_count));
 assert.equal(auditedExport.content.split("\n")[0], "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)");
@@ -704,14 +707,27 @@ const auditFresh = await get(
 );
 assert.equal(auditFresh.scope, "own");
 assert.ok(auditFresh.entries.some((item) => item.target_id === auditedExport.exportId));
-const allAudit = await get({ scope: "audit", adminRole: "auditor" }, 200, adminHeaders, "auditor global log");
+const allAudit = await get(
+  { scope: "audit", adminRole: "auditor" },
+  200,
+  nationalAuditorHeaders,
+  "auditor global log",
+);
 assert.equal(allAudit.scope, "all");
 assert.ok(allAudit.entries.length <= 50);
+// An auditor whose assignment lists a Center reads the log of that Center, not the whole country.
+const centerAudit = await get(
+  { scope: "audit", adminRole: "auditor" },
+  200,
+  adminHeaders,
+  "auditor Center log",
+);
+assert.equal(centerAudit.scope, "centers");
 if (allAudit.nextCursor) {
   const next = await get(
     { scope: "audit", adminRole: "auditor", cursor: allAudit.nextCursor },
     200,
-    adminHeaders,
+    nationalAuditorHeaders,
     "audit cursor page",
   );
   assert.ok(next.entries.every((item) => !allAudit.entries.some((old) => old.id === item.id)));
@@ -740,3 +756,5 @@ console.log(
 // Validation, authorization, repetition and paging rules of the data API,
 // each proven with real requests against the same server.
 console.log(JSON.stringify(await runDataApiChecks(base)));
+// What each staff role may read and do in the administration console.
+console.log(JSON.stringify(await runAdminConsoleChecks(base)));

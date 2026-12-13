@@ -25,7 +25,8 @@ type DashboardProps = {
   roleLabel: string;
   roleDescription: string;
   modules: string[];
-  onNavigate: (id: string) => void;
+  /** Opens a module; for an application, the record itself. */
+  onNavigate: (id: string, open?: { id: string; reference: string }) => void;
   data: AdminData;
   scopeLabel: string;
 };
@@ -40,6 +41,8 @@ type WorkItem = {
   verb: string;
   /** Older or more urgent work first. */
   sortKey: number;
+  /** The record the button opens, where the module can open one. */
+  open?: { id: string; reference: string };
 };
 
 const WAITING_IDEAS = ["submitted", "in_review"];
@@ -131,7 +134,9 @@ export function AdminDashboard({
 
   const work: WorkItem[] = [];
   if (can("applications"))
-    for (const row of data.applications.filter((item) => PENDING_APPLICATION_STATES.includes(item.status)))
+    for (const row of (data.pendingApplications ?? data.applications).filter((item) =>
+      PENDING_APPLICATION_STATES.includes(item.status),
+    ))
       work.push({
         id: `application-${row.id}`,
         title: personName(row.first_name, row.last_name, row.reference_number),
@@ -140,6 +145,7 @@ export function AdminDashboard({
         target: "applications",
         verb: role === "coordinator" ? "Shqyrto" : "Hap",
         sortKey: row.submitted_at ?? 0,
+        open: { id: row.id, reference: row.reference_number },
       });
   if (can("activations"))
     for (const row of pendingActivations)
@@ -256,7 +262,11 @@ export function AdminDashboard({
                         <small>{item.detail}</small>
                       </div>
                       <StatePill state={item.state} />
-                      <button type="button" className="admin-button" onClick={() => onNavigate(item.target)}>
+                      <button
+                        type="button"
+                        className="admin-button"
+                        onClick={() => onNavigate(item.target, item.open)}
+                      >
                         {item.verb}
                         <span className="sr-only">: {item.title}</span>
                       </button>

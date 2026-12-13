@@ -1,6 +1,18 @@
 "use client";
 
-import { CSSProperties, FormEvent, Fragment, ReactNode, useEffect, useId, useState } from "react";
+import {
+  CSSProperties,
+  FormEvent,
+  Fragment,
+  ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { sessionHasEnded, subscribeToSession } from "./adminApi";
 import type { StateText } from "./adminText";
 
 /** A stored state as a word on a tinted pill; the colour repeats what the word says. */
@@ -22,6 +34,8 @@ export type Column<Row> = {
   minor?: boolean;
   /** A grid track size; columns without one share what is left. */
   width?: string;
+  /** The list is ordered by this column; pressing the header turns the order around. */
+  sort?: { direction: "ascending" | "descending"; onToggle: () => void; disabled?: boolean };
 };
 
 type AdminTableProps<Row> = {
@@ -68,8 +82,39 @@ export function AdminTable<Row>({
         <div className="data-head" role="rowgroup">
           <div role="row">
             {columns.map((column) => (
-              <span key={column.id} role="columnheader" className={cellClass(column)}>
-                {column.actions ? <span className="sr-only">Veprimet</span> : column.header}
+              <span
+                key={column.id}
+                role="columnheader"
+                className={cellClass(column)}
+                aria-sort={column.sort?.direction}
+              >
+                {column.actions ? (
+                  <span className="sr-only">Veprimet</span>
+                ) : column.sort ? (
+                  <button
+                    type="button"
+                    className="sort-button"
+                    aria-disabled={column.sort.disabled || undefined}
+                    onClick={() => {
+                      if (!column.sort?.disabled) column.sort?.onToggle();
+                    }}
+                  >
+                    {column.header}
+                    <span className="sr-only">
+                      {column.sort.direction === "ascending"
+                        ? ", më të vjetrat në krye; shtyp për më të rejat"
+                        : ", më të rejat në krye; shtyp për më të vjetrat"}
+                    </span>
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                      <path
+                        d={column.sort.direction === "ascending" ? "M8 3l4 5H4z" : "M8 13l4-5H4z"}
+                        fill="currentColor"
+                      />
+                    </svg>
+                  </button>
+                ) : (
+                  column.header
+                )}
               </span>
             ))}
           </div>
@@ -138,16 +183,19 @@ type FilterChipsProps = {
   onChange: (id: string) => void;
   /** Inside the toolbar of a table the chips have no frame of their own. */
   inToolbar?: boolean;
+  /** An id for the pressed chip, where focus can go when the row a person worked on leaves the list. */
+  pressedId?: string;
 };
 
 /* One choice out of a few: which part of the list is shown. The totals are real record counts. */
-export function FilterChips({ label, options, value, onChange, inToolbar }: FilterChipsProps) {
+export function FilterChips({ label, options, value, onChange, inToolbar, pressedId }: FilterChipsProps) {
   return (
     <div className={inToolbar ? "filter-chips" : "filter-chips standalone"} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           type="button"
           key={option.id}
+          id={value === option.id ? pressedId : undefined}
           aria-pressed={value === option.id}
           onClick={() => onChange(option.id)}
         >
@@ -175,18 +223,35 @@ type TableToolbarProps = {
     onClear: () => void;
   };
   busy?: boolean;
+  /** An id for the pressed chip, where focus can go when a record leaves the list. */
+  pressedId?: string;
 };
 
 /* Filters and search of a list. It stays under the top bar while the list scrolls. */
-export function TableToolbar({ filterLabel, filters, filter, onFilter, search, busy }: TableToolbarProps) {
+export function TableToolbar({
+  filterLabel,
+  filters,
+  filter,
+  onFilter,
+  search,
+  busy,
+  pressedId,
+}: TableToolbarProps) {
   const inputId = useId();
   function submit(event: FormEvent) {
     event.preventDefault();
-    search?.onSubmit();
+    if (!busy) search?.onSubmit();
   }
   return (
-    <div className="table-toolbar">
-      <FilterChips label={filterLabel} options={filters} value={filter} onChange={onFilter} inToolbar />
+    <div className="table-toolbar" aria-busy={busy || undefined}>
+      <FilterChips
+        label={filterLabel}
+        options={filters}
+        value={filter}
+        onChange={onFilter}
+        inToolbar
+        pressedId={pressedId}
+      />
       {search && (
         <form className="table-search" role="search" onSubmit={submit}>
           <label className="sr-only" htmlFor={inputId}>
@@ -207,7 +272,7 @@ export function TableToolbar({ filterLabel, filters, filter, onFilter, search, b
               Pastro
             </button>
           )}
-          <button type="submit" className="admin-button primary" disabled={busy}>
+          <button type="submit" className="admin-button primary" aria-disabled={busy || undefined}>
             Kërko
           </button>
         </form>
@@ -217,8 +282,8 @@ export function TableToolbar({ filterLabel, filters, filter, onFilter, search, b
 }
 
 type PaginationProps = {
-  /** What the rows are, for the sentence under the list: "aplikime", "anëtarë". */
-  noun: string;
+  /** What the rows are, for the sentence under the list, as one and as many: ["aplikim", "aplikime"]. */
+  nouns: [one: string, many: string];
   shown: number;
   limit: number;
   hasPrevious: boolean;
@@ -230,7 +295,7 @@ type PaginationProps = {
 
 /* Keyset paging: the list moves a page at a time and never loads the whole register. */
 export function Pagination({
-  noun,
+  nouns,
   shown,
   limit,
   hasPrevious,
@@ -239,18 +304,33 @@ export function Pagination({
   onNext,
   busy,
 }: PaginationProps) {
+  // The buttons stay focusable while a page loads and at either end of the
+  // list: a disabled button would drop the keyboard focus to the page.
+  const press = (allowed: boolean, go: () => void) => () => {
+    if (allowed && !busy) go();
+  };
   return (
-    <nav className="table-pagination" aria-label={`Faqet e listës: ${noun}`}>
+    <nav className="table-pagination" aria-label={`Faqet e listës: ${nouns[1]}`}>
       <p aria-live="polite">
-        {shown} {noun} në këtë faqe · maksimumi {limit} për faqe
-        {!hasNext && hasPrevious ? " · fundi i listës" : ""}
+        {shown} {shown === 1 ? nouns[0] : nouns[1]} në këtë faqe · maksimumi {limit} për faqe
+        {busy ? " · duke lexuar…" : !hasNext && hasPrevious ? " · fundi i listës" : ""}
       </p>
       {(hasPrevious || hasNext) && (
         <div>
-          <button type="button" className="admin-button" disabled={busy || !hasPrevious} onClick={onPrevious}>
+          <button
+            type="button"
+            className="admin-button"
+            aria-disabled={busy || !hasPrevious || undefined}
+            onClick={press(hasPrevious, onPrevious)}
+          >
             Faqja e mëparshme
           </button>
-          <button type="button" className="admin-button" disabled={busy || !hasNext} onClick={onNext}>
+          <button
+            type="button"
+            className="admin-button"
+            aria-disabled={busy || !hasNext || undefined}
+            onClick={press(hasNext, onNext)}
+          >
             Faqja tjetër
           </button>
         </div>
@@ -286,13 +366,73 @@ export function ModuleFailure({
   onRetry: () => void;
   busy?: boolean;
 }) {
+  const ended = useSessionEnded();
   return (
     <div className="module-state failed" role="alert">
       <strong>{title}</strong>
       <p>{message}</p>
-      <button type="button" className="admin-button primary" onClick={onRetry} disabled={busy}>
-        {busy ? "Duke provuar…" : "Provo përsëri"}
+      {ended ? (
+        <SignInAgain />
+      ) : (
+        <button type="button" className="admin-button primary" onClick={onRetry} disabled={busy}>
+          {busy ? "Duke provuar…" : "Provo përsëri"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Where a person signs in again; the console page knows the address for its runtime. */
+export const SignInContext = createContext("/login?mode=admin&return_to=%2Fadmin");
+
+export function useSessionEnded() {
+  return useSyncExternalStore(subscribeToSession, sessionHasEnded, () => false);
+}
+
+/** A link that opens the sign-in page in a new tab, so what is typed here is kept. */
+export function SignInAgain({ quiet }: { quiet?: boolean }) {
+  const href = useContext(SignInContext);
+  return (
+    <a
+      className={quiet ? "admin-button" : "admin-button primary"}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Hyr përsëri
+      <span className="sr-only"> (hapet në një skedë të re)</span>
+    </a>
+  );
+}
+
+/** Opens the audit log filtered to one record; null where the console offers no log. */
+export const AuditTrailContext = createContext<((query: string) => void) | null>(null);
+
+/** A way from a record to the log entries about it, found by its reference or title. */
+export function AuditTrailLink({ query, name }: { query: string; name: string }) {
+  const open = useContext(AuditTrailContext);
+  if (!open || !query.trim()) return null;
+  return (
+    <p className="detail-trail">
+      <button type="button" className="admin-button quiet" onClick={() => open(query)}>
+        Gjurma në audit<span className="sr-only"> për {name}</span>
       </button>
+    </p>
+  );
+}
+
+/** Shown wherever work continues while the session has ended: the page and every open dialog. */
+export function SessionNotice() {
+  const ended = useSessionEnded();
+  if (!ended) return null;
+  return (
+    <div className="admin-notice warning session-notice" role="alert">
+      <strong>Seanca ka përfunduar.</strong>
+      <p>
+        Hyr përsëri në skedën e re që hapet; ajo që ke shkruar këtu mbetet. Pastaj kthehu këtu dhe provo
+        përsëri.
+      </p>
+      <SignInAgain quiet />
     </div>
   );
 }
@@ -359,6 +499,27 @@ export function Notice({
       <p>{children}</p>
     </div>
   );
+}
+
+/**
+ * After a write the control that was pressed is often gone: the row moved to
+ * another state or left the filtered list. Focus moves to the first of the
+ * named elements that exists once the page shows the new data, so a keyboard
+ * or screen reader user continues where the change happened instead of at the
+ * top of the page.
+ */
+export function focusSoon(...ids: string[]) {
+  window.setTimeout(() => {
+    window.requestAnimationFrame(() => {
+      for (const id of ids) {
+        const target = id ? document.getElementById(id) : null;
+        if (target && target.getClientRects().length > 0) {
+          target.focus();
+          return;
+        }
+      }
+    });
+  }, 0);
 }
 
 /** The current time, refreshed every minute, so deadlines and "sot / nesër" stay true while a module is open. */

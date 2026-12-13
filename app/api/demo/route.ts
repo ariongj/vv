@@ -45,6 +45,23 @@ import {
   withholdSmallSecretTallies,
   yearlyCents,
 } from "./rules";
+import { foldedNameSql, listOrder, looksLikeReference, nameSearchWords } from "./admin-search";
+import {
+  accountingCsv,
+  dailyCsv,
+  financePeriod,
+  kosovoDay,
+  monthlyCsv,
+  type ContributionLine,
+} from "./finance-period";
+import {
+  CORRECTABLE_FIELDS,
+  PRIVACY_STATUS_WORDS,
+  PRIVACY_TRANSITIONS,
+  privacyMessageError,
+  privacyNoteError,
+  privacyStatusNotice,
+} from "./privacy-rules";
 
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
 
@@ -158,11 +175,16 @@ const adminPermissions: Record<string, AdminRole[]> = {
   create_event: ["coordinator"],
   edit_event: ["coordinator"],
   publish_event: ["coordinator"],
+  cancel_event: ["coordinator"],
   close_poll: ["coordinator"],
   test_campaign: ["coordinator"],
   assign_suggestion: ["coordinator"],
+  respond_suggestion: ["coordinator"],
   create_population_plan: ["coordinator"],
   update_privacy_request: ["privacy"],
+  answer_privacy_request: ["privacy"],
+  correct_privacy_profile: ["privacy"],
+  export_privacy_subject: ["privacy"],
   generate_export: ["finance"],
 };
 
@@ -183,6 +205,7 @@ const MEMBER_ACTIONS = new Set([
   "enable_mfa",
   "mark_notifications_read",
   "create_privacy_request",
+  "answer_information_request",
   "vote",
 ]);
 
@@ -246,6 +269,85 @@ function unitAllowedForScope(unitId: string, scopedCenters: string[]) {
       ? Boolean(unit.parentId && scopedCenters.includes(unit.parentId))
       : false;
 }
+
+/**
+ * An audit entry as the console reads it: who acted (a staff account by name and address, a member account by
+ * the name on its profile) and the reference or title of the record it concerns, so the log can be read and
+ * searched by what people know instead of internal identifiers.
+ */
+const AUDIT_TARGET_LABEL = `CASE l.target_type
+    WHEN 'membership_application' THEN (SELECT reference_number FROM demo_membership_applications WHERE id = l.target_id)
+    WHEN 'privacy_request' THEN (SELECT reference_number FROM demo_privacy_requests WHERE id = l.target_id)
+    WHEN 'activation_request' THEN (SELECT reference_number FROM demo_activation_requests WHERE id = l.target_id)
+    WHEN 'event' THEN (SELECT title FROM demo_admin_events WHERE id = l.target_id)
+    WHEN 'poll' THEN (SELECT title FROM demo_polls WHERE id = l.target_id)
+    WHEN 'content_item' THEN (SELECT title FROM demo_content_items WHERE id = l.target_id)
+    WHEN 'contribution' THEN (SELECT transaction_reference FROM demo_contributions WHERE id = l.target_id)
+    WHEN 'suggestion' THEN (SELECT title FROM demo_suggestions WHERE id = l.target_id)
+    WHEN 'campaign' THEN (SELECT title FROM demo_campaign_tests WHERE id = l.target_id)
+  END`;
+const AUDIT_SELECT = `SELECT l.id, l.actor_user_id, l.action, l.target_type, l.target_id, l.safe_metadata_json, l.created_at,
+  ${AUDIT_TARGET_LABEL} AS target_label,
+  COALESCE(s.display_name, NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), acc.display_name) AS actor_name,
+  s.email AS actor_email,
+  CASE WHEN l.actor_user_id IS NULL THEN 'system' WHEN s.user_id IS NOT NULL THEN 'staff'
+    WHEN p.auth_user_id IS NOT NULL OR acc.id IS NOT NULL THEN 'member' ELSE 'unknown' END AS actor_kind
+  FROM demo_audit_logs l
+  LEFT JOIN demo_staff_directory s ON s.user_id = l.actor_user_id
+  LEFT JOIN demo_application_profiles p ON p.auth_user_id = l.actor_user_id
+  LEFT JOIN demo_auth_accounts acc ON acc.id = l.actor_user_id`;
+
+/** The Center of an organisation unit: the unit itself for a Center, its parent for a Point, nothing nationally. */
+const unitCenterSql = (unitColumn: string) =>
+  `(SELECT CASE u.unit_type WHEN 'center' THEN u.id WHEN 'point' THEN u.parent_id END FROM demo_organization_units u WHERE u.id = ${unitColumn})`;
+
+/** The Center the record of an audit entry belongs to, when it belongs to one. */
+const AUDIT_TARGET_CENTER = `CASE l.target_type
+    WHEN 'membership_application' THEN (SELECT assigned_center_id FROM demo_membership_applications WHERE id = l.target_id)
+    WHEN 'activation_request' THEN (SELECT m.local_center_id FROM demo_activation_requests ar
+      JOIN demo_members m ON m.membership_number = ar.member_number WHERE ar.id = l.target_id)
+    WHEN 'event' THEN (SELECT ${unitCenterSql("e.target_unit_id")} FROM demo_admin_events e WHERE e.id = l.target_id)
+    WHEN 'content_item' THEN (SELECT ${unitCenterSql("c.target_unit_id")} FROM demo_content_items c WHERE c.id = l.target_id)
+    WHEN 'campaign' THEN (SELECT ${unitCenterSql("t.target_unit_id")} FROM demo_campaign_tests t WHERE t.id = l.target_id)
+    WHEN 'poll' THEN (SELECT json_extract(audience_rule_json, '$.centerId') FROM demo_polls WHERE id = l.target_id)
+    WHEN 'suggestion' THEN (SELECT local_center_id FROM demo_suggestions WHERE id = l.target_id)
+  END`;
+
+/** The member account a privacy request or a contribution in the audit belongs to. */
+const AUDIT_TARGET_PERSON = `(CASE l.target_type
+    WHEN 'privacy_request' THEN (SELECT user_id FROM demo_privacy_requests WHERE id = l.target_id)
+    WHEN 'contribution' THEN (SELECT user_id FROM demo_contributions WHERE id = l.target_id)
+    WHEN 'member_preferences' THEN l.actor_user_id
+    WHEN 'notification' THEN l.actor_user_id
+    WHEN 'opportunity' THEN l.actor_user_id
+  END)`;
+
+/**
+ * The audit entries a role limited to Centers may read: its own, those about records of its Centers, those about
+ * the members of its Centers, and the exports made for its Centers. National records and other Centers stay out.
+ */
+function auditScopeSql(scopedCenters: string[], viewerId: string) {
+  if (!scopedCenters.length) return { sql: "", bindings: [] as string[] };
+  const placeholders = scopedCenters.map(() => "?").join(",");
+  const person = contributionScopeSql(scopedCenters, AUDIT_TARGET_PERSON);
+  return {
+    sql: `(l.actor_user_id = ? OR ${AUDIT_TARGET_CENTER} IN (${placeholders}) OR ${person.sql}
+      OR (l.target_type = 'export' AND EXISTS (SELECT 1 FROM json_each(l.safe_metadata_json, '$.scope') WHERE value IN (${placeholders}))))`,
+    bindings: [viewerId, ...scopedCenters, ...person.bindings, ...scopedCenters],
+  };
+}
+
+/**
+ * Every account that may vote, with its Center: an approved application, or a member of the register linked to a
+ * portal account. A poll freezes this set when it opens (see create_poll).
+ */
+const ELIGIBLE_VOTERS_BY_CENTER = `SELECT p.auth_user_id AS user_id, a.assigned_center_id AS center_id FROM demo_application_profiles p
+      JOIN demo_membership_applications a ON a.id = p.application_id
+      WHERE a.status = 'approved'
+      UNION
+      SELECT l.user_id AS user_id, m.local_center_id AS center_id FROM demo_member_account_links l
+      JOIN demo_members m ON m.id = l.member_id
+      WHERE l.status = 'active' AND m.status = 'active'`;
 
 /** The newest version members read of a content item, or null when nothing of it is published. */
 const LIVE_VERSION =
@@ -511,34 +613,68 @@ async function readData(request: Request) {
     const where: string[] = [],
       bindings: (string | number)[] = [];
     if (role !== "auditor") {
-      where.push("actor_user_id = ?");
+      where.push("l.actor_user_id = ?");
       bindings.push(userId);
     }
+    // An auditor whose assignment lists Centers reads what concerns those Centers, like every other role there.
+    const auditCenters = role === "auditor" ? centerScope(adminAccess.centerIds) : [];
+    const centerRule = auditScopeSql(auditCenters, userId);
+    if (centerRule.sql) {
+      where.push(centerRule.sql);
+      bindings.push(...centerRule.bindings);
+    }
+    // The auditor can follow one account: "me" for the signed-in account, or the account of an entry.
+    const actor = (url.searchParams.get("actor") || "").trim().slice(0, 120);
+    if (role === "auditor" && actor) {
+      where.push("l.actor_user_id = ?");
+      bindings.push(actor === "me" ? userId : actor);
+    }
+    // Searched literally, also in the stored details and in the reference or title of the record.
     const query = (url.searchParams.get("query") || "").trim().slice(0, 80);
     if (query) {
       where.push(
-        "(instr(lower(action), lower(?)) > 0 OR instr(lower(target_type), lower(?)) > 0 OR instr(lower(target_id), lower(?)) > 0)",
+        `(instr(lower(l.action), lower(?)) > 0 OR instr(lower(l.target_type), lower(?)) > 0 OR instr(lower(l.target_id), lower(?)) > 0
+          OR instr(lower(l.safe_metadata_json), lower(?)) > 0 OR instr(lower(COALESCE(${AUDIT_TARGET_LABEL}, '')), lower(?)) > 0)`,
       );
-      bindings.push(query, query, query);
+      bindings.push(query, query, query, query, query);
     }
     const cursor = paginationCursor(url.searchParams.get("cursor"));
     if (cursor) {
-      where.push("(created_at < ? OR (created_at = ? AND id < ?))");
+      where.push("(l.created_at < ? OR (l.created_at = ? AND l.id < ?))");
       bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
     }
-    const rows = await db
-      .prepare(
-        `SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC, id DESC LIMIT 51`,
-      )
-      .bind(...bindings)
-      .all<{ id: string; created_at: number }>();
-    const entries = rows.results.slice(0, 50),
+    const [rows, staff] = await db.batch<Record<string, unknown>>([
+      db
+        .prepare(
+          `${AUDIT_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY l.created_at DESC, l.id DESC LIMIT 51`,
+        )
+        .bind(...bindings),
+      // Who can be followed: the staff accounts that acted in the console, in the Centers when the role has them.
+      role === "auditor" && centerRule.sql
+        ? db
+            .prepare(
+              `SELECT user_id, email, display_name FROM demo_staff_directory
+            WHERE user_id IN (SELECT l.actor_user_id FROM demo_audit_logs l WHERE ${centerRule.sql})
+            ORDER BY display_name, email LIMIT 100`,
+            )
+            .bind(...centerRule.bindings)
+        : role === "auditor"
+          ? db.prepare(
+              "SELECT user_id, email, display_name FROM demo_staff_directory ORDER BY display_name, email LIMIT 100",
+            )
+          : db
+              .prepare("SELECT user_id, email, display_name FROM demo_staff_directory WHERE user_id = ?")
+              .bind(userId),
+    ]);
+    const entries = rows.results.slice(0, 50) as Array<{ id: string; created_at: number }>,
       last = entries.at(-1);
     return NextResponse.json(
       {
         entries,
         nextCursor: rows.results.length > 50 && last ? `${last.created_at}:${last.id}` : null,
-        scope: role === "auditor" ? "all" : "own",
+        scope: role !== "auditor" ? "own" : centerRule.sql ? "centers" : "all",
+        staff: staff.results,
+        viewerId: userId,
         checkedAt: Date.now(),
       },
       { headers: responseHeaders },
@@ -600,6 +736,21 @@ async function readData(request: Request) {
           .bind(Date.now(), ...votingCenters),
       ]);
       const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
+      // Who could vote if a poll opened now: the same accounts create_poll freezes as voters. Members in the
+      // register without a portal account are not among them, which is why this differs from the unit totals.
+      const voterRows = await db
+        .prepare(
+          `SELECT center_id, COUNT(DISTINCT user_id) AS voter_count FROM (${ELIGIBLE_VOTERS_BY_CENTER})
+          WHERE center_id IS NOT NULL${votingCenters.length ? ` AND center_id IN (${votingCenters.map(() => "?").join(",")})` : ""}
+          GROUP BY center_id`,
+        )
+        .bind(...votingCenters)
+        .all<{ center_id: string; voter_count: number }>();
+      const national = votingCenters.length
+        ? undefined
+        : await db
+            .prepare(`SELECT COUNT(DISTINCT user_id) AS voter_count FROM (${ELIGIBLE_VOTERS_BY_CENTER})`)
+            .first<{ voter_count: number }>();
       // Whether the builder may offer results held for an audit: only when an
       // auditor other than this person could release them.
       const afterAudit = (votingCenters.length ? votingCenters : [null]).some((centerId) =>
@@ -611,6 +762,12 @@ async function readData(request: Request) {
           polls: tallies.polls,
           pollOptions: pollOptions.results,
           pollVotes: tallies.votes,
+          voters: {
+            national: national ? Number(national.voter_count) : null,
+            centers: Object.fromEntries(
+              voterRows.results.map((row) => [row.center_id, Number(row.voter_count)]),
+            ),
+          },
           resultRules: { afterClose: true, afterAudit },
         },
         { headers: responseHeaders },
@@ -669,6 +826,24 @@ async function readData(request: Request) {
         { error: "Qendra administrative nuk është e konfiguruar." },
         { status: 403, headers: responseHeaders },
       );
+    // The versions of one item, newest first: what was published, what was withdrawn and what waits as a draft.
+    const contentId = url.searchParams.get("contentId");
+    if (contentId !== null) {
+      if (!isRecordId(contentId)) return fail(422, "Zgjidh përmbajtjen.", { field: "contentId" });
+      const item = await db
+        .prepare("SELECT target_unit_id FROM demo_content_items WHERE id = ?")
+        .bind(contentId)
+        .first<{ target_unit_id: string }>();
+      if (!item || (scopeIds.length && !scopeIds.includes(item.target_unit_id)))
+        return fail(404, "Përmbajtja nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+      const versions = await db
+        .prepare(
+          "SELECT id, version, title, body, status, created_at FROM demo_content_versions WHERE content_id = ? ORDER BY version DESC LIMIT 20",
+        )
+        .bind(contentId)
+        .all();
+      return NextResponse.json({ demo: true, versions: versions.results }, { headers: responseHeaders });
+    }
     const contentItems = scopeIds.length
       ? await db
           .prepare(
@@ -694,6 +869,113 @@ async function readData(request: Request) {
     );
   }
 
+  // The contribution register a page at a time, for the whole register or one month in Kosovo time, with the
+  // totals of the same period.
+  if (scope === "finance") {
+    const role = requestedAdminRole(url.searchParams.get("adminRole"));
+    const deniedRead = adminReadDenied(role, adminAccess.roles, ["finance", "auditor"]);
+    if (deniedRead) return deniedRead;
+    const period = financePeriod(url.searchParams.get("period"));
+    if (period === "invalid")
+      return fail(422, "Zgjidh një muaj nga lista ose të gjitha periudhat.", { field: "period" });
+    const cursor = paginationCursor(url.searchParams.get("cursor"));
+    const limit = boundedInteger(url.searchParams.get("limit"), 50, 100);
+    const where: string[] = [];
+    const bindings: Array<string | number> = [];
+    if (period) {
+      where.push("created_at >= ? AND created_at < ?");
+      bindings.push(period.from, period.to);
+    }
+    // A role limited to Centers reads the contributions of those Centers only, as in its totals and exports.
+    const financeScope = contributionScopeSql(centerScope(adminAccess.centerIds));
+    if (financeScope.sql) {
+      where.push(financeScope.sql);
+      bindings.push(...financeScope.bindings);
+    }
+    const totals = await db
+      .prepare(
+        `SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions${
+          where.length ? ` WHERE ${where.join(" AND ")}` : ""
+        }`,
+      )
+      .bind(...bindings)
+      .first<{ record_count: number; amount_cents: number }>();
+    if (cursor) {
+      where.push("(created_at < ? OR (created_at = ? AND id < ?))");
+      bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
+    }
+    const found = await db
+      .prepare(
+        `SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions${
+          where.length ? ` WHERE ${where.join(" AND ")}` : ""
+        } ORDER BY created_at DESC, id DESC LIMIT ?`,
+      )
+      .bind(...bindings, limit + 1)
+      .all<{ id: string; created_at: number }>();
+    const page = found.results.slice(0, limit);
+    const last = page.at(-1);
+    const nextCursor = found.results.length > limit && last ? `${last.created_at}:${last.id}` : null;
+    return NextResponse.json(
+      {
+        demo: true,
+        contributions: page,
+        period: period ? period.month : "all",
+        periodSummary: totals,
+        nextCursor,
+        hasMore: Boolean(nextCursor),
+        limit,
+      },
+      { headers: responseHeaders },
+    );
+  }
+
+  // The decision history of one application: every written reason and every answer from the applicant. The
+  // coordinator reads the answers; the auditor reviews the process and gets the same steps without their text.
+  if (scope === "application_history") {
+    if (!isAdminUser(user))
+      return NextResponse.json(
+        { error: "Kjo llogari nuk ka qasje administrative." },
+        { status: 403, headers: responseHeaders },
+      );
+    const role = requestedAdminRole(url.searchParams.get("adminRole"));
+    const deniedRead = adminReadDenied(role, adminAccess.roles, ["coordinator", "auditor"]);
+    if (deniedRead || !role) return deniedRead ?? fail(403, "Zgjidh një rol administrativ.");
+    const applicationId = url.searchParams.get("applicationId");
+    if (!isRecordId(applicationId)) return fail(422, "Zgjidh aplikimin.", { field: "applicationId" });
+    const scopedCenters = centerScope(adminAccess.centerIds);
+    const application = await db
+      .prepare(
+        `SELECT a.id, p.auth_user_id FROM demo_membership_applications a
+        LEFT JOIN demo_application_profiles p ON p.application_id = a.id
+        WHERE a.id = ?${scopedCenters.length ? ` AND a.assigned_center_id IN (${scopedCenters.map(() => "?").join(",")})` : ""}`,
+      )
+      .bind(applicationId, ...scopedCenters)
+      .first<{ id: string; auth_user_id: string | null }>();
+    if (!application)
+      return fail(404, "Aplikimi nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+    const history = await db
+      .prepare(
+        `SELECT h.id, h.from_status, h.to_status, h.created_at,
+          (h.actor_user_id = ?) AS by_applicant, (h.actor_user_id = ?) AS by_me,
+          (h.actor_user_id = ? AND h.from_status = 'additional_information_requested') AS is_answer,
+          s.display_name AS actor_name,
+          CASE WHEN h.actor_user_id = ? AND ? != 'coordinator' THEN NULL ELSE h.public_reason END AS public_reason
+        FROM demo_application_status_history h
+        LEFT JOIN demo_staff_directory s ON s.user_id = h.actor_user_id
+        WHERE h.application_id = ? ORDER BY h.created_at, h.id`,
+      )
+      .bind(
+        application.auth_user_id ?? "",
+        userId,
+        application.auth_user_id ?? "",
+        application.auth_user_id ?? "",
+        role,
+        applicationId,
+      )
+      .all();
+    return NextResponse.json({ history: history.results }, { headers: responseHeaders });
+  }
+
   if (scope === "admin") {
     const role = requestedAdminRole(url.searchParams.get("adminRole"));
     const readError = adminReadDenied(role, adminAccess.roles, [
@@ -716,11 +998,20 @@ async function readData(request: Request) {
     const limit = boundedInteger(url.searchParams.get("limit"), 25, 100);
     const memberLimit = boundedInteger(url.searchParams.get("memberLimit"), 25, 100);
     const status = url.searchParams.get("applicationStatus") ?? "all";
-    const search = (url.searchParams.get("query") ?? "")
+    // An application is found by its reference or by the applicant's name; the text is echoed as it was typed.
+    const searchText = (url.searchParams.get("query") ?? "")
       .trim()
-      .replace(/[^a-zA-Z0-9-]/g, "")
-      .slice(0, 50)
-      .toUpperCase();
+      .replace(/[^\p{L}\p{N}\s-]/gu, "")
+      .replace(/\s+/g, " ")
+      .slice(0, 50);
+    const search = searchText.replace(/[^a-zA-Z0-9-]/g, "").toUpperCase();
+    const searchWords = nameSearchWords(searchText);
+    const applicationOrder = listOrder(
+      url.searchParams.get("applicationOrder"),
+      ["oldest", "newest"],
+      "newest",
+    );
+    const memberOrder = listOrder(url.searchParams.get("memberOrder"), ["oldest", "newest"], "newest");
     const cursor = paginationCursor(url.searchParams.get("cursor"));
     const memberStatus = ["all", "active", "suspended", "inactive"].includes(
       url.searchParams.get("memberStatus") ?? "",
@@ -743,25 +1034,49 @@ async function readData(request: Request) {
       where.push("a.status = ?");
       bindings.push(status);
     }
-    if (search) {
-      // People copy the reference with or without its fixed beginning.
-      where.push("(a.reference_number GLOB ? OR a.reference_number GLOB ?)");
-      bindings.push(`${search}*`, `VV-QA-${search}*`);
+    if (searchText) {
+      const clauses: string[] = [];
+      if (search && looksLikeReference(searchText)) {
+        // People copy the reference with or without its fixed beginning.
+        clauses.push("(a.reference_number GLOB ? OR a.reference_number GLOB ?)");
+        bindings.push(`${search}*`, `VV-QA-${search}*`);
+      }
+      if (searchWords.length) {
+        // Every typed word must begin a word of the name, with or without diacritics.
+        const name = foldedNameSql("COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')");
+        clauses.push(`(${searchWords.map(() => `instr(${name}, ?) > 0`).join(" AND ")})`);
+        bindings.push(...searchWords.map((word) => ` ${word}`));
+      }
+      where.push(clauses.length ? `(${clauses.join(" OR ")})` : "0");
     }
     if (cursor) {
-      where.push("(a.submitted_at < ? OR (a.submitted_at = ? AND a.id < ?))");
+      where.push(
+        applicationOrder === "oldest"
+          ? "(a.submitted_at > ? OR (a.submitted_at = ? AND a.id > ?))"
+          : "(a.submitted_at < ? OR (a.submitted_at = ? AND a.id < ?))",
+      );
       bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
     }
     // Contact details go only to the role that acts on applications and claims; the auditor reviews the process
     // and gets the same rows without them.
     const contactColumn = (column: string, name: string) =>
       role === "coordinator" ? `${column} AS ${name}` : `NULL AS ${name}`;
-    const applicationQuery = `SELECT a.id, a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
-      p.first_name, p.last_name, p.municipality, ${contactColumn("p.phone", "phone")}, p.personal_number_masked
+    // An application whose newest step is the applicant's answer to a request for information waits for the reviewer.
+    const applicationColumns = `SELECT a.id, a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
+      p.first_name, p.last_name, p.municipality, ${contactColumn("p.phone", "phone")}, p.personal_number_masked,
+      (SELECT CASE WHEN h.actor_user_id = p.auth_user_id AND h.from_status = 'additional_information_requested' THEN h.created_at END
+        FROM demo_application_status_history h WHERE h.application_id = a.id ORDER BY h.created_at DESC, h.id DESC LIMIT 1) AS answered_at
       FROM demo_membership_applications a
-      LEFT JOIN demo_application_profiles p ON p.application_id = a.id
+      LEFT JOIN demo_application_profiles p ON p.application_id = a.id`;
+    const applicationQuery = `${applicationColumns}
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY a.submitted_at DESC, a.id DESC LIMIT ?`;
+      ORDER BY ${applicationOrder === "oldest" ? "a.submitted_at ASC, a.id ASC" : "a.submitted_at DESC, a.id DESC"} LIMIT ?`;
+    // The dashboard's waiting work is the oldest applications that wait for a person, whatever the list shows.
+    const pendingApplicationQuery = `${applicationColumns}
+      WHERE a.status IN ('submitted', 'local_review', 'under_local_review', 'additional_information_requested')${
+        scopedCenters.length ? ` AND a.assigned_center_id IN (${scopedCenters.map(() => "?").join(",")})` : ""
+      }
+      ORDER BY a.submitted_at ASC, a.id ASC LIMIT 6`;
     const memberWhere: string[] = [];
     const memberBindings: Array<string | number> = [];
     if (scopedCenters.length) {
@@ -778,24 +1093,35 @@ async function readData(request: Request) {
       // the other case: "ëndr" finds "Ëndrra".
       const prefixes = caseVariants(memberSearch).map((variant) => `${variant}%`);
       const nameClauses = prefixes.flatMap(() => ["m.first_name LIKE ?", "m.last_name LIKE ?"]);
+      // Also without diacritics, a first name with a surname, and any part of a compound surname.
+      const words = nameSearchWords(memberSearch);
+      const folded = foldedNameSql("m.first_name || ' ' || m.last_name");
+      const wordClause = words.length
+        ? ` OR (${words.map(() => `instr(${folded}, ?) > 0`).join(" AND ")})`
+        : "";
       memberWhere.push(
-        `(m.membership_number GLOB ? OR m.membership_number GLOB ? OR ${nameClauses.join(" OR ")})`,
+        `(m.membership_number GLOB ? OR m.membership_number GLOB ? OR ${nameClauses.join(" OR ")}${wordClause})`,
       );
       memberBindings.push(
         `${memberSearch.toUpperCase()}*`,
         `VV-QA-${memberSearch.toUpperCase()}*`,
         ...prefixes.flatMap((prefix) => [prefix, prefix]),
+        ...words.map((word) => ` ${word}`),
       );
     }
     if (memberCursor) {
-      memberWhere.push("(m.updated_at < ? OR (m.updated_at = ? AND m.id < ?))");
+      memberWhere.push(
+        memberOrder === "oldest"
+          ? "(m.joined_at > ? OR (m.joined_at = ? AND m.id > ?))"
+          : "(m.joined_at < ? OR (m.joined_at = ? AND m.id < ?))",
+      );
       memberBindings.push(memberCursor.timestamp, memberCursor.timestamp, memberCursor.id);
     }
     const memberQuery = `SELECT m.id, m.application_id, m.membership_number, m.first_name, m.last_name,
       m.local_center_id, m.local_point_id, m.status, m.joined_at, m.updated_at, a.reference_number AS application_reference
       FROM demo_members m LEFT JOIN demo_membership_applications a ON a.id = m.application_id
       ${memberWhere.length ? `WHERE ${memberWhere.join(" AND ")}` : ""}
-      ORDER BY m.updated_at DESC, m.id DESC LIMIT ?`;
+      ORDER BY ${memberOrder === "oldest" ? "m.joined_at ASC, m.id ASC" : "m.joined_at DESC, m.id DESC"} LIMIT ?`;
     const centerPlaceholders = scopedCenters.map(() => "?").join(",");
     const applicationCountsQuery = scopedCenters.length
       ? db
@@ -809,11 +1135,11 @@ async function readData(request: Request) {
     const suggestionsQuery = scopedCenters.length
       ? db
           .prepare(
-            `SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions WHERE local_center_id IN (${centerPlaceholders}) ORDER BY updated_at DESC LIMIT 50`,
+            `SELECT id, category, title, body_encrypted AS description, status, private_submission, response_text, responded_at, created_at, updated_at FROM demo_suggestions WHERE local_center_id IN (${centerPlaceholders}) ORDER BY updated_at DESC LIMIT 50`,
           )
           .bind(...scopedCenters)
       : db.prepare(
-          "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions ORDER BY updated_at DESC LIMIT 50",
+          "SELECT id, category, title, body_encrypted AS description, status, private_submission, response_text, responded_at, created_at, updated_at FROM demo_suggestions ORDER BY updated_at DESC LIMIT 50",
         );
     const activationQuery = scopedCenters.length
       ? db
@@ -830,14 +1156,17 @@ async function readData(request: Request) {
           FROM demo_activation_requests ar JOIN demo_members m ON m.membership_number = ar.member_number
           ORDER BY ar.created_at DESC LIMIT 50`,
         );
+    const auditCenterRule = auditScopeSql(scopedCenters, userId);
     const auditQuery =
       role === "auditor"
-        ? db.prepare(
-            "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs ORDER BY created_at DESC, id DESC LIMIT 50",
-          )
+        ? db
+            .prepare(
+              `${AUDIT_SELECT}${auditCenterRule.sql ? ` WHERE ${auditCenterRule.sql}` : ""} ORDER BY l.created_at DESC, l.id DESC LIMIT 50`,
+            )
+            .bind(...auditCenterRule.bindings)
         : db
             .prepare(
-              "SELECT id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at FROM demo_audit_logs WHERE actor_user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50",
+              `${AUDIT_SELECT} WHERE l.actor_user_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT 50`,
             )
             .bind(userId);
     const populationQuery = scopedCenters.length
@@ -879,14 +1208,19 @@ async function readData(request: Request) {
     const scopedEventQuery = scopedCenters.length
       ? db
           .prepare(
-            `SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at
+            `SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'going') AS going_count,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'waitlist') AS waitlist_count
         FROM demo_admin_events WHERE target_unit_id IN (${scopedCenters.map(() => "?").join(",")})
           OR target_unit_id IN (SELECT id FROM demo_organization_units WHERE parent_id IN (${scopedCenters.map(() => "?").join(",")}))
         ORDER BY event_date LIMIT 50`,
           )
           .bind(...scopedCenters, ...scopedCenters)
       : db.prepare(
-          "SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at FROM demo_admin_events ORDER BY event_date LIMIT 50",
+          `SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'going') AS going_count,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'waitlist') AS waitlist_count
+        FROM demo_admin_events ORDER BY event_date LIMIT 50`,
         );
     const scopedCampaignQuery = scopedCenters.length
       ? db
@@ -905,6 +1239,7 @@ async function readData(request: Request) {
     const sections: Record<string, ReturnType<typeof db.prepare>> = { audits: auditQuery };
     if (canSeeMembership) {
       sections.applications = db.prepare(applicationQuery).bind(...bindings, limit + 1);
+      sections.pendingApplications = db.prepare(pendingApplicationQuery).bind(...scopedCenters);
       sections.members = db.prepare(memberQuery).bind(...memberBindings, memberLimit + 1);
       sections.applicationCounts = applicationCountsQuery;
       sections.suggestions = suggestionsQuery;
@@ -923,10 +1258,49 @@ async function readData(request: Request) {
         )
         .bind(...contributionScope.bindings);
     }
-    if (canSeePrivacy)
-      sections.privacyRequests = db.prepare(
-        "SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details FROM demo_privacy_requests r LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id ORDER BY r.created_at DESC LIMIT 50",
-      );
+    // The member's own words, who they are and what the team did with the request reach only the privacy role,
+    // which acts on them. The auditor checks the process: type, state, deadline and reference, without the text.
+    // A role limited to Centers sees the requests of the members of those Centers, like the rest of its work.
+    const privacyScope = contributionScopeSql(scopedCenters, "r.user_id");
+    const privacyWhere = privacyScope.sql ? `WHERE ${privacyScope.sql}` : "";
+    if (role === "privacy") {
+      sections.privacyRequests = db
+        .prepare(
+          `SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details,
+          (r.user_id = ?) AS is_own,
+          COALESCE(NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''),
+            NULLIF(TRIM(COALESCE(lm.first_name, '') || ' ' || COALESCE(lm.last_name, '')), '')) AS requester_name,
+          COALESCE(am.membership_number, lm.membership_number) AS requester_membership,
+          acc.email AS requester_email, a.reference_number AS requester_application,
+          a.status AS requester_application_status, p.phone AS requester_phone, p.address AS requester_address
+        FROM demo_privacy_requests r
+        LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id
+        LEFT JOIN demo_application_profiles p ON p.auth_user_id = r.user_id
+        LEFT JOIN demo_membership_applications a ON a.id = p.application_id
+        LEFT JOIN demo_members am ON am.application_id = a.id
+        LEFT JOIN demo_member_account_links l ON l.user_id = r.user_id AND l.status = 'active'
+        LEFT JOIN demo_members lm ON lm.id = l.member_id
+        LEFT JOIN demo_auth_accounts acc ON acc.id = r.user_id
+        ${privacyWhere}
+        ORDER BY r.created_at DESC LIMIT 50`,
+        )
+        .bind(userId, ...privacyScope.bindings);
+      sections.privacyNotes = db
+        .prepare(
+          `SELECT n.id, n.request_id, n.kind, n.from_status, n.to_status, n.body, n.created_at,
+          (n.author_user_id = ?) AS by_me
+        FROM demo_privacy_request_notes n
+        WHERE n.request_id IN (SELECT r.id FROM demo_privacy_requests r ${privacyWhere} ORDER BY r.created_at DESC LIMIT 50)
+        ORDER BY n.created_at, n.id`,
+        )
+        .bind(userId, ...privacyScope.bindings);
+    } else if (canSeePrivacy)
+      sections.privacyRequests = db
+        .prepare(
+          `SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, NULL AS details
+          FROM demo_privacy_requests r ${privacyWhere} ORDER BY r.created_at DESC LIMIT 50`,
+        )
+        .bind(...privacyScope.bindings);
     if (canSeeOperations) {
       sections.adminEvents = scopedEventQuery;
       sections.campaignTests = scopedCampaignQuery;
@@ -950,12 +1324,14 @@ async function readData(request: Request) {
     const rows = (name: string) => ({ results: sectionResults[sectionNames.indexOf(name)]?.results ?? [] });
     const record = (name: string) => rows(name).results[0] ?? null;
     const applications = rows("applications"),
+      pendingApplications = rows("pendingApplications"),
       members = rows("members"),
       applicationCounts = rows("applicationCounts"),
       suggestions = rows("suggestions"),
       contributions = rows("contributions"),
       audits = rows("audits"),
       privacyRequests = rows("privacyRequests"),
+      privacyNotes = rows("privacyNotes"),
       adminEvents = rows("adminEvents"),
       campaignTests = rows("campaignTests"),
       dataOperations = rows("dataOperations"),
@@ -971,16 +1347,24 @@ async function readData(request: Request) {
         ? `${last.submitted_at}:${last.id}`
         : null;
     const memberPageRows = members.results.slice(0, memberLimit);
-    const lastMember = memberPageRows.at(-1) as { id?: string; updated_at?: number } | undefined;
+    const lastMember = memberPageRows.at(-1) as { id?: string; joined_at?: number } | undefined;
     const nextMemberCursor =
-      members.results.length > memberLimit && lastMember?.id && lastMember.updated_at
-        ? `${lastMember.updated_at}:${lastMember.id}`
+      members.results.length > memberLimit && lastMember?.id && lastMember.joined_at
+        ? `${lastMember.joined_at}:${lastMember.id}`
         : null;
     return NextResponse.json(
       {
         demo: true,
         applications: page,
-        applicationPage: { limit, nextCursor, hasMore: Boolean(nextCursor), query: search, status },
+        pendingApplications: pendingApplications.results,
+        applicationPage: {
+          limit,
+          nextCursor,
+          hasMore: Boolean(nextCursor),
+          query: searchText,
+          status,
+          order: applicationOrder,
+        },
         members: memberPageRows,
         memberPage: {
           limit: memberLimit,
@@ -988,12 +1372,14 @@ async function readData(request: Request) {
           hasMore: Boolean(nextMemberCursor),
           query: memberSearch,
           status: memberStatus,
+          order: memberOrder,
         },
         applicationCounts: applicationCounts.results,
         suggestions: suggestions.results,
         contributions: contributions.results,
         audits: audits.results,
         privacyRequests: privacyRequests.results,
+        privacyNotes: privacyNotes.results,
         adminEvents: adminEvents.results,
         campaignTests: campaignTests.results,
         organizationUnits: organizationUnits.results,
@@ -1061,7 +1447,7 @@ async function readData(request: Request) {
       .bind(userId),
     db
       .prepare(
-        "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
+        "SELECT id, category, title, body_encrypted AS description, status, private_submission, response_text, responded_at, created_at, updated_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
       )
       .bind(userId),
     db
@@ -1219,12 +1605,39 @@ async function performAction(request: Request) {
   const now = Date.now();
   const userId = user.userId;
   const scopedCenters = adminRole ? centerScope(adminAccess.centerIds) : [];
+  // A staff action is attributed in the audit by the account's name and address, kept current here.
+  if (isAdminAction(body.action))
+    await db
+      .prepare(
+        `INSERT INTO demo_staff_directory (user_id, email, display_name, updated_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at
+      WHERE demo_staff_directory.email != excluded.email OR demo_staff_directory.display_name != excluded.display_name`,
+      )
+      .bind(userId, user.email.slice(0, 200), (user.displayName || user.email).slice(0, 120), now)
+      .run();
   const recordAudit = (
     action: string,
     targetType: string,
     targetId: string,
     metadata: Record<string, unknown> = {},
   ) => audit(action, targetType, targetId, metadata, userId);
+  // The privacy team handles the requests of the members of its Centers, and never a request of its own: the
+  // person who asked cannot also decide, answer, correct or export it.
+  const privacyRequestRefusal = async (requester: string) => {
+    if (requester === userId)
+      return fail(403, "Kjo është kërkesa jote e privatësisë. E trajton një person tjetër i ekipit, jo ti.", {
+        code: "own_request",
+      });
+    const reach = contributionScopeSql(scopedCenters, "?");
+    if (!reach.sql) return null;
+    const inside = await db
+      .prepare(`SELECT 1 AS inside WHERE ${reach.sql}`)
+      .bind(requester, ...reach.bindings)
+      .first<{ inside: number }>();
+    return inside
+      ? null
+      : fail(404, "Kërkesa nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+  };
   const activeMembership = () =>
     db
       .prepare(
@@ -2333,6 +2746,96 @@ async function performAction(request: Request) {
     );
   }
 
+  // The applicant answers a request for information. The answer joins the application's history, the
+  // application goes back to the reviewer, and nothing reaches the privacy team.
+  if (body.action === "answer_information_request") {
+    if (body.details !== undefined && typeof body.details !== "string")
+      return fail(422, "Përgjigjja duhet të jetë tekst.", { field: "details" });
+    const details = typeof body.details === "string" ? body.details.trim() : "";
+    if (details.length < 10 || details.length > 2000)
+      return fail(422, "Shkruaj përgjigjen me 10–2.000 shenja. Përdor vetëm të dhëna testimi.", {
+        field: "details",
+      });
+    const own = await db
+      .prepare(
+        `SELECT a.id, a.reference_number, a.status FROM demo_application_profiles p
+        JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
+      )
+      .bind(userId)
+      .first<{ id: string; reference_number: string; status: string }>();
+    if (!own) return fail(404, "Kjo llogari nuk ka aplikim.", { code: "no_application" });
+    // The same answer sent twice (a second click, a retry) is the same answer.
+    const sent = await db
+      .prepare(
+        "SELECT id FROM demo_application_status_history WHERE application_id = ? AND actor_user_id = ? AND public_reason = ? AND from_status = 'additional_information_requested' LIMIT 1",
+      )
+      .bind(own.id, userId, details)
+      .first<{ id: string }>();
+    if (sent)
+      return NextResponse.json(
+        { ok: true, demo: true, reference: own.reference_number, status: own.status, existing: true },
+        { headers: responseHeaders },
+      );
+    if (own.status !== "additional_information_requested")
+      return fail(409, "Aplikimi yt nuk pret informata shtesë tani. Shiko gjendjen e tij në portal.", {
+        code: "not_waiting",
+      });
+    const waiting =
+      "EXISTS (SELECT 1 FROM demo_membership_applications WHERE id = ? AND status = 'additional_information_requested')";
+    const [, , , changed] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_application_status_history
+        (id, application_id, from_status, to_status, public_reason, actor_user_id, created_at)
+        SELECT ?, ?, 'additional_information_requested', 'under_local_review', ?, ?, ? WHERE ${waiting}`,
+        )
+        .bind(safeId("history"), own.id, details, userId, now, own.id),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, ?, 'Anëtarësim', 'Informatat u dërguan', ?, ?, NULL WHERE ${waiting}`,
+        )
+        .bind(
+          safeId("notification"),
+          userId,
+          `Përgjigjja jote u shtua te aplikimi ${own.reference_number}. Shqyrtuesi vazhdon me vendimin.`,
+          now,
+          own.id,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'application.information_provided', 'membership_application', ?, ?, ? WHERE ${waiting}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          own.id,
+          JSON.stringify({
+            reference: own.reference_number,
+            fromStatus: "additional_information_requested",
+            status: "under_local_review",
+            length: details.length,
+          }),
+          now,
+          own.id,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_membership_applications SET status = 'under_local_review', updated_at = ? WHERE id = ? AND status = 'additional_information_requested'",
+        )
+        .bind(now, own.id),
+    ]);
+    if (!changed.meta.changes)
+      return fail(409, "Aplikimi u ndryshua ndërkohë. Rifresko faqen dhe kontrollo gjendjen.", {
+        code: "conflict",
+      });
+    return NextResponse.json(
+      { ok: true, demo: true, reference: own.reference_number, status: "under_local_review" },
+      { status: 201, headers: responseHeaders },
+    );
+  }
+
   if (body.action === "review_application") {
     const allowed = [
       "under_local_review",
@@ -2392,6 +2895,8 @@ async function performAction(request: Request) {
       additional_information_requested: ["under_local_review", "approved", "declined", "withdrawn"],
       approved: ["suspended", "withdrawn", "archived"],
       suspended: ["approved", "withdrawn", "archived"],
+      // A refusal is looked at again only by someone who did not take it.
+      declined: ["under_local_review"],
     };
     if (!(transitions[previous.status] ?? []).includes(status))
       return fail(
@@ -2399,6 +2904,18 @@ async function performAction(request: Request) {
         `Një aplikim ${applicationStatusLabel(previous.status)} nuk mund të kalojë në gjendjen “${applicationStatusLabel(status)}”.`,
         { code: "invalid_transition" },
       );
+    if (previous.status === "declined") {
+      const refusal = await db
+        .prepare(
+          "SELECT actor_user_id FROM demo_application_status_history WHERE application_id = ? AND to_status = 'declined' ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .bind(applicationId)
+        .first<{ actor_user_id: string }>();
+      if (refusal?.actor_user_id === userId)
+        return fail(403, "Rishqyrtimin e një refuzimi duhet ta hapë një person tjetër, jo ai që e refuzoi.", {
+          code: "same_reviewer",
+        });
+    }
     const publicReason = textInput(body.reason) ?? "";
     if (publicReason.length < 8)
       return fail(422, "Shkruaj një arsye publike prej së paku 8 shenjash.", { field: "reason" });
@@ -2541,6 +3058,7 @@ async function performAction(request: Request) {
           JSON.stringify({
             status,
             fromStatus: previous.status,
+            reference: previous.reference_number,
             publicReason,
             humanDecision: true,
             role: adminRole,
@@ -3623,6 +4141,101 @@ async function performAction(request: Request) {
     );
   }
 
+  // A draft or a published event that has not taken place is cancelled with a reason. Everyone registered or
+  // waiting is told in the portal, the event leaves the portal and the public site, and the decision is audited.
+  if (body.action === "cancel_event") {
+    const eventId = textInput(body.eventId);
+    if (!isRecordId(eventId)) return fail(422, "Zgjidh ngjarjen që do të anulohet.", { field: "eventId" });
+    const reason = textInput(body.reason);
+    if (reason === null || reason.length < 10 || reason.length > 300)
+      return fail(422, "Shkruaj arsyen e anulimit me 10 deri në 300 shenja; të regjistruarit e lexojnë.", {
+        field: "reason",
+      });
+    const event = await db
+      .prepare("SELECT title, target_unit_id, status, event_date FROM demo_admin_events WHERE id = ?")
+      .bind(eventId)
+      .first<{ title: string; target_unit_id: string; status: string; event_date: number }>();
+    if (!event || !unitAllowedForScope(event.target_unit_id, scopedCenters))
+      return fail(404, "Ngjarja nuk u gjet brenda fushës së autorizuar.");
+    if (event.status === "cancelled")
+      return NextResponse.json(
+        { ok: true, demo: true, id: eventId, status: "cancelled", existing: true, notified: 0 },
+        { headers: responseHeaders },
+      );
+    if (event.event_date <= now)
+      return fail(409, "Kjo ngjarje ka kaluar; një ngjarje e mbajtur nuk anulohet.", {
+        code: "event_date_passed",
+      });
+    // Everything below is written only while the event is still in the state that was read: a second request,
+    // or one that crossed another change, writes nothing.
+    const unchanged = "EXISTS (SELECT 1 FROM demo_admin_events WHERE id = ? AND status = ?)";
+    const registered =
+      "SELECT user_id FROM demo_rsvps WHERE event_id = ? AND status IN ('going', 'waitlist')";
+    const count = await db
+      .prepare(`SELECT COUNT(*) AS total FROM (${registered})`)
+      .bind(eventId)
+      .first<{ total: number }>();
+    const [, , cancelled] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'event.cancelled', 'event', ?, ?, ? WHERE ${unchanged}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          eventId,
+          JSON.stringify({
+            fromStatus: event.status,
+            reason,
+            notified: Number(count?.total ?? 0),
+            role: adminRole,
+          }),
+          now,
+          eventId,
+          event.status,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
+        SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, ?, NULL
+        FROM (${registered}) WHERE ${unchanged}`,
+        )
+        .bind(
+          `Ngjarja u anulua: ${event.title}`,
+          reason,
+          event.target_unit_id ?? "national",
+          now,
+          eventId,
+          eventId,
+          event.status,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_admin_events SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = ?",
+        )
+        .bind(now, eventId, event.status),
+    ]);
+    if (!cancelled.meta.changes)
+      return fail(
+        409,
+        "Ngjarja u ndryshua ndërkohë. Rifresko listën dhe kontrollo gjendjen para se ta anulosh.",
+        {
+          code: "event_changed",
+        },
+      );
+    return NextResponse.json(
+      {
+        ok: true,
+        demo: true,
+        id: eventId,
+        status: "cancelled",
+        notified: event.status === "published" ? Number(count?.total ?? 0) : 0,
+      },
+      { headers: responseHeaders },
+    );
+  }
+
   if (body.action === "test_campaign") {
     const title = textInput(body.title),
       messageBody = textInput(body.message);
@@ -3788,6 +4401,82 @@ async function performAction(request: Request) {
     );
   }
 
+  if (body.action === "respond_suggestion") {
+    const suggestionId = textInput(body.suggestionId);
+    if (!isRecordId(suggestionId))
+      return fail(422, "Zgjidh idenë që do të trajtohet.", { field: "suggestionId" });
+    const outcome = body.outcome === "answered" || body.outcome === "closed" ? body.outcome : null;
+    if (!outcome) return fail(422, "Zgjidh nëse ideja merr përgjigje apo mbyllet.", { field: "outcome" });
+    const message = textInput(body.reason);
+    if (message === null || message.length < 10 || message.length > 1000)
+      return fail(422, "Shkruaj përgjigjen me 10 deri në 1000 shenja; anëtari e lexon.", { field: "reason" });
+    const scopeSql = scopedCenters.length
+      ? ` AND local_center_id IN (${scopedCenters.map(() => "?").join(",")})`
+      : "";
+    const idea = await db
+      .prepare(`SELECT title, status, response_text FROM demo_suggestions WHERE id = ?${scopeSql}`)
+      .bind(suggestionId, ...scopedCenters)
+      .first<{ title: string; status: string; response_text: string | null }>();
+    if (!idea) return fail(404, "Ideja nuk u gjet.");
+    // The same reply sent twice is one reply; an idea that already has its answer keeps it.
+    if (idea.status === outcome && idea.response_text === message)
+      return NextResponse.json(
+        { ok: true, demo: true, id: suggestionId, status: outcome, existing: true },
+        { headers: responseHeaders },
+      );
+    if (!["submitted", "in_review", "assigned"].includes(idea.status))
+      return fail(409, "Kjo ide ka marrë tashmë përgjigje ose është mbyllur.", {
+        code: "invalid_transition",
+      });
+    // The member is reached through the idea itself: the console never learns who wrote it.
+    const unchanged = "EXISTS (SELECT 1 FROM demo_suggestions WHERE id = ? AND status = ?)";
+    const [, , responded] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, ?, 'suggestion', ?, ?, ? WHERE ${unchanged}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          `suggestion.${outcome}`,
+          suggestionId,
+          JSON.stringify({ fromStatus: idea.status, reason: message, role: adminRole, scope: scopedCenters }),
+          now,
+          suggestionId,
+          idea.status,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, user_id, 'Ide', ?, ?, ?, NULL FROM demo_suggestions WHERE id = ? AND status = ?`,
+        )
+        .bind(
+          safeId("notification"),
+          outcome === "answered"
+            ? `Ideja jote mori përgjigje: ${idea.title}`
+            : `Ideja jote u mbyll: ${idea.title}`,
+          message,
+          now,
+          suggestionId,
+          idea.status,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_suggestions SET status = ?, response_text = ?, responded_at = ?, updated_at = ? WHERE id = ? AND status = ?",
+        )
+        .bind(outcome, message, now, now, suggestionId, idea.status),
+    ]);
+    if (!responded.meta.changes)
+      return fail(409, "Ideja u ndryshua ndërkohë. Rifresko listën dhe kontrollo gjendjen e saj.", {
+        code: "suggestion_changed",
+      });
+    return NextResponse.json(
+      { ok: true, demo: true, id: suggestionId, status: outcome },
+      { headers: responseHeaders },
+    );
+  }
+
   if (body.action === "create_population_plan") {
     // Capacity planning covers the whole country, like a national poll.
     if (scopedCenters.length)
@@ -3860,46 +4549,44 @@ async function performAction(request: Request) {
   if (body.action === "update_privacy_request") {
     const requestId = textInput(body.requestId),
       status = String(body.status ?? "");
-    const statusLabels: Record<string, string> = {
-      open: "e hapur",
-      in_progress: "në trajtim",
-      completed: "e përfunduar",
-      restricted: "e kufizuar",
-    };
-    if (!isRecordId(requestId) || !Object.hasOwn(statusLabels, status))
+    if (!isRecordId(requestId) || !Object.hasOwn(PRIVACY_STATUS_WORDS, status))
       return fail(422, "Zgjidh kërkesën dhe një status të vlefshëm privatësie.", {
         field: isRecordId(requestId) ? "status" : "requestId",
       });
+    if (body.message !== undefined && body.message !== null && typeof body.message !== "string")
+      return fail(422, "Mesazhi për anëtarin duhet të jetë tekst.", { field: "message" });
+    const message = typeof body.message === "string" ? body.message.trim() : "";
     const current = await db
-      .prepare("SELECT status FROM demo_privacy_requests WHERE id = ?")
+      .prepare("SELECT status, user_id, reference_number FROM demo_privacy_requests WHERE id = ?")
       .bind(requestId)
-      .first<{ status: string }>();
+      .first<{ status: string; user_id: string; reference_number: string }>();
     if (!current) return fail(404, "Kërkesa nuk u gjet.");
+    const outOfReach = await privacyRequestRefusal(current.user_id);
+    if (outOfReach) return outOfReach;
     if (current.status === status)
       return NextResponse.json(
         { ok: true, demo: true, id: requestId, status, existing: true },
         { headers: responseHeaders },
       );
-    const transitions: Record<string, string[]> = {
-      open: ["in_progress", "completed", "restricted"],
-      in_progress: ["completed", "restricted"],
-      restricted: ["in_progress", "completed"],
-      completed: [],
-    };
-    if (!(transitions[current.status] ?? []).includes(status))
+    if (!(PRIVACY_TRANSITIONS[current.status] ?? []).includes(status))
       return fail(
         409,
         current.status === "completed"
           ? "Kjo kërkesë është e përfunduar dhe nuk ndryshohet më. Për një çështje të re, anëtari hap një kërkesë të re."
-          : `Një kërkesë ${statusLabels[current.status] ?? "në këtë gjendje"} nuk mund të kalojë në «${statusLabels[status]}».`,
+          : `Një kërkesë ${PRIVACY_STATUS_WORDS[current.status] ?? "në këtë gjendje"} nuk mund të kalojë në «${PRIVACY_STATUS_WORDS[status]}».`,
         { code: "invalid_transition" },
       );
-    // The change and its log entry are written together, and only from the
-    // status that was read. The log entry comes first and carries the same
-    // condition as the change: inside one transaction both see the request as
-    // it was, so a request that changes nothing logs nothing, even when
-    // another one made the same change in the same millisecond.
-    const [, changed] = await db.batch([
+    const messageProblem = privacyMessageError(status, message);
+    if (messageProblem) return fail(422, messageProblem, { field: "message" });
+    const notice = privacyStatusNotice(current.reference_number, status);
+    // The change, its log entry, the note in the request's history and the
+    // member's notification are written together, and only from the status
+    // that was read. Every entry comes before the change and carries the same
+    // condition: inside one transaction they all see the request as it was,
+    // so a request that changes nothing writes nothing, even when another one
+    // made the same change in the same millisecond.
+    const unchanged = "EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = ?)";
+    const [, , , changed] = await db.batch([
       db
         .prepare(
           `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
@@ -3910,7 +4597,44 @@ async function performAction(request: Request) {
           safeId("audit"),
           userId,
           requestId,
-          JSON.stringify({ fromStatus: current.status, status, role: adminRole }),
+          JSON.stringify({
+            fromStatus: current.status,
+            status,
+            role: adminRole,
+            reference: current.reference_number,
+            memberNotified: true,
+            messageLength: message.length,
+          }),
+          now,
+          requestId,
+          current.status,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_privacy_request_notes (id, request_id, author_user_id, kind, from_status, to_status, body, created_at)
+        SELECT ?, ?, ?, 'status', ?, ?, ?, ? WHERE ${unchanged}`,
+        )
+        .bind(
+          safeId("privacy-note"),
+          requestId,
+          userId,
+          current.status,
+          status,
+          message,
+          now,
+          requestId,
+          current.status,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, ?, 'Privatësi', ?, ?, ?, NULL WHERE ${unchanged}`,
+        )
+        .bind(
+          safeId("notification"),
+          current.user_id,
+          notice.title,
+          message || notice.body,
           now,
           requestId,
           current.status,
@@ -3923,22 +4647,399 @@ async function performAction(request: Request) {
       return fail(409, "Kërkesa u ndryshua nga një përdorues tjetër. Rifresko të dhënat.", {
         code: "conflict",
       });
-    return NextResponse.json({ ok: true, demo: true, id: requestId, status }, { headers: responseHeaders });
+    return NextResponse.json(
+      { ok: true, demo: true, id: requestId, status, memberNotified: true },
+      { headers: responseHeaders },
+    );
+  }
+
+  // The privacy team writes to the member (who is notified) or leaves a note for the team. Either way the
+  // request's history keeps the text; the audit keeps that it happened, never the words.
+  if (body.action === "answer_privacy_request") {
+    const requestId = textInput(body.requestId);
+    if (!isRecordId(requestId)) return fail(422, "Zgjidh kërkesën.", { field: "requestId" });
+    if (body.body !== undefined && typeof body.body !== "string")
+      return fail(422, "Teksti duhet të jetë tekst.", { field: "body" });
+    const text = typeof body.body === "string" ? body.body.trim() : "";
+    const problem = privacyNoteError(body.kind, text);
+    if (problem)
+      return fail(422, problem, { field: body.kind === "answer" || body.kind === "note" ? "body" : "kind" });
+    const kind = body.kind as "answer" | "note";
+    const request = await db
+      .prepare("SELECT status, user_id, reference_number FROM demo_privacy_requests WHERE id = ?")
+      .bind(requestId)
+      .first<{ status: string; user_id: string; reference_number: string }>();
+    if (!request) return fail(404, "Kërkesa nuk u gjet.");
+    const outOfReach = await privacyRequestRefusal(request.user_id);
+    if (outOfReach) return outOfReach;
+    if (kind === "answer" && request.status === "completed")
+      return fail(
+        409,
+        "Kjo kërkesë është e përfunduar. Përgjigjja përfundimtare iu dërgua anëtarit kur u mbyll.",
+        {
+          code: "request_closed",
+        },
+      );
+    // A second press of the same button sends nothing new.
+    const repeated = await db
+      .prepare(
+        "SELECT id FROM demo_privacy_request_notes WHERE request_id = ? AND kind = ? AND body = ? AND author_user_id = ? AND created_at > ? LIMIT 1",
+      )
+      .bind(requestId, kind, text, userId, now - 10 * 60 * 1000)
+      .first<{ id: string }>();
+    if (repeated)
+      return NextResponse.json(
+        { ok: true, demo: true, id: repeated.id, kind, existing: true },
+        { headers: responseHeaders },
+      );
+    const noteId = safeId("privacy-note");
+    const statements = [
+      db
+        .prepare(
+          `INSERT INTO demo_privacy_request_notes (id, request_id, author_user_id, kind, from_status, to_status, body, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(noteId, requestId, userId, kind, request.status, request.status, text, now),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        VALUES (?, ?, ?, 'privacy_request', ?, ?, ?)`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          kind === "answer" ? "privacy.request_answered" : "privacy.request_noted",
+          requestId,
+          JSON.stringify({ reference: request.reference_number, kind, length: text.length, role: adminRole }),
+          now,
+        ),
+    ];
+    if (kind === "answer")
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+          VALUES (?, ?, 'Privatësi', ?, ?, ?, NULL)`,
+          )
+          .bind(
+            safeId("notification"),
+            request.user_id,
+            `Përgjigje për kërkesën ${request.reference_number}`,
+            text,
+            now,
+          ),
+      );
+    await db.batch(statements);
+    return NextResponse.json(
+      { ok: true, demo: true, id: noteId, kind, memberNotified: kind === "answer" },
+      { status: 201, headers: responseHeaders },
+    );
+  }
+
+  // After verifying a correction request, the privacy team changes the field in the member's profile. The audit
+  // names the field, never the old or the new value.
+  if (body.action === "correct_privacy_profile") {
+    const requestId = textInput(body.requestId),
+      field = String(body.field ?? "");
+    if (!isRecordId(requestId)) return fail(422, "Zgjidh kërkesën.", { field: "requestId" });
+    if (!Object.hasOwn(CORRECTABLE_FIELDS, field))
+      return fail(422, "Zgjidh fushën që po korrigjon: telefoni, emri, mbiemri ose adresa.", {
+        field: "field",
+      });
+    if (typeof body.value !== "string") return fail(422, "Shkruaj vlerën e re.", { field: "value" });
+    const value = body.value.trim().replace(/\s+/g, " ");
+    const valueProblem =
+      field === "phone"
+        ? value
+          ? phoneError(value)
+          : "Shkruaj numrin e ri të telefonit."
+        : field === "address"
+          ? value.length < 3
+            ? "Shkruaj adresën me së paku 3 shenja."
+            : value.length > ADDRESS_MAX_LENGTH
+              ? `Adresa mund të ketë më së shumti ${ADDRESS_MAX_LENGTH} shenja.`
+              : null
+          : personNameError(value, field === "first_name" ? "Emri" : "Mbiemri");
+    if (valueProblem) return fail(422, valueProblem, { field: "value" });
+    const request = await db
+      .prepare(
+        `SELECT r.status, r.request_type, r.user_id, r.reference_number, p.application_id,
+          (SELECT l.member_id FROM demo_member_account_links l WHERE l.user_id = r.user_id AND l.status = 'active' LIMIT 1) AS linked_member
+        FROM demo_privacy_requests r LEFT JOIN demo_application_profiles p ON p.auth_user_id = r.user_id
+        WHERE r.id = ?`,
+      )
+      .bind(requestId)
+      .first<{
+        status: string;
+        request_type: string;
+        user_id: string;
+        reference_number: string;
+        application_id: string | null;
+        linked_member: string | null;
+      }>();
+    if (!request) return fail(404, "Kërkesa nuk u gjet.");
+    const outOfReach = await privacyRequestRefusal(request.user_id);
+    if (outOfReach) return outOfReach;
+    if (request.request_type !== "correction")
+      return fail(409, "Të dhënat korrigjohen vetëm nga një kërkesë për korrigjim.", {
+        code: "wrong_request_type",
+      });
+    if (request.status !== "in_progress")
+      return fail(
+        409,
+        request.status === "open"
+          ? "Merre kërkesën në trajtim para se të korrigjosh të dhënat."
+          : "Kjo kërkesë nuk është në trajtim, prandaj të dhënat nuk korrigjohen prej saj.",
+        { code: "request_not_in_progress" },
+      );
+    const nameField = field === "first_name" || field === "last_name";
+    if (!request.application_id && !(nameField && request.linked_member))
+      return fail(
+        409,
+        nameField
+          ? "Kjo llogari nuk ka profil aplikimi as anëtarësi të lidhur, prandaj nuk ka emër për të korrigjuar."
+          : "Kjo llogari nuk ka profil aplikimi, prandaj kjo fushë nuk ruhet askund për t'u korrigjuar.",
+        { code: "no_profile" },
+      );
+    const label = CORRECTABLE_FIELDS[field];
+    const inWork = "EXISTS (SELECT 1 FROM demo_privacy_requests WHERE id = ? AND status = 'in_progress')";
+    const statements = [
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'privacy.profile_corrected', 'privacy_request', ?, ?, ? WHERE ${inWork}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          requestId,
+          JSON.stringify({ reference: request.reference_number, field, role: adminRole }),
+          now,
+          requestId,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_privacy_request_notes (id, request_id, author_user_id, kind, from_status, to_status, body, created_at)
+        SELECT ?, ?, ?, 'correction', 'in_progress', 'in_progress', ?, ? WHERE ${inWork}`,
+        )
+        .bind(safeId("privacy-note"), requestId, userId, `${label} u korrigjua në profil.`, now, requestId),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, ?, 'Privatësi', ?, ?, ?, NULL WHERE ${inWork}`,
+        )
+        .bind(
+          safeId("notification"),
+          request.user_id,
+          `Të dhënat u korrigjuan: ${label.toLowerCase()}`,
+          `Pas kërkesës ${request.reference_number}, fusha «${label}» në profilin tënd u korrigjua nga ekipi i privatësisë.`,
+          now,
+          requestId,
+        ),
+    ];
+    if (request.application_id)
+      statements.push(
+        db
+          .prepare(
+            `UPDATE demo_application_profiles SET ${field} = ?, updated_at = ? WHERE application_id = ? AND ${inWork}`,
+          )
+          .bind(value, now, request.application_id, requestId),
+      );
+    if (nameField)
+      statements.push(
+        db
+          .prepare(
+            `UPDATE demo_members SET ${field} = ?, updated_at = ? WHERE (application_id = ? OR id = ?) AND ${inWork}`,
+          )
+          .bind(value, now, request.application_id ?? "", request.linked_member ?? "", requestId),
+      );
+    const results = await db.batch(statements);
+    if (!results[0].meta.changes)
+      return fail(409, "Kërkesa u ndryshua nga një përdorues tjetër. Rifresko të dhënat.", {
+        code: "conflict",
+      });
+    return NextResponse.json(
+      { ok: true, demo: true, id: requestId, field, memberNotified: true },
+      { headers: responseHeaders },
+    );
+  }
+
+  // A copy of what is stored for the person who asked, for the privacy team to check and hand over. The audit
+  // keeps its fingerprint and what it contains, not its content.
+  if (body.action === "export_privacy_subject") {
+    const requestId = textInput(body.requestId);
+    if (!isRecordId(requestId)) return fail(422, "Zgjidh kërkesën.", { field: "requestId" });
+    const request = await db
+      .prepare(
+        "SELECT status, request_type, user_id, reference_number, created_at FROM demo_privacy_requests WHERE id = ?",
+      )
+      .bind(requestId)
+      .first<{
+        status: string;
+        request_type: string;
+        user_id: string;
+        reference_number: string;
+        created_at: number;
+      }>();
+    if (!request) return fail(404, "Kërkesa nuk u gjet.");
+    const outOfReach = await privacyRequestRefusal(request.user_id);
+    if (outOfReach) return outOfReach;
+    if (request.request_type !== "export")
+      return fail(409, "Kopja e të dhënave përgatitet vetëm për një kërkesë eksporti.", {
+        code: "wrong_request_type",
+      });
+    if (request.status !== "in_progress")
+      return fail(
+        409,
+        request.status === "open"
+          ? "Merre kërkesën në trajtim para se të përgatitësh kopjen."
+          : "Kjo kërkesë nuk është në trajtim, prandaj kopja nuk përgatitet prej saj.",
+        { code: "request_not_in_progress" },
+      );
+    const subject = request.user_id;
+    const [
+      profile,
+      history,
+      membership,
+      preferences,
+      contributions,
+      rsvps,
+      suggestions,
+      notifications,
+      requests,
+    ] = await db.batch<Record<string, unknown>>([
+      db
+        .prepare(
+          `SELECT a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
+            p.first_name, p.last_name, p.birth_date, p.municipality, p.address, p.country, p.phone, p.preferred_language,
+            p.personal_number_masked
+            FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
+            WHERE p.auth_user_id = ?`,
+        )
+        .bind(subject),
+      db
+        .prepare(
+          `SELECT h.from_status, h.to_status, h.public_reason, h.created_at FROM demo_application_status_history h
+            JOIN demo_application_profiles p ON p.application_id = h.application_id WHERE p.auth_user_id = ? ORDER BY h.created_at`,
+        )
+        .bind(subject),
+      db
+        .prepare(
+          `SELECT m.membership_number, m.first_name, m.last_name, m.local_center_id, m.local_point_id, m.status, m.joined_at
+            FROM demo_members m WHERE m.application_id IN (SELECT application_id FROM demo_application_profiles WHERE auth_user_id = ?)
+              OR m.id IN (SELECT member_id FROM demo_member_account_links WHERE user_id = ?)`,
+        )
+        .bind(subject, subject),
+      db
+        .prepare("SELECT channels_json, updated_at FROM demo_member_preferences WHERE user_id = ?")
+        .bind(subject),
+      db
+        .prepare(
+          "SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions WHERE user_id = ? ORDER BY created_at",
+        )
+        .bind(subject),
+      db
+        .prepare(
+          `SELECT e.title, e.event_date, r.status, r.updated_at FROM demo_rsvps r LEFT JOIN demo_admin_events e ON e.id = r.event_id
+            WHERE r.user_id = ? ORDER BY r.updated_at`,
+        )
+        .bind(subject),
+      db
+        .prepare(
+          "SELECT category, title, status, response_text, responded_at, created_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at",
+        )
+        .bind(subject),
+      db
+        .prepare(
+          "SELECT notification_type, title, body, created_at, read_at FROM demo_notifications WHERE user_id = ? ORDER BY created_at",
+        )
+        .bind(subject),
+      db
+        .prepare(
+          "SELECT reference_number, request_type, status, created_at, updated_at FROM demo_privacy_requests WHERE user_id = ? ORDER BY created_at",
+        )
+        .bind(subject),
+    ]);
+    const copy = {
+      shenim: "Kopje e të dhënave fiktive të testimit, e përgatitur nga ekipi i privatësisë.",
+      kerkesa: request.reference_number,
+      pergatitur: new Date(now).toISOString(),
+      profili: profile.results[0] ?? null,
+      ecuriaEAplikimit: history.results,
+      anetaresia: membership.results,
+      preferencat: preferences.results[0] ?? null,
+      kontributet: contributions.results,
+      regjistrimetNeNgjarje: rsvps.results,
+      idete: suggestions.results,
+      njoftimet: notifications.results,
+      kerkesatEPrivatesise: requests.results,
+    };
+    const content = JSON.stringify(copy, null, 2);
+    const sha256 = await sha256Hex(content);
+    const filename = `kopja-e-te-dhenave-${request.reference_number.toLowerCase()}-${new Date(now).toISOString().slice(0, 10)}.json`;
+    const sections = {
+      profile: profile.results.length,
+      history: history.results.length,
+      membership: membership.results.length,
+      contributions: contributions.results.length,
+      rsvps: rsvps.results.length,
+      suggestions: suggestions.results.length,
+      notifications: notifications.results.length,
+      requests: requests.results.length,
+    };
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        VALUES (?, ?, 'privacy.subject_exported', 'privacy_request', ?, ?, ?)`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          requestId,
+          JSON.stringify({
+            reference: request.reference_number,
+            filename,
+            sha256,
+            sections,
+            role: adminRole,
+          }),
+          now,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_privacy_request_notes (id, request_id, author_user_id, kind, from_status, to_status, body, created_at)
+        VALUES (?, ?, ?, 'export', 'in_progress', 'in_progress', ?, ?)`,
+        )
+        .bind(safeId("privacy-note"), requestId, userId, `Kopja u përgatit: ${filename}`, now),
+    ]);
+    return NextResponse.json(
+      { ok: true, demo: true, filename, sha256, content, sections },
+      { headers: responseHeaders },
+    );
   }
 
   if (body.action === "generate_export") {
     const exportType = String(body.exportType ?? "");
     if (!["accounting", "legal", "settlements"].includes(exportType))
       return NextResponse.json(
-        { error: "Zgjidh një nga eksportet: kontabiliteti, raporti ligjor ose raporti i pajtimeve." },
+        { error: "Zgjidh një nga eksportet: kontabiliteti, përmbledhja mujore ose pajtimi ditor." },
         { status: 422, headers: responseHeaders },
       );
-    // A finance role limited to Centers exports the contributions of those Centers only.
+    const period = financePeriod(body.period);
+    if (period === "invalid")
+      return fail(422, "Zgjidh një muaj nga lista ose të gjitha periudhat.", { field: "period" });
+    // A finance role limited to Centers exports the contributions of those Centers only, for the chosen month.
     const exportScope = contributionScopeSql(scopedCenters);
-    const exportWhere = exportScope.sql ? `WHERE ${exportScope.sql}` : "";
+    const exportClauses = [
+      ...(period ? ["created_at >= ?", "created_at < ?"] : []),
+      ...(exportScope.sql ? [exportScope.sql] : []),
+    ];
+    const exportWhere = exportClauses.length ? ` WHERE ${exportClauses.join(" AND ")}` : "";
+    const exportBindings = [...(period ? [period.from, period.to] : []), ...exportScope.bindings];
     const summary = await db
-      .prepare(`SELECT COUNT(*) AS record_count FROM demo_contributions ${exportWhere}`)
-      .bind(...exportScope.bindings)
+      .prepare(`SELECT COUNT(*) AS record_count FROM demo_contributions${exportWhere}`)
+      .bind(...exportBindings)
       .first<{ record_count: number }>();
     const recordCount = Number(summary?.record_count ?? 0);
     if (recordCount > 10000)
@@ -3951,39 +5052,34 @@ async function performAction(request: Request) {
       );
     const rows = await db
       .prepare(
-        `SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ${exportWhere} ORDER BY created_at DESC`,
+        `SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions${exportWhere} ORDER BY created_at DESC`,
       )
-      .bind(...exportScope.bindings)
-      .all<Record<string, unknown>>();
-    // Albanian headings and words for the people who open the file; the amount keeps a decimal point and the time
-    // stays ISO 8601 in UTC, so spreadsheets and accounting tools read both without guessing.
-    const typeWord: Record<string, string> = { recurring: "Mujor", one_time: "Një herë" };
-    const statusWord: Record<string, string> = { simulated: "Simuluar" };
-    const csv = [
-      "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)",
-      ...rows.results.map((row) =>
-        [
-          row.transaction_reference,
-          (Number(row.amount_cents) / 100).toFixed(2),
-          typeWord[String(row.payment_type)] ?? row.payment_type,
-          statusWord[String(row.status)] ?? row.status,
-          new Date(Number(row.created_at)).toISOString(),
-        ].join(","),
-      ),
-    ].join("\n");
+      .bind(...exportBindings)
+      .all<ContributionLine>();
+    // Each file answers its own question: every contribution for accounting, totals by month and type for
+    // reporting, and totals by day to compare with the bank. Albanian headings; amounts keep a decimal point and
+    // the accounting file keeps ISO 8601 times in UTC, so spreadsheets and accounting tools read them without guessing.
+    const csv =
+      exportType === "legal"
+        ? monthlyCsv(rows.results)
+        : exportType === "settlements"
+          ? dailyCsv(rows.results)
+          : accountingCsv(rows.results);
     const exportId = safeId("export");
     const fileStems: Record<string, string> = {
       accounting: "kontabiliteti",
-      legal: "raporti-ligjor",
-      settlements: "pajtimet",
+      legal: "permbledhja-mujore",
+      settlements: "pajtimi-ditor",
     };
     const fileStem = fileStems[exportType];
-    const filename = `${fileStem}-qa-${exportId}.csv`;
+    // The name says what the file is, which period it covers and when it was made.
+    const filename = `${fileStem}-qa-${period ? period.month : "e-plote"}-${kosovoDay(now)}-${exportId.slice(-8)}.csv`;
     const sha256 = await sha256Hex("\uFEFF" + csv);
     await recordAudit("finance.export_generated", "export", exportId, {
       exportType,
       filename,
       sha256,
+      period: period ? period.month : "all",
       rowCount: rows.results.length,
       complete: rows.results.length === recordCount,
       role: adminRole,
@@ -3997,6 +5093,7 @@ async function performAction(request: Request) {
         filename,
         sha256,
         content: csv,
+        period: period ? period.month : "all",
         rowCount: rows.results.length,
         complete: rows.results.length === recordCount,
       },

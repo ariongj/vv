@@ -278,7 +278,7 @@ test("admin member registry and audit screen use durable database records", asyn
   assert.match(api, /memberPage:/);
   assert.match(api, /INSERT INTO demo_members/);
   assert.doesNotMatch(members, /const rows = \[\["VV-DEMO-02481"/);
-  assert.match(compact(members), /functionMembers\(\{rows,page,onLoad,?\}/);
+  assert.match(compact(members), /functionMembers\(\{rows,page,onLoad,(onOpenApplication,)?\}/);
   assert.match(security, /<AuditLog role=\{role\}/);
   const audit = await read("app/admin/AuditLog.tsx");
   assert.match(audit, /scope: "audit"/);

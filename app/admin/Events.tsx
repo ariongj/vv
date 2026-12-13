@@ -15,6 +15,7 @@ import {
 } from "./adminText";
 import type { AdminAction, AdminEvent, OrganizationUnitRow } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   FilterChips,
   Notice,
@@ -22,6 +23,7 @@ import {
   RecordName,
   SectionHead,
   StatePill,
+  focusSoon,
   useNow,
   type Column,
 } from "./AdminUi";
@@ -70,7 +72,30 @@ function eventReach(row: Pick<AdminEvent, "visibility" | "target_unit_id">) {
   return `në portal, për ${readers} e njësisë ${unitName(unit, "Niveli kombëtar")}`;
 }
 
-function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent, editing = false): Draft {
+/** Who may read the event, in words that match its reach: "public" leaves the portal only for national events. */
+function eventVisibility(row: Pick<AdminEvent, "visibility" | "target_unit_id">) {
+  const unit = row.target_unit_id || "national";
+  return row.visibility === "public" && unit !== "national"
+    ? "Të gjitha llogaritë e njësisë"
+    : visibilityLabel(row.visibility);
+}
+
+/** Who hears about a cancellation, in a sentence. */
+function registrantsSentence(total: number) {
+  if (total === 0) return "Askush nuk është regjistruar ende, prandaj askush nuk njoftohet.";
+  return total === 1
+    ? "Personi i regjistruar merr njoftim në portal me arsyen që shkruan këtu."
+    : `${formatNumber(total)} persona të regjistruar ose në pritje marrin njoftim në portal me arsyen që shkruan këtu.`;
+}
+
+/** What "public" means for an event of this unit: only a national event reaches the public site. */
+function publicOptionLabel(unitId: string) {
+  return unitId === "national"
+    ? "Publike: në faqen publike dhe në portal"
+    : `E hapur për të gjitha llogaritë e njësisë, në portal (jo në faqen publike)`;
+}
+
+function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent): Draft {
   const fallbackUnit =
     units.find((unit) => unit.unit_type === "national")?.id ??
     units.find((unit) => unit.unit_type === "center")?.id ??
@@ -78,10 +103,10 @@ function emptyDraft(units: OrganizationUnitRow[], from?: AdminEvent, editing = f
     "national";
   return {
     title: from?.title ?? "",
-    // A draft being edited keeps its own day while it is still ahead; otherwise a week ahead
-    // of today in Kosovo, because the server refuses a moment that has passed.
+    // A draft being edited, or a copy, keeps the event's own day while it is still ahead; otherwise
+    // a week ahead of today in Kosovo, because the server refuses a moment that has passed.
     date:
-      editing && from && from.event_date > Date.now()
+      from && from.event_date > Date.now()
         ? localToday(new Date(from.event_date))
         : localToday(new Date(Date.now() + 7 * DAY)),
     time: from ? formatTime(from.event_date) : "18:00",
@@ -132,11 +157,13 @@ export function AdminEvents({
   action: AdminAction;
 }) {
   const now = useNow();
-  const upcoming = items.filter((row) => row.event_date >= now);
+  const upcoming = items.filter((row) => row.event_date >= now && row.status !== "cancelled");
+  const cancelled = items.filter((row) => row.status === "cancelled");
   const [filter, setFilter] = useState("upcoming");
   const [opened, setOpened] = useState("");
   const [form, setForm] = useState<{ from?: AdminEvent; editing?: boolean } | null>(null);
   const [publishing, setPublishing] = useState<AdminEvent | null>(null);
+  const [cancelling, setCancelling] = useState<AdminEvent | null>(null);
 
   const rows =
     filter === "upcoming"
@@ -144,10 +171,22 @@ export function AdminEvents({
       : filter === "draft"
         ? upcoming.filter((row) => row.status === "draft")
         : filter === "past"
-          ? items.filter((row) => row.event_date < now).reverse()
-          : items;
+          ? items.filter((row) => row.event_date < now && row.status !== "cancelled").reverse()
+          : filter === "cancelled"
+            ? cancelled
+            : items;
   const publishable = (row: AdminEvent) =>
     canAct && row.status === "draft" && row.visibility !== "private" && row.event_date > now;
+  const cancellable = (row: AdminEvent) => canAct && row.status !== "cancelled" && row.event_date > now;
+
+  /** After a change: the event's new state, or the event that took its place in the list. */
+  function afterChange(row: AdminEvent) {
+    const index = rows.findIndex((item) => item.id === row.id);
+    const neighbours = [rows[index + 1], rows[index - 1]]
+      .filter(Boolean)
+      .map((item) => `event-${item.id}-open`);
+    focusSoon(`event-${row.id}-state`, `event-${row.id}-open`, ...neighbours, "events-filter");
+  }
 
   const columns: Column<AdminEvent>[] = [
     {
@@ -174,7 +213,7 @@ export function AdminEvents({
       cell: (row) => (
         <span>
           {unitName(row.target_unit_id || "national", "Niveli kombëtar")}
-          <small>{visibilityLabel(row.visibility)}</small>
+          <small>{eventVisibility(row)}</small>
         </span>
       ),
     },
@@ -210,6 +249,7 @@ export function AdminEvents({
           )}
           <button
             type="button"
+            id={`event-${row.id}-open`}
             className="admin-button"
             aria-expanded={opened === row.id}
             onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
@@ -239,6 +279,7 @@ export function AdminEvents({
         label="Cilat ngjarje shfaqen"
         value={filter}
         onChange={setFilter}
+        pressedId="events-filter"
         options={[
           { id: "upcoming", label: "Të ardhshme", count: upcoming.length },
           {
@@ -246,7 +287,14 @@ export function AdminEvents({
             label: "Drafte për publikim",
             count: upcoming.filter((row) => row.status === "draft").length,
           },
-          { id: "past", label: "Të kaluara", count: items.length - upcoming.length },
+          {
+            id: "past",
+            label: "Të kaluara",
+            count: items.filter((row) => row.event_date < now && row.status !== "cancelled").length,
+          },
+          ...(cancelled.length || filter === "cancelled"
+            ? [{ id: "cancelled", label: "Të anuluara", count: cancelled.length }]
+            : []),
           { id: "all", label: "Të gjitha", count: items.length },
         ]}
       />
@@ -258,17 +306,27 @@ export function AdminEvents({
         detail={(row) =>
           opened === row.id ? (
             <>
+              <p className="detail-state" id={`event-${row.id}-state`} tabIndex={-1}>
+                Gjendja tani: <StatePill state={eventState(row.status)} />
+              </p>
               {row.description ? <p className="detail-text">{row.description}</p> : null}
               <RecordFacts
                 facts={[
                   ["Data dhe ora", formatDateTime(row.event_date, "weekday")],
                   ["Vendi", row.location || "Pa vend të shënuar"],
                   ["Njësia", unitName(row.target_unit_id || "national", "Niveli kombëtar")],
-                  ["Dukshmëria", visibilityLabel(row.visibility)],
+                  ["Kush e sheh", eventVisibility(row)],
+                  ["Ku shfaqet", row.status === "cancelled" ? "Askund; ngjarja u anulua" : eventReach(row)],
                   ["Vende", formatNumber(row.capacity)],
-                  ["Statusi", eventState(row.status).label],
+                  ...(row.status !== "draft"
+                    ? ([
+                        ["Të regjistruar", formatNumber(row.going_count ?? 0)],
+                        ["Në listën e pritjes", formatNumber(row.waitlist_count ?? 0)],
+                      ] as Array<[string, string]>)
+                    : []),
                 ]}
               />
+              <AuditTrailLink query={row.title} name={row.title} />
               {canAct && (
                 <div className="detail-actions">
                   {row.status === "draft" && (
@@ -283,12 +341,20 @@ export function AdminEvents({
                   <button type="button" className="admin-button" onClick={() => setForm({ from: row })}>
                     Krijo një draft të ri nga kjo ngjarje
                   </button>
+                  {cancellable(row) && (
+                    <button type="button" className="admin-button warn" onClick={() => setCancelling(row)}>
+                      {row.status === "published" ? "Anulo ngjarjen" : "Hidh draftin"}
+                    </button>
+                  )}
                   {row.visibility === "private" ? (
                     <p>Ngjarjet me ftesë nuk publikohen derisa të ketë modul ftesash.</p>
                   ) : row.status === "draft" && row.event_date <= now ? (
                     <p>Data e këtij drafti ka kaluar; ndrysho draftin me një datë të ardhshme.</p>
                   ) : row.status === "published" ? (
-                    <p>Një ngjarje e publikuar nuk ndryshohet; për ndryshime krijo një draft të ri.</p>
+                    <p>
+                      Për një ndryshim, krijo një draft të ri nga kjo ngjarje, publikoje, pastaj anuloje këtë:
+                      të regjistruarit njoftohen me arsyen.
+                    </p>
                   ) : null}
                 </div>
               )}
@@ -302,7 +368,9 @@ export function AdminEvents({
                 ? "Asnjë ngjarje e kaluar."
                 : filter === "draft"
                   ? "Asnjë draft nuk pret publikimin."
-                  : "Asnjë ngjarje e ardhshme."}
+                  : filter === "cancelled"
+                    ? "Asnjë ngjarje e anuluar."
+                    : "Asnjë ngjarje e ardhshme."}
             </strong>
             <p>
               {canAct
@@ -324,6 +392,7 @@ export function AdminEvents({
           editing={form.editing}
           action={action}
           onClose={() => setForm(null)}
+          onSaved={(id) => focusSoon(`event-${id}-state`, `event-${id}-open`, "events-filter")}
         />
       )}
       {publishing && (
@@ -345,13 +414,62 @@ export function AdminEvents({
                   : `«${row.title}» u publikua dhe tani shfaqet ${eventReach(row)}.`,
               { quietFailure: true },
             );
+            if (result.ok) afterChange(row);
             return result.ok ? null : result;
           }}
         >
           <p>
-            Ngjarja shfaqet menjëherë {eventReach(publishing)}. Pas publikimit nuk mund të kthehet në draft
-            nga konsola.
+            Ngjarja shfaqet menjëherë {eventReach(publishing)}. Pas publikimit nuk kthehet në draft; mund ta
+            anulosh, dhe të regjistruarit njoftohen.
           </p>
+        </ConfirmDialog>
+      )}
+      {cancelling && (
+        <ConfirmDialog
+          title={cancelling.status === "published" ? "Anulo ngjarjen" : "Hidh draftin"}
+          subtitle={`${cancelling.title} · ${formatDateTime(cancelling.event_date)}`}
+          confirmLabel={cancelling.status === "published" ? "Anulo ngjarjen" : "Hidh draftin"}
+          cancelLabel="Lëre siç është"
+          busyLabel="Duke ruajtur…"
+          danger
+          reason={{
+            label:
+              cancelling.status === "published"
+                ? "Pse anulohet? Të regjistruarit e lexojnë"
+                : "Pse hidhet drafti? Ruhet në audit",
+            minLength: 10,
+            maxLength: 300,
+          }}
+          onClose={() => setCancelling(null)}
+          onConfirm={async (reason) => {
+            const row = cancelling;
+            const result = await action<{ existing?: boolean; notified?: number }>(
+              `event-${row.id}`,
+              { action: "cancel_event", eventId: row.id, reason },
+              (data) =>
+                data.existing
+                  ? `«${row.title}» ishte anuluar tashmë.`
+                  : data.notified
+                    ? `«${row.title}» u anulua. ${formatNumber(data.notified)} ${data.notified === 1 ? "person i regjistruar u njoftua" : "persona të regjistruar u njoftuan"} me arsyen.`
+                    : row.status === "draft"
+                      ? `Drafti «${row.title}» u hodh dhe ruhet te «Të anuluara».`
+                      : `«${row.title}» u anulua dhe nuk shfaqet më. Askush nuk ishte regjistruar.`,
+              { quietFailure: true },
+            );
+            if (result.ok) afterChange(row);
+            return result.ok ? null : result;
+          }}
+        >
+          {cancelling.status === "published" ? (
+            <p>
+              Ngjarja hiqet menjëherë nga portali
+              {cancelling.target_unit_id === "national" ? " dhe nga faqja publike" : ""}.{" "}
+              {registrantsSentence((cancelling.going_count ?? 0) + (cancelling.waitlist_count ?? 0))} Anulimi
+              nuk kthehet.
+            </p>
+          ) : (
+            <p>Drafti nuk ishte publikuar, prandaj askush nuk njoftohet. Ai mbetet në listë si i anuluar.</p>
+          )}
         </ConfirmDialog>
       )}
     </div>
@@ -364,6 +482,7 @@ function EventForm({
   editing = false,
   action,
   onClose,
+  onSaved,
 }: {
   units: OrganizationUnitRow[];
   from?: AdminEvent;
@@ -371,9 +490,11 @@ function EventForm({
   editing?: boolean;
   action: AdminAction;
   onClose: () => void;
+  /** Where focus continues once the draft is saved. */
+  onSaved?: (id: string) => void;
 }) {
   const target = editing ? from : undefined;
-  const [draft, setDraft] = useState(() => emptyDraft(units, from, editing));
+  const [draft, setDraft] = useState(() => emptyDraft(units, from));
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -406,7 +527,7 @@ function EventForm({
     }
     running.current = true;
     setBusy(true);
-    const result = await action(
+    const result = await action<{ id?: string }>(
       target ? `event-${target.id}` : "event-create",
       {
         action: target ? "edit_event" : "create_event",
@@ -429,6 +550,8 @@ function EventForm({
     setBusy(false);
     if (result.ok) {
       onClose();
+      const id = result.data.id ?? target?.id;
+      if (id) onSaved?.(id);
       return;
     }
     const field = result.field ? SERVER_FIELDS[result.field] : undefined;
@@ -546,7 +669,7 @@ function EventForm({
               onChange={(event) => update("visibility")(event.target.value)}
             >
               <option value="members">Vetëm anëtarët e njësisë</option>
-              <option value="public">Publike, edhe në faqen publike</option>
+              <option value="public">{publicOptionLabel(draft.targetUnitId)}</option>
             </select>
           )}
         </FormField>

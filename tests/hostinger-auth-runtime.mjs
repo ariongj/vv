@@ -634,6 +634,7 @@ for (const memberAction of [
   { action: "submit_application" },
   { action: "simulate_contribution", amount: 5, cadence: "one_time" },
   { action: "create_privacy_request", requestType: "export" },
+  { action: "answer_information_request", details: "Përgjigje e provës nga llogaria e administratës." },
   { action: "vote", pollId: "poll-civic-priority", optionId: "option-x" },
   { action: "mark_notifications_read" },
   { action: "volunteer_interest", opportunityId: "volunteer-welcome", withdraw: true },

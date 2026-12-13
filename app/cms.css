@@ -137,7 +137,8 @@
   color: var(--ink);
   text-decoration: underline;
 }
-.admin-button:disabled {
+.admin-button:disabled,
+.admin-button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -439,6 +440,28 @@ button.figure:hover {
   font-weight: 700;
   letter-spacing: 0.02em;
 }
+/* A header the list is ordered by: pressing it turns the order around. */
+.data-head .sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: -6px -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.data-head .sort-button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.data-head .sort-button[aria-disabled="true"] {
+  cursor: progress;
+}
 .data-row {
   align-items: center;
   border-bottom: 1px solid var(--line);
@@ -464,6 +487,39 @@ button.figure:hover {
   justify-content: flex-end;
   gap: 6px;
   overflow-wrap: normal;
+}
+/* The period the finance register and its exports read. */
+.finance-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 18px;
+}
+.finance-period label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.finance-period select {
+  min-height: 44px;
+  min-width: 220px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.finance-period p {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.state-with-note {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 .data-row small,
 .record-name small {
@@ -509,6 +565,85 @@ button.figure:hover {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+}
+/* A labelled part of an opened record: who asked, what was asked, what happened.
+   Small text keeps normal tracking, which the shell's headings tighten. */
+.product-shell .detail-heading {
+  margin: 8px 0 -6px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+/* The record's state, where focus lands after a change so the new state is read out. */
+.detail-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.detail-state:focus-visible {
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+/* What happened to a record, oldest first: changes, answers and notes. */
+.record-history {
+  display: grid;
+  gap: 10px;
+  max-width: 820px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.record-history li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong, var(--line));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.record-history li.from-person {
+  border-left-color: var(--info-line, var(--line));
+}
+.record-history li.internal {
+  border-style: dashed;
+  border-left-style: solid;
+}
+.record-history li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.record-history strong {
+  font-size: var(--text-sm);
+}
+.record-history .version-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.record-history .admin-button.quiet {
+  min-height: 36px;
+  margin: 4px 0 -4px -10px;
+}
+.record-history time,
+.record-history small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.record-history p {
+  margin: 6px 0 2px;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .table-none {
   border-radius: var(--radius-lg);
@@ -1051,6 +1186,13 @@ button.figure:hover {
   font-size: var(--text-sm);
   line-height: 1.5;
 }
+/* The way from an opened record to the audit entries about it. */
+.detail-trail {
+  margin: 0;
+}
+.detail-trail .admin-button.quiet {
+  padding-inline: 0;
+}
 .mono-value,
 .record-facts code,
 .export-result code {
@@ -1412,6 +1554,61 @@ button.figure:hover {
 .audit-summary.muted {
   color: var(--muted);
 }
+/* The audit has more areas than fit beside the search: the chips wrap on
+   their own line and the search sits under them, so every area stays visible. */
+.audit-view .table-toolbar {
+  position: static;
+  flex-wrap: wrap;
+}
+.audit-view .table-toolbar .filter-chips {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+@media (min-width: 761px) {
+  .audit-view .table-toolbar .table-search {
+    margin-left: auto;
+  }
+}
+.audit-view .table-toolbar + .data-table-wrap .data-head {
+  top: var(--shell-topbar);
+}
+.audit-actor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+}
+.audit-actor label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.audit-actor select {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 0 32px 0 10px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-md);
+}
+@media (max-width: 760px) {
+  .audit-view .table-toolbar {
+    flex-wrap: nowrap;
+  }
+  .audit-view .table-toolbar .filter-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .audit-actor select {
+    flex: 1 1 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
 .security-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1509,6 +1706,18 @@ button.figure:hover {
 .admin-denied-page > .access-denied {
   flex: 1;
   min-height: 0;
+}
+/* The large heading keeps its words apart: "nuk ka" must not read as one word. */
+.admin-denied-page .access-denied h1 {
+  letter-spacing: -0.01em;
+}
+/* The session ended: the sign-in link sits under the explanation, in the page and in every open dialog. */
+.session-notice .admin-button {
+  margin-top: 10px;
+  text-decoration: none;
+}
+.admin-dialog-body > .session-notice {
+  margin-bottom: 14px;
 }
 
 /* Seven figures, the widest role, sit in two full rows instead of six and one. */

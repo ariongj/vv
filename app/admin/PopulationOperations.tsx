@@ -12,6 +12,8 @@ type Props = {
   population: PopulationCounters;
   operations: DataOperation[];
   canPlan: boolean;
+  /** Import plans are national: a role limited to Centers neither makes nor reads them. */
+  national: boolean;
   busy: boolean;
   action: AdminAction;
 };
@@ -47,11 +49,21 @@ const SCALE_CONTROLS: Array<{ title: string; detail: string; ready: boolean }> =
  * objective, jo numër i verifikuar anëtarësh. A plan here is a dry run (plan i
  * thatë): it stores the configuration and an audit entry and imports nothing.
  */
-export function PopulationOperations({ capacity, population, operations, canPlan, busy, action }: Props) {
+export function PopulationOperations({
+  capacity,
+  population,
+  operations,
+  canPlan,
+  national,
+  busy,
+  action,
+}: Props) {
   const [targetRows, setTargetRows] = useState(String(capacity.target_population));
   const [batchSize, setBatchSize] = useState(String(capacity.import_batch_size));
   const [sourceLabel, setSourceLabel] = useState("Plan sintetik i kapacitetit");
-  const [problems, setProblems] = useState<{ sourceLabel?: string; targetRows?: string }>({});
+  const [problems, setProblems] = useState<{ sourceLabel?: string; targetRows?: string; batchSize?: string }>(
+    {},
+  );
   const [failure, setFailure] = useState("");
   const summary = useRef<HTMLDivElement>(null);
   const prefix = useId();
@@ -86,6 +98,17 @@ export function PopulationOperations({ capacity, population, operations, canPlan
       { quietFailure: true },
     );
     if (!result.ok) {
+      // A refusal about one field is shown beside that field.
+      const field =
+        result.field === "sourceLabel" || result.field === "targetRows" || result.field === "batchSize"
+          ? result.field
+          : null;
+      if (field) {
+        setProblems({ [field]: result.error });
+        const target = { sourceLabel: "source", targetRows: "rows", batchSize: "batch" }[field];
+        window.requestAnimationFrame(() => document.getElementById(`${prefix}-${target}`)?.focus());
+        return;
+      }
       setFailure(result.error);
       window.requestAnimationFrame(() => summary.current?.focus());
     }
@@ -187,96 +210,107 @@ export function PopulationOperations({ capacity, population, operations, canPlan
           </ul>
         </section>
 
-        <form className="admin-panel admin-form population-plan-form" onSubmit={submit} noValidate>
-          <SectionHead
-            title="Plan i thatë importi"
-            note="Ruhet konfigurimi dhe hyrja në audit; nuk krijohen persona dhe nuk importohet asnjë rresht."
-          />
-          <FormErrorSummary
-            title="Plani nuk u ruajt."
-            problems={failure ? [{ message: failure }] : []}
-            summaryRef={summary}
-          />
-          <FormField
-            label="Emri i planit"
-            required
-            id={`${prefix}-source`}
-            error={problems.sourceLabel}
-            className="wide"
-          >
-            {(control) => (
-              <input
-                {...control}
-                value={sourceLabel}
-                maxLength={100}
-                disabled={!canPlan}
-                onChange={(event) => setSourceLabel(event.target.value)}
-              />
-            )}
-          </FormField>
-          <FormField
-            label="Rreshta të synuar"
-            required
-            id={`${prefix}-rows`}
-            error={problems.targetRows}
-            hint={`Nga ${formatNumber(MINIMUM_ROWS)} deri në ${formatNumber(capacity.target_population)}.`}
-          >
-            {(control) => (
-              <input
-                {...control}
-                inputMode="numeric"
-                value={targetRows}
-                disabled={!canPlan}
-                onChange={(event) => setTargetRows(event.target.value)}
-              />
-            )}
-          </FormField>
-          <FormField label="Madhësia e pakos" required>
-            {(control) => (
-              <select
-                {...control}
-                value={batchSize}
-                disabled={!canPlan}
-                onChange={(event) => setBatchSize(event.target.value)}
-              >
-                {BATCH_SIZES.map((value) => (
-                  <option value={value} key={value}>
-                    {formatNumber(value)} rreshta
-                  </option>
-                ))}
-              </select>
-            )}
-          </FormField>
-          <div className="admin-form-actions">
-            {canPlan ? (
-              <button type="submit" className="admin-button primary" disabled={busy}>
-                {busy ? "Duke ruajtur…" : "Ruaj planin e thatë"}
-              </button>
-            ) : (
-              <p className="detail-note">Planet i krijon roli Koordinim.</p>
-            )}
-          </div>
-        </form>
+        {!national ? (
+          <section className="admin-panel population-plan-form">
+            <SectionHead
+              title="Plan i thatë importi"
+              note="Planet e importit janë kombëtare. Ky caktim punon brenda Qendrave të veta, prandaj nuk krijon dhe nuk lexon plane importi."
+            />
+          </section>
+        ) : (
+          <form className="admin-panel admin-form population-plan-form" onSubmit={submit} noValidate>
+            <SectionHead
+              title="Plan i thatë importi"
+              note="Ruhet konfigurimi dhe hyrja në audit; nuk krijohen persona dhe nuk importohet asnjë rresht."
+            />
+            <FormErrorSummary
+              title="Plani nuk u ruajt."
+              problems={failure ? [{ message: failure }] : []}
+              summaryRef={summary}
+            />
+            <FormField
+              label="Emri i planit"
+              required
+              id={`${prefix}-source`}
+              error={problems.sourceLabel}
+              className="wide"
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  value={sourceLabel}
+                  maxLength={100}
+                  disabled={!canPlan}
+                  onChange={(event) => setSourceLabel(event.target.value)}
+                />
+              )}
+            </FormField>
+            <FormField
+              label="Rreshta të synuar"
+              required
+              id={`${prefix}-rows`}
+              error={problems.targetRows}
+              hint={`Nga ${formatNumber(MINIMUM_ROWS)} deri në ${formatNumber(capacity.target_population)}.`}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  inputMode="numeric"
+                  value={targetRows}
+                  disabled={!canPlan}
+                  onChange={(event) => setTargetRows(event.target.value)}
+                />
+              )}
+            </FormField>
+            <FormField label="Madhësia e pakos" required id={`${prefix}-batch`} error={problems.batchSize}>
+              {(control) => (
+                <select
+                  {...control}
+                  value={batchSize}
+                  disabled={!canPlan}
+                  onChange={(event) => setBatchSize(event.target.value)}
+                >
+                  {BATCH_SIZES.map((value) => (
+                    <option value={value} key={value}>
+                      {formatNumber(value)} rreshta
+                    </option>
+                  ))}
+                </select>
+              )}
+            </FormField>
+            <div className="admin-form-actions">
+              {canPlan ? (
+                <button type="submit" className="admin-button primary" disabled={busy}>
+                  {busy ? "Duke ruajtur…" : "Ruaj planin e thatë"}
+                </button>
+              ) : (
+                <p className="detail-note">Planet i krijon roli Koordinim.</p>
+              )}
+            </div>
+          </form>
+        )}
       </div>
 
-      <section className="admin-section">
-        <SectionHead
-          title="Planet e ruajtura"
-          note="Çdo plan ruhet me rolin që e krijoi dhe hyrjen e tij në audit."
-        />
-        <AdminTable
-          caption="Planet e të dhënave"
-          columns={columns}
-          rows={operations}
-          rowKey={(row) => row.id}
-          empty={
-            <>
-              <strong>Ende nuk ka plane.</strong>
-              <p>Një plan i thatë provon rrjedhën e importit pa importuar të dhëna.</p>
-            </>
-          }
-        />
-      </section>
+      {national && (
+        <section className="admin-section">
+          <SectionHead
+            title="Planet e ruajtura"
+            note="Çdo plan ruhet me rolin që e krijoi dhe hyrjen e tij në audit."
+          />
+          <AdminTable
+            caption="Planet e të dhënave"
+            columns={columns}
+            rows={operations}
+            rowKey={(row) => row.id}
+            empty={
+              <>
+                <strong>Ende nuk ka plane.</strong>
+                <p>Një plan i thatë provon rrjedhën e importit pa importuar të dhëna.</p>
+              </>
+            }
+          />
+        </section>
+      )}
     </div>
   );
 }

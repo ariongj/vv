@@ -6,7 +6,15 @@ import { FormErrorSummary, FormField } from "../components/FormField";
 import { ConfirmDialog } from "./AdminDialog";
 import { campaignState, channelLabel, languageLabel, unitName, unitOptionName } from "./adminText";
 import type { AdminAction, CampaignTest, OrganizationUnitRow } from "./adminTypes";
-import { AdminTable, Notice, RecordName, SectionHead, StatePill, type Column } from "./AdminUi";
+import {
+  AdminTable,
+  AuditTrailLink,
+  Notice,
+  RecordName,
+  SectionHead,
+  StatePill,
+  type Column,
+} from "./AdminUi";
 
 type Field = "channel" | "language" | "targetUnitId" | "title" | "message";
 const FIELD_ORDER: Field[] = ["channel", "language", "targetUnitId", "title", "message"];
@@ -70,6 +78,7 @@ export function Communications({
   const [failure, setFailure] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState("");
   const running = useRef(false);
   const summary = useRef<HTMLDivElement>(null);
   const prefix = useId();
@@ -181,6 +190,22 @@ export function Communications({
       header: "Data",
       width: "minmax(130px, 0.8fr)",
       cell: (row) => `${formatDate(row.created_at, "short")}, ${formatTime(row.created_at)}`,
+    },
+    {
+      id: "actions",
+      header: "Veprimet",
+      actions: true,
+      cell: (row) => (
+        <button
+          type="button"
+          className="admin-button"
+          aria-expanded={opened === row.id}
+          onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
+        >
+          {opened === row.id ? "Mbyll" : "Lexo"}
+          <span className="sr-only"> {row.title}</span>
+        </button>
+      ),
     },
   ];
 
@@ -310,6 +335,14 @@ export function Communications({
           columns={columns}
           rows={tests}
           rowKey={(row) => row.id}
+          detail={(row) =>
+            opened === row.id ? (
+              <>
+                <p className="detail-text">{row.body || "Teksti i kësaj prove nuk u ruajt."}</p>
+                <AuditTrailLink query={row.title} name={row.title} />
+              </>
+            ) : null
+          }
           empty={
             <>
               <strong>Ende nuk është dërguar asnjë njoftim.</strong>

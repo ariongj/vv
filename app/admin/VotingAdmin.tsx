@@ -39,7 +39,16 @@ type AdminPoll = {
 };
 type PollOption = { id: string; poll_id: string; label: string; position: number };
 type PollVote = { poll_id: string; option_id: string; vote_count: number };
-type VotingRead = { polls?: AdminPoll[]; pollOptions?: PollOption[]; pollVotes?: PollVote[] };
+/** Accounts that could vote if a poll opened now, nationally (unscoped roles only) and by Center. */
+type Voters = { national: number | null; centers: Record<string, number> };
+type VotingRead = {
+  polls?: AdminPoll[];
+  pollOptions?: PollOption[];
+  pollVotes?: PollVote[];
+  voters?: Voters;
+  /** Whether results may wait for an audit: only when an auditor other than this person could release them. */
+  resultRules?: { afterClose: boolean; afterAudit: boolean };
+};
 
 type AudienceRule = { audience?: "center" | "all_active"; centerId?: string | null };
 type Field =
@@ -102,6 +111,8 @@ export function VotingAdmin({
   const [polls, setPolls] = useState<AdminPoll[]>([]);
   const [pollOptions, setPollOptions] = useState<PollOption[]>([]);
   const [pollVotes, setPollVotes] = useState<PollVote[]>([]);
+  const [voters, setVoters] = useState<Voters | null>(null);
+  const [afterAudit, setAfterAudit] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
@@ -129,6 +140,8 @@ export function VotingAdmin({
     setPolls(result.data.polls ?? []);
     setPollOptions(result.data.pollOptions ?? []);
     setPollVotes(result.data.pollVotes ?? []);
+    setVoters(result.data.voters ?? null);
+    setAfterAudit(result.data.resultRules?.afterAudit !== false);
   }, [actorRole]);
 
   useEffect(() => {
@@ -213,6 +226,8 @@ export function VotingAdmin({
         <PollBuilder
           access={access}
           units={units}
+          voters={voters}
+          afterAudit={afterAudit}
           actorRole={actorRole}
           onCreated={(message) => {
             onDone(message);
@@ -488,14 +503,25 @@ function PollDetail({
   );
 }
 
+/** How many accounts could vote, as a sentence start. */
+function voterCountText(count: number) {
+  if (count === 0) return "Askush nuk mund të votojë";
+  return `${formatNumber(count)} ${count === 1 ? "anëtar mund të votojë" : "anëtarë mund të votojnë"}`;
+}
+
 function PollBuilder({
   access,
   units,
+  voters,
+  afterAudit,
   actorRole,
   onCreated,
 }: {
   access?: AdminAccess | null;
   units: OrganizationUnitRow[];
+  voters: Voters | null;
+  /** False when no other auditor could release held results, so the builder does not offer that rule. */
+  afterAudit: boolean;
   actorRole: AdminRole;
   onCreated: (message: string) => void;
 }) {
@@ -508,7 +534,8 @@ function PollBuilder({
   const [ballotType, setBallotType] = useState("secret");
   const [audience, setAudience] = useState("center");
   const [centerId, setCenterId] = useState("");
-  const [resultVisibility, setResultVisibility] = useState("after_close");
+  const [chosenVisibility, setResultVisibility] = useState("after_close");
+  const resultVisibility = afterAudit ? chosenVisibility : "after_close";
   const [durationDays, setDurationDays] = useState("7");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
   const [failure, setFailure] = useState("");
@@ -522,6 +549,13 @@ function PollBuilder({
     audience === "all_active"
       ? units.find((unit) => unit.unit_type === "national")?.member_count
       : chosenCenterRow?.member_count;
+  const voterCount = !voters
+    ? undefined
+    : audience === "all_active"
+      ? (voters.national ?? undefined)
+      : chosenCenter
+        ? (voters.centers[chosenCenter] ?? 0)
+        : undefined;
 
   function clear(field: Field) {
     if (problems[field]) setProblems((current) => ({ ...current, [field]: undefined }));
@@ -785,7 +819,9 @@ function PollBuilder({
           hint={
             resultVisibility === "after_audit"
               ? "Pas mbylljes, një auditor tjetër i liron rezultatet."
-              : "Anëtarët i shohin rezultatet sapo votimi mbyllet."
+              : afterAudit
+                ? "Anëtarët i shohin rezultatet sapo votimi mbyllet."
+                : "Anëtarët i shohin rezultatet sapo votimi mbyllet. Lirimi pas auditit kërkon një auditor tjetër, që këtu nuk ekziston."
           }
         >
           {(control) => (
@@ -795,7 +831,7 @@ function PollBuilder({
               onChange={(event) => setResultVisibility(event.target.value)}
             >
               <option value="after_close">Pas mbylljes</option>
-              <option value="after_audit">Pas miratimit të auditit</option>
+              {afterAudit && <option value="after_audit">Pas miratimit të auditit</option>}
             </select>
           )}
         </FormField>
@@ -816,9 +852,18 @@ function PollBuilder({
         </FormField>
         <div className="admin-form-actions">
           <p className="compose-reach">
-            {audienceSize !== undefined
-              ? `Rreth ${formatNumber(Number(audienceSize) || 0)} anëtarë aktivë në audiencë; lista e saktë ngrihet në çastin e hapjes.`
-              : "Lista e votuesve ngrihet në çastin e hapjes dhe nuk ndryshon më pas."}
+            {voterCount !== undefined ? (
+              <>
+                <strong>{voterCountText(voterCount)} sipas gjendjes tani.</strong> Votojnë vetëm anëtarët me
+                llogari aktive në portal
+                {audienceSize !== undefined
+                  ? `; regjistri ka ${formatNumber(Number(audienceSize) || 0)} anëtarë aktivë në këtë audiencë, por kush nuk ka llogari nuk voton`
+                  : ""}
+                . Lista përfundimtare ngrihet në çastin e hapjes.
+              </>
+            ) : (
+              "Lista e votuesve ngrihet në çastin e hapjes: anëtarët me llogari aktive në portal. Pas hapjes nuk ndryshon më."
+            )}
           </p>
           <button type="submit" className="admin-button primary">
             Hap votimin
@@ -842,6 +887,11 @@ function PollBuilder({
                   ? "Të gjithë anëtarët aktivë, nivel kombëtar"
                   : `Anëtarët aktivë · ${chosenCenterRow?.name ?? unitName(chosenCenter, "Qendra e rolit")}`,
               ],
+              ...(voterCount !== undefined
+                ? ([["Votues tani", `${voterCountText(voterCount)}, me llogari aktive në portal`]] as Array<
+                    [string, string]
+                  >)
+                : []),
               ["Ballota", ballotLabel(ballotType)],
               ["Rezultatet", resultRuleLabel(resultVisibility)],
               ["Kohëzgjatja", `${durationDays} ditë`],
@@ -849,7 +899,8 @@ function PollBuilder({
             ]}
           />
           <p className="muted">
-            Pas hapjes rregullat dhe lista e votuesve nuk ndryshojnë. Votimi mbyllet vetë në fund të afatit.
+            Pas hapjes rregullat, teksti dhe lista e votuesve nuk ndryshojnë. Votimi mbyllet vetë në fund të
+            afatit, ose më herët nga Koordinimi me një arsye që ruhet në audit.
           </p>
         </ConfirmDialog>
       )}

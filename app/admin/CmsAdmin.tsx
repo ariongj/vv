@@ -8,6 +8,7 @@ import { AdminDialog, ConfirmDialog } from "./AdminDialog";
 import { contentState, languageLabel, surfaceLabel, unitName, unitOptionName } from "./adminText";
 import type { AdminRole } from "./adminTypes";
 import {
+  AuditTrailLink,
   AdminTable,
   FilterChips,
   ModuleFailure,
@@ -17,6 +18,7 @@ import {
   RecordName,
   SectionHead,
   StatePill,
+  focusSoon,
   type Column,
 } from "./AdminUi";
 
@@ -32,6 +34,14 @@ type ContentItem = {
   updated_at: number;
   /** The version members read now; null when nothing of the item is published. */
   live_version?: number | null;
+};
+type ContentVersion = {
+  id: string;
+  version: number;
+  title: string;
+  body: string;
+  status: string;
+  created_at: number;
 };
 type OrganizationUnit = { id: string; name: string; type: string; parentId?: string | null };
 type CmsRead = { contentItems?: ContentItem[]; organizationUnits?: OrganizationUnit[] };
@@ -113,7 +123,8 @@ export function CmsAdmin({
 
   const canEdit = actorRole === "coordinator";
   const drafts = items.filter((item) => item.status === "draft");
-  const published = items.filter((item) => item.status === "published");
+  // An item is live while members read one of its versions, also when a newer draft waits on top of it.
+  const published = items.filter((item) => item.status === "published" || Boolean(item.live_version));
   const withdrawn = items.filter((item) => item.status === "withdrawn");
   const rows =
     filter === "draft"
@@ -135,6 +146,19 @@ export function CmsAdmin({
       : `${place}, për anëtarët e njësisë ${unitLabel(unit)}`;
   };
 
+  /** The surface in words that match its reach: local content marked public is read in the portal of its unit. */
+  const surfaceOf = (item: ContentItem) =>
+    item.surface === "public" && (item.target_unit_id || "national") !== "national"
+      ? "Portali i njësisë (jo faqja publike)"
+      : surfaceLabel(item.surface);
+
+  /** After a change: the item's new state, or the item that took its place in the list. */
+  function afterChange(item: ContentItem) {
+    const index = rows.findIndex((row) => row.id === item.id);
+    const neighbours = [rows[index + 1], rows[index - 1]].filter(Boolean).map((row) => `cms-${row.id}-open`);
+    focusSoon(`cms-${item.id}-state`, `cms-${item.id}-open`, ...neighbours, "cms-filter");
+  }
+
   const columns: Column<ContentItem>[] = [
     {
       id: "title",
@@ -142,10 +166,7 @@ export function CmsAdmin({
       primary: true,
       width: "minmax(240px, 2.2fr)",
       cell: (item) => (
-        <RecordName
-          name={item.title}
-          note={`${surfaceLabel(item.surface)} · ${unitLabel(item.target_unit_id)}`}
-        />
+        <RecordName name={item.title} note={`${surfaceOf(item)} · ${unitLabel(item.target_unit_id)}`} />
       ),
     },
     {
@@ -172,7 +193,15 @@ export function CmsAdmin({
       id: "status",
       header: "Statusi",
       width: "minmax(110px, 0.7fr)",
-      cell: (item) => <StatePill state={contentState(item.status)} />,
+      cell: (item) =>
+        item.status === "draft" && item.live_version ? (
+          <span className="state-with-note">
+            <StatePill state={{ label: `Publikuar v${item.live_version}`, tone: "success" }} />
+            <small>Draft v{item.version} në pritje</small>
+          </span>
+        ) : (
+          <StatePill state={contentState(item.status)} />
+        ),
     },
     {
       id: "actions",
@@ -187,6 +216,7 @@ export function CmsAdmin({
           )}
           <button
             type="button"
+            id={`cms-${item.id}-open`}
             className="admin-button"
             aria-expanded={opened === item.id}
             onClick={() => setOpened((current) => (current === item.id ? "" : item.id))}
@@ -237,6 +267,7 @@ export function CmsAdmin({
             label="Cila përmbajtje shfaqet"
             value={filter}
             onChange={setFilter}
+            pressedId="cms-filter"
             options={[
               { id: "all", label: "Të gjitha", count: items.length },
               { id: "draft", label: "Drafte", count: drafts.length },
@@ -255,10 +286,21 @@ export function CmsAdmin({
             detail={(item) =>
               opened === item.id ? (
                 <>
+                  <p className="detail-state" id={`cms-${item.id}-state`} tabIndex={-1}>
+                    Gjendja tani:{" "}
+                    {item.status === "draft" && item.live_version ? (
+                      <>
+                        <StatePill state={{ label: `Publikuar v${item.live_version}`, tone: "success" }} />
+                        <span>draft v{item.version} në pritje</span>
+                      </>
+                    ) : (
+                      <StatePill state={contentState(item.status)} />
+                    )}
+                  </p>
                   <p className="detail-text">{item.body}</p>
                   <RecordFacts
                     facts={[
-                      ["Vendi i shfaqjes", surfaceLabel(item.surface)],
+                      ["Vendi i shfaqjes", surfaceOf(item)],
                       ["Njësia organizative", unitLabel(item.target_unit_id)],
                       ["Gjuha", languageLabel(item.language)],
                       ["Versioni", `v${item.version}`],
@@ -275,6 +317,8 @@ export function CmsAdmin({
                       Tërhequr nga publikimi: nuk shfaqet askund derisa ta publikosh përsëri.
                     </p>
                   ) : null}
+                  <ContentHistory item={item} actorRole={actorRole} />
+                  <AuditTrailLink query={item.title} name={item.title} />
                   {canEdit && (
                     <div className="detail-actions">
                       <button
@@ -332,9 +376,10 @@ export function CmsAdmin({
           units={units}
           reload={load}
           onClose={() => setEditing(null)}
-          onSaved={(message) => {
+          onSaved={(message, id) => {
             setEditing(null);
             onDone(message);
+            if (id) focusSoon(`cms-${id}-state`, `cms-${id}-open`, "cms-filter");
           }}
         />
       )}
@@ -372,12 +417,13 @@ export function CmsAdmin({
                 ? `«${item.title}» ishte publikuar tashmë.`
                 : `«${item.title}» v${item.version} u publikua dhe shfaqet ${whereShown(item)}.`,
             );
+            afterChange(item);
             return null;
           }}
         >
           <p>
             Versioni v{publishing.version} shfaqet menjëherë {whereShown(publishing)}. Versionet e mëparshme
-            mbeten në histori.
+            mbeten në historinë e versioneve, te detajet e përmbajtjes.
           </p>
         </ConfirmDialog>
       )}
@@ -408,6 +454,7 @@ export function CmsAdmin({
                 ? `«${item.title}» nuk kishte asnjë version të publikuar.`
                 : `«${item.title}» u tërhoq dhe nuk shfaqet më ${whereShown(item)}.`,
             );
+            afterChange(item);
             return null;
           }}
         >
@@ -436,7 +483,7 @@ function ContentEditor({
   units: OrganizationUnit[];
   reload: () => Promise<ContentItem[] | null>;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, id?: string) => void;
 }) {
   const [base, setBase] = useState(source);
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -506,10 +553,12 @@ function ContentEditor({
     setBusy(false);
     if (result.ok) {
       await reload();
+      const savedId = base?.id ?? (result.data as { item?: { id?: string } }).item?.id;
       onSaved(
         base
           ? `«${fields.title}» u ruajt si version i ri draft. Publikoje kur të jetë gati.`
           : `Drafti «${fields.title}» u ruajt. Publikoje kur të jetë gati.`,
+        savedId,
       );
       return;
     }
@@ -545,7 +594,9 @@ function ContentEditor({
       title={base ? (base.status === "published" ? "Version i ri" : "Redakto draftin") : "Përmbajtje e re"}
       subtitle={
         base
-          ? `Nga v${base.version}. Ruhet si draft; versioni i publikuar mbetet në faqe derisa të publikosh këtë.`
+          ? base.live_version
+            ? `Nga v${base.version}. Ruhet si draft; lexuesit shohin v${base.live_version} derisa të publikosh këtë.`
+            : `Nga v${base.version}. Ruhet si draft; askush nuk e sheh derisa ta publikosh.`
           : "Ruhet si draft. Lexuesit e shohin vetëm pasi ta publikosh."
       }
       wide
@@ -601,7 +652,11 @@ function ContentEditor({
               value={draft.surface}
               onChange={(event) => update("surface")(event.target.value)}
             >
-              <option value="public">Faqja publike; përmbajtja lokale në portal</option>
+              <option value="public">
+                {draft.targetUnitId === "national"
+                  ? "Faqja publike dhe portali"
+                  : "E hapur për të gjitha llogaritë e njësisë, në portal (jo në faqen publike)"}
+              </option>
               <option value="member">Portali i anëtarit</option>
               <option value="resources">Burimet e anëtarit</option>
             </select>
@@ -650,5 +705,93 @@ function ContentEditor({
         </FormField>
       </div>
     </AdminDialog>
+  );
+}
+
+const VERSION_STATE: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
+  published: { label: "Publikuar", tone: "success" },
+  draft: { label: "Draft", tone: "warning" },
+  withdrawn: { label: "Tërhequr", tone: "neutral" },
+};
+
+/** Every saved version of an item, newest first, read when the item opens. */
+function ContentHistory({ item, actorRole }: { item: ContentItem; actorRole: AdminRole }) {
+  const key = `${item.id}:${item.version}:${item.status}:${item.live_version ?? ""}`;
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{ key: string; versions: ContentVersion[]; error: string }>({
+    key: "",
+    versions: [],
+    error: "",
+  });
+  const [shown, setShown] = useState("");
+  const current = `${key}:${attempt}`;
+  useEffect(() => {
+    let active = true;
+    void adminRead<{ versions?: ContentVersion[] }>(
+      new URLSearchParams({ scope: "cms", adminRole: actorRole, contentId: item.id }),
+      "Historia e versioneve nuk u lexua. Provo përsëri.",
+    ).then((result) => {
+      if (!active) return;
+      setState(
+        result.ok
+          ? { key: current, versions: result.data.versions ?? [], error: "" }
+          : { key: current, versions: [], error: result.error },
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [actorRole, item.id, current]);
+  const ready = state.key === current;
+  return (
+    <>
+      <h3 className="detail-heading">Historia e versioneve</h3>
+      {!ready ? (
+        <p className="detail-note" role="status">
+          Duke lexuar versionet…
+        </p>
+      ) : state.error ? (
+        <div className="table-message failed" role="alert">
+          <span>{state.error}</span>
+          <button type="button" className="admin-button" onClick={() => setAttempt((value) => value + 1)}>
+            Provo përsëri
+          </button>
+        </div>
+      ) : (
+        <ul className="record-history">
+          {state.versions.map((version) => (
+            <li key={version.id}>
+              <div>
+                <strong>
+                  v{version.version} · {version.title}
+                </strong>
+                <span className="version-meta">
+                  <StatePill
+                    state={VERSION_STATE[version.status] ?? { label: version.status, tone: "neutral" }}
+                  />
+                  <time dateTime={new Date(version.created_at).toISOString()}>
+                    {formatDateTime(version.created_at, "short")}
+                  </time>
+                </span>
+              </div>
+              {shown === version.id ? <p>{version.body}</p> : null}
+              {version.version !== item.version || shown === version.id ? (
+                <button
+                  type="button"
+                  className="admin-button quiet"
+                  aria-expanded={shown === version.id}
+                  onClick={() => setShown((open) => (open === version.id ? "" : version.id))}
+                >
+                  {shown === version.id ? "Fshih tekstin" : "Lexo tekstin"}
+                  <span className="sr-only"> e versionit v{version.version}</span>
+                </button>
+              ) : (
+                <small>Ky është teksti i shfaqur më sipër.</small>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
