@@ -27,6 +27,8 @@ const model = load("app/apliko/wizard-model.ts");
 
 const complete = {
   ...model.initialForm,
+  municipality: "Prishtinë",
+  pointId: "point-prishtina-dardani",
   firstName: "Vera",
   lastName: "Testi",
   birthDay: "7",
@@ -80,6 +82,11 @@ test("each step names its own problems, field by field, before the person moves 
   ]);
   assert.deepEqual(model.stepProblems("personal", { ...complete, personalNumber: "test-qa2026" }), []);
 
+  // Nobody starts in a Qendra or a Pika they did not choose.
+  assert.equal(model.initialForm.municipality, "");
+  assert.equal(model.initialForm.pointId, "");
+  assert.deepEqual(fields(model.stepProblems("center", model.initialForm)), ["municipality"]);
+  assert.deepEqual(fields(model.stepProblems("center", { ...complete, pointId: "" })), ["pointId"]);
   assert.deepEqual(model.stepProblems("center", complete), []);
   assert.deepEqual(fields(model.stepProblems("center", { ...complete, pointId: "point-gjetiu" })), [
     "pointId",

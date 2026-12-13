@@ -114,8 +114,9 @@ export const initialForm: FormState = {
   birthMonth: "",
   birthYear: "",
   personalNumber: "",
-  municipality: MUNICIPALITIES[0],
-  pointId: pointsForMunicipality(MUNICIPALITIES[0])[0]?.id ?? "",
+  // Nobody is placed in a Qendra or a Pika they did not choose: both start empty.
+  municipality: "",
+  pointId: "",
   address: "",
   country: COUNTRIES[0],
   channels: { email: false, sms: false, phone: false, push: false },
@@ -314,13 +315,16 @@ export function stepProblems(id: StepId, form: FormState): Problem[] {
 
   if (id === "center") {
     const center = centerForMunicipality(form.municipality);
-    add("municipality", center ? null : "Zgjidh komunën.");
+    add("municipality", center ? null : "Zgjidh komunën ku jeton.");
+    // Until a municipality is chosen there is no list of points to choose from.
     const point = organizationUnit(form.pointId);
     add(
       "pointId",
-      center && point?.type === "point" && point.parentId === center.id
+      !center || (point?.type === "point" && point.parentId === center.id)
         ? null
-        : "Zgjidh një pikë të komunës së zgjedhur.",
+        : form.pointId
+          ? "Zgjidh një pikë të komunës së zgjedhur."
+          : "Zgjidh pikën ose lagjen.",
     );
     add(
       "address",
@@ -480,7 +484,7 @@ export function answersFromDraft(saved: unknown): Partial<DraftAnswers> {
   if (typeof source.municipality === "string" && MUNICIPALITIES.includes(source.municipality)) {
     answers.municipality = source.municipality;
     const points = pointsForMunicipality(source.municipality);
-    answers.pointId = points.find((point) => point.id === source.pointId)?.id ?? points[0]?.id ?? "";
+    answers.pointId = points.find((point) => point.id === source.pointId)?.id ?? "";
   }
   if ((COUNTRIES as readonly string[]).includes(String(source.country)))
     answers.country = String(source.country);
