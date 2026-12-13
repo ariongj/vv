@@ -40,7 +40,7 @@ const API_CONTENT_SECURITY_POLICY =
   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export function proxy(request: NextRequest) {
-  const isApi = request.nextUrl.pathname.startsWith("/api/");
+  const isApi = isApiPath(request.nextUrl.pathname);
   const secureTransport = servedOverHttps(request);
 
   if (!SAFE_METHODS.has(request.method) && !sameOriginStateChange(request)) {
@@ -115,6 +115,11 @@ function applySecurityHeaders(headers: Headers, policy: string, secureTransport:
     headers.set("cache-control", "no-store");
     headers.set("cross-origin-resource-policy", "same-origin");
   }
+}
+
+// The API answers at /api and everything below it, /api itself included.
+function isApiPath(pathname: string) {
+  return pathname === "/api" || pathname.startsWith("/api/");
 }
 
 // Page paths have no file extension; public files (icons, robots.txt, the

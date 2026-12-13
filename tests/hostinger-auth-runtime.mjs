@@ -237,6 +237,9 @@ const apiAnswer = async (method, path) => {
   return { response, text };
 };
 for (const [method, path] of [
+  ["GET", "/api"],
+  ["GET", "/api/"],
+  ["POST", "/api"],
   ["GET", "/api/nope"],
   ["POST", "/api/nope"],
   ["DELETE", "/api/nope/deeper"],

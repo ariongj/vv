@@ -149,12 +149,18 @@ test("the request proxy issues a nonce policy and refuses cross-site writes", as
     /if \(isDocumentPath\(request\.nextUrl\.pathname\)\)\s*response\.headers\.set\("cache-control", "no-store, must-revalidate"\)/,
   );
   assert.match(proxy, /return !\/\\\.\[a-z0-9\]\+\$\/i\.test\(pathname\)/);
+  // /api itself gets the API headers, like every address below it; /apiary would not.
+  assert.match(proxy, /const isApi = isApiPath\(request\.nextUrl\.pathname\)/);
+  assert.match(proxy, /return pathname === "\/api" \|\| pathname\.startsWith\("\/api\/"\);/);
 });
 
 test("every answer under /api is JSON, unknown addresses and refused methods included", async () => {
   const methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
   const catchAll = await read("app/api/[...path]/route.ts");
   for (const method of methods) assert.match(catchAll, new RegExp(`export const ${method} = apiNotFound;`));
+  // The address /api itself is answered the same way, not by the HTML not-found page.
+  const root = await read("app/api/route.ts");
+  for (const method of methods) assert.match(root, new RegExp(`export const ${method} = apiNotFound;`));
   const errors = await read("lib/api-errors.ts");
   assert.match(errors, /code: "not_found"/);
   assert.match(errors, /code: "method_not_allowed"/);

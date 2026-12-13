@@ -116,6 +116,27 @@ export async function runDataApiChecks(base) {
     assert.equal(refused.data.code, "method_not_allowed");
     assert.equal(refused.headers.get("allow"), "GET, POST");
   }
+  // The address /api itself, with or without the closing slash, is an unknown
+  // API address: the JSON 404 with the API's headers, never the HTML page.
+  for (const [method, path] of [
+    ["GET", "/api"],
+    ["GET", "/api/"],
+    ["POST", "/api"],
+    ["DELETE", "/api/"],
+  ]) {
+    const response = await fetch(`${base}${path}`, { method });
+    const text = await response.text();
+    assert.equal(response.status, 404, `${method} ${path}`);
+    assert.match(response.headers.get("content-type") || "", /application\/json/, `${method} ${path}`);
+    assert.deepEqual(
+      JSON.parse(text),
+      { error: "Kjo adresë nuk ekziston në API-në e platformës.", code: "not_found" },
+      `${method} ${path}`,
+    );
+    assert.equal(response.headers.get("cache-control"), "no-store", `${method} ${path}`);
+    assert.match(response.headers.get("content-security-policy") || "", /^default-src 'none'/, path);
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin", path);
+  }
   await expect(
     send("POST", { ...visitor, "Content-Type": "text/plain" }, JSON.stringify({ action: "rsvp" })),
     415,
