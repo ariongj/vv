@@ -857,7 +857,15 @@ export async function runDataApiChecks(base) {
     post(monthly, { action: "simulate_contribution", amount: 9, cadence: "one_time" }),
     409,
     "more than what twelve monthly payments leave",
-    { code: "annual_ceiling", remainingCents: 800 },
+    { code: "annual_ceiling", remainingCents: 800, error: /mund të shtosh edhe 8 €\.$/ },
+  );
+  // Twelve payments of the smallest amount (1 €) no longer fit, so the refusal
+  // does not offer a monthly amount below it.
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 1, cadence: "monthly" }),
+    409,
+    "a monthly amount once twelve payments no longer fit",
+    { code: "annual_ceiling", remainingCents: 800, error: /8 €, por vetëm si kontribut i njëhershëm\.$/ },
   );
   assert.equal(
     (await expect(get(monthly, { scope: "member" }), 200, "monthly total")).annualContributionTotalCents,
@@ -876,7 +884,8 @@ export async function runDataApiChecks(base) {
     "contribution beyond the pledge",
     { code: "annual_ceiling", remainingCents: 0 },
   );
-  assert.match(afterPledge.error, /premtuar në aplikim/);
+  // Amounts are written as Albanian readers write them, thousands grouped.
+  assert.match(afterPledge.error, /kontributi prej 2\.000 € i premtuar në aplikim/);
   const pledgerState = await expect(get(pledger, { scope: "member" }), 200, "pledge total");
   assert.equal(pledgerState.annualContributionTotalCents, 200_000);
   assert.equal(pledgerState.annualPledgeCents, 200_000);
