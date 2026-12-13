@@ -502,6 +502,33 @@ const adminState = await request("/api/demo?scope=admin&adminRole=coordinator", 
 });
 assert.equal(adminState.response.status, 200, JSON.stringify(adminState.data));
 
+// This runtime has one administrator principal. Results held for an audit need
+// an auditor other than the poll's author, so the rule is neither offered nor
+// accepted: such a poll could never show its results.
+const builderRules = await request("/api/demo?scope=voting&view=admin&adminRole=coordinator", {
+  headers: { cookie: adminCookie },
+});
+assert.equal(builderRules.response.status, 200, JSON.stringify(builderRules.data));
+assert.deepEqual(builderRules.data.resultRules, { afterClose: true, afterAudit: false });
+const auditedPoll = await request("/api/demo", {
+  method: "POST",
+  headers: { "content-type": "application/json", origin: base, cookie: adminCookie },
+  body: JSON.stringify({
+    action: "create_poll",
+    actorRole: "coordinator",
+    title: `Pyetje me lirim pas auditit ${tag}`,
+    options: ["Po", "Jo"],
+    ballotType: "identified",
+    audience: "center",
+    centerId: "center-prishtina",
+    resultVisibility: "after_audit",
+    durationDays: 3,
+  }),
+});
+assert.equal(auditedPoll.response.status, 422, JSON.stringify(auditedPoll.data));
+assert.equal(auditedPoll.data.code, "second_auditor_unavailable");
+assert.equal(auditedPoll.data.field, "resultVisibility");
+
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the
 // same client.

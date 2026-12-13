@@ -302,3 +302,23 @@ test("the console offers the corrective coordinator actions with a recorded reas
     "only drafts offer editing",
   );
 });
+
+test("results held for an audit are accepted only when another auditor can release them", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const session = readFileSync(new URL("../app/chatgpt-auth.ts", import.meta.url), "utf8");
+  const createPoll = route.slice(
+    route.indexOf('body.action === "create_poll"'),
+    route.indexOf('body.action === "vote"'),
+  );
+  assert.match(
+    createPoll,
+    /resultVisibility === "after_audit" && !anotherStaffMemberHolds\(user, "auditor", centerId\)/,
+  );
+  assert.match(createPoll, /code: "second_auditor_unavailable"/);
+  // The builder is told whether to offer the rule at all.
+  assert.match(route, /resultRules: \{ afterClose: true, afterAudit \}/);
+  // The Node runtime signs in a single administrator principal.
+  const holds = session.slice(session.indexOf("export function anotherStaffMemberHolds"));
+  assert.match(holds, /if \(isHostingerRuntime\(\)\) return false;/);
+  assert.match(holds, /if \(email\.toLowerCase\(\) === ownEmail\) return false;/);
+});

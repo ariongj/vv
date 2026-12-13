@@ -800,6 +800,13 @@ export async function runDataApiChecks(base) {
   await expect(release("auditor"), 409, "release by the account that opened the poll", {
     code: "own_record",
   });
+  // The builder offers results held for an audit only while another auditor exists.
+  const builderView = await expect(
+    get(admin, { scope: "voting", view: "admin", adminRole: "coordinator" }),
+    200,
+    "result rules for the builder",
+  );
+  assert.deepEqual(builderView.resultRules, { afterClose: true, afterAudit: true });
   await expect(
     post(admin, { action: "release_poll_results", adminRole: "auditor", pollId: "poll-that-does-not-exist" }),
     404,
@@ -830,6 +837,27 @@ export async function runDataApiChecks(base) {
     } finally {
       writer.close();
     }
+    // Once closed, an auditor other than the poll's author releases its results.
+    const closer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      closer.exec("PRAGMA busy_timeout = 5000");
+      closer.prepare("UPDATE demo_polls SET closes_at = ? WHERE id = ?").run(Date.now() - 1000, poll.id);
+    } finally {
+      closer.close();
+    }
+    const secondAuditor = {
+      "Content-Type": "application/json",
+      "oai-authenticated-user-id": `data-api-auditor-${run}`,
+      "oai-authenticated-user-email": "auditor@demo.example.com",
+    };
+    await expect(release("auditor"), 409, "release of a closed poll by its author", { code: "own_record" });
+    await expect(
+      post(secondAuditor, { action: "release_poll_results", adminRole: "auditor", pollId: poll.id }),
+      200,
+      "release by a second auditor",
+    );
+    const releasedPaper = await expect(get(member.headers, { scope: "voting" }), 200, "released results");
+    assert.equal(releasedPaper.polls.find((entry) => entry.id === poll.id)?.results_available, 1);
     for (const [headers, query] of [
       [member.headers, { scope: "voting" }],
       [admin, { scope: "voting", view: "admin", adminRole: "coordinator" }],

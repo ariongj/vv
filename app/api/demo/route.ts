@@ -4,7 +4,13 @@ import { birthDateError } from "@/lib/birth-date";
 import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { readLimitedText } from "@/lib/request-body";
-import { AdminRole, getAdminAccess, getChatGPTUser, isAdminUser } from "@/app/chatgpt-auth";
+import {
+  AdminRole,
+  anotherStaffMemberHolds,
+  getAdminAccess,
+  getChatGPTUser,
+  isAdminUser,
+} from "@/app/chatgpt-auth";
 import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from "@/lib/organization";
 import {
   ADDRESS_MAX_LENGTH,
@@ -292,6 +298,16 @@ function eventInput(body: DemoAction, now: number, scopedCenters: string[]) {
   };
 }
 
+/** The Center a poll belongs to, or null for a national poll. */
+function pollCenter(audienceRuleJson: string | null | undefined): string | null {
+  try {
+    const rule = JSON.parse(audienceRuleJson || "{}") as { centerId?: unknown };
+    return typeof rule.centerId === "string" ? rule.centerId : null;
+  } catch {
+    return null;
+  }
+}
+
 function unitsForScope(scopedCenters: string[]) {
   return DEMO_ORGANIZATION_UNITS.filter((unit) => unitAllowedForScope(unit.id, scopedCenters));
 }
@@ -521,8 +537,19 @@ async function readData(request: Request) {
           .bind(Date.now(), ...votingCenters),
       ]);
       const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
+      // Whether the builder may offer results held for an audit: only when an
+      // auditor other than this person could release them.
+      const afterAudit = (votingCenters.length ? votingCenters : [null]).some((centerId) =>
+        anotherStaffMemberHolds(user, "auditor", centerId),
+      );
       return NextResponse.json(
-        { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
+        {
+          demo: true,
+          polls: tallies.polls,
+          pollOptions: pollOptions.results,
+          pollVotes: tallies.votes,
+          resultRules: { afterClose: true, afterAudit },
+        },
         { headers: responseHeaders },
       );
     }
@@ -2603,6 +2630,15 @@ async function performAction(request: Request) {
           { field: "centerId", code: "center_required" },
         );
     }
+    // Results held for an audit are released by an auditor other than the
+    // poll's author. Where nobody else holds that role, the poll could never
+    // show its results, so the rule is not accepted.
+    if (resultVisibility === "after_audit" && !anotherStaffMemberHolds(user, "auditor", centerId))
+      return fail(
+        422,
+        "Rezultatet pas auditit i liron një auditor tjetër, jo ai që e hap votimin. Në këtë mjedis nuk ka auditor tjetër për këtë audiencë, ndaj zgjidh “Pas mbylljes”.",
+        { field: "resultVisibility", code: "second_auditor_unavailable" },
+      );
     const eligibleUsersSql = `SELECT p.auth_user_id AS user_id FROM demo_application_profiles p
       JOIN demo_membership_applications a ON a.id = p.application_id
       WHERE a.status = 'approved'${centerId ? " AND a.assigned_center_id = ?" : ""}
@@ -2904,10 +2940,11 @@ async function performAction(request: Request) {
       // Nothing was released; say which of the conditions was not met.
       const poll = await db
         .prepare(
-          "SELECT result_visibility, closes_at, results_released_at, creator_user_id FROM demo_polls WHERE id = ?",
+          "SELECT result_visibility, closes_at, results_released_at, creator_user_id, audience_rule_json FROM demo_polls WHERE id = ?",
         )
         .bind(pollId)
         .first<{
+          audience_rule_json: string;
           result_visibility: string;
           closes_at: number;
           results_released_at: number | null;
@@ -2917,7 +2954,9 @@ async function performAction(request: Request) {
       if (!poll.creator_user_id || poll.creator_user_id === userId)
         return fail(
           409,
-          "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin. Kërkoji një auditori tjetër ta bëjë lirimin.",
+          anotherStaffMemberHolds(user, "auditor", pollCenter(poll.audience_rule_json))
+            ? "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin. Kërkoji një auditori tjetër ta bëjë lirimin."
+            : "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin, dhe në këtë mjedis nuk ka auditor tjetër për këtë votim. Rezultatet e tij mbeten të mbyllura.",
           { code: "own_record" },
         );
       if (poll.result_visibility !== "after_audit")
