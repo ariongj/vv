@@ -17,6 +17,11 @@ import {
   recordLoginFailure,
   registerMemberAccount,
 } from "@/lib/account-auth";
+import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "@/app/components/accountAccess";
+import { readLimitedText } from "@/lib/request-body";
+import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
+import { waitPhrase } from "@/lib/wait-phrase";
+import { isAdministrationPath } from "@/app/login/destination";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -36,13 +41,13 @@ type AuthBody = {
   returnTo?: unknown;
 } | null;
 
-export async function GET(request: NextRequest) {
-  void request;
-  return NextResponse.json(
-    { error: "Përdor kërkesë POST për të dalë nga llogaria." },
-    { status: 405, headers: { allow: "POST" } },
-  );
-}
+// Sign-in, registration and sign-out are all writes; nothing here is read.
+const refuseMethod = methodNotAllowed(["POST"], "për hyrjen, regjistrimin dhe daljen");
+export const GET = refuseMethod;
+export const PUT = refuseMethod;
+export const PATCH = refuseMethod;
+export const DELETE = refuseMethod;
+export const OPTIONS = allowedMethods(["POST"]);
 
 export async function POST(request: NextRequest) {
   if (!isHostingerRuntime()) {
@@ -68,15 +73,52 @@ export async function POST(request: NextRequest) {
       { status: 415 },
     );
   }
-  if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Kërkesa është shumë e madhe." }, { status: 413 });
+  // The limit counts the bytes as they arrive: a chunked upload announces no
+  // length, and nothing larger than a sign-in form is ever read or parsed.
+  const read = await readLimitedText(request, MAX_BODY_BYTES);
+  if ("tooLarge" in read) {
+    return NextResponse.json(
+      { error: "Kërkesa është shumë e madhe për një formular hyrjeje." },
+      { status: 413 },
+    );
   }
 
   // Pages send JSON from script. A browser without script sends the same form
   // fields as a plain form post and gets a redirect instead of JSON.
-  if (kind === "json") return answer(request, (await request.json().catch(() => null)) as AuthBody);
-  const body = await formBody(request);
+  if (kind === "json") {
+    const body = jsonBody(read.text);
+    if (!body)
+      return NextResponse.json({ error: "Kërkesa nuk përmban të dhëna të vlefshme." }, { status: 400 });
+    return answer(request, body);
+  }
+  const body = formBody(read.text);
   return browserRedirect(await answer(request, body), body);
+}
+
+/** The fields of a JSON request; anything other than one object is refused. */
+function jsonBody(text: string): AuthBody {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as AuthBody) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Each refusal names what is wrong with the field it belongs to: an answer
+// that is filled in but too long is told its limit, not to fill it in.
+function credentialFieldProblem(email: string, password: string) {
+  if (!email && !password) return { error: "Plotëso emailin dhe fjalëkalimin.", field: "email" };
+  if (!email) return { error: "Shkruaj emailin.", field: "email" };
+  if (email.length > EMAIL_MAX_LENGTH)
+    return { error: `Emaili mund të ketë më së shumti ${EMAIL_MAX_LENGTH} shenja.`, field: "email" };
+  if (!password) return { error: "Shkruaj fjalëkalimin.", field: "password" };
+  if (password.length > PASSWORD_MAX_LENGTH)
+    return {
+      error: `Fjalëkalimi mund të ketë më së shumti ${PASSWORD_MAX_LENGTH} shenja.`,
+      field: "password",
+    };
+  return null;
 }
 
 async function answer(request: NextRequest, body: AuthBody): Promise<NextResponse> {
@@ -97,9 +139,8 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
     return response;
   }
 
-  if (!email || email.length > 254 || !password || password.length > 128) {
-    return NextResponse.json({ error: "Plotëso emailin dhe fjalëkalimin." }, { status: 422 });
-  }
+  const fieldProblem = credentialFieldProblem(email, password);
+  if (fieldProblem) return NextResponse.json(fieldProblem, { status: 422 });
 
   if (action === "register") {
     if (mode === "admin")
@@ -154,7 +195,10 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
                 : 422;
         return NextResponse.json(
           { error: error.message },
-          { status, headers: status === 429 ? { "retry-after": "3600" } : undefined },
+          {
+            status,
+            headers: error.retryAfterSeconds ? { "retry-after": String(error.retryAfterSeconds) } : undefined,
+          },
         );
       }
       throw error;
@@ -198,7 +242,8 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
         fullName: "Administratori",
         authMethod: "hostinger-admin",
       },
-      "/admin",
+      // The administration opens at its own address, with the section a link asked for (/admin#audit).
+      isAdministrationPath(returnTo) ? returnTo : "/admin",
     );
   }
 
@@ -287,9 +332,8 @@ function bodyKind(request: NextRequest): "json" | "form" | null {
 }
 
 /** The fields of a plain form post. The landing card asks for first and last name separately. */
-async function formBody(request: NextRequest): Promise<AuthBody> {
-  const text = await request.text().catch(() => "");
-  if (!text || text.length > MAX_BODY_BYTES) return null;
+function formBody(text: string): AuthBody {
+  if (!text) return null;
   const fields = new URLSearchParams(text);
   const field = (name: string) => fields.get(name) ?? undefined;
   const fullName = [field("firstName"), field("lastName")]
@@ -359,12 +403,6 @@ function displayNameProblem(displayName: string) {
   const length = [...displayName].length;
   if (length < 2 || displayName.length > 80) return "Emri duhet të ketë nga 2 deri në 80 shenja.";
   return "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.";
-}
-
-/** The real wait before another attempt, in words: "pas rreth 20 minutash". */
-function waitPhrase(seconds: number) {
-  const minutes = Math.max(1, Math.ceil(seconds / 60));
-  return minutes === 1 ? "pas rreth një minute" : `pas rreth ${minutes} minutash`;
 }
 
 function strongPassword(password: string) {

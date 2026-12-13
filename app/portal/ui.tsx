@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { Tone } from "./portal-data";
+import { SignInAgain } from "../components/SessionExpired";
+import type { Problem, Tone } from "./portal-data";
 
 /** A state in one or two words. The colour repeats what the words already say. */
 export function Chip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
@@ -35,6 +36,36 @@ export function Note({
   );
 }
 
+/**
+ * An action that did not go through, next to the control that sent it. When
+ * the session has ended, the way forward is signing in again and coming back
+ * to the same module; kept says what waits there, such as the text written.
+ */
+export function ProblemNote({
+  problem,
+  module,
+  kept,
+}: {
+  problem: Problem;
+  /** The portal module to return to after signing in again. */
+  module: string;
+  kept?: string;
+}) {
+  return (
+    <Note tone="error">
+      {problem.message}
+      {problem.signedOut && (
+        <>
+          {kept ? <p>{kept}</p> : null}
+          <div className="pt-actions pt-note-actions">
+            <SignInAgain returnTo={`/portal#${module}`} />
+          </div>
+        </>
+      )}
+    </Note>
+  );
+}
+
 /** Something could not be read. Says so, and offers the way to try again. */
 export function Failure({
   title,
@@ -42,12 +73,15 @@ export function Failure({
   onRetry,
   retrying = false,
   signedOut = false,
+  module = "dashboard",
 }: {
   title: string;
   message: string;
   onRetry: () => void;
   retrying?: boolean;
   signedOut?: boolean;
+  /** The portal module to return to after signing in again. */
+  module?: string;
 }) {
   return (
     <div className="pt-state pt-state-failed" role="alert">
@@ -58,9 +92,7 @@ export function Failure({
         <strong>{title}</strong>
         <p>{message}</p>
         {signedOut ? (
-          <a className="pt-btn" href="/login?return_to=/portal">
-            Kyçu përsëri
-          </a>
+          <SignInAgain returnTo={`/portal#${module}`} />
         ) : (
           <button className="pt-btn" type="button" onClick={onRetry} disabled={retrying}>
             {retrying ? "Duke provuar…" : "Provo përsëri"}

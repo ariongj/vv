@@ -456,7 +456,9 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
       return;
     }
     if (status === 401) return setFailure(sessionFailure(session.email));
-    if (data.code === "account_mismatch") return setFailure(accountFailure(session.email));
+    // The wizard only opens for a member, so a staff refusal means another tab signed in as the administrator.
+    if (data.code === "account_mismatch" || data.code === "staff_account")
+      return setFailure(accountFailure(session.email));
     if (data.code === "already_member")
       return setFailure({ kind: "member", title: "Kjo llogari është tashmë anëtare.", message: data.error });
     if (data.code === "activation_pending")

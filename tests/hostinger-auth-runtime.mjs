@@ -141,6 +141,34 @@ const getLogout = await request("/api/hostinger-auth?action=logout");
 // A sign-out link opens a page that asks for the POST, so it works without script.
 assert.equal(getLogout.response.status, 405);
 assert.equal(getLogout.response.headers.get("allow"), "POST");
+assert.equal(
+  getLogout.data.error,
+  "Kjo adresë pranon vetëm kërkesa POST për hyrjen, regjistrimin dhe daljen.",
+  "the refusal names every job of the address, not only sign-out",
+);
+
+// A filled-in answer that is too long is told its limit, beside the field it belongs to.
+for (const [body, field, message] of [
+  [
+    { email: `${"a".repeat(250)}@example.com`, password: "Fjalekalim-i-gjate-1!" },
+    "email",
+    "Emaili mund të ketë më së shumti 254 shenja.",
+  ],
+  [
+    { email: "dikush@example.com", password: `Aa1!${"x".repeat(125)}` },
+    "password",
+    "Fjalëkalimi mund të ketë më së shumti 128 shenja.",
+  ],
+  [{ email: "dikush@example.com", password: "" }, "password", "Shkruaj fjalëkalimin."],
+  [{ email: "", password: "" }, "email", "Plotëso emailin dhe fjalëkalimin."],
+]) {
+  const refused = await request(
+    "/api/hostinger-auth",
+    authBody({ action: "login", mode: "member", ...body }),
+  );
+  assert.equal(refused.response.status, 422, JSON.stringify(refused.data));
+  assert.deepEqual(refused.data, { error: message, field });
+}
 
 const reserved = await request(
   "/api/hostinger-auth",
@@ -184,6 +212,70 @@ const memberAdmin = await request("/api/demo?scope=admin&adminRole=coordinator",
   headers: { cookie: memberCookie },
 });
 assert.equal(memberAdmin.response.status, 403, JSON.stringify(memberAdmin.data));
+
+// The not-found page carries the signed-in person's name like every page, so it is never stored.
+for (const path of ["/portal/nope", "/admin/nope", "/nope-page"]) {
+  const missing = await fetch(`${base}${path}`, { headers: { cookie: memberCookie } });
+  const html = await missing.text();
+  assert.equal(missing.status, 404, path);
+  assert.ok(html.includes(memberEmail), `${path} is rendered for the signed-in person`);
+  assert.match(missing.headers.get("cache-control") || "", /no-store/, `${path} must not be stored`);
+}
+// Public files keep their own caching.
+const icon = await fetch(`${base}/icon-192.png`);
+await icon.arrayBuffer();
+assert.doesNotMatch(icon.headers.get("cache-control") || "", /no-store/, "public files may be cached");
+
+// --- Every refusal under /api is JSON ------------------------------------------
+
+const apiAnswer = async (method, path) => {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { cookie: memberCookie, origin: base, "x-forwarded-for": clientAddress },
+  });
+  const text = await response.text();
+  return { response, text };
+};
+for (const [method, path] of [
+  ["GET", "/api/nope"],
+  ["POST", "/api/nope"],
+  ["DELETE", "/api/nope/deeper"],
+  ["GET", "/api/demo/rules"],
+  ["OPTIONS", "/api/nope"],
+]) {
+  const { response, text } = await apiAnswer(method, path);
+  assert.equal(response.status, 404, `${method} ${path}`);
+  assert.match(response.headers.get("content-type") || "", /application\/json/, `${method} ${path}`);
+  const data = JSON.parse(text);
+  assert.equal(data.code, "not_found");
+  assert.match(data.error, /nuk ekziston/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+}
+for (const [method, path, allow] of [
+  ["PUT", "/api/hostinger-auth", "POST"],
+  ["DELETE", "/api/hostinger-auth", "POST"],
+  ["POST", "/api/health", "GET, HEAD"],
+  ["PUT", "/api/health", "GET, HEAD"],
+  ["POST", "/api/contribution-receipt", "GET"],
+  ["PATCH", "/api/demo", "GET, POST"],
+]) {
+  const { response, text } = await apiAnswer(method, path);
+  assert.equal(response.status, 405, `${method} ${path}`);
+  assert.equal(response.headers.get("allow"), allow, `${method} ${path}`);
+  const data = JSON.parse(text);
+  assert.equal(data.code, "method_not_allowed", `${method} ${path}`);
+  assert.match(data.error, /^Kjo adresë pranon vetëm kërkesa /);
+}
+for (const [path, allow] of [
+  ["/api/demo", "GET, POST"],
+  ["/api/hostinger-auth", "POST"],
+  ["/api/health", "GET, HEAD"],
+  ["/api/contribution-receipt", "GET"],
+]) {
+  const { response } = await apiAnswer("OPTIONS", path);
+  assert.equal(response.status, 204, `OPTIONS ${path}`);
+  assert.equal(response.headers.get("allow"), allow, `OPTIONS ${path} names only what works`);
+}
 
 // --- Session integrity --------------------------------------------------------
 
@@ -245,6 +337,44 @@ const formEncoded = await request(
   authBody(credentials, { "content-type": "text/plain" }),
 );
 assert.equal(formEncoded.response.status, 415, "a body that is neither JSON nor a form is refused");
+
+// The size limit counts the bytes that arrive. A chunked upload announces no
+// length, so the header alone would let any amount through to the parser.
+function chunkedBody(text) {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += 16_384)
+        controller.enqueue(bytes.subarray(offset, offset + 16_384));
+      controller.close();
+    },
+  });
+}
+// The sign-in route stops past its own small limit; the Node entry stops
+// anything larger before the application sees it.
+for (const [contentType, payload] of [
+  ["application/json", JSON.stringify({ ...credentials, pad: "y".repeat(20_000) })],
+  [
+    "application/x-www-form-urlencoded",
+    `action=login&email=x%40example.com&password=x&pad=${"y".repeat(20_000)}`,
+  ],
+  ["application/json", JSON.stringify({ ...credentials, pad: "y".repeat(300_000) })],
+]) {
+  const chunked = await request("/api/hostinger-auth", {
+    method: "POST",
+    headers: { "content-type": contentType, origin: base, "x-forwarded-for": otherClientAddress },
+    body: chunkedBody(payload),
+    duplex: "half",
+  });
+  assert.equal(chunked.response.status, 413, `a chunked ${contentType} body over the limit is refused`);
+  assert.match(chunked.data.error, /shumë e madhe/);
+}
+const malformedJson = await request("/api/hostinger-auth", {
+  method: "POST",
+  headers: { "content-type": "application/json", origin: base, "x-forwarded-for": otherClientAddress },
+  body: "{not json",
+});
+assert.equal(malformedJson.response.status, 400, "malformed JSON is not read as an empty sign-in");
 const crossSiteWrite = await request("/api/demo", {
   method: "POST",
   headers: {
@@ -455,14 +585,61 @@ assert.equal(replay.response.status, 401, "revoked copied session must not be ac
 const adminCredentials = { action: "login", mode: "admin", email: adminEmail, returnTo: "/admin" };
 const adminLogin = await request(
   "/api/hostinger-auth",
-  authBody({ ...adminCredentials, password: adminPassword }),
+  authBody({ ...adminCredentials, password: adminPassword, returnTo: "/admin#audit" }),
 );
 assert.equal(adminLogin.response.status, 200, JSON.stringify(adminLogin.data));
+// The section a link asked for travels inside return_to, also for the administration.
+assert.equal(adminLogin.data.redirectTo, "/admin#audit");
 const adminCookie = sessionCookie(adminLogin.response);
 const adminState = await request("/api/demo?scope=admin&adminRole=coordinator", {
   headers: { cookie: adminCookie },
 });
 assert.equal(adminState.response.status, 200, JSON.stringify(adminState.data));
+
+// This runtime has one administrator principal. Results held for an audit need
+// an auditor other than the poll's author, so the rule is neither offered nor
+// accepted: such a poll could never show its results.
+const builderRules = await request("/api/demo?scope=voting&view=admin&adminRole=coordinator", {
+  headers: { cookie: adminCookie },
+});
+assert.equal(builderRules.response.status, 200, JSON.stringify(builderRules.data));
+assert.deepEqual(builderRules.data.resultRules, { afterClose: true, afterAudit: false });
+const auditedPoll = await request("/api/demo", {
+  method: "POST",
+  headers: { "content-type": "application/json", origin: base, cookie: adminCookie },
+  body: JSON.stringify({
+    action: "create_poll",
+    actorRole: "coordinator",
+    title: `Pyetje me lirim pas auditit ${tag}`,
+    options: ["Po", "Jo"],
+    ballotType: "identified",
+    audience: "center",
+    centerId: "center-prishtina",
+    resultVisibility: "after_audit",
+    durationDays: 3,
+  }),
+});
+assert.equal(auditedPoll.response.status, 422, JSON.stringify(auditedPoll.data));
+assert.equal(auditedPoll.data.code, "second_auditor_unavailable");
+assert.equal(auditedPoll.data.field, "resultVisibility");
+
+// The administrator account is staff, never a member.
+for (const memberAction of [
+  { action: "submit_application" },
+  { action: "simulate_contribution", amount: 5, cadence: "one_time" },
+  { action: "create_privacy_request", requestType: "export" },
+  { action: "vote", pollId: "poll-civic-priority", optionId: "option-x" },
+  { action: "mark_notifications_read" },
+]) {
+  const refused = await request("/api/demo", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base, cookie: adminCookie },
+    body: JSON.stringify(memberAction),
+  });
+  assert.equal(refused.response.status, 403, `${memberAction.action}: ${JSON.stringify(refused.data)}`);
+  assert.equal(refused.data.code, "staff_account");
+  assert.match(refused.data.error, /llogari anëtari/);
+}
 
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the

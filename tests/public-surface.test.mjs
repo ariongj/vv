@@ -208,11 +208,46 @@ test("sign-in refusals keep one wording whether or not the account exists", () =
   // Administration tab: one sentence for every refusal.
   assert.equal(route.match(/nuk është i saktë për administratën/g)?.length, 1);
   assert.match(route, /Provo përsëri \$\{waitPhrase\(rate\.retryAfterSeconds\)\}/);
-  const waitPhrase = pick("app/api/hostinger-auth/route.ts", "waitPhrase");
+  assert.match(route, /import \{ waitPhrase \} from "@\/lib\/wait-phrase"/);
+  // An answer that is filled in but too long is told its limit, with the field it belongs to.
+  assert.match(route, /`Emaili mund të ketë më së shumti \$\{EMAIL_MAX_LENGTH\} shenja\.`, field: "email"/);
+  assert.match(
+    route,
+    /`Fjalëkalimi mund të ketë më së shumti \$\{PASSWORD_MAX_LENGTH\} shenja\.`,\s*field: "password"/,
+  );
+  assert.match(
+    route,
+    /import \{ EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH \} from "@\/app\/components\/accountAccess"/,
+  );
+  const { waitPhrase } = run(read("lib/wait-phrase.ts"));
   assert.equal(waitPhrase(1), "pas rreth një minute");
   assert.equal(waitPhrase(60), "pas rreth një minute");
   assert.equal(waitPhrase(61), "pas rreth 2 minutash");
   assert.equal(waitPhrase(900), "pas rreth 15 minutash");
+  // Daily budgets name hours, never "1440 minutash".
+  assert.equal(waitPhrase(5400), "pas rreth 90 minutash");
+  assert.equal(waitPhrase(5460), "pas rreth 2 orësh");
+  assert.equal(waitPhrase(86_400), "pas rreth 24 orësh");
+});
+
+test("every budget refusal says the real wait, in its words and in Retry-After", () => {
+  const route = read("app/api/demo/route.ts");
+  const auth = read("lib/account-auth.ts");
+  // The member budgets compute the wait from the stored window, not from its full length.
+  assert.match(route, /window_started_at \?\? now\) \+ windowMs - Date\.now\(\)/);
+  assert.doesNotMatch(route, /"Retry-After": String\(Math\.ceil\(windowMs/i);
+  assert.match(route, /"Retry-After": String\(retryAfterSeconds\)/);
+  const budgets = route.match(/await reserveAttempt\(/g)?.length ?? 0;
+  const refusals = route.match(/return overBudget\(\s*\(wait\) =>/g)?.length ?? 0;
+  assert.ok(budgets >= 6, "member budgets are reserved through one helper");
+  assert.equal(refusals, budgets, "every budget refusal names the remaining wait");
+  assert.doesNotMatch(route, /Provo përsëri më vonë/);
+  // Registration: the wait comes from the window, and the header from the same number.
+  assert.match(
+    auth,
+    /registration_rate_limited",\s*`[^`]*Provo përsëri \$\{waitPhrase\(retryAfterSeconds\)\}/,
+  );
+  assert.match(read("app/api/hostinger-auth/route.ts"), /String\(error\.retryAfterSeconds/);
 });
 
 test("the landing account card reads its fields when it is sent", () => {

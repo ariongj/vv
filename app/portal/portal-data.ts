@@ -223,6 +223,12 @@ export function errorText(error: unknown, fallback: string) {
   return error instanceof PortalError ? error.message : fallback;
 }
 
+/** A refused action as the person reads it, and whether signing in again is the way forward. */
+export type Problem = { message: string; signedOut: boolean };
+export function problemOf(error: unknown, fallback: string): Problem {
+  return { message: errorText(error, fallback), signedOut: error instanceof PortalError && error.signedOut };
+}
+
 export type Tone = "neutral" | "success" | "warning" | "accent";
 type StateWords = { label: string; tone: Tone };
 

@@ -211,6 +211,9 @@ export async function runDataApiChecks(base) {
     ["municipality", "Atlantidë"],
     ["address", "x".repeat(400)],
     ["language", "Klingon"],
+    // Choices from a list accept only the list.
+    ["country", "Planeti Mars"],
+    ["country", "kosovë"],
   ])
     await expect(post(applicant, application({ [field]: value })), 422, `${field} ${JSON.stringify(value)}`, {
       field,
@@ -343,7 +346,12 @@ export async function runDataApiChecks(base) {
     "opposite decision on a decided request",
     { code: "already_decided" },
   );
-  await expect(get(winner, { scope: "member" }), 200, "claimant is linked", { hasActiveMembership: true });
+  const linkedState = await expect(get(winner, { scope: "member" }), 200, "claimant is linked", {
+    hasActiveMembership: true,
+  });
+  // The municipality of a registry member is their Center's, spelled as the organisation spells it.
+  assert.equal(linkedState.account.assigned_center_id, "center-prishtina");
+  assert.equal(linkedState.account.municipality, "Prishtinë");
   const latecomer = identity("latecomer");
   await expect(post(latecomer, activation(...registry)), 409, "number already linked", {
     code: "member_already_linked",
@@ -355,7 +363,14 @@ export async function runDataApiChecks(base) {
     guesses.push(await post(guesser, activation(`VV-QA-7${String(attempt).padStart(4, "0")}`, registry[1])));
   assert.deepEqual(tally(guesses), { 404: 10, 429: 2 }, "activation attempts are limited");
   assert.equal(guesses.at(-1).data.code, "too_many_attempts");
-  assert.equal(guesses.at(-1).headers.get("retry-after"), "3600", "the refusal says how long to wait");
+  // The wait is what is left of the hour that began with the first guess, in the header and in words.
+  const activationWait = Number(guesses.at(-1).headers.get("retry-after"));
+  assert.ok(activationWait > 3000 && activationWait <= 3600, `retry-after ${activationWait}`);
+  assert.equal(guesses.at(-1).data.retryAfterSeconds, activationWait);
+  assert.match(
+    guesses.at(-1).data.error,
+    new RegExp(`provo përsëri pas rreth ${Math.ceil(activationWait / 60)} minutash\\.$`, "i"),
+  );
 
   // Administrative actions and read scopes need a role the server assigned.
   const adminActions = [
@@ -380,6 +395,67 @@ export async function runDataApiChecks(base) {
   for (const action of adminActions)
     for (const adminRole of ["coordinator", "finance", "privacy", "auditor", undefined])
       await expect(post(member.headers, { action, adminRole }), 403, `member ${action} as ${adminRole}`);
+  // Capacity planning is national: the Prishtina coordinator may not plan it,
+  // a coordinator of every Center may.
+  await expect(
+    post(admin, {
+      action: "create_population_plan",
+      actorRole: "coordinator",
+      targetRows: 400000,
+      batchSize: 5000,
+      sourceLabel: "Plan kombëtar nga koordinatori lokal",
+    }),
+    403,
+    "national import plan by a Center coordinator",
+    { code: "national_role_required" },
+  );
+  await expect(
+    post(
+      {
+        "Content-Type": "application/json",
+        "oai-authenticated-user-id": `data-api-national-planner-${run}`,
+        "oai-authenticated-user-email": "national@demo.example.com",
+      },
+      {
+        action: "create_population_plan",
+        actorRole: "coordinator",
+        targetRows: 400000,
+        batchSize: 5000,
+        sourceLabel: "Plan kombëtar",
+      },
+    ),
+    201,
+    "national import plan by a national coordinator",
+  );
+  // The plan takes numbers as numbers and its name as text, nothing coerced.
+  for (const [field, value] of [
+    ["sourceLabel", { nested: true }],
+    ["sourceLabel", "x".repeat(101)],
+    ["targetRows", "400000"],
+    ["targetRows", 4000.5],
+    ["batchSize", "5000"],
+    ["batchSize", 3000],
+  ])
+    await expect(
+      post(
+        {
+          "Content-Type": "application/json",
+          "oai-authenticated-user-id": `data-api-national-planner-${run}`,
+          "oai-authenticated-user-email": "national@demo.example.com",
+        },
+        {
+          action: "create_population_plan",
+          actorRole: "coordinator",
+          targetRows: 400000,
+          batchSize: 5000,
+          sourceLabel: "Plan kombëtar",
+          [field]: value,
+        },
+      ),
+      422,
+      `plan ${field} ${JSON.stringify(value).slice(0, 20)}`,
+      { field },
+    );
   for (const [action, adminRole] of [
     ["generate_export", "coordinator"],
     ["update_privacy_request", "coordinator"],
@@ -568,6 +644,13 @@ export async function runDataApiChecks(base) {
     1,
     "one history entry for one decision",
   );
+  // One notice for one decision; its title names the decision and its body is the reviewer's reason.
+  assert.deepEqual(
+    reviewedState.notifications
+      .filter((item) => item.body === "Miratim për kontrollin e rregullave.")
+      .map((item) => item.title),
+    ["Aplikimi yt u aprovua"],
+  );
   await expect(
     post(admin, {
       action: "review_application",
@@ -705,6 +788,34 @@ export async function runDataApiChecks(base) {
     }
   }
   assert.equal(promoted.length, 1, "exactly one waiting guest takes the free place");
+  // The promotion is a write of its own: the log's last word for that guest is "going".
+  const eventLog = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: capacityEvent.id }),
+    200,
+    "audit of the event registrations",
+  );
+  const registrations = eventLog.entries.filter((entry) => entry.action === "event.rsvp_changed");
+  const statusOf = (entry) => JSON.parse(entry.safe_metadata_json).status;
+  assert.equal(
+    registrations.filter((entry) => statusOf(entry) === "cancelled").length,
+    1,
+    "one cancellation",
+  );
+  const promotion = registrations.filter(
+    (entry) => JSON.parse(entry.safe_metadata_json).fromWaitlist === true,
+  );
+  assert.equal(promotion.length, 1, "one promotion entry");
+  assert.equal(statusOf(promotion[0]), "going");
+  const promotedState = await expect(get(promoted[0], { scope: "member" }), 200, "promoted guest");
+  const promotedEntries = registrations.filter((entry) => entry.actor_user_id === promotion[0].actor_user_id);
+  assert.equal(statusOf(promotedEntries[0]), "going", "newest entry for the promoted guest says going");
+  assert.ok(
+    promotedEntries.some((entry) => statusOf(entry) === "waitlist"),
+    "the waiting entry stays below it",
+  );
+  assert.ok(
+    promotedState.rsvps.some((item) => item.event_id === capacityEvent.id && item.status === "going"),
+  );
   await expect(rsvp(identity("stranger")), 403, "stranger to the Center");
   await expect(
     post(member.headers, { action: "rsvp", eventId: { $ne: "" }, status: "going" }),
@@ -735,6 +846,56 @@ export async function runDataApiChecks(base) {
       `amount ${JSON.stringify(amount)}`,
       { field: "amount" },
     );
+  // The portal applies the wizard's rule: a monthly amount is paid twelve
+  // times a year, so it may not pass 166 € and counts twelve times.
+  const monthly = identity("monthly");
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 167, cadence: "monthly" }),
+    422,
+    "monthly amount above the monthly maximum",
+    { field: "amount", code: "monthly_limit", error: /166 € në muaj/ },
+  );
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 166, cadence: "monthly" }),
+    201,
+    "largest monthly amount",
+  );
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 9, cadence: "one_time" }),
+    409,
+    "more than what twelve monthly payments leave",
+    { code: "annual_ceiling", remainingCents: 800, error: /mund të shtosh edhe 8 €\.$/ },
+  );
+  // Twelve payments of the smallest amount (1 €) no longer fit, so the refusal
+  // does not offer a monthly amount below it.
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 1, cadence: "monthly" }),
+    409,
+    "a monthly amount once twelve payments no longer fit",
+    { code: "annual_ceiling", remainingCents: 800, error: /8 €, por vetëm si kontribut i njëhershëm\.$/ },
+  );
+  assert.equal(
+    (await expect(get(monthly, { scope: "member" }), 200, "monthly total")).annualContributionTotalCents,
+    199_200,
+  );
+  // The pledge of an application counts against the same ceiling.
+  const pledger = identity("pledger");
+  await expect(
+    post(pledger, application({ contribution: 2000, cadence: "one_time" })),
+    201,
+    "application with the largest pledge",
+  );
+  const afterPledge = await expect(
+    post(pledger, { action: "simulate_contribution", amount: 1, cadence: "one_time" }),
+    409,
+    "contribution beyond the pledge",
+    { code: "annual_ceiling", remainingCents: 0 },
+  );
+  // Amounts are written as Albanian readers write them, thousands grouped.
+  assert.match(afterPledge.error, /kontributi prej 2\.000 € i premtuar në aplikim/);
+  const pledgerState = await expect(get(pledger, { scope: "member" }), 200, "pledge total");
+  assert.equal(pledgerState.annualContributionTotalCents, 200_000);
+  assert.equal(pledgerState.annualPledgeCents, 200_000);
   const txReference = contributions.find((result) => result.status === 201).data.reference;
   assert.match(txReference, new RegExp(`^QA-TX-${REFERENCE_CODE}$`));
 
@@ -800,6 +961,13 @@ export async function runDataApiChecks(base) {
   await expect(release("auditor"), 409, "release by the account that opened the poll", {
     code: "own_record",
   });
+  // The builder offers results held for an audit only while another auditor exists.
+  const builderView = await expect(
+    get(admin, { scope: "voting", view: "admin", adminRole: "coordinator" }),
+    200,
+    "result rules for the builder",
+  );
+  assert.deepEqual(builderView.resultRules, { afterClose: true, afterAudit: true });
   await expect(
     post(admin, { action: "release_poll_results", adminRole: "auditor", pollId: "poll-that-does-not-exist" }),
     404,
@@ -830,6 +998,27 @@ export async function runDataApiChecks(base) {
     } finally {
       writer.close();
     }
+    // Once closed, an auditor other than the poll's author releases its results.
+    const closer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      closer.exec("PRAGMA busy_timeout = 5000");
+      closer.prepare("UPDATE demo_polls SET closes_at = ? WHERE id = ?").run(Date.now() - 1000, poll.id);
+    } finally {
+      closer.close();
+    }
+    const secondAuditor = {
+      "Content-Type": "application/json",
+      "oai-authenticated-user-id": `data-api-auditor-${run}`,
+      "oai-authenticated-user-email": "auditor@demo.example.com",
+    };
+    await expect(release("auditor"), 409, "release of a closed poll by its author", { code: "own_record" });
+    await expect(
+      post(secondAuditor, { action: "release_poll_results", adminRole: "auditor", pollId: poll.id }),
+      200,
+      "release by a second auditor",
+    );
+    const releasedPaper = await expect(get(member.headers, { scope: "voting" }), 200, "released results");
+    assert.equal(releasedPaper.polls.find((entry) => entry.id === poll.id)?.results_available, 1);
     for (const [headers, query] of [
       [member.headers, { scope: "voting" }],
       [admin, { scope: "voting", view: "admin", adminRole: "coordinator" }],
@@ -1038,9 +1227,21 @@ export async function runDataApiChecks(base) {
     ["description", "x".repeat(2001)],
     ["description", 5],
     ["category", "<script>alert(1)</script>"],
+    ["category", "Kategori e shpikur 123"],
     ["isPrivate", "yes"],
   ])
     await expect(post(member.headers, { ...idea, [field]: value }), 422, `idea ${field}`, { field });
+  // The daily idea budget names the real wait in hours, and Retry-After says the same.
+  let ideaRefusal;
+  for (let attempt = 0; attempt < 25 && !ideaRefusal; attempt += 1) {
+    const result = await post(member.headers, { ...idea, title: `Ide e buxhetit ${run} ${attempt}` });
+    if (result.status === 429) ideaRefusal = result;
+    else assert.equal(result.status, 201, JSON.stringify(result.data));
+  }
+  assert.ok(ideaRefusal, "the daily idea budget refuses at last");
+  const ideaWait = Number(ideaRefusal.headers.get("retry-after"));
+  assert.ok(ideaWait > 23 * 3600 && ideaWait <= 24 * 3600, `retry-after ${ideaWait}`);
+  assert.match(ideaRefusal.data.error, new RegExp(`pas rreth ${Math.ceil(ideaWait / 3600)} orësh\\.$`));
   await expect(
     post(member.headers, { action: "volunteer_interest", opportunityId: "volunteer-welcome" }),
     200,
@@ -1052,11 +1253,13 @@ export async function runDataApiChecks(base) {
     "volunteer interest again",
     { existing: true },
   );
-  await expect(
-    post(member.headers, { action: "volunteer_interest", opportunityId: "x".repeat(300) }),
-    422,
-    "opportunity id",
-  );
+  for (const opportunityId of ["x".repeat(300), "made.up:opportunity-zzz", "volunteer-welcome-2"])
+    await expect(
+      post(member.headers, { action: "volunteer_interest", opportunityId }),
+      422,
+      `opportunity id ${opportunityId.slice(0, 30)}`,
+      { field: "opportunityId" },
+    );
   const memberState = await expect(get(member.headers, { scope: "member" }), 200, "member state");
   const reviewedNotifications = (await expect(get(reviewed, { scope: "member" }), 200, "other member state"))
     .notifications;

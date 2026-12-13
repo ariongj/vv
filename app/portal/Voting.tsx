@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { errorText, plural, postDemo, PortalError, PollRecord, VotingData } from "./portal-data";
-import { Chip, Failure, Loading, Note } from "./ui";
+import { Chip, Failure, Loading, Note, ProblemNote } from "./ui";
 
 function pollState(poll: PollRecord) {
   if (poll.has_voted) return { label: "Ke votuar", tone: "success" as const };
@@ -29,7 +29,8 @@ export function Voting({
   /** Null until the first answer has arrived. */
   data: VotingData | null;
   error: PortalError | null;
-  onReload: () => Promise<unknown>;
+  /** Reads the voting list again; a quiet read keeps the screen as it is when it fails. */
+  onReload: (options?: { quiet?: boolean }) => Promise<unknown>;
   /** The vote is stored; the portal refreshes its counts. */
   onVoted: (pollId: string, receipt: string | null) => Promise<unknown>;
 }) {
@@ -39,21 +40,43 @@ export function Voting({
   const [busy, setBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [problem, setProblem] = useState("");
+  const [problemSignedOut, setProblemSignedOut] = useState(false);
   const [justVoted, setJustVoted] = useState("");
+  // A choice the server refused because a vote already exists or the poll
+  // closed meanwhile, for example from another tab. It is named on the poll
+  // after the list is read again, so it never looks as if it had counted.
+  const [rejected, setRejected] = useState<{ pollId: string; label: string } | null>(null);
+  const [chosen, setChosen] = useState(0);
   const casting = useRef(false);
   const outcome = useRef<HTMLDivElement>(null);
   const confirmHeading = useRef<HTMLHeadingElement>(null);
+  const ballotHeading = useRef<HTMLHeadingElement>(null);
 
   const polls = data?.polls ?? [];
   const poll = polls.find((item) => item.id === chosenPollId) ?? preferredPoll(polls);
   const pollId = poll?.id ?? "";
   const voted = Boolean(poll?.has_voted);
+  const refusedHere = rejected?.pollId === pollId && justVoted !== pollId ? rejected : null;
+  const closedNow = poll?.status !== "open";
 
-  // After a vote is stored the confirmation takes focus, so it is read out
-  // and the keyboard continues from there.
+  // After a vote is stored, or a choice was refused, the outcome takes focus,
+  // so it is read out and the keyboard continues from there.
   useEffect(() => {
     if (voted && justVoted && justVoted === pollId) outcome.current?.focus();
   }, [justVoted, pollId, voted]);
+  useEffect(() => {
+    if (refusedHere && (voted || closedNow)) outcome.current?.focus();
+  }, [refusedHere, voted, closedNow]);
+  // A poll picked from the list may start below the fold, on a phone under
+  // the bottom bar: its heading comes into view and takes focus.
+  useEffect(() => {
+    if (!chosen) return;
+    const heading = ballotHeading.current;
+    if (!heading) return;
+    const top = heading.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.5) heading.scrollIntoView({ block: "start" });
+    heading.focus({ preventScroll: true });
+  }, [chosen]);
   useEffect(() => {
     if (confirming) confirmHeading.current?.focus();
   }, [confirming]);
@@ -77,6 +100,7 @@ export function Voting({
         onRetry={() => void retry()}
         retrying={retrying}
         signedOut={error.signedOut}
+        module="voting"
       />
     );
   if (!data) return <Loading label="Duke ngarkuar votimet e tua…" />;
@@ -110,13 +134,17 @@ export function Voting({
     setSelected("");
     setConfirming(false);
     setProblem("");
+    setChosen((count) => count + 1);
   }
 
   async function cast() {
     if (!poll || !selected || casting.current) return;
     casting.current = true;
+    // The ballot stays on this poll whatever the list holds after the answer.
+    setChosenPollId(poll.id);
     setBusy(true);
     setProblem("");
+    setProblemSignedOut(false);
     try {
       const response = await postDemo({ action: "vote", pollId: poll.id, optionId: selected });
       // The portal marks the poll as voted at once and then reads the list again.
@@ -126,10 +154,16 @@ export function Voting({
       setJustVoted(poll.id);
       await refreshed;
     } catch (caught) {
-      setProblem(errorText(caught, "Vota nuk u regjistrua. Provo përsëri."));
+      const reason = errorText(caught, "Provo përsëri.");
+      const conflict = caught instanceof PortalError && caught.status === 409;
+      // The ballot, the choice and the message stay on screen; the button is the retry.
+      setProblem(`${conflict ? "Kjo zgjedhje nuk u regjistrua." : "Vota nuk u regjistrua."} ${reason}`);
+      setProblemSignedOut(caught instanceof PortalError && caught.signedOut);
+      if (conflict) setRejected({ pollId: poll.id, label: selectedOption?.label ?? "" });
       // The list may have changed meanwhile (the poll closed, the vote was
       // already stored from another device); show what the server holds now.
-      void onReload().catch(() => undefined);
+      // Without a connection this read fails too, and the screen stays as it is.
+      void onReload({ quiet: true }).catch(() => undefined);
     } finally {
       casting.current = false;
       setBusy(false);
@@ -182,14 +216,24 @@ export function Voting({
               {open ? "Mbyllet" : "U mbyll"} më {formatDateTime(poll.closes_at)}
             </small>
           </header>
-          <h2 id="pt-ballot-title">{poll.title}</h2>
+          <h2 id="pt-ballot-title" ref={ballotHeading} tabIndex={-1}>
+            {poll.title}
+          </h2>
           {poll.description && <p className="pt-ballot-lead">{poll.description}</p>}
 
           {voted ? (
             <div className="pt-ballot-done" ref={outcome} tabIndex={-1}>
               <span aria-hidden="true">✓</span>
               <div>
-                <h3>Vota jote është regjistruar.</h3>
+                <h3>{refusedHere ? "Ke votuar më parë në këtë votim." : "Vota jote është regjistruar."}</h3>
+                {refusedHere && (
+                  <Note tone="warning">
+                    {refusedHere.label
+                      ? `Zgjedhja «${refusedHere.label}» nuk u regjistrua.`
+                      : "Zgjedhja e fundit nuk u regjistrua."}{" "}
+                    Vota jote ishte dhënë tashmë nga një pajisje ose skedë tjetër dhe vlen ajo.
+                  </Note>
+                )}
                 <p>
                   {secret
                     ? "Kodi më poshtë vërteton vetëm që ke marrë pjesë. Ai nuk tregon cilën alternativë zgjodhe dhe nuk lidhet me të."
@@ -203,10 +247,16 @@ export function Voting({
               </div>
             </div>
           ) : !open ? (
-            <Note quiet>
-              <strong>Ky votim është mbyllur pa votën tënde.</strong>
-              <p>Pas mbylljes nuk pranohen më vota.</p>
-            </Note>
+            <div ref={outcome} tabIndex={-1} className="pt-focus-target">
+              <Note quiet={!refusedHere} tone={refusedHere ? "warning" : "info"}>
+                <strong>Ky votim është mbyllur pa votën tënde.</strong>
+                <p>
+                  {refusedHere
+                    ? `${refusedHere.label ? `Zgjedhja «${refusedHere.label}»` : "Vota jote"} nuk u regjistrua, sepse votimi u mbyll para se ajo të mbërrinte.`
+                    : "Pas mbylljes nuk pranohen më vota."}
+                </p>
+              </Note>
+            </div>
           ) : confirming && selectedOption ? (
             <div className="pt-ballot-confirm">
               <h3 ref={confirmHeading} tabIndex={-1}>
@@ -217,7 +267,9 @@ export function Voting({
                 <dd>{selectedOption.label}</dd>
               </dl>
               <p>Pas dorëzimit vota nuk mund të ndryshohet ose të tërhiqet.</p>
-              {problem && <Note tone="error">{problem}</Note>}
+              {problem && (
+                <ProblemNote problem={{ message: problem, signedOut: problemSignedOut }} module="voting" />
+              )}
               <div className="pt-actions">
                 <button className="pt-btn" type="button" disabled={busy} onClick={() => setConfirming(false)}>
                   Ndrysho zgjedhjen
@@ -301,8 +353,10 @@ export function Voting({
                     })}
                   </ul>
                   <p>
-                    Gjithsej {formatNumber(totalVotes)} {plural(totalVotes, "votë", "vota")}. Shfaqen vetëm
-                    numrat e përbashkët, kurrë kush si votoi.
+                    Gjithsej {formatNumber(totalVotes)} {plural(totalVotes, "votë", "vota")}.{" "}
+                    {secret
+                      ? "Shfaqen vetëm numrat e përbashkët, kurrë kush si votoi."
+                      : "Kjo ishte votë me emër: portali publikon vetëm numrat, por organizatorët e autorizuar e shohin zgjedhjen e secilit."}
                   </p>
                 </>
               )}

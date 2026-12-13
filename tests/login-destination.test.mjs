@@ -33,6 +33,11 @@ test("sign-in keeps the #section of the page that asked for it and names the pla
   const form = read("app/hostinger-login/HostingerLoginForm.tsx");
   // The fragment survives the server redirect only in the browser, so the card reads it there.
   assert.match(form, /window\.location\.hash/);
+  // It is folded into return_to once, and the page then lands where the server answers, section included.
+  assert.match(form, /withSection\(returnTo, hash\)/);
+  assert.match(form, /url\.searchParams\.set\("return_to", folded\)/);
+  assert.match(form, /window\.location\.assign\(result\.redirectTo\)/);
+  assert.doesNotMatch(form, /carriedHash/);
   assert.match(form, /returnTo: sentReturnTo\(mode, returnPath\)/);
   assert.match(form, /name="returnTo" value=\{sentReturnTo\(mode, returnPath\)\}/);
   // The note follows the tab: a member is never told they continue to the administration,
@@ -40,6 +45,29 @@ test("sign-in keeps the #section of the page that asked for it and names the pla
   assert.match(form, /if \(mode === "admin"\) return administration \? "Administrata" : null;/);
   assert.match(form, /return administration \? null : destinationName\(returnTo\);/);
   // Without script the tabs are links to the tab's own address, and the recovery note opens natively.
-  assert.match(form, /href=\{tabHref\(tab\.id, returnTo, hasReturnTo\)\}/);
+  assert.match(form, /href=\{tabHref\(tab\.id, returnPath, hasReturnTo\)\}/);
   assert.match(form, /<details[\s\S]*className="access-recovery"/);
+});
+
+test("every sign-in link carries the #section inside return_to, one way for the portal and the public pages", () => {
+  assert.equal(destination.sectionHash("#privacy"), "#privacy");
+  assert.equal(destination.sectionHash("#"), "");
+  assert.equal(destination.sectionHash("#a b"), "");
+  assert.equal(destination.withSection("/portal", "#privacy"), "/portal#privacy");
+  assert.equal(destination.withSection("/portal#ideas", "#privacy"), "/portal#ideas");
+  assert.equal(destination.withSection("/portal", "#bad hash"), "/portal");
+  assert.equal(destination.signInPath("/portal#ideas"), "/login?mode=login&return_to=%2Fportal%23ideas");
+  assert.equal(destination.signInPath("/admin#events"), "/login?mode=admin&return_to=%2Fadmin%23events");
+  // Anything but a local path comes back to the start.
+  assert.equal(destination.signInPath("//attacker.example"), "/login?mode=login&return_to=%2F");
+  assert.equal(destination.signInPath("https://attacker.example/"), "/login?mode=login&return_to=%2F");
+  assert.equal(destination.signInPath("/\\attacker.example"), "/login?mode=login&return_to=%2F");
+
+  // The portal's "Kyçu përsëri" builds its address with the same helper.
+  const expired = read("app/components/SessionExpired.tsx");
+  assert.match(expired, /import \{ signInPath \} from "\.\.\/login\/destination"/);
+  assert.match(expired, /return signInPath\(returnTo\);/);
+  // The administration opens at its own address with the section asked for.
+  const route = read("app/api/hostinger-auth/route.ts");
+  assert.match(route, /isAdministrationPath\(returnTo\) \? returnTo : "\/admin"/);
 });

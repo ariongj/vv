@@ -177,11 +177,21 @@ export function SignedOutNotice({ className }: { className?: string }) {
   );
 }
 
+/**
+ * What this tab keeps of the person who signs out: the application draft, the
+ * landing card's answers and the portal's drafts (app/portal/drafts.ts).
+ */
+const ACCOUNT_STORAGE_PREFIXES = [
+  "vv-qa-application-draft-v2",
+  "vv-enrollment-prefill-v2",
+  "vv-portal-draft-v1",
+];
+
 function clearEnrollmentStorage() {
   try {
     for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
       const key = window.sessionStorage.key(index);
-      if (key?.startsWith("vv-qa-application-draft-v2") || key?.startsWith("vv-enrollment-prefill-v2")) {
+      if (key && ACCOUNT_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
         window.sessionStorage.removeItem(key);
       }
     }

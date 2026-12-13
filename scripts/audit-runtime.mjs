@@ -16,10 +16,11 @@ const credentials = {
   QA_ADMIN_ROLE_ASSIGNMENTS: QA_ROLE_ASSIGNMENTS,
 };
 
-async function run(mode, test) {
+async function run(mode, test, overrides = {}, args = []) {
   const env = {
     ...process.env,
     ...credentials,
+    ...overrides,
     NODE_ENV: "production",
     VV_HOSTINGER_RUNTIME: mode ? "1" : "0",
     VV_DATA_PATH: path.join(directory, mode ? "hostinger.sqlite" : "workflow.sqlite"),
@@ -51,7 +52,12 @@ async function run(mode, test) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     if (!ready) throw new Error(`Runtime did not become ready. ${logs}`);
-    const child = spawn(process.execPath, [test, base], { env, windowsHide: true, stdio: "inherit" });
+    if (!test) return;
+    const child = spawn(process.execPath, [test, base, ...args], {
+      env,
+      windowsHide: true,
+      stdio: "inherit",
+    });
     const code = await new Promise((resolve) => child.once("exit", resolve));
     if (code !== 0) throw new Error(`${test} failed (${code}). ${logs}`);
   } finally {
@@ -62,6 +68,12 @@ async function run(mode, test) {
 
 await run(false, "tests/runtime-smoke.mjs");
 await run(true, "tests/hostinger-auth-runtime.mjs");
+// A changed administrator password ends earlier sessions even when nobody signs
+// in while it is in force, and setting the old password again revives none.
+const rotation = { VV_ROTATION_STATE: path.join(directory, "rotation.json") };
+await run(true, "tests/runtime-admin-rotation.mjs", rotation, ["sign-in"]);
+await run(true, null, { ...rotation, VV_QA_ADMIN_PASSWORD: randomBytes(24).toString("base64url") });
+await run(true, "tests/runtime-admin-rotation.mjs", rotation, ["check"]);
 console.log(
   JSON.stringify({
     ok: true,

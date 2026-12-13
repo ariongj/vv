@@ -14,7 +14,13 @@ import {
   transferEnrollmentPrefill,
 } from "../components/accountAccess";
 import { PasswordRules } from "../components/PasswordRules";
-import { LOGIN_TITLES, destinationName, isAdministrationPath } from "../login/destination";
+import {
+  LOGIN_TITLES,
+  destinationName,
+  isAdministrationPath,
+  sectionHash,
+  withSection,
+} from "../login/destination";
 
 type AccessMode = "login" | "register" | "admin";
 type FieldName = "displayName" | "email" | "password";
@@ -113,26 +119,34 @@ export function HostingerLoginForm({
   const [failure, setFailure] = useState<Failure | null>(initialProblem);
   const [pending, setPending] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  /** The #section of the page that asked for sign-in. The server never sees it, so it is read here. */
-  const [carriedHash, setCarriedHash] = useState("");
+  /**
+   * The page to return to, with its #section. Links put the section inside
+   * return_to; only a server redirect leaves it on this page's address, and it
+   * is folded into return_to once, so everything below reads one value.
+   */
+  const [returnPath, setReturnPath] = useState(returnTo);
   const summaryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const copy = COPY[mode];
-  // A link to /portal#privacy reaches this page as /login?return_to=/portal#privacy:
-  // the browser keeps the fragment across the redirect, and it goes on with the return path.
-  const returnPath = carriedHash && !returnTo.includes("#") ? `${returnTo}${carriedHash}` : returnTo;
   const destination = hasReturnTo ? tabDestination(mode, returnPath) : null;
 
   useEffect(() => {
     if (!hasReturnTo) return;
     const timer = window.setTimeout(() => {
-      const hash = window.location.hash;
+      const hash = sectionHash(window.location.hash);
       // A fragment that names something on this page (the skip link's target) is not the visitor's section.
-      if (/^#[A-Za-z][\w-]{0,63}$/u.test(hash) && !document.getElementById(hash.slice(1)))
-        setCarriedHash(hash);
+      if (!hash || document.getElementById(hash.slice(1))) return;
+      const folded = withSection(returnTo, hash);
+      if (folded === returnTo) return;
+      setReturnPath(folded);
+      // /login?return_to=/portal#privacy becomes /login?return_to=%2Fportal%23privacy, so a reload keeps it too.
+      const url = new URL(window.location.href);
+      url.searchParams.set("return_to", folded);
+      url.hash = "";
+      window.history.replaceState(window.history.state, "", url);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [hasReturnTo]);
+  }, [hasReturnTo, returnTo]);
 
   // Answers given on the landing page before sign-in are offered again here.
   useEffect(() => {
@@ -255,12 +269,8 @@ export function HostingerLoginForm({
     });
     if (result.ok) {
       transferEnrollmentPrefill(mode !== "admin" ? result.userId : undefined, cleanEmail);
-      // The administration always opens at its own address; the section asked for still applies there.
-      const landing =
-        carriedHash && !result.redirectTo.includes("#") && result.redirectTo === returnTo
-          ? `${result.redirectTo}${carriedHash}`
-          : result.redirectTo;
-      window.location.assign(landing);
+      // The server answers with the page and its section, from the return path it was sent.
+      window.location.assign(result.redirectTo);
       return;
     }
     setPending(false);
@@ -327,7 +337,7 @@ export function HostingerLoginForm({
           {TABS.map((tab) => (
             <a
               key={tab.id}
-              href={tabHref(tab.id, returnTo, hasReturnTo)}
+              href={tabHref(tab.id, returnPath, hasReturnTo)}
               role="tab"
               id={`access-tab-${tab.id}`}
               aria-selected={mode === tab.id}
@@ -487,7 +497,7 @@ export function HostingerLoginForm({
                       </ul>
                       <a
                         className="access-inline-action"
-                        href={tabHref("register", returnTo, hasReturnTo)}
+                        href={tabHref("register", returnPath, hasReturnTo)}
                         onClick={(event) => followTab(event, "register", FIELD_IDS.displayName)}
                       >
                         Krijo një llogari të re
