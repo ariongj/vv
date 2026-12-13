@@ -380,6 +380,38 @@ export async function runDataApiChecks(base) {
   for (const action of adminActions)
     for (const adminRole of ["coordinator", "finance", "privacy", "auditor", undefined])
       await expect(post(member.headers, { action, adminRole }), 403, `member ${action} as ${adminRole}`);
+  // Capacity planning is national: the Prishtina coordinator may not plan it,
+  // a coordinator of every Center may.
+  await expect(
+    post(admin, {
+      action: "create_population_plan",
+      actorRole: "coordinator",
+      targetRows: 400000,
+      batchSize: 5000,
+      sourceLabel: "Plan kombëtar nga koordinatori lokal",
+    }),
+    403,
+    "national import plan by a Center coordinator",
+    { code: "national_role_required" },
+  );
+  await expect(
+    post(
+      {
+        "Content-Type": "application/json",
+        "oai-authenticated-user-id": `data-api-national-planner-${run}`,
+        "oai-authenticated-user-email": "national@demo.example.com",
+      },
+      {
+        action: "create_population_plan",
+        actorRole: "coordinator",
+        targetRows: 400000,
+        batchSize: 5000,
+        sourceLabel: "Plan kombëtar",
+      },
+    ),
+    201,
+    "national import plan by a national coordinator",
+  );
   for (const [action, adminRole] of [
     ["generate_export", "coordinator"],
     ["update_privacy_request", "coordinator"],

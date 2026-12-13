@@ -187,9 +187,30 @@ function adminReadDenied(role: AdminRole | undefined, assignedRoles: AdminRole[]
   );
 }
 
-function centerScope(role: AdminRole, centerIds: string[]) {
-  if (role !== "coordinator" || centerIds.includes("*")) return [];
-  return centerIds;
+/**
+ * The Centers a role may read and act on; an empty list means the whole country. The Centers of an assignment
+ * limit every role in it, so an auditor or finance officer assigned to Prishtina sees Prishtina, like the
+ * coordinator beside them. "*", or an assignment without Centers (allowed only without the coordinator role), is
+ * national.
+ */
+function centerScope(centerIds: string[]) {
+  return centerIds.includes("*") ? [] : centerIds;
+}
+
+/**
+ * Contributions belong to the Center of the person who made them: the Center their application was assigned to,
+ * or the Center of the registry member their account is linked to. An empty scope is the whole country.
+ */
+function contributionScopeSql(scopedCenters: string[], column = "user_id") {
+  if (!scopedCenters.length) return { sql: "", bindings: [] as string[] };
+  const placeholders = scopedCenters.map(() => "?").join(",");
+  return {
+    sql: `${column} IN (SELECT p.auth_user_id FROM demo_application_profiles p
+      JOIN demo_membership_applications a ON a.id = p.application_id WHERE a.assigned_center_id IN (${placeholders})
+      UNION SELECT l.user_id FROM demo_member_account_links l
+      JOIN demo_members m ON m.id = l.member_id WHERE m.local_center_id IN (${placeholders}))`,
+    bindings: [...scopedCenters, ...scopedCenters],
+  };
 }
 
 function unitAllowedForScope(unitId: string, scopedCenters: string[]) {
@@ -503,7 +524,7 @@ async function readData(request: Request) {
           { error: "Zgjidh një rol administrativ të caktuar nga serveri." },
           { status: 403, headers: responseHeaders },
         );
-      const votingCenters = centerScope(role, adminAccess.centerIds);
+      const votingCenters = centerScope(adminAccess.centerIds);
       const pollScopeSql = votingCenters.length
         ? ` AND json_extract(p.audience_rule_json, '$.centerId') IN (${votingCenters.map(() => "?").join(",")})`
         : "";
@@ -598,10 +619,9 @@ async function readData(request: Request) {
     const role = requestedAdminRole(url.searchParams.get("adminRole"));
     const readError = adminReadDenied(role, adminAccess.roles, ["coordinator", "auditor"]);
     if (readError) return readError;
-    const scopedCenters = role ? centerScope(role, adminAccess.centerIds) : [];
+    const scopedCenters = role ? centerScope(adminAccess.centerIds) : [];
     const allowedUnits = unitsForScope(scopedCenters);
-    const scopeIds =
-      role === "coordinator" && scopedCenters.length ? allowedUnits.map((unit) => unit.id) : [];
+    const scopeIds = scopedCenters.length ? allowedUnits.map((unit) => unit.id) : [];
     if (scopedCenters.length && !scopeIds.length)
       return NextResponse.json(
         { error: "Qendra administrative nuk është e konfiguruar." },
@@ -646,7 +666,7 @@ async function readData(request: Request) {
         { error: "Zgjidh një rol administrativ të caktuar nga serveri." },
         { status: 403, headers: responseHeaders },
       );
-    const scopedCenters = centerScope(role, adminAccess.centerIds);
+    const scopedCenters = centerScope(adminAccess.centerIds);
     const canSeeMembership = role === "coordinator" || role === "auditor";
     const canSeeFinance = role === "finance" || role === "auditor";
     const canSeePrivacy = role === "privacy" || role === "auditor";
@@ -848,12 +868,18 @@ async function readData(request: Request) {
       sections.suggestions = suggestionsQuery;
     }
     if (canSeeFinance) {
-      sections.contributions = db.prepare(
-        "SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC LIMIT 50",
-      );
-      sections.financeSummary = db.prepare(
-        "SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions",
-      );
+      const contributionScope = contributionScopeSql(scopedCenters);
+      const contributionWhere = contributionScope.sql ? `WHERE ${contributionScope.sql}` : "";
+      sections.contributions = db
+        .prepare(
+          `SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ${contributionWhere} ORDER BY created_at DESC LIMIT 50`,
+        )
+        .bind(...contributionScope.bindings);
+      sections.financeSummary = db
+        .prepare(
+          `SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions ${contributionWhere}`,
+        )
+        .bind(...contributionScope.bindings);
     }
     if (canSeePrivacy)
       sections.privacyRequests = db.prepare(
@@ -866,9 +892,11 @@ async function readData(request: Request) {
         "SELECT target_population, import_batch_size, peak_ballot_sessions, design_status, assumptions_json, updated_at FROM demo_capacity_configuration WHERE id = 'capacity-national'",
       );
       sections.population = populationQuery;
-      sections.dataOperations = db.prepare(
-        "SELECT id, operation_type, status, source_label, target_rows, batch_size, processed_rows, failed_rows, dry_run, requested_by_role, created_at, updated_at, completed_at FROM demo_data_operations ORDER BY created_at DESC LIMIT 20",
-      );
+      // Import plans are national; a role limited to Centers neither makes nor reads them.
+      if (!scopedCenters.length)
+        sections.dataOperations = db.prepare(
+          "SELECT id, operation_type, status, source_label, target_rows, batch_size, processed_rows, failed_rows, dry_run, requested_by_role, created_at, updated_at, completed_at FROM demo_data_operations ORDER BY created_at DESC LIMIT 20",
+        );
       sections.activationRequests = activationQuery;
       sections.organizationUnits = organizationQuery;
     }
@@ -1132,7 +1160,7 @@ async function performAction(request: Request) {
   const db = await ensureDemoTables();
   const now = Date.now();
   const userId = user.userId;
-  const scopedCenters = adminRole ? centerScope(adminRole, adminAccess.centerIds) : [];
+  const scopedCenters = adminRole ? centerScope(adminAccess.centerIds) : [];
   const recordAudit = (
     action: string,
     targetType: string,
@@ -2930,11 +2958,15 @@ async function performAction(request: Request) {
   if (body.action === "release_poll_results") {
     const pollId = textInput(body.pollId);
     if (!isRecordId(pollId)) return fail(422, "Zgjidh votimin që do të lirohet.", { field: "pollId" });
+    // An auditor limited to Centers releases the polls of those Centers only.
+    const releaseScopeSql = scopedCenters.length
+      ? ` AND json_extract(audience_rule_json, '$.centerId') IN (${scopedCenters.map(() => "?").join(",")})`
+      : "";
     const result = await db
       .prepare(
-        "UPDATE demo_polls SET results_released_at = ?, updated_at = ? WHERE id = ? AND result_visibility = 'after_audit' AND closes_at <= ? AND results_released_at IS NULL AND creator_user_id IS NOT NULL AND creator_user_id != ?",
+        `UPDATE demo_polls SET results_released_at = ?, updated_at = ? WHERE id = ? AND result_visibility = 'after_audit' AND closes_at <= ? AND results_released_at IS NULL AND creator_user_id IS NOT NULL AND creator_user_id != ?${releaseScopeSql}`,
       )
-      .bind(now, now, pollId, now, userId)
+      .bind(now, now, pollId, now, userId, ...scopedCenters)
       .run();
     if (!result.meta.changes) {
       // Nothing was released; say which of the conditions was not met.
@@ -2950,11 +2982,13 @@ async function performAction(request: Request) {
           results_released_at: number | null;
           creator_user_id: string | null;
         }>();
-      if (!poll) return fail(404, "Votimi nuk u gjet.", { code: "not_found" });
+      const centerOfPoll = poll ? pollCenter(poll.audience_rule_json) : null;
+      if (!poll || (scopedCenters.length && !(centerOfPoll && scopedCenters.includes(centerOfPoll))))
+        return fail(404, "Votimi nuk u gjet.", { code: "not_found" });
       if (!poll.creator_user_id || poll.creator_user_id === userId)
         return fail(
           409,
-          anotherStaffMemberHolds(user, "auditor", pollCenter(poll.audience_rule_json))
+          anotherStaffMemberHolds(user, "auditor", centerOfPoll)
             ? "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin. Kërkoji një auditori tjetër ta bëjë lirimin."
             : "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin, dhe në këtë mjedis nuk ka auditor tjetër për këtë votim. Rezultatet e tij mbeten të mbyllura.",
           { code: "own_record" },
@@ -3592,6 +3626,13 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "create_population_plan") {
+    // Capacity planning covers the whole country, like a national poll.
+    if (scopedCenters.length)
+      return fail(
+        403,
+        "Planet e kapacitetit kombëtar i krijon vetëm një rol kombëtar. Ky rol është i kufizuar te qendra.",
+        { code: "national_role_required" },
+      );
     const configuration = await db
       .prepare("SELECT target_population FROM demo_capacity_configuration WHERE id = 'capacity-national'")
       .first<{ target_population: number }>();
@@ -3720,8 +3761,12 @@ async function performAction(request: Request) {
         { error: "Zgjidh një nga eksportet: kontabiliteti, raporti ligjor ose raporti i pajtimeve." },
         { status: 422, headers: responseHeaders },
       );
+    // A finance role limited to Centers exports the contributions of those Centers only.
+    const exportScope = contributionScopeSql(scopedCenters);
+    const exportWhere = exportScope.sql ? `WHERE ${exportScope.sql}` : "";
     const summary = await db
-      .prepare("SELECT COUNT(*) AS record_count FROM demo_contributions")
+      .prepare(`SELECT COUNT(*) AS record_count FROM demo_contributions ${exportWhere}`)
+      .bind(...exportScope.bindings)
       .first<{ record_count: number }>();
     const recordCount = Number(summary?.record_count ?? 0);
     if (recordCount > 10000)
@@ -3734,8 +3779,9 @@ async function performAction(request: Request) {
       );
     const rows = await db
       .prepare(
-        "SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC",
+        `SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ${exportWhere} ORDER BY created_at DESC`,
       )
+      .bind(...exportScope.bindings)
       .all<Record<string, unknown>>();
     // Albanian headings and words for the people who open the file; the amount keeps a decimal point and the time
     // stays ISO 8601 in UTC, so spreadsheets and accounting tools read both without guessing.
@@ -3769,6 +3815,7 @@ async function performAction(request: Request) {
       rowCount: rows.results.length,
       complete: rows.results.length === recordCount,
       role: adminRole,
+      scope: scopedCenters.length ? scopedCenters : "national",
     });
     return NextResponse.json(
       {

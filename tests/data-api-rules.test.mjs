@@ -322,3 +322,22 @@ test("results held for an audit are accepted only when another auditor can relea
   assert.match(holds, /if \(isHostingerRuntime\(\)\) return false;/);
   assert.match(holds, /if \(email\.toLowerCase\(\) === ownEmail\) return false;/);
 });
+
+test("the Centers of an assignment limit every role, and national planning needs a national role", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(
+    route,
+    /function centerScope\(centerIds: string\[\]\) \{\s*return centerIds\.includes\("\*"\) \? \[\] : centerIds;/,
+  );
+  assert.doesNotMatch(route, /role === "coordinator" && scopedCenters\.length/);
+  // Finance reads and exports follow the contributor's Center.
+  assert.equal((route.match(/contributionScopeSql\(scopedCenters\)/g) || []).length, 2);
+  const plan = route.slice(route.indexOf('body.action === "create_population_plan"'));
+  assert.match(
+    plan,
+    /if \(scopedCenters\.length\)\s*return fail\(\s*403,[\s\S]*?code: "national_role_required"/,
+  );
+  assert.match(route, /if \(!scopedCenters\.length\)\s*sections\.dataOperations =/);
+  // An auditor limited to Centers releases only their polls.
+  assert.match(route, /creator_user_id != \?\$\{releaseScopeSql\}/);
+});
