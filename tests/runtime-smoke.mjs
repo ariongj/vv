@@ -526,6 +526,17 @@ memberState = await get(
 const memberContent = memberState.content.find((item) => item.id === draft.item.id);
 assert.ok(memberContent, "published center content should be visible to the matching member");
 assert.equal(memberContent.title, `${cmsTitle} v2`);
+// A Prishtina member reads national material and the material of their own Center and Point, never another
+// Center's. A national item may still name a place in its title, as the fixture guides do.
+assert.ok(
+  memberState.content.every(
+    (item) =>
+      item.target_unit_id === "national" ||
+      item.target_unit_id === "center-prishtina" ||
+      item.target_unit_id === "point-prishtina-dardani",
+  ),
+  `a member reads no other Center's material: ${JSON.stringify(memberState.content.map((item) => item.target_unit_id))}`,
+);
 await post(
   {
     action: "create_content_draft",
