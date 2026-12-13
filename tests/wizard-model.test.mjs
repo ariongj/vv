@@ -75,6 +75,40 @@ test("each step names its own problems, field by field, before the person moves 
   assert.deepEqual(fields(young), ["birthYear"]);
   assert.match(young[0].message, /16/);
   assert.deepEqual(fields(model.stepProblems("personal", { ...complete, birthMonth: "13" })), ["birthMonth"]);
+  // Every part that is wrong is named at once: an impossible day in a year too recent shows both problems.
+  const recent = String(new Date().getFullYear() - 5);
+  const both = model.stepProblems("personal", {
+    ...complete,
+    birthDay: "31",
+    birthMonth: "2",
+    birthYear: recent,
+  });
+  assert.deepEqual(fields(both), ["birthDay", "birthYear"]);
+  assert.match(both[0].message, /nuk ekziston/);
+  assert.match(both[1].message, /16/);
+  assert.deepEqual(
+    fields(
+      model.stepProblems("personal", { ...complete, birthDay: "40", birthMonth: "13", birthYear: recent }),
+    ),
+    ["birthDay", "birthMonth", "birthYear"],
+  );
+  // A year is only blamed when no date the other parts allow would pass: the month decides at the edge.
+  const edge = new Date().getFullYear() - 16;
+  assert.deepEqual(
+    fields(
+      model.stepProblems("personal", {
+        ...complete,
+        birthDay: "45",
+        birthMonth: "1",
+        birthYear: String(edge),
+      }),
+    ),
+    ["birthDay"],
+  );
+  assert.deepEqual(
+    fields(model.stepProblems("personal", { ...complete, birthDay: "", birthMonth: "", birthYear: "1990" })),
+    ["birthDay", "birthMonth"],
+  );
   assert.deepEqual(fields(model.stepProblems("personal", { ...complete, birthYear: "90" })), ["birthYear"]);
   // The optional identifier is checked only when something was typed.
   assert.deepEqual(fields(model.stepProblems("personal", { ...complete, personalNumber: "1234567890" })), [
@@ -107,6 +141,14 @@ test("each step names its own problems, field by field, before the person moves 
   assert.deepEqual(fields(model.stepProblems("contribution", { ...custom, custom: "0" })), ["custom"]);
   assert.match(model.stepProblems("contribution", { ...custom, custom: "900" })[0].message, /166 €/);
   assert.deepEqual(model.stepProblems("contribution", { ...custom, custom: "900", cadence: "one_time" }), []);
+  // "2,50" is refused with the reason; it never turns into 250 € by losing the comma.
+  assert.equal(model.amountText("2,50"), "2,50");
+  assert.equal(model.amountText("25 €"), "25 ");
+  const cents = model.stepProblems("contribution", { ...custom, custom: "2,50" });
+  assert.deepEqual(fields(cents), ["custom"]);
+  assert.match(cents[0].message, /euro të plota[\s\S]*Donacionet/);
+  assert.equal(model.contributionAmount({ amount: "custom", custom: "2,50" }), null);
+  assert.equal(model.answersFromDraft({ custom: "2,50" }).custom, "2,50");
   assert.equal(model.yearlyContribution({ ...custom, custom: "25" }), 300);
   assert.equal(model.yearlyContribution({ ...custom, custom: "25", cadence: "one_time" }), 25);
 

@@ -244,29 +244,63 @@ export function birthDateIso(form: Pick<FormState, "birthDay" | "birthMonth" | "
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
-function birthDateProblem(form: FormState): Problem | null {
+/** Days in a month of a year; February has 29 in a leap year. */
+function daysInMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+const isoDate = (year: number, month: number, day: number) =>
+  `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+/**
+ * Every problem of the birth date at once, each on its own part: a day the
+ * month does not have is the day's problem, an age outside the rule is the
+ * year's. The year is judged even while the day or month is wrong, against
+ * every date the other parts still allow, so a person fixing the day is not
+ * then surprised by the age.
+ */
+function birthDateProblems(form: FormState): Problem[] {
   const day = form.birthDay.trim(),
     month = form.birthMonth.trim(),
     year = form.birthYear.trim();
   if (!day && !month && !year)
-    return { field: "birthDay", message: "Shkruaj datëlindjen: ditën, muajin dhe vitin." };
-  if (!day) return { field: "birthDay", message: "Shkruaj edhe ditën e lindjes." };
-  if (!month) return { field: "birthMonth", message: "Shkruaj edhe muajin e lindjes." };
-  if (!year) return { field: "birthYear", message: "Shkruaj edhe vitin e lindjes." };
-  if (!/^\d{1,2}$/.test(day) || Number(day) < 1 || Number(day) > 31)
-    return { field: "birthDay", message: "Dita shkruhet me shifra, nga 1 deri në 31." };
-  if (!/^\d{1,2}$/.test(month) || Number(month) < 1 || Number(month) > 12)
-    return { field: "birthMonth", message: "Muaji shkruhet me shifra, nga 1 deri në 12." };
-  if (!/^\d{4}$/.test(year))
-    return { field: "birthYear", message: "Shkruaj vitin me katër shifra, për shembull 1990." };
-  const message = birthDateError(birthDateIso(form));
-  if (!message) return null;
-  // A day the month does not have is a problem of the day; the rest concerns the year.
-  const calendar = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  const exists = calendar.getUTCMonth() === Number(month) - 1 && calendar.getUTCDate() === Number(day);
-  return exists
-    ? { field: "birthYear", message }
-    : { field: "birthDay", message: "Kjo ditë nuk ekziston në muajin e zgjedhur." };
+    return [{ field: "birthDay", message: "Shkruaj datëlindjen: ditën, muajin dhe vitin." }];
+
+  const problems: Problem[] = [];
+  const dayNumber = /^\d{1,2}$/.test(day) ? Number(day) : 0;
+  const monthNumber = /^\d{1,2}$/.test(month) ? Number(month) : 0;
+  const yearNumber = /^\d{4}$/.test(year) ? Number(year) : 0;
+  const dayInRange = dayNumber >= 1 && dayNumber <= 31;
+  const monthInRange = monthNumber >= 1 && monthNumber <= 12;
+  // Without a year, February counts its leap day.
+  const monthLength = monthInRange ? daysInMonth(yearNumber || 2000, monthNumber) : 31;
+
+  if (!day) problems.push({ field: "birthDay", message: "Shkruaj edhe ditën e lindjes." });
+  else if (!dayInRange)
+    problems.push({ field: "birthDay", message: "Dita shkruhet me shifra, nga 1 deri në 31." });
+  else if (dayNumber > monthLength)
+    problems.push({ field: "birthDay", message: "Kjo ditë nuk ekziston në muajin e zgjedhur." });
+
+  if (!month) problems.push({ field: "birthMonth", message: "Shkruaj edhe muajin e lindjes." });
+  else if (!monthInRange)
+    problems.push({ field: "birthMonth", message: "Muaji shkruhet me shifra, nga 1 deri në 12." });
+
+  if (!year) problems.push({ field: "birthYear", message: "Shkruaj edhe vitin e lindjes." });
+  else if (!yearNumber)
+    problems.push({ field: "birthYear", message: "Shkruaj vitin me katër shifra, për shembull 1990." });
+  else {
+    // The earliest and the latest date the typed parts allow; when both break the rule, so does the year.
+    const firstMonth = monthInRange ? monthNumber : 1,
+      lastMonth = monthInRange ? monthNumber : 12;
+    const lastDayOf = daysInMonth(yearNumber, lastMonth);
+    const exact = dayInRange && dayNumber <= daysInMonth(yearNumber, firstMonth) && monthInRange;
+    const earliest = isoDate(yearNumber, firstMonth, exact ? dayNumber : 1);
+    const latest = isoDate(yearNumber, lastMonth, exact ? dayNumber : lastDayOf);
+    const early = birthDateError(earliest);
+    const message = early && birthDateError(latest) ? early : null;
+    if (message) problems.push({ field: "birthYear", message });
+  }
+  return problems;
 }
 
 export function normalizedPhone(value: string) {
@@ -279,6 +313,18 @@ export function normalizedIdentifier(value: string) {
 
 export function selectedChannels(form: Pick<FormState, "channels">): Channel[] {
   return CHANNELS.filter((channel) => form.channels[channel.key]).map((channel) => channel.key);
+}
+
+/** Longest text the "another amount" field keeps. */
+export const CUSTOM_AMOUNT_MAX_LENGTH = 8;
+
+/**
+ * What the "another amount" field keeps of the typed text: figures and the
+ * separators people write amounts with. A comma is kept rather than dropped,
+ * so "2,50" is refused with a reason instead of becoming 250 €.
+ */
+export function amountText(value: string) {
+  return value.replace(/[^\d.,\s]/g, "").slice(0, CUSTOM_AMOUNT_MAX_LENGTH);
 }
 
 /** The pledge in whole euro, or null while "another amount" does not hold a valid one. */
@@ -308,8 +354,7 @@ export function stepProblems(id: StepId, form: FormState): Problem[] {
       lastName = form.lastName.trim();
     add("firstName", firstName ? personNameError(firstName, "Emri") : "Shkruaj emrin.");
     add("lastName", lastName ? personNameError(lastName, "Mbiemri") : "Shkruaj mbiemrin.");
-    const birth = birthDateProblem(form);
-    if (birth) problems.push(birth);
+    problems.push(...birthDateProblems(form));
     add("personalNumber", testIdentifierError(normalizedIdentifier(form.personalNumber)));
   }
 
@@ -346,6 +391,11 @@ export function stepProblems(id: StepId, form: FormState): Problem[] {
   if (id === "contribution" && form.amount === "custom") {
     const typed = form.custom.trim();
     if (!typed) add("custom", "Shkruaj shumën në euro të plota, ose zgjidh një nga shumat e gatshme.");
+    else if (/^\d+\s*[.,]\s*\d{1,2}$/.test(typed))
+      add(
+        "custom",
+        "Me aplikimin kontributi zgjidhet në euro të plota, për shembull 3. Shumat me cent, si 2,50, pranohen te Donacionet.",
+      );
     else if (pledgeAmount(typed) === 0)
       add("custom", "Shuma duhet të jetë së paku 1 €. Për të vazhduar pa pagesë zgjidh “Pa kontribut”.");
     else add("custom", pledgeError(typed, form.cadence));
@@ -472,7 +522,7 @@ export function answersFromDraft(saved: unknown): Partial<DraftAnswers> {
     personalNumber: text(source.personalNumber, 40),
     address: text(source.address, ADDRESS_MAX_LENGTH),
     phone: text(source.phone, 24),
-    custom: digitsOnly(text(source.custom, 6)),
+    custom: amountText(text(source.custom, CUSTOM_AMOUNT_MAX_LENGTH)),
   };
   // Drafts written before the date was typed in parts hold one ISO date.
   const legacyDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(source.birthDate, 10));

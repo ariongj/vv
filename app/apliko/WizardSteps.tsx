@@ -11,8 +11,10 @@ import {
   CHANNELS,
   CONSENTS,
   CONTRIBUTION_CEILING,
+  CUSTOM_AMOUNT_MAX_LENGTH,
   COUNTRIES,
   MUNICIPALITIES,
+  amountText,
   centerName,
   fieldId,
   yearlyContribution,
@@ -30,7 +32,8 @@ export type StepProps = {
 const digits = (value: string, length: number) => value.replace(/\D/g, "").slice(0, length);
 
 export function PersonalStep({ form, errors, update }: StepProps) {
-  const birthError = errors.birthDay || errors.birthMonth || errors.birthYear;
+  // The day, the month and the year can each be wrong at once; every message shows under the date.
+  const birthError = [errors.birthDay, errors.birthMonth, errors.birthYear].filter(Boolean).join(" ");
   const birthHintId = "apliko-birthDate-hint";
   const birthErrorId = "apliko-birthDate-error";
   const birthDescription = birthError ? `${birthErrorId} ${birthHintId}` : birthHintId;
@@ -423,7 +426,7 @@ export function ContributionStep({ form, errors, update }: StepProps) {
           required
           id={fieldId("custom")}
           error={errors.custom}
-          hint="Euro të plota, pa presje dhe pa pikë."
+          hint="Vetëm euro të plota, për shembull 15. Shumat me cent pranohen te Donacionet, jo këtu."
           className="apply-custom-amount"
         >
           {(control) => (
@@ -432,12 +435,11 @@ export function ContributionStep({ form, errors, update }: StepProps) {
               ref={customRef}
               name="custom"
               inputMode="numeric"
-              pattern="[0-9]*"
               autoComplete="off"
               enterKeyHint="done"
-              maxLength={4}
+              maxLength={CUSTOM_AMOUNT_MAX_LENGTH}
               value={form.custom}
-              onChange={(event) => update("custom", digits(event.target.value, 4))}
+              onChange={(event) => update("custom", amountText(event.target.value))}
             />
           )}
         </FormField>
