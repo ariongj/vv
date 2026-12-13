@@ -2,7 +2,7 @@ import { SafeLink as Link } from "./components/SafeLink";
 import { PublicFrame } from "./components/SiteChrome";
 import { CenterFinder, PublicInteractiveSections } from "./components/PublicInteractiveSections";
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
-import { getPublicSession } from "./components/publicSession";
+import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { isHostingerRuntime } from "./chatgpt-auth";
 import { publicContent } from "@/lib/content";
 import { formatMoney } from "@/lib/format";
@@ -19,13 +19,9 @@ export const metadata: Metadata = {
 const SUGGESTED_AMOUNTS = [5, 12, 20];
 
 export default async function Home() {
-  const session = await getPublicSession();
+  const [session, next] = await Promise.all([getPublicSession(), getAccountNextStep()]);
   const signedIn = Boolean(session);
-  const forward = session
-    ? session.admin
-      ? { href: "/admin", label: "Hap administratën" }
-      : { href: "/apliko", label: "Vazhdo te aplikimi" }
-    : null;
+  const forward = session ? next : null;
 
   return (
     <PublicFrame session={session} className="landing-page">
@@ -60,7 +56,7 @@ export default async function Home() {
               </p>
             </aside>
           </div>
-          <HeroEnrollmentForm session={session} passwordAccounts={isHostingerRuntime()} />
+          <HeroEnrollmentForm session={session} next={forward} passwordAccounts={isHostingerRuntime()} />
         </div>
       </section>
 
@@ -127,7 +123,7 @@ export default async function Home() {
               .
             </p>
           </div>
-          <CenterFinder signedIn={signedIn} />
+          <CenterFinder signedIn={signedIn} next={forward} />
         </div>
       </section>
 
@@ -244,8 +240,8 @@ export default async function Home() {
       <section className="lp-section lp-final" aria-labelledby="final-title">
         <div className="lp-inner">
           <div>
-            <span className="section-kicker">GATI PËR TË FILLUAR?</span>
-            <h2 id="final-title">Aplikimi yt fillon me një llogari.</h2>
+            <span className="section-kicker">{forward ? "LLOGARIA JOTE" : "GATI PËR TË FILLUAR?"}</span>
+            <h2 id="final-title">{forward ? forward.title : "Aplikimi yt fillon me një llogari."}</h2>
           </div>
           {forward ? (
             <Link className="button" href={forward.href}>

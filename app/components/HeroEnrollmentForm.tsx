@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { DEMO_CENTERS } from "@/lib/organization";
 import { FormErrorSummary, FormField, type FormProblem } from "./FormField";
 import { PasswordRules } from "./PasswordRules";
-import type { PublicSession } from "./SiteChrome";
+import type { AccountNextStep, PublicSession } from "./SiteChrome";
 import {
   EMAIL_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -40,9 +40,12 @@ const municipalities = DEMO_CENTERS.map((center) => center.municipality);
  */
 export function HeroEnrollmentForm({
   session = null,
+  next = null,
   passwordAccounts = false,
 }: {
   session?: PublicSession | null;
+  /** Where the signed-in person goes next, worded for where their account stands. */
+  next?: AccountNextStep | null;
   passwordAccounts?: boolean;
 }) {
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
@@ -72,6 +75,12 @@ export function HeroEnrollmentForm({
 
   if (session) {
     const firstName = session.displayName.trim().split(/\s+/u)[0] || session.displayName;
+    const step: AccountNextStep = next ?? {
+      href: session.admin ? "/admin" : "/portal",
+      label: session.admin ? "Hap administratën" : "Hap portalin",
+      title: "",
+      body: "Je kyçur. Vazhdo aty ku e le.",
+    };
     return (
       <div className="account-card account-card-signed" id="fillo">
         <p className="account-card-topline">
@@ -79,26 +88,16 @@ export function HeroEnrollmentForm({
           <span className="account-card-pill">Je kyçur</span>
         </p>
         <h2>Mirë se erdhe, {firstName}.</h2>
-        <p>
-          {session.admin
-            ? "Je kyçur me llogari administrative. Radhët dhe regjistrat të presin në administratë."
-            : "Aplikimi dhe portali të presin aty ku i le. Asgjë nuk dorëzohet pa e rishikuar ti."}
-        </p>
+        <p>{step.body}</p>
         <div className="account-card-actions">
-          {session.admin ? (
-            <a className="button" href="/admin">
-              Hap administratën <span aria-hidden="true">→</span>
+          <a className="button" href={step.href}>
+            {step.label} <span aria-hidden="true">→</span>
+          </a>
+          {step.secondary ? (
+            <a className="button button-outline" href={step.secondary.href}>
+              {step.secondary.label}
             </a>
-          ) : (
-            <>
-              <a className="button" href="/apliko">
-                Vazhdo te aplikimi <span aria-hidden="true">→</span>
-              </a>
-              <a className="button button-outline" href="/portal">
-                Hap portalin
-              </a>
-            </>
-          )}
+          ) : null}
         </div>
         <p className="account-card-foot">
           {session.displayName} · {session.email}

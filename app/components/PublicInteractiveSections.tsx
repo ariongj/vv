@@ -5,6 +5,7 @@ import { SafeLink as Link } from "./SafeLink";
 import { DEMO_CENTERS } from "@/lib/organization";
 import { dateParts, formatDateTime, formatNumber } from "@/lib/format";
 import { readJson } from "./accountAccess";
+import type { AccountNextStep } from "./SiteChrome";
 
 type PublishedEvent = {
   id: string;
@@ -44,7 +45,14 @@ function matchedPoint(center: Center, needle: string) {
 }
 
 /** The structure section: what a Qendër and a Pikë are, and the test list of them with a search. */
-export function CenterFinder({ signedIn = false }: { signedIn?: boolean }) {
+export function CenterFinder({
+  signedIn = false,
+  next = null,
+}: {
+  signedIn?: boolean;
+  /** The signed-in person's way forward; the centre cards offer it instead of a new account. */
+  next?: AccountNextStep | null;
+}) {
   const [query, setQuery] = useState("");
   const [openCenter, setOpenCenter] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -136,9 +144,11 @@ export function CenterFinder({ signedIn = false }: { signedIn?: boolean }) {
                     regjistri zyrtar.
                   </p>
                   {signedIn ? (
-                    <Link className="lp-link" href="/apliko">
-                      Vazhdo te aplikimi <span aria-hidden="true">→</span>
-                    </Link>
+                    next ? (
+                      <Link className="lp-link" href={next.href}>
+                        {next.label} <span aria-hidden="true">→</span>
+                      </Link>
+                    ) : null
                   ) : (
                     <a className="lp-link" href="#fillo" onClick={() => chooseCenter(center.municipality)}>
                       Fillo aplikimin për komunën {center.municipality} <span aria-hidden="true">↑</span>

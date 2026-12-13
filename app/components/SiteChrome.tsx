@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { SafeLink as Link } from "./SafeLink";
 import { publicContent } from "@/lib/content";
 import { PublicMobileNavigation } from "./PublicMobileNavigation";
-import { LogoutControl } from "./LogoutControl";
+import { LogoutControl, SignedOutNotice } from "./LogoutControl";
 
 /** What the public pages need to know about the person who is signed in. */
 export type PublicSession = {
@@ -11,6 +11,15 @@ export type PublicSession = {
   /** True for an account with an administrative role; it opens the administration instead of the portal. */
   admin: boolean;
   signOutHref: string;
+};
+
+/** The way forward the home page offers a signed-in person, worded for where the account stands. */
+export type AccountNextStep = {
+  href: string;
+  label: string;
+  title: string;
+  body: string;
+  secondary?: { href: string; label: string };
 };
 
 export function ConceptBar() {
@@ -178,6 +187,7 @@ export function PublicFrame({
       <ConceptBar />
       <PublicHeader session={session} />
       <main id="main-content" tabIndex={-1} className={mainClassName}>
+        <SignedOutNotice className="signed-out-region" />
         {children}
       </main>
       <PublicFooter session={session} />

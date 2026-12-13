@@ -9,7 +9,7 @@ import {
   isHostingerRuntime,
 } from "../chatgpt-auth";
 import { HostingerLoginForm, type AddressedProblem } from "../hostinger-login/HostingerLoginForm";
-import { LogoutControl } from "../components/LogoutControl";
+import { LogoutControl, SignedOutNotice } from "../components/LogoutControl";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -79,6 +79,7 @@ export default async function LoginPage({
         <a href="/">Kthehu në faqen kryesore</a>
       </header>
       <main id="main-content" tabIndex={-1}>
+        <SignedOutNotice className="signed-out-region" />
         {user ? (
           <section className="session-gateway" aria-labelledby="session-gateway-title">
             <div className="session-identity">

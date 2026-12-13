@@ -60,6 +60,54 @@
 :is(.login-page, .status-shell) .flow-header {
   padding-inline: var(--lp-gutter);
 }
+/* "You signed out", said once on the page a sign-out leads to. The live region
+   floats, so it never takes a place in the layout of the page under it. */
+.signed-out-region {
+  position: fixed;
+  z-index: var(--layer-toast);
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 48px));
+}
+.signed-out-notice {
+  display: flex;
+  box-shadow: var(--shadow-overlay);
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--success-line);
+  border-radius: var(--radius-md);
+  background: var(--success-surface);
+  color: var(--success-ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.signed-out-notice > span:nth-child(2) {
+  flex: 1;
+}
+@media (max-width: 760px) {
+  .signed-out-region {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+  }
+}
+.signed-out-notice button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 
 /* Header: stays in reach while the page scrolls. */
 .site-header {

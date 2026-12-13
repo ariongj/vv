@@ -27,7 +27,7 @@ test("public pages share one frame with a skip link and landmarks beside the mai
   // Skip link, ribbon, header, main and footer are siblings, in that order.
   assert.match(
     chrome,
-    /<aclassName="skip-to-content"href="#main-content">Kalotepërmbajtja<\/a><ConceptBar\/><PublicHeadersession=\{session\}\/><mainid="main-content"tabIndex=\{-1\}className=\{mainClassName\}>\{children\}<\/main><PublicFootersession=\{session\}\/>/,
+    /<aclassName="skip-to-content"href="#main-content">Kalotepërmbajtja<\/a><ConceptBar\/><PublicHeadersession=\{session\}\/><mainid="main-content"tabIndex=\{-1\}className=\{mainClassName\}><SignedOutNoticeclassName="signed-out-region"\/>\{children\}<\/main><PublicFootersession=\{session\}\/>/,
   );
   for (const page of ["app/page.tsx", "app/legal/page.tsx", "app/donacione/page.tsx", "app/not-found.tsx"]) {
     const source = read(page);

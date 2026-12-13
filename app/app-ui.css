@@ -314,18 +314,52 @@
     background-color 0.15s ease,
     color 0.15s ease;
 }
-.logout-error {
-  display: block;
-  margin: 8px 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--soft-red);
-  color: var(--accent-ink);
+/* A sign-out that did not finish. It floats over the page, so the header or the
+   menu it came from keeps its layout, and it is in view at any scroll position. */
+.logout-toast {
+  position: fixed;
+  z-index: var(--layer-toast);
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 48px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--concept-red);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
   font-size: var(--text-sm);
   line-height: 1.45;
 }
-.product-column > .logout-error {
-  margin: 12px clamp(20px, 3vw, 48px) 0;
+.logout-toast p {
+  flex: 1;
+  margin: 0;
+}
+.logout-toast button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .logout-toast {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(var(--shell-bar) + 12px + env(safe-area-inset-bottom));
+  }
 }
 
 /* Top bar: search, the quick action and the account stay reachable while the page scrolls. */
@@ -904,9 +938,6 @@
   .account-popover {
     top: calc(100% + 6px);
     right: 4px;
-  }
-  .product-column > .logout-error {
-    margin: 12px 16px 0;
   }
   .product-header {
     padding: 22px 16px 0;
@@ -2534,6 +2565,58 @@
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--text-md);
+}
+.apply-callout p {
+  margin: 0;
+}
+.activation-pairs {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.activation-pairs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.activation-pairs code {
+  color: var(--ink);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  user-select: all;
+}
+
+/* What a page that needs script says when script is off. Only <noscript>
+   renders it; the controls that would not work are hidden by .needs-script. */
+.apply-noscript {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-md);
+  background: var(--warning-surface);
+  color: var(--warning-ink);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+.apply-noscript strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.apply-noscript a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (scripting: none) {
+  .needs-script {
+    display: none !important;
+  }
 }
 
 @media (max-width: 900px) {

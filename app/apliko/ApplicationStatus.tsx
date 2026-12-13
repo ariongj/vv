@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { formatDate } from "@/lib/format";
+import { LogoutControl } from "../components/LogoutControl";
 import { CopyReference } from "./CopyReference";
 
 /** Where an account stands on its road into membership, as one screen. */
@@ -13,7 +14,8 @@ export type ApplicationStatusKind =
   | "declined"
   | "closed"
   | "linked"
-  | "activation_pending";
+  | "activation_pending"
+  | "staff";
 
 const STATUS_NAMES: Record<string, string> = {
   submitted: "e dorëzuar",
@@ -86,21 +88,21 @@ const VIEWS: Record<
     kicker: "Llogaria jote",
     title: "Anëtarësia jote është e pezulluar.",
     body: "Nga kjo llogari nuk mund të dërgohet aplikim i ri. Për rishqyrtim, dërgo një kërkesë te Privatësia në portal.",
-    primary: { href: "/portal#privacy", label: "Hap portalin" },
+    primary: { href: "/portal#privacy", label: "Hap Privatësinë në portal" },
     tone: "warning",
   },
   declined: {
     kicker: "Llogaria jote",
     title: "Aplikimi yt nuk u miratua.",
     body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për rishqyrtim nga një person tjetër, dërgo një kërkesë te Privatësia në portal.",
-    primary: { href: "/portal", label: "Hap portalin" },
+    primary: { href: "/portal#privacy", label: "Hap Privatësinë në portal" },
     tone: "warning",
   },
   closed: {
     kicker: "Llogaria jote",
     title: "Aplikimi yt është mbyllur.",
     body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për pyetje, dërgo një kërkesë te Privatësia në portal.",
-    primary: { href: "/portal#privacy", label: "Hap portalin" },
+    primary: { href: "/portal#privacy", label: "Hap Privatësinë në portal" },
     tone: "info",
   },
   linked: {
@@ -117,6 +119,13 @@ const VIEWS: Record<
     primary: { href: "/aktivizo", label: "Shiko kërkesën" },
     tone: "info",
   },
+  staff: {
+    kicker: "Llogari administrative",
+    title: "Kjo faqe hapet me llogari anëtari.",
+    body: "Je kyçur me llogari administrative. Aplikimi, aktivizimi dhe portali janë për anëtarët: për t’i provuar, dil dhe hyr me një llogari anëtari.",
+    primary: { href: "/admin", label: "Hap administratën" },
+    tone: "info",
+  },
 };
 
 /**
@@ -131,6 +140,7 @@ export function ApplicationStatus({
   reason = null,
   decidedAt = null,
   headingRef,
+  signOutHref,
 }: {
   kind: ApplicationStatusKind;
   reference?: string;
@@ -141,6 +151,8 @@ export function ApplicationStatus({
   reason?: string | null;
   decidedAt?: number | null;
   headingRef?: Ref<HTMLHeadingElement>;
+  /** Offered when the page is meant for another kind of account. */
+  signOutHref?: string;
 }) {
   const view = VIEWS[kind];
   const waiting = kind === "submitted" || kind === "duplicate" || kind === "in_review";
@@ -158,10 +170,18 @@ export function ApplicationStatus({
           {view.body}
           {kind === "duplicate" ? ` Statusi i tij: ${applicationStatusName(status)}.` : null}
         </p>
-        {reason && (kind === "declined" || kind === "needs_information" || kind === "suspended") ? (
+        {reason &&
+        (kind === "declined" ||
+          kind === "needs_information" ||
+          kind === "suspended" ||
+          kind === "approved") ? (
           <div className="apply-status-reason">
             <p className="apply-status-reason-label">
-              {kind === "needs_information" ? "Çfarë kërkon Qendra" : "Arsyeja e vendimit"}
+              {kind === "needs_information"
+                ? "Çfarë kërkon Qendra"
+                : kind === "approved"
+                  ? "Shënimi i Qendrës me vendimin"
+                  : "Arsyeja e vendimit"}
               {decidedAt ? (
                 <>
                   {" · "}
@@ -183,9 +203,15 @@ export function ApplicationStatus({
           <a className="button" href={view.primary.href}>
             {view.primary.label} <span aria-hidden="true">→</span>
           </a>
-          <a className="apply-quiet-link" href="/">
-            Kthehu në faqen kryesore
-          </a>
+          {signOutHref ? (
+            <LogoutControl className="apply-quiet-link" href={signOutHref}>
+              Dil dhe hyr si anëtar
+            </LogoutControl>
+          ) : (
+            <a className="apply-quiet-link" href="/">
+              Kthehu në faqen kryesore
+            </a>
+          )}
         </div>
       </div>
       {waiting ? (

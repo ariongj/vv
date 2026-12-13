@@ -158,7 +158,11 @@ test("public QA accounts require example domains and forms do not expose seeded 
   assert.match(authApi, /const QA_EMAIL/);
   assert.match(authApi, /@example\.com/);
   assert.match(activation, /useState\(""\)/);
-  assert.doesNotMatch(activation, /arta\.berisha/);
+  // The fields start empty and are never filled with a registry record. The fictional
+  // pairs of the QA registry are only listed in the page's QA note, for testers to copy.
+  assert.doesNotMatch(activation, /useState\("[^"]+"\)/);
+  assert.doesNotMatch(activation, /(?:value|defaultValue)=\{?"[^"]*(?:VV-QA|@)/);
+  assert.match(activation, /aria-label="Çiftet e testimit"[\s\S]*TEST_PAIRS\.map/);
 });
 
 test("poll settings are submitted rather than decorative", async () => {

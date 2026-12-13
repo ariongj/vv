@@ -156,8 +156,9 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
             typeof prefill.municipality === "string" &&
             MUNICIPALITIES.includes(prefill.municipality)
           ) {
+            // The home page asked for the municipality; the Pika is still the person's own choice.
             answers.municipality = prefill.municipality;
-            answers.pointId = pointsForMunicipality(prefill.municipality)[0]?.id ?? "";
+            answers.pointId = "";
           }
         }
       } catch {
@@ -278,7 +279,10 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
         ? {
             ...current,
             municipality: String(value),
-            pointId: pointsForMunicipality(String(value))[0]?.id ?? "",
+            // A Pika of the old municipality does not belong to the new one; the person picks again.
+            pointId: pointsForMunicipality(String(value)).some((point) => point.id === current.pointId)
+              ? current.pointId
+              : "",
           }
         : { ...current, [key]: value },
     );
@@ -500,197 +504,214 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
 
   if (result)
     return (
-      <main className="apply-page">
+      <div className="apply-page">
+        <a className="skip-to-content" href="#main-content">
+          Kalo te përmbajtja
+        </a>
         <ConceptBar />
         <header className="flow-header">
           <ProvisionalMark />
           <a href="/">Faqja kryesore</a>
         </header>
-        <ApplicationStatus
-          kind={result.existing ? "duplicate" : "submitted"}
-          reference={result.reference}
-          status={result.status}
-          headingRef={resultHeadingRef}
-        />
-      </main>
+        <main id="main-content" tabIndex={-1}>
+          <ApplicationStatus
+            kind={result.existing ? "duplicate" : "submitted"}
+            reference={result.reference}
+            status={result.status}
+            headingRef={resultHeadingRef}
+          />
+        </main>
+      </div>
     );
 
   const signInHref = `/login?mode=login&return_to=${encodeURIComponent("/apliko")}&email=${encodeURIComponent(session.email)}`;
 
   return (
-    <main className="apply-page" data-step={step.id}>
+    <div className="apply-page" data-step={step.id}>
+      <a className="skip-to-content" href="#main-content">
+        Kalo te përmbajtja
+      </a>
       <ConceptBar />
       <header className="flow-header">
         <ProvisionalMark />
         <p className="apply-header-note">Përgjigjet ruhen në këtë skedë deri në dorëzim</p>
         <a href="/">Mbyll</a>
       </header>
+      <main id="main-content" tabIndex={-1}>
+        <div className="apply-progress" role="img" aria-label={`Përparimi i aplikimit: ${step.label}`}>
+          {STEPS.map((item, index) => (
+            <i key={item.id} data-state={index < stepIndex ? "done" : index === stepIndex ? "current" : ""} />
+          ))}
+        </div>
 
-      <div className="apply-progress" role="img" aria-label={`Përparimi i aplikimit: ${step.label}`}>
-        {STEPS.map((item, index) => (
-          <i key={item.id} data-state={index < stepIndex ? "done" : index === stepIndex ? "current" : ""} />
-        ))}
-      </div>
-
-      <div className="apply-layout">
-        <aside className="apply-sidebar">
-          <nav aria-label="Hapat e aplikimit">
-            <ol className="apply-steps">
-              {STEPS.map((item, index) => {
-                const state =
-                  index === stepIndex
-                    ? "current"
-                    : index < furthest
-                      ? "done"
-                      : index === furthest
-                        ? "open"
-                        : "upcoming";
-                return (
-                  <li key={item.id} data-state={state}>
-                    {state === "current" ? (
-                      <span aria-current="step">
-                        <i aria-hidden="true" />
-                        {item.label}
-                      </span>
-                    ) : state === "upcoming" ? (
-                      <span>
-                        <i aria-hidden="true" />
-                        {item.label}
-                      </span>
-                    ) : (
-                      <button type="button" onClick={() => open(index)} disabled={sending}>
-                        <i aria-hidden="true" />
-                        {item.label}
-                        {state === "done" ? <span className="sr-only"> (i plotësuar)</span> : null}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-          <div className="apply-account">
-            <span>Po aplikon si</span>
-            <strong>{session.displayName}</strong>
-            <small>{session.email}</small>
-            <LogoutControl href={signOutHref}>Nuk je ti? Ndërro llogarinë</LogoutControl>
-          </div>
-          <div className="apply-help">
-            <strong>Je tashmë anëtar?</strong>
-            <p>Me numrin e anëtarit e lidh llogarinë pa aplikim të ri.</p>
-            <Link href="/aktivizo">Lidh anëtarësinë ekzistuese →</Link>
-          </div>
-        </aside>
-
-        <form
-          className="apply-form"
-          ref={formRef}
-          onSubmit={(event) => {
-            // Reached only where a keyboard's action key submits without a key event.
-            event.preventDefault();
-            next();
-          }}
-          noValidate
-          aria-labelledby="apliko-step-title"
-          aria-busy={sending}
-        >
-          <div className="apply-step-head">
-            <p className="apply-kicker">
-              {savedNote ? null : "Aplikim për anëtarësim"}
-              <span role="status" aria-live="polite">
-                {savedNote ? `✓ ${savedNote}` : ""}
-              </span>
-            </p>
-            <h1 id="apliko-step-title" ref={headingRef} tabIndex={-1}>
-              {step.label}
-            </h1>
-            <p>{step.description}</p>
-          </div>
-
-          {resumeNote ? (
-            <p className="apply-resume" role="status">
-              {resumeNote} Deklaratat nuk ruhen kurrë në pajisje, ndaj i konfirmon para dorëzimit.
-            </p>
-          ) : null}
-
-          {stepIndex === 0 ? (
-            <p className="apply-account-line">
-              Po aplikon si <strong>{session.displayName}</strong> ({session.email}).{" "}
-              <LogoutControl href={signOutHref}>Ndërro llogarinë</LogoutControl>
-              <br />
-              Je tashmë anëtar? <Link href="/aktivizo">Lidh anëtarësinë ekzistuese</Link>
-            </p>
-          ) : null}
-
-          <div ref={summaryRef}>
-            {/* Remounted on every failed attempt, so a repeated mistake is announced again. */}
-            <FormErrorSummary
-              key={attempt?.turn ?? 0}
-              title="Kontrollo fushat e shënuara:"
-              problems={problems.map(([field, message]) => ({ fieldId: fieldId(field), message }))}
-            />
-          </div>
-
-          {step.id === "personal" && <PersonalStep form={form} errors={errors} update={update} />}
-          {step.id === "center" && <CenterStep form={form} errors={errors} update={update} />}
-          {step.id === "channels" && <ChannelsStep form={form} errors={errors} update={update} />}
-          {step.id === "contribution" && <ContributionStep form={form} errors={errors} update={update} />}
-          {step.id === "declarations" && <DeclarationsStep form={form} errors={errors} update={update} />}
-          {isReview && (
-            <ReviewStep form={form} session={session} onEdit={editFromReview} disabled={sending} />
-          )}
-
-          {failure ? (
-            <div className="apply-failure" role="alert" tabIndex={-1} ref={failureRef}>
-              <strong>{failure.title}</strong>
-              <p>{failure.message}</p>
-              <div>
-                {failure.kind === "session" ? (
-                  <a className="button" href={signInHref}>
-                    Kyçu përsëri <span aria-hidden="true">→</span>
-                  </a>
-                ) : failure.kind === "member" ? (
-                  <a className="button" href="/portal">
-                    Hap portalin <span aria-hidden="true">→</span>
-                  </a>
-                ) : failure.kind === "activation" ? (
-                  <a className="button" href="/aktivizo">
-                    Shiko kërkesën <span aria-hidden="true">→</span>
-                  </a>
-                ) : failure.kind === "account" && !isReview ? null /* Nothing was sent yet: signing back in
-                    as this account in another tab clears the warning when the person returns. */ : (
-                  <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
-                    {sending ? "Duke dërguar…" : "Provo përsëri"}
-                  </button>
-                )}
-                {failure.kind === "account" ? (
-                  <button type="button" className="apply-back" onClick={() => window.location.reload()}>
-                    Rifresko faqen
-                  </button>
-                ) : null}
-              </div>
+        <div className="apply-layout">
+          <aside className="apply-sidebar">
+            <nav aria-label="Hapat e aplikimit">
+              <ol className="apply-steps">
+                {STEPS.map((item, index) => {
+                  const state =
+                    index === stepIndex
+                      ? "current"
+                      : index < furthest
+                        ? "done"
+                        : index === furthest
+                          ? "open"
+                          : "upcoming";
+                  return (
+                    <li key={item.id} data-state={state}>
+                      {state === "current" ? (
+                        <span aria-current="step">
+                          <i aria-hidden="true" />
+                          {item.label}
+                        </span>
+                      ) : state === "upcoming" ? (
+                        <span>
+                          <i aria-hidden="true" />
+                          {item.label}
+                        </span>
+                      ) : (
+                        <button type="button" onClick={() => open(index)} disabled={sending}>
+                          <i aria-hidden="true" />
+                          {item.label}
+                          {state === "done" ? <span className="sr-only"> (i plotësuar)</span> : null}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+            <div className="apply-account">
+              <span>Po aplikon si</span>
+              <strong>{session.displayName}</strong>
+              <small>{session.email}</small>
+              <LogoutControl href={signOutHref}>Nuk je ti? Ndërro llogarinë</LogoutControl>
             </div>
-          ) : null}
+            <div className="apply-help">
+              <strong>Je tashmë anëtar?</strong>
+              <p>Me numrin e anëtarit e lidh llogarinë pa aplikim të ri.</p>
+              <Link href="/aktivizo">Lidh anëtarësinë ekzistuese →</Link>
+            </div>
+          </aside>
 
-          <div className="apply-actions" data-review={isReview ? "" : undefined}>
-            {stepIndex > 0 ? (
-              <button type="button" className="apply-back" onClick={back} disabled={sending}>
-                <span aria-hidden="true">← </span>Kthehu
-              </button>
+          <form
+            className="apply-form"
+            ref={formRef}
+            onSubmit={(event) => {
+              // Reached only where a keyboard's action key submits without a key event.
+              event.preventDefault();
+              next();
+            }}
+            noValidate
+            aria-labelledby="apliko-step-title"
+            aria-busy={sending}
+          >
+            <div className="apply-step-head">
+              <p className="apply-kicker">
+                {savedNote ? null : "Aplikim për anëtarësim"}
+                <span role="status" aria-live="polite">
+                  {savedNote ? `✓ ${savedNote}` : ""}
+                </span>
+              </p>
+              <h1 id="apliko-step-title" ref={headingRef} tabIndex={-1}>
+                {step.label}
+              </h1>
+              <p>{step.description}</p>
+            </div>
+
+            <noscript>
+              <p className="apply-noscript">
+                <strong>Aplikimi ka nevojë për JavaScript.</strong> Hapat, kontrolli i fushave dhe dorëzimi
+                punojnë vetëm me JavaScript. Aktivizoje në shfletues dhe rifreskoje faqen; asgjë nuk dërgohet
+                pa e rishikuar ti.
+              </p>
+            </noscript>
+
+            {resumeNote ? (
+              <p className="apply-resume" role="status">
+                {resumeNote} Deklaratat nuk ruhen kurrë në pajisje, ndaj i konfirmon para dorëzimit.
+              </p>
             ) : null}
-            {isReview ? (
-              <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
-                {sending ? "Duke dërguar…" : "Dorëzo aplikimin"}
-              </button>
-            ) : (
-              <button type="button" className="button" onClick={next}>
-                {returnToReview ? "Kthehu te rishikimi" : "Vazhdo"} <span aria-hidden="true">→</span>
-              </button>
+
+            {stepIndex === 0 ? (
+              <p className="apply-account-line">
+                Po aplikon si <strong>{session.displayName}</strong> ({session.email}).{" "}
+                <LogoutControl href={signOutHref}>Ndërro llogarinë</LogoutControl>
+                <br />
+                Je tashmë anëtar? <Link href="/aktivizo">Lidh anëtarësinë ekzistuese</Link>
+              </p>
+            ) : null}
+
+            <div ref={summaryRef}>
+              {/* Remounted on every failed attempt, so a repeated mistake is announced again. */}
+              <FormErrorSummary
+                key={attempt?.turn ?? 0}
+                title="Kontrollo fushat e shënuara:"
+                problems={problems.map(([field, message]) => ({ fieldId: fieldId(field), message }))}
+              />
+            </div>
+
+            {step.id === "personal" && <PersonalStep form={form} errors={errors} update={update} />}
+            {step.id === "center" && <CenterStep form={form} errors={errors} update={update} />}
+            {step.id === "channels" && <ChannelsStep form={form} errors={errors} update={update} />}
+            {step.id === "contribution" && <ContributionStep form={form} errors={errors} update={update} />}
+            {step.id === "declarations" && <DeclarationsStep form={form} errors={errors} update={update} />}
+            {isReview && (
+              <ReviewStep form={form} session={session} onEdit={editFromReview} disabled={sending} />
             )}
-          </div>
-        </form>
-      </div>
-    </main>
+
+            {failure ? (
+              <div className="apply-failure" role="alert" tabIndex={-1} ref={failureRef}>
+                <strong>{failure.title}</strong>
+                <p>{failure.message}</p>
+                <div>
+                  {failure.kind === "session" ? (
+                    <a className="button" href={signInHref}>
+                      Kyçu përsëri <span aria-hidden="true">→</span>
+                    </a>
+                  ) : failure.kind === "member" ? (
+                    <a className="button" href="/portal">
+                      Hap portalin <span aria-hidden="true">→</span>
+                    </a>
+                  ) : failure.kind === "activation" ? (
+                    <a className="button" href="/aktivizo">
+                      Shiko kërkesën <span aria-hidden="true">→</span>
+                    </a>
+                  ) : failure.kind === "account" && !isReview ? null /* Nothing was sent yet: signing back in
+                    as this account in another tab clears the warning when the person returns. */ : (
+                    <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
+                      {sending ? "Duke dërguar…" : "Provo përsëri"}
+                    </button>
+                  )}
+                  {failure.kind === "account" ? (
+                    <button type="button" className="apply-back" onClick={() => window.location.reload()}>
+                      Rifresko faqen
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="apply-actions needs-script" data-review={isReview ? "" : undefined}>
+              {stepIndex > 0 ? (
+                <button type="button" className="apply-back" onClick={back} disabled={sending}>
+                  <span aria-hidden="true">← </span>Kthehu
+                </button>
+              ) : null}
+              {isReview ? (
+                <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
+                  {sending ? "Duke dërguar…" : "Dorëzo aplikimin"}
+                </button>
+              ) : (
+                <button type="button" className="button" onClick={next}>
+                  {returnToReview ? "Kthehu te rishikimi" : "Vazhdo"} <span aria-hidden="true">→</span>
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
   );
 }
 
