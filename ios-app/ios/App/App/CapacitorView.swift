@@ -13,7 +13,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
 /// Capacitor's view controller with what a remote web app needs on iOS and Capacitor does not give it:
 /// a native page in Albanian when the deployment cannot be reached, documents the page opens in a new tab shown
-/// in a sheet instead of Safari, and the page's own print button.
+/// in a sheet instead of Safari, the page's own print button, and an appearance that matches the page.
 final class AppViewController: CAPBridgeViewController {
     private var navigationProxy: NavigationProxy?
     private lazy var offlineView = OfflineView(
@@ -21,8 +21,20 @@ final class AppViewController: CAPBridgeViewController {
         onReturn: { [weak self] in self?.hideOffline() }
     )
     private var failedURL: URL?
+    /// The latest main-frame request, so that trying again never repeats a form submission as a plain page load.
+    private var lastRequest: (url: URL?, method: String)?
 
     static let printMessage = "anetariPrint"
+
+    /// The site follows the phone's dark appearance only up to 760 points wide (app/theme.css) and stays light when
+    /// wider, as on iPad. The app does the same, or the status bar would be white text over a light page.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let window = view.window else { return }
+        let width = view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right
+        let style: UIUserInterfaceStyle = width > 760 ? .light : .unspecified
+        if window.overrideUserInterfaceStyle != style { window.overrideUserInterfaceStyle = style }
+    }
 
     /// Runs once the web view and the bridge exist, before the first page loads.
     override func capacitorDidLoad() {
@@ -69,17 +81,35 @@ final class AppViewController: CAPBridgeViewController {
 
     // MARK: Offline page
 
-    func navigationFailed(_ webView: WKWebView, error: Error) {
+    /// A cancelled load is a new navigation replacing the old one, and WebKit's own errors mean a response the web
+    /// view handed elsewhere. Neither means the deployment is unreachable.
+    static func isOutage(_ error: Error) -> Bool {
         let nsError = error as NSError
-        // A cancelled load is a new navigation replacing the old one, and WebKit's own errors mean a response the
-        // web view handed elsewhere. Neither means the deployment is unreachable.
-        guard nsError.domain == NSURLErrorDomain, nsError.code != NSURLErrorCancelled else {
+        return nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled
+    }
+
+    func navigationRequested(_ action: WKNavigationAction) {
+        guard action.targetFrame?.isMainFrame == true else { return }
+        lastRequest = (action.request.url, action.request.httpMethod?.uppercased() ?? "GET")
+    }
+
+    /// provisional: the request failed before the new page replaced the open one, which is still on screen.
+    func navigationFailed(_ webView: WKWebView, error: Error, provisional: Bool) {
+        guard Self.isOutage(error) else {
             offlineView.retryFinished()
             return
         }
-        let failing = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
-        failedURL = isAppHost(failing) ? failing : (isAppHost(webView.url) ? webView.url : serverURL)
-        showOffline(in: webView)
+        let failing = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL
+        let open = provisional ? webView.backForwardList.currentItem?.url : nil
+        if lastRequest?.method ?? "GET" == "GET", isAppHost(failing) {
+            failedURL = failing
+        } else if isAppHost(open) {
+            // A form that could not be sent: show its page again rather than load the form's address.
+            failedURL = open
+        } else {
+            failedURL = serverURL
+        }
+        showOffline(in: webView, canReturn: open != nil)
     }
 
     func navigationFinished() {
@@ -93,9 +123,9 @@ final class AppViewController: CAPBridgeViewController {
         UIAccessibility.post(notification: .screenChanged, argument: webView)
     }
 
-    private func showOffline(in webView: WKWebView) {
+    private func showOffline(in webView: WKWebView, canReturn: Bool) {
         offlineView.retryFinished()
-        offlineView.setReturnAvailable(webView.backForwardList.currentItem != nil)
+        offlineView.setReturnAvailable(canReturn)
         guard offlineView.superview == nil else {
             UIAccessibility.post(notification: .announcement, argument: OfflineView.stillOffline)
             return
@@ -198,6 +228,21 @@ private final class NavigationProxy: NSObject, WKNavigationDelegate, WKUIDelegat
         return super.forwardingTarget(for: aSelector)
     }
 
+    // Notes the method of each page request, then leaves the decision to Capacitor (allowed hosts, Safari for the
+    // rest, plugins).
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        owner?.navigationRequested(navigationAction)
+        if let capacitor = capacitorNavigation as? WebViewDelegationHandler {
+            capacitor.webView(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler)
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         capacitorNavigation?.webView?(webView, didFinish: navigation)
         owner?.navigationFinished()
@@ -205,7 +250,7 @@ private final class NavigationProxy: NSObject, WKNavigationDelegate, WKUIDelegat
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         capacitorNavigation?.webView?(webView, didFail: navigation, withError: error)
-        owner?.navigationFailed(webView, error: error)
+        owner?.navigationFailed(webView, error: error, provisional: false)
     }
 
     func webView(
@@ -214,7 +259,7 @@ private final class NavigationProxy: NSObject, WKNavigationDelegate, WKUIDelegat
         withError error: Error
     ) {
         capacitorNavigation?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
-        owner?.navigationFailed(webView, error: error)
+        owner?.navigationFailed(webView, error: error, provisional: true)
     }
 
     // A link with target="_blank" on the platform itself, such as the terms behind a consent box, opens in a sheet
@@ -245,6 +290,9 @@ private final class DocumentSheet: UIViewController, WKNavigationDelegate, WKUID
     private let dataStore: WKWebsiteDataStore
     private let isAppHost: (URL?) -> Bool
     private var webView: WKWebView?
+    private var failedURL: URL?
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private lazy var failure = OfflineView(onRetry: { [weak self] in self?.loadDocument() }, onReturn: {})
 
     init(url: URL, dataStore: WKWebsiteDataStore, isAppHost: @escaping (URL?) -> Bool) {
         self.url = url
@@ -276,11 +324,59 @@ private final class DocumentSheet: UIViewController, WKNavigationDelegate, WKUID
             primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
         )
         navigationItem.rightBarButtonItem?.accessibilityLabel = "Mbyll"
-        webView?.load(URLRequest(url: url))
+        spinner.hidesWhenStopped = true
+        spinner.accessibilityLabel = "Duke u hapur"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(customView: spinner)
+        loadDocument()
+    }
+
+    private func loadDocument() {
+        spinner.startAnimating()
+        failure.retryStarted()
+        webView?.load(URLRequest(url: failedURL ?? url, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         title = webView.title
+        spinner.stopAnimating()
+        failure.retryFinished()
+        failedURL = nil
+        guard failure.superview != nil else { return }
+        failure.removeFromSuperview()
+        UIAccessibility.post(notification: .screenChanged, argument: webView)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        loadFailed(webView, error: error)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: Error
+    ) {
+        loadFailed(webView, error: error)
+    }
+
+    private func loadFailed(_ webView: WKWebView, error: Error) {
+        spinner.stopAnimating()
+        failure.retryFinished()
+        guard AppViewController.isOutage(error) else { return }
+        let failing = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL
+        failedURL = isAppHost(failing) ? failing : url
+        guard failure.superview == nil else {
+            UIAccessibility.post(notification: .announcement, argument: OfflineView.stillOffline)
+            return
+        }
+        failure.translatesAutoresizingMaskIntoConstraints = false
+        webView.addSubview(failure)
+        NSLayoutConstraint.activate([
+            failure.topAnchor.constraint(equalTo: webView.topAnchor),
+            failure.bottomAnchor.constraint(equalTo: webView.bottomAnchor),
+            failure.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+            failure.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+        ])
+        UIAccessibility.post(notification: .screenChanged, argument: failure.titleLabel)
     }
 
     func webView(
