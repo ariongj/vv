@@ -595,6 +595,16 @@ button.figure:hover {
 .record-history strong {
   font-size: var(--text-sm);
 }
+.record-history .version-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.record-history .admin-button.quiet {
+  min-height: 36px;
+  margin: 4px 0 -4px -10px;
+}
 .record-history time,
 .record-history small {
   color: var(--muted);

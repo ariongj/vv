@@ -168,6 +168,7 @@ const adminPermissions: Record<string, AdminRole[]> = {
   create_event: ["coordinator"],
   edit_event: ["coordinator"],
   publish_event: ["coordinator"],
+  cancel_event: ["coordinator"],
   close_poll: ["coordinator"],
   test_campaign: ["coordinator"],
   assign_suggestion: ["coordinator"],
@@ -651,6 +652,24 @@ async function readData(request: Request) {
         { error: "Qendra administrative nuk është e konfiguruar." },
         { status: 403, headers: responseHeaders },
       );
+    // The versions of one item, newest first: what was published, what was withdrawn and what waits as a draft.
+    const contentId = url.searchParams.get("contentId");
+    if (contentId !== null) {
+      if (!isRecordId(contentId)) return fail(422, "Zgjidh përmbajtjen.", { field: "contentId" });
+      const item = await db
+        .prepare("SELECT target_unit_id FROM demo_content_items WHERE id = ?")
+        .bind(contentId)
+        .first<{ target_unit_id: string }>();
+      if (!item || (scopeIds.length && !scopeIds.includes(item.target_unit_id)))
+        return fail(404, "Përmbajtja nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+      const versions = await db
+        .prepare(
+          "SELECT id, version, title, body, status, created_at FROM demo_content_versions WHERE content_id = ? ORDER BY version DESC LIMIT 20",
+        )
+        .bind(contentId)
+        .all();
+      return NextResponse.json({ demo: true, versions: versions.results }, { headers: responseHeaders });
+    }
     const contentItems = scopeIds.length
       ? await db
           .prepare(
@@ -950,14 +969,19 @@ async function readData(request: Request) {
     const scopedEventQuery = scopedCenters.length
       ? db
           .prepare(
-            `SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at
+            `SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'going') AS going_count,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'waitlist') AS waitlist_count
         FROM demo_admin_events WHERE target_unit_id IN (${scopedCenters.map(() => "?").join(",")})
           OR target_unit_id IN (SELECT id FROM demo_organization_units WHERE parent_id IN (${scopedCenters.map(() => "?").join(",")}))
         ORDER BY event_date LIMIT 50`,
           )
           .bind(...scopedCenters, ...scopedCenters)
       : db.prepare(
-          "SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at FROM demo_admin_events ORDER BY event_date LIMIT 50",
+          `SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id, status, created_at, updated_at,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'going') AS going_count,
+          (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = demo_admin_events.id AND r.status = 'waitlist') AS waitlist_count
+        FROM demo_admin_events ORDER BY event_date LIMIT 50`,
         );
     const scopedCampaignQuery = scopedCenters.length
       ? db
@@ -3701,6 +3725,101 @@ async function performAction(request: Request) {
     await recordAudit("event.published", "event", eventId, { role: adminRole });
     return NextResponse.json(
       { ok: true, demo: true, id: eventId, status: "published" },
+      { headers: responseHeaders },
+    );
+  }
+
+  // A draft or a published event that has not taken place is cancelled with a reason. Everyone registered or
+  // waiting is told in the portal, the event leaves the portal and the public site, and the decision is audited.
+  if (body.action === "cancel_event") {
+    const eventId = textInput(body.eventId);
+    if (!isRecordId(eventId)) return fail(422, "Zgjidh ngjarjen që do të anulohet.", { field: "eventId" });
+    const reason = textInput(body.reason);
+    if (reason === null || reason.length < 10 || reason.length > 300)
+      return fail(422, "Shkruaj arsyen e anulimit me 10 deri në 300 shenja; të regjistruarit e lexojnë.", {
+        field: "reason",
+      });
+    const event = await db
+      .prepare("SELECT title, target_unit_id, status, event_date FROM demo_admin_events WHERE id = ?")
+      .bind(eventId)
+      .first<{ title: string; target_unit_id: string; status: string; event_date: number }>();
+    if (!event || !unitAllowedForScope(event.target_unit_id, scopedCenters))
+      return fail(404, "Ngjarja nuk u gjet brenda fushës së autorizuar.");
+    if (event.status === "cancelled")
+      return NextResponse.json(
+        { ok: true, demo: true, id: eventId, status: "cancelled", existing: true, notified: 0 },
+        { headers: responseHeaders },
+      );
+    if (event.event_date <= now)
+      return fail(409, "Kjo ngjarje ka kaluar; një ngjarje e mbajtur nuk anulohet.", {
+        code: "event_date_passed",
+      });
+    // Everything below is written only while the event is still in the state that was read: a second request,
+    // or one that crossed another change, writes nothing.
+    const unchanged = "EXISTS (SELECT 1 FROM demo_admin_events WHERE id = ? AND status = ?)";
+    const registered =
+      "SELECT user_id FROM demo_rsvps WHERE event_id = ? AND status IN ('going', 'waitlist')";
+    const count = await db
+      .prepare(`SELECT COUNT(*) AS total FROM (${registered})`)
+      .bind(eventId)
+      .first<{ total: number }>();
+    const [, , cancelled] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'event.cancelled', 'event', ?, ?, ? WHERE ${unchanged}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          eventId,
+          JSON.stringify({
+            fromStatus: event.status,
+            reason,
+            notified: Number(count?.total ?? 0),
+            role: adminRole,
+          }),
+          now,
+          eventId,
+          event.status,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
+        SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, ?, NULL
+        FROM (${registered}) WHERE ${unchanged}`,
+        )
+        .bind(
+          `Ngjarja u anulua: ${event.title}`,
+          reason,
+          event.target_unit_id ?? "national",
+          now,
+          eventId,
+          eventId,
+          event.status,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_admin_events SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = ?",
+        )
+        .bind(now, eventId, event.status),
+    ]);
+    if (!cancelled.meta.changes)
+      return fail(
+        409,
+        "Ngjarja u ndryshua ndërkohë. Rifresko listën dhe kontrollo gjendjen para se ta anulosh.",
+        {
+          code: "event_changed",
+        },
+      );
+    return NextResponse.json(
+      {
+        ok: true,
+        demo: true,
+        id: eventId,
+        status: "cancelled",
+        notified: event.status === "published" ? Number(count?.total ?? 0) : 0,
+      },
       { headers: responseHeaders },
     );
   }

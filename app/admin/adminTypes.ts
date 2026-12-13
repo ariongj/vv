@@ -117,6 +117,9 @@ export type AdminEvent = {
   status: string;
   /** Sent back with an edit or a publication, so a draft changed by someone else in between is refused. */
   updated_at: number;
+  /** People registered, and people on the waiting list. */
+  going_count?: number;
+  waitlist_count?: number;
 };
 export type ActivationRequest = {
   id: string;

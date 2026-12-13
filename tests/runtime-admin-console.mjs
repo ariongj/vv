@@ -418,6 +418,105 @@ export async function runAdminConsoleChecks(base) {
     );
   }
 
+  // A published event is cancelled with a reason that reaches everyone registered.
+  const coordinatorPost = (body) => post(admin, { adminRole: "coordinator", ...body });
+  const eventDraft = await expect(
+    coordinatorPost({
+      action: "create_event",
+      title: `Takim prove për anulim ${run}`,
+      description: "Ngjarje prove për anulimin me njoftim.",
+      location: "Prishtinë",
+      eventDate: Date.now() + 9 * 86_400_000,
+      visibility: "public",
+      targetUnitId: "center-prishtina",
+      capacity: 20,
+    }),
+    201,
+    "event draft",
+  );
+  await expect(coordinatorPost({ action: "publish_event", eventId: eventDraft.id }), 200, "event published");
+  await expect(
+    post(requester, { action: "rsvp", eventId: eventDraft.id, status: "going" }),
+    200,
+    "registered",
+  );
+  const listed = (await expect(coordinatorList({}), 200, "events with registrations")).adminEvents.find(
+    (row) => row.id === eventDraft.id,
+  );
+  assert.equal(listed.going_count, 1, "the console counts who is registered");
+  const cancel = (reason, adminRole = "coordinator") =>
+    post(admin, { action: "cancel_event", adminRole, eventId: eventDraft.id, reason });
+  await expect(cancel("Shtyhet."), 422, "a cancellation needs a reason", { field: "reason" });
+  await expect(cancel("Salla nuk është e lirë atë ditë.", "finance"), 403, "finance does not cancel events");
+  await expect(cancel("Salla nuk është e lirë atë ditë."), 200, "event cancelled", {
+    status: "cancelled",
+    notified: 1,
+  });
+  await expect(cancel("Salla nuk është e lirë atë ditë."), 200, "cancelled twice", { existing: true });
+  const told = await expect(get(requester, { scope: "member" }), 200, "registrant view");
+  assert.ok(
+    told.notifications.some(
+      (item) => item.title.startsWith("Ngjarja u anulua") && item.body === "Salla nuk është e lirë atë ditë.",
+    ),
+    "the registrant reads why",
+  );
+  assert.ok(!told.events.some((item) => item.id === eventDraft.id), "a cancelled event leaves the portal");
+  await expect(
+    post(requester, { action: "rsvp", eventId: eventDraft.id, status: "going" }),
+    404,
+    "no registration for a cancelled event",
+  );
+
+  // Every version of a content item can be read back, with the one members see marked.
+  const contentDraft = await expect(
+    coordinatorPost({
+      action: "create_content_draft",
+      title: `Udhëzim prove ${run}`,
+      language: "sq",
+      surface: "member",
+      targetUnitId: "center-prishtina",
+      content: "Versioni i parë i udhëzimit prove.",
+    }),
+    201,
+    "content draft",
+  );
+  await expect(
+    coordinatorPost({ action: "publish_content", contentId: contentDraft.item.id, version: 1 }),
+    200,
+    "content published",
+  );
+  await expect(
+    coordinatorPost({
+      action: "create_content_version",
+      contentId: contentDraft.item.id,
+      title: `Udhëzim prove ${run}`,
+      surface: "member",
+      content: "Versioni i dytë, ende draft.",
+    }),
+    200,
+    "second version",
+  );
+  const versions = (
+    await expect(
+      get(admin, { scope: "cms", adminRole: "auditor", contentId: contentDraft.item.id }),
+      200,
+      "content versions",
+    )
+  ).versions;
+  assert.deepEqual(
+    versions.map((item) => [item.version, item.status]),
+    [
+      [2, "draft"],
+      [1, "published"],
+    ],
+    "the history shows the live version under the waiting draft",
+  );
+  await expect(
+    get(admin, { scope: "cms", adminRole: "coordinator", contentId: "content-missing" }),
+    404,
+    "unknown content",
+  );
+
   // A refusal is reopened only by someone who did not refuse.
   await expect(review("declined", "Adresa nuk është brenda Qendrës së zgjedhur."), 200, "declined");
   await expect(
