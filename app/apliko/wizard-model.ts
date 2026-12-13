@@ -312,6 +312,21 @@ export function normalizedIdentifier(value: string) {
   return value.trim().toUpperCase();
 }
 
+/** The beginnings the server accepts; VV-DEMO- is the retired spelling of VV-QA-. */
+const ACCEPTED_IDENTIFIER_PREFIX = /^(?:TEST|VV-QA|VV-DEMO)-/i;
+
+/**
+ * The server's check of the test identifier, worded for the wizard. The wizard names only
+ * TEST-, since VV-QA- reads like a member number; the server still accepts both, so only the
+ * sentence about the beginning is said here and every other sentence is the server's own.
+ */
+export function identifierError(value: string): string | null {
+  const problem = testIdentifierError(value);
+  return problem && !ACCEPTED_IDENTIFIER_PREFIX.test(value)
+    ? "Identifikuesi i testimit fillon me TEST-, për shembull TEST-QA2026."
+    : problem;
+}
+
 export function selectedChannels(form: Pick<FormState, "channels">): Channel[] {
   return CHANNELS.filter((channel) => form.channels[channel.key]).map((channel) => channel.key);
 }
@@ -356,7 +371,7 @@ export function stepProblems(id: StepId, form: FormState): Problem[] {
     add("firstName", firstName ? personNameError(firstName, "Emri") : "Shkruaj emrin.");
     add("lastName", lastName ? personNameError(lastName, "Mbiemri") : "Shkruaj mbiemrin.");
     problems.push(...birthDateProblems(form));
-    add("personalNumber", testIdentifierError(normalizedIdentifier(form.personalNumber)));
+    add("personalNumber", identifierError(normalizedIdentifier(form.personalNumber)));
   }
 
   if (id === "center") {

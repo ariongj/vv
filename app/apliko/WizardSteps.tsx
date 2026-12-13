@@ -147,7 +147,7 @@ export function PersonalStep({ form, errors, update }: StepProps) {
         optional
         id={fieldId("personalNumber")}
         error={errors.personalNumber}
-        hint="Fillon me TEST- ose VV-QA-, për shembull TEST-QA2026. Mos shkruaj numër personal real; ruhen vetëm katër shenjat e fundit."
+        hint="Fillon me TEST-, për shembull TEST-QA2026. Mos shkruaj numër personal real; ruhen vetëm katër shenjat e fundit."
       >
         {(control) => (
           <input
