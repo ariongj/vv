@@ -227,7 +227,9 @@ const deniedConsole = await fetch(`${base}/admin?rol=finance`, {
 });
 const deniedConsoleHtml = await deniedConsole.text();
 assert.equal(deniedConsole.status, 403, "a member opening the console is refused with 403");
+assert.match(deniedConsoleHtml, /<main class="access-denied">/);
 assert.match(deniedConsoleHtml, /Kjo llogari nuk ka rol administrativ\./);
+assert.doesNotMatch(deniedConsoleHtml, /id="admin-role"/, "no console is rendered");
 assert.match(deniedConsoleHtml, /<title>Administrata — Platforma e Anëtarësimit<\/title>/);
 assert.match(deniedConsoleHtml, /href="\/portal"/, "the refusal leads to the member portal");
 assert.match(deniedConsole.headers.get("content-type") || "", /text\/html/);
@@ -651,7 +653,9 @@ assert.equal(adminState.response.status, 200, JSON.stringify(adminState.data));
 const adminConsole = await fetch(`${base}/admin`, { headers: { cookie: adminCookie }, redirect: "manual" });
 const adminConsoleHtml = await adminConsole.text();
 assert.equal(adminConsole.status, 200, "the administrator opens the console");
-assert.doesNotMatch(adminConsoleHtml, /nuk ka rol administrativ/);
+// The refusal page travels in the page data as the fallback for later navigations, but it is not rendered.
+assert.match(adminConsoleHtml, /id="admin-role"/, "the console is rendered");
+assert.doesNotMatch(adminConsoleHtml, /<main class="access-denied"/);
 
 // This runtime has one administrator principal. Results held for an audit need
 // an auditor other than the poll's author, so the rule is neither offered nor

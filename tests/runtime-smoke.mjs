@@ -72,13 +72,18 @@ await get({ scope: "admin", adminRole: "coordinator" }, 403, memberHeaders, "mem
 const deniedConsole = await fetch(`${base}/admin`, { headers: memberHeaders, redirect: "manual" });
 const deniedConsoleHtml = await deniedConsole.text();
 assert.equal(deniedConsole.status, 403, "member opening the console");
+assert.match(deniedConsoleHtml, /<main class="access-denied">/);
 assert.match(deniedConsoleHtml, /Kjo llogari nuk ka rol administrativ\./);
 assert.match(deniedConsoleHtml, /href="\/portal"/);
+assert.doesNotMatch(deniedConsoleHtml, /id="admin-role"/, "no console is rendered");
 assert.match(deniedConsole.headers.get("cache-control") || "", /no-store/, "the refusal is never stored");
 assert.match(deniedConsole.headers.get("content-security-policy") || "", /script-src 'self' 'nonce-/);
 const adminConsole = await fetch(`${base}/admin`, { headers: adminHeaders, redirect: "manual" });
 assert.equal(adminConsole.status, 200, "administrator opening the console");
-assert.doesNotMatch(await adminConsole.text(), /nuk ka rol administrativ/);
+// The refusal page travels in the page data as the fallback for later navigations, but it is not rendered.
+const adminConsoleHtml = await adminConsole.text();
+assert.match(adminConsoleHtml, /id="admin-role"/, "the console is rendered");
+assert.doesNotMatch(adminConsoleHtml, /<main class="access-denied"/);
 await post(
   {
     action: "create_event",
