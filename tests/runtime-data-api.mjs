@@ -767,6 +767,47 @@ export async function runDataApiChecks(base) {
       `amount ${JSON.stringify(amount)}`,
       { field: "amount" },
     );
+  // The portal applies the wizard's rule: a monthly amount is paid twelve
+  // times a year, so it may not pass 166 € and counts twelve times.
+  const monthly = identity("monthly");
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 167, cadence: "monthly" }),
+    422,
+    "monthly amount above the monthly maximum",
+    { field: "amount", code: "monthly_limit", error: /166 € në muaj/ },
+  );
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 166, cadence: "monthly" }),
+    201,
+    "largest monthly amount",
+  );
+  await expect(
+    post(monthly, { action: "simulate_contribution", amount: 9, cadence: "one_time" }),
+    409,
+    "more than what twelve monthly payments leave",
+    { code: "annual_ceiling", remainingCents: 800 },
+  );
+  assert.equal(
+    (await expect(get(monthly, { scope: "member" }), 200, "monthly total")).annualContributionTotalCents,
+    199_200,
+  );
+  // The pledge of an application counts against the same ceiling.
+  const pledger = identity("pledger");
+  await expect(
+    post(pledger, application({ contribution: 2000, cadence: "one_time" })),
+    201,
+    "application with the largest pledge",
+  );
+  const afterPledge = await expect(
+    post(pledger, { action: "simulate_contribution", amount: 1, cadence: "one_time" }),
+    409,
+    "contribution beyond the pledge",
+    { code: "annual_ceiling", remainingCents: 0 },
+  );
+  assert.match(afterPledge.error, /premtuar në aplikim/);
+  const pledgerState = await expect(get(pledger, { scope: "member" }), 200, "pledge total");
+  assert.equal(pledgerState.annualContributionTotalCents, 200_000);
+  assert.equal(pledgerState.annualPledgeCents, 200_000);
   const txReference = contributions.find((result) => result.status === 201).data.reference;
   assert.match(txReference, new RegExp(`^QA-TX-${REFERENCE_CODE}$`));
 

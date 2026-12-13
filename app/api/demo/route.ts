@@ -22,6 +22,8 @@ import {
   contributionCents,
   isRecordId,
   memberNumberError,
+  MONTHLY_LIMIT_MESSAGE,
+  MONTHLY_PLEDGE_MAXIMUM_EUR,
   normalizeMemberNumber,
   personNameError,
   phoneError,
@@ -32,6 +34,7 @@ import {
   secretBallotElectorateError,
   testIdentifierError,
   withholdSmallSecretTallies,
+  yearlyCents,
 } from "./rules";
 
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
@@ -316,6 +319,25 @@ function eventInput(body: DemoAction, now: number, scopedCenters: string[]) {
       location,
       targetUnitId,
     },
+  };
+}
+
+/**
+ * What an account has used of the yearly contribution ceiling between `from` and `to`, as two SQL expressions:
+ * its contributions, a monthly one counted twelve times, and the pledge of its application when the application
+ * was submitted in that time and is still standing, a monthly pledge also twelve times. The wizard and the portal
+ * therefore share one ceiling.
+ */
+function ceilingUsage(userId: string, from: number, to: number) {
+  return {
+    sql: `(COALESCE((SELECT SUM(CASE WHEN payment_type = 'recurring' THEN amount_cents * 12 ELSE amount_cents END)
+        FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?), 0))`,
+    pledgeSql: `(COALESCE((SELECT CAST(json_extract(a.safe_demo_payload, '$.voluntaryContribution') AS INTEGER)
+          * CASE WHEN json_extract(a.safe_demo_payload, '$.cadence') = 'monthly' THEN 1200 ELSE 100 END
+        FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
+        WHERE p.auth_user_id = ? AND a.submitted_at >= ? AND a.submitted_at < ?
+          AND a.status NOT IN ('declined', 'withdrawn')), 0))`,
+    bindings: [userId, from, to],
   };
 }
 
@@ -971,6 +993,11 @@ async function readData(request: Request) {
       { error: "Fushë e panjohur e të dhënave." },
       { status: 400, headers: responseHeaders },
     );
+  const yearUsage = ceilingUsage(
+    userId,
+    Date.UTC(new Date().getUTCFullYear(), 0, 1),
+    Date.UTC(new Date().getUTCFullYear() + 1, 0, 1),
+  );
   // One round trip and one consistent snapshot for everything the portal shows.
   const [
     accountRows,
@@ -1028,14 +1055,8 @@ async function readData(request: Request) {
       )
       .bind(userId),
     db
-      .prepare(
-        "SELECT COALESCE(SUM(amount_cents), 0) AS annual_total_cents FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?",
-      )
-      .bind(
-        userId,
-        Date.UTC(new Date().getUTCFullYear(), 0, 1),
-        Date.UTC(new Date().getUTCFullYear() + 1, 0, 1),
-      ),
+      .prepare(`SELECT ${yearUsage.sql} AS contribution_cents, ${yearUsage.pledgeSql} AS pledge_cents`)
+      .bind(...yearUsage.bindings, ...yearUsage.bindings),
     db
       .prepare("SELECT channels_json, mfa_enabled, updated_at FROM demo_member_preferences WHERE user_id = ?")
       .bind(userId),
@@ -1119,9 +1140,12 @@ async function readData(request: Request) {
       hasActiveMembership,
       rsvps: rsvps.results,
       contributions: contributions.results,
-      annualContributionTotalCents: Number(
-        (contributionSummary as { annual_total_cents?: number } | null)?.annual_total_cents ?? 0,
-      ),
+      // What counts against the yearly ceiling: contributions, a monthly one twelve times, and the pledge of the
+      // application, which is reported on its own so the portal can say where the amount comes from.
+      annualContributionTotalCents:
+        Number((contributionSummary as { contribution_cents?: number } | null)?.contribution_cents ?? 0) +
+        Number((contributionSummary as { pledge_cents?: number } | null)?.pledge_cents ?? 0),
+      annualPledgeCents: Number((contributionSummary as { pledge_cents?: number } | null)?.pledge_cents ?? 0),
       preferences: pref
         ? {
             channels: storedChannels(pref.channels_json),
@@ -1919,10 +1943,15 @@ async function performAction(request: Request) {
       return fail(422, "Shuma QA duhet të jetë ndërmjet 1 € dhe 2.000 €.", { field: "amount" });
     if (body.cadence !== undefined && body.cadence !== "monthly" && body.cadence !== "one_time")
       return fail(422, "Zgjidh nëse kontributi është një herë apo çdo muaj.", { field: "cadence" });
+    const cadence = body.cadence === "monthly" ? "monthly" : "one_time";
+    // The same rule as the pledge of the wizard: a monthly amount is paid twelve times a year.
+    if (cadence === "monthly" && amount > MONTHLY_PLEDGE_MAXIMUM_EUR * 100)
+      return fail(422, MONTHLY_LIMIT_MESSAGE, { field: "amount", code: "monthly_limit" });
     const id = safeId("contribution"),
       txRef = await uniqueReference("QA-TX", "demo_contributions");
     const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
       nextYear = Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1);
+    const usage = ceilingUsage(userId, yearStart, nextYear);
     // The ceiling is checked by the insert itself, so contributions arriving
     // together cannot add up past it. The log entry is written in the same
     // transaction: no contribution exists without it.
@@ -1932,20 +1961,19 @@ async function performAction(request: Request) {
           `INSERT INTO demo_contributions
       (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
       SELECT ?, ?, ?, 'QA-NO-PAYMENT', ?, 'EUR', ?, 'voluntary_contribution', 'simulated', 1, NULL, ?, ?
-      WHERE ? + COALESCE((SELECT SUM(amount_cents) FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?), 0) <= ?`,
+      WHERE ? + ${usage.sql} + ${usage.pledgeSql} <= ?`,
         )
         .bind(
           id,
           userId,
           txRef,
           amount,
-          body.cadence === "monthly" ? "recurring" : "one_time",
+          cadence === "monthly" ? "recurring" : "one_time",
           now,
           now,
-          amount,
-          userId,
-          yearStart,
-          nextYear,
+          yearlyCents(amount, cadence),
+          ...usage.bindings,
+          ...usage.bindings,
           ANNUAL_CONTRIBUTION_CEILING_EUR * 100,
         ),
       db
@@ -1965,17 +1993,32 @@ async function performAction(request: Request) {
     ]);
     if (!inserted.meta.changes) {
       const used = await db
-        .prepare(
-          "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?",
-        )
-        .bind(userId, yearStart, nextYear)
-        .first<{ cents: number }>();
-      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - Number(used?.cents ?? 0));
+        .prepare(`SELECT ${usage.sql} AS contribution_cents, ${usage.pledgeSql} AS pledge_cents`)
+        .bind(...usage.bindings, ...usage.bindings)
+        .first<{ contribution_cents: number; pledge_cents: number }>();
+      const pledgeCents = Number(used?.pledge_cents ?? 0);
+      const remainingCents = Math.max(
+        0,
+        ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - Number(used?.contribution_cents ?? 0) - pledgeCents,
+      );
+      const euros = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
+      // Whole cents a month that twelve payments keep within what is left.
+      const monthlyRemainingCents = Math.min(
+        MONTHLY_PLEDGE_MAXIMUM_EUR * 100,
+        Math.floor(remainingCents / 12),
+      );
+      const pledgeNote = pledgeCents
+        ? ` Në këtë kufi llogaritet edhe kontributi prej ${euros(pledgeCents)} i premtuar në aplikim.`
+        : "";
       return NextResponse.json(
         {
-          error: remainingCents
-            ? `Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${(remainingCents / 100).toFixed(2).replace(".", ",")} €.`
-            : "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit.",
+          error:
+            (!remainingCents
+              ? "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit."
+              : cadence === "monthly"
+                ? `Ky kontribut mujor paguhet dymbëdhjetë herë dhe do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${euros(remainingCents)}, pra më së shumti ${euros(monthlyRemainingCents)} në muaj.`
+                : `Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${euros(remainingCents)}.`) +
+            pledgeNote,
           code: "annual_ceiling",
           field: "amount",
           remainingCents,

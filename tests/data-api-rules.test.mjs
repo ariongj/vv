@@ -341,3 +341,23 @@ test("the Centers of an assignment limit every role, and national planning needs
   // An auditor limited to Centers releases only their polls.
   assert.match(route, /creator_user_id != \?\$\{releaseScopeSql\}/);
 });
+
+test("the portal and the wizard share one yearly ceiling and one monthly rule", () => {
+  assert.equal(rules.yearlyCents(16600, "monthly"), 199_200);
+  assert.equal(rules.yearlyCents(16600, "one_time"), 16600);
+  assert.equal(rules.pledgeError(167, "monthly"), rules.MONTHLY_LIMIT_MESSAGE);
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const simulate = route.slice(
+    route.indexOf('body.action === "simulate_contribution"'),
+    route.indexOf('body.action === "update_preferences"'),
+  );
+  assert.match(
+    simulate,
+    /amount > MONTHLY_PLEDGE_MAXIMUM_EUR \* 100\)\s*return fail\(422, MONTHLY_LIMIT_MESSAGE/,
+  );
+  // The insert itself checks the ceiling, counting the application's pledge too.
+  assert.match(simulate, /WHERE \? \+ \$\{usage\.sql\} \+ \$\{usage\.pledgeSql\} <= \?/);
+  assert.match(simulate, /yearlyCents\(amount, cadence\)/);
+  assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
+  assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
+});

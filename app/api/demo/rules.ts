@@ -77,14 +77,25 @@ export function pledgeAmount(value: unknown): number | null {
   return null;
 }
 
+/** Why a monthly amount is too high; the same sentence in the wizard and in the portal. */
+export const MONTHLY_LIMIT_MESSAGE = `Kontributi mujor paguhet dymbëdhjetë herë në vit, ndaj kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)} lejon më së shumti ${formatEuro(MONTHLY_PLEDGE_MAXIMUM_EUR)} në muaj.`;
+
+/**
+ * How much of the yearly ceiling an amount takes. A monthly amount is paid
+ * twelve times a year, wherever it is given: as the pledge of an application
+ * or as a contribution in the portal.
+ */
+export function yearlyCents(amountCents: number, cadence: "monthly" | "one_time") {
+  return cadence === "monthly" ? amountCents * 12 : amountCents;
+}
+
 /** The pledge made with an application counts against the yearly ceiling. */
 export function pledgeError(value: unknown, cadence: "monthly" | "one_time"): string | null {
   const amount = pledgeAmount(value);
   if (amount === null) return "Shkruaj kontributin me euro të plota, pa presje dhe pa shkronja.";
   if (amount < 0 || amount > ANNUAL_CONTRIBUTION_CEILING_EUR)
     return `Kontributi QA duhet të jetë ndërmjet 0 € dhe ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)}.`;
-  if (cadence === "monthly" && amount > MONTHLY_PLEDGE_MAXIMUM_EUR)
-    return `Kontributi mujor paguhet dymbëdhjetë herë në vit, ndaj kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)} lejon më së shumti ${formatEuro(MONTHLY_PLEDGE_MAXIMUM_EUR)} në muaj.`;
+  if (cadence === "monthly" && amount > MONTHLY_PLEDGE_MAXIMUM_EUR) return MONTHLY_LIMIT_MESSAGE;
   return null;
 }
 

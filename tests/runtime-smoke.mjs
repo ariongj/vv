@@ -392,7 +392,8 @@ assert.equal(votedPoll.has_voted, 1);
 assert.equal(votedPoll.receipt, ballot.receipt);
 assert.equal(votedPoll.results_available, 0);
 
-// Contributions are capped cumulatively per account and UTC calendar year.
+// Contributions are capped cumulatively per account and UTC calendar year. A
+// monthly amount is paid twelve times, so 12 € a month takes 144 € of it.
 const contributionA = await post(
   { action: "simulate_contribution", amount: 12, cadence: "monthly" },
   201,
@@ -400,7 +401,7 @@ const contributionA = await post(
   "first contribution",
 );
 const contributionB = await post(
-  { action: "simulate_contribution", amount: 1988, cadence: "one_time" },
+  { action: "simulate_contribution", amount: 1856, cadence: "one_time" },
   201,
   memberHeaders,
   "reach annual contribution cap",
@@ -527,7 +528,8 @@ for (const [label, value] of [
   assertEmpty(value, `finance ${label}`);
 assert.equal(finance.capacity, null);
 assert.equal(finance.population, null);
-assert.ok(finance.financeSummary && Number(finance.financeSummary.amount_cents) >= 200_000);
+// The finance register holds the amounts as recorded: 12 € and 1.856 €.
+assert.ok(finance.financeSummary && Number(finance.financeSummary.amount_cents) >= 186_800);
 assert.ok(finance.contributions.some((item) => item.id === contributionA.id));
 assert.ok(finance.contributions.some((item) => item.id === contributionB.id));
 
