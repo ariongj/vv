@@ -602,5 +602,114 @@ export async function runAdminConsoleChecks(base) {
     "decisions are found by the application's reference",
   );
 
+  // An idea is answered or closed with a reply that reaches its author, while the console never learns who that is.
+  const ideaTitle = `Kënd leximi për fëmijët ${run}`;
+  const idea = await expect(
+    post(joining, {
+      action: "submit_suggestion",
+      title: ideaTitle,
+      description: "Një cep me libra në zyrën e Qendrës për fëmijët e anëtarëve.",
+    }),
+    201,
+    "idea sent",
+  );
+  const respond = (body, headers = admin) =>
+    post(headers, { action: "respond_suggestion", adminRole: "coordinator", suggestionId: idea.id, ...body });
+  await expect(respond({ outcome: "answered", reason: "Po." }), 422, "a reply needs words", {
+    field: "reason",
+  });
+  await expect(
+    respond({ outcome: "deleted", reason: "Ideja u pranua për vitin e ardhshëm." }),
+    422,
+    "outcome",
+    {
+      field: "outcome",
+    },
+  );
+  await expect(
+    respond({ outcome: "answered", reason: "Ideja u pranua për vitin e ardhshëm.", adminRole: "finance" }),
+    403,
+    "finance does not answer ideas",
+  );
+  await expect(
+    respond({ outcome: "answered", reason: "Ideja u pranua për vitin e ardhshëm." }, joining),
+    403,
+    "a member does not answer ideas",
+  );
+  await expect(
+    coordinatorPost({ action: "assign_suggestion", suggestionId: idea.id }),
+    200,
+    "idea assigned",
+    { status: "assigned" },
+  );
+  const ideaReply = "Ideja u pranua; këndi hapet në pranverë dhe të njoftojmë kur të jetë gati.";
+  await expect(respond({ outcome: "answered", reason: ideaReply }), 200, "idea answered", {
+    status: "answered",
+  });
+  await expect(respond({ outcome: "answered", reason: ideaReply }), 200, "answered twice", {
+    existing: true,
+  });
+  await expect(
+    respond({ outcome: "closed", reason: "Mbyllet sepse u trajtua në një tjetër ide." }),
+    409,
+    "an answered idea keeps its answer",
+    { code: "invalid_transition" },
+  );
+  const consoleIdea = (
+    await expect(get(admin, { scope: "admin", adminRole: "coordinator" }), 200, "ideas in the console")
+  ).suggestions.find((row) => row.id === idea.id);
+  assert.equal(consoleIdea.status, "answered");
+  assert.equal(consoleIdea.response_text, ideaReply, "the console shows what the member was told");
+  assert.ok(!("user_id" in consoleIdea), "the console still does not learn the author");
+  const author = await expect(get(joining, { scope: "member" }), 200, "author view");
+  assert.ok(
+    author.notifications.some(
+      (item) =>
+        item.notification_type === "Ide" &&
+        item.title === `Ideja jote mori përgjigje: ${ideaTitle}` &&
+        item.body === ideaReply,
+    ),
+    "the author reads the answer",
+  );
+  assert.equal(author.suggestions.find((row) => row.id === idea.id)?.response_text, ideaReply);
+  const closing = await expect(
+    post(joining, {
+      action: "submit_suggestion",
+      title: `Ide e përsëritur ${run}`,
+      description: "E njëjta ide.",
+    }),
+    201,
+    "second idea sent",
+  );
+  const closeReason = "E kemi tashmë në plan nga një propozim i mëparshëm, prandaj e mbyllim.";
+  await expect(
+    post(admin, {
+      action: "respond_suggestion",
+      adminRole: "coordinator",
+      suggestionId: closing.id,
+      outcome: "closed",
+      reason: closeReason,
+    }),
+    200,
+    "idea closed without assignment",
+    { status: "closed" },
+  );
+  const closedFor = await expect(get(joining, { scope: "member" }), 200, "author view after closing");
+  assert.ok(
+    closedFor.notifications.some(
+      (item) => item.title.startsWith("Ideja jote u mbyll") && item.body === closeReason,
+    ),
+    "the author reads why the idea was closed",
+  );
+  const ideaTrail = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: ideaTitle }),
+    200,
+    "audit by idea title",
+  );
+  const answeredEntry = ideaTrail.entries.find((entry) => entry.action === "suggestion.answered");
+  assert.ok(answeredEntry, "the answer is audited");
+  assert.equal(answeredEntry.target_label, ideaTitle, "the entry names the idea");
+  assert.equal(JSON.parse(answeredEntry.safe_metadata_json).reason, ideaReply);
+
   return { adminConsole: true };
 }

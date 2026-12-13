@@ -373,6 +373,7 @@ export async function runDataApiChecks(base) {
     "close_poll",
     "test_campaign",
     "assign_suggestion",
+    "respond_suggestion",
     "create_population_plan",
     "update_privacy_request",
     "generate_export",

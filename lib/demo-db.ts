@@ -7,7 +7,7 @@ export const DEMO_USER_ID = "demo-member-001";
 const DEMO_SCHEMA_STATE_ID = "demo-schema";
 // Runtime compatibility gate for the demo only. Bump with schema changes; production
 // deployments should still run explicit, reviewed migrations before serving traffic.
-const DEMO_SCHEMA_VERSION = 10;
+const DEMO_SCHEMA_VERSION = 11;
 const DEMO_MIGRATION_LEASE_MS = 30_000;
 const DEMO_MIGRATION_POLL_MS = 250;
 const DEMO_MIGRATION_MAX_POLLS = 140;
@@ -764,6 +764,8 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
   });
   await addMissingColumns("demo_content_versions", { target_unit_id: "TEXT NOT NULL DEFAULT 'national'" });
   await addMissingColumns("demo_notifications", { target_unit_id: "TEXT" });
+  // The reply the coordinator wrote when an idea was answered or closed; the member reads it.
+  await addMissingColumns("demo_suggestions", { response_text: "TEXT", responded_at: "INTEGER" });
   await addMissingColumns("demo_admin_events", {
     description: "TEXT NOT NULL DEFAULT ''",
     location: "TEXT NOT NULL DEFAULT 'Prishtinë'",

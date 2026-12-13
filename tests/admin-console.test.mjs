@@ -183,3 +183,25 @@ test("the console keeps its role in the address and offers a way back in when th
   assert.match(dialog, /<SessionNotice \/>/, "an open dialog shows the way back in");
   assert.doesNotMatch(dialog, /<header/, "a dialog adds no second banner landmark");
 });
+
+test("an idea is answered or closed with words its author reads, through the idea and not a name", () => {
+  const route = read("app/api/demo/route.ts");
+  const start = route.indexOf('if (body.action === "respond_suggestion")');
+  assert.ok(start > 0, "the action exists");
+  const handler = route.slice(start, route.indexOf("if (body.action ===", start + 1));
+  assert.match(route, /respond_suggestion: \["coordinator"\]/);
+  assert.match(handler, /message\.length < 10 \|\| message\.length > 1000/);
+  assert.match(handler, /field: "reason"/);
+  // The author is reached by the idea's own row; the console's answer never carries a user id.
+  assert.match(
+    handler,
+    /SELECT \?, user_id, 'Ide', \?, \?, \?, NULL FROM demo_suggestions WHERE id = \? AND status = \?/,
+  );
+  assert.doesNotMatch(handler, /user_id:/);
+  assert.match(handler, /scopedCenters/);
+  const moderation = read("app/admin/Moderation.tsx");
+  assert.match(moderation, /action: "respond_suggestion"/);
+  assert.match(moderation, /Jep përgjigje/);
+  assert.match(moderation, /Mbyll me arsye/);
+  assert.match(moderation, /focusSoon\(`idea-\$\{row\.id\}-state`/);
+});

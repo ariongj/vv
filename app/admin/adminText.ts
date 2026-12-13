@@ -228,6 +228,8 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "qa.synthetic_history": "Histori sintetike provash",
   "suggestion.submitted": "Ide e dërguar",
   "suggestion.assigned": "Ide e caktuar",
+  "suggestion.answered": "Ide me përgjigje",
+  "suggestion.closed": "Ide e mbyllur",
   "volunteer.interest_registered": "Interes për vullnetarizëm",
 };
 export function auditActionLabel(action: string) {

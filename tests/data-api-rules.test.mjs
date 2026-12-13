@@ -185,6 +185,12 @@ test("a log entry depends on the record as it was read, never on the clock", () 
       "UPDATE demo_admin_events SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = ?",
     ],
     [
+      "respond_suggestion",
+      "INSERT INTO demo_audit_logs",
+      'const unchanged = "EXISTS (SELECT 1 FROM demo_suggestions WHERE id = ? AND status = ?)"',
+      "UPDATE demo_suggestions SET status = ?, response_text = ?, responded_at = ?, updated_at = ? WHERE id = ? AND status = ?",
+    ],
+    [
       "create_content_version",
       "INSERT INTO demo_content_versions",
       "WHERE EXISTS (SELECT 1 FROM demo_content_items WHERE id = ? AND version = ?)",

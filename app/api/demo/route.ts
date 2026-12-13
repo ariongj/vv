@@ -180,6 +180,7 @@ const adminPermissions: Record<string, AdminRole[]> = {
   close_poll: ["coordinator"],
   test_campaign: ["coordinator"],
   assign_suggestion: ["coordinator"],
+  respond_suggestion: ["coordinator"],
   create_population_plan: ["coordinator"],
   update_privacy_request: ["privacy"],
   answer_privacy_request: ["privacy"],
@@ -246,6 +247,7 @@ const AUDIT_TARGET_LABEL = `CASE l.target_type
     WHEN 'poll' THEN (SELECT title FROM demo_polls WHERE id = l.target_id)
     WHEN 'content_item' THEN (SELECT title FROM demo_content_items WHERE id = l.target_id)
     WHEN 'contribution' THEN (SELECT transaction_reference FROM demo_contributions WHERE id = l.target_id)
+    WHEN 'suggestion' THEN (SELECT title FROM demo_suggestions WHERE id = l.target_id)
   END`;
 const AUDIT_SELECT = `SELECT l.id, l.actor_user_id, l.action, l.target_type, l.target_id, l.safe_metadata_json, l.created_at,
   ${AUDIT_TARGET_LABEL} AS target_label,
@@ -963,11 +965,11 @@ async function readData(request: Request) {
     const suggestionsQuery = scopedCenters.length
       ? db
           .prepare(
-            `SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions WHERE local_center_id IN (${centerPlaceholders}) ORDER BY updated_at DESC LIMIT 50`,
+            `SELECT id, category, title, body_encrypted AS description, status, private_submission, response_text, responded_at, created_at, updated_at FROM demo_suggestions WHERE local_center_id IN (${centerPlaceholders}) ORDER BY updated_at DESC LIMIT 50`,
           )
           .bind(...scopedCenters)
       : db.prepare(
-          "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions ORDER BY updated_at DESC LIMIT 50",
+          "SELECT id, category, title, body_encrypted AS description, status, private_submission, response_text, responded_at, created_at, updated_at FROM demo_suggestions ORDER BY updated_at DESC LIMIT 50",
         );
     const activationQuery = scopedCenters.length
       ? db
@@ -1247,7 +1249,7 @@ async function readData(request: Request) {
       .bind(userId),
     db
       .prepare(
-        "SELECT id, category, title, body_encrypted AS description, status, private_submission, created_at, updated_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
+        "SELECT id, category, title, body_encrypted AS description, status, private_submission, response_text, responded_at, created_at, updated_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
       )
       .bind(userId),
     db
@@ -4050,6 +4052,82 @@ async function performAction(request: Request) {
     );
   }
 
+  if (body.action === "respond_suggestion") {
+    const suggestionId = textInput(body.suggestionId);
+    if (!isRecordId(suggestionId))
+      return fail(422, "Zgjidh idenë që do të trajtohet.", { field: "suggestionId" });
+    const outcome = body.outcome === "answered" || body.outcome === "closed" ? body.outcome : null;
+    if (!outcome) return fail(422, "Zgjidh nëse ideja merr përgjigje apo mbyllet.", { field: "outcome" });
+    const message = textInput(body.reason);
+    if (message === null || message.length < 10 || message.length > 1000)
+      return fail(422, "Shkruaj përgjigjen me 10 deri në 1000 shenja; anëtari e lexon.", { field: "reason" });
+    const scopeSql = scopedCenters.length
+      ? ` AND local_center_id IN (${scopedCenters.map(() => "?").join(",")})`
+      : "";
+    const idea = await db
+      .prepare(`SELECT title, status, response_text FROM demo_suggestions WHERE id = ?${scopeSql}`)
+      .bind(suggestionId, ...scopedCenters)
+      .first<{ title: string; status: string; response_text: string | null }>();
+    if (!idea) return fail(404, "Ideja nuk u gjet.");
+    // The same reply sent twice is one reply; an idea that already has its answer keeps it.
+    if (idea.status === outcome && idea.response_text === message)
+      return NextResponse.json(
+        { ok: true, demo: true, id: suggestionId, status: outcome, existing: true },
+        { headers: responseHeaders },
+      );
+    if (!["submitted", "in_review", "assigned"].includes(idea.status))
+      return fail(409, "Kjo ide ka marrë tashmë përgjigje ose është mbyllur.", {
+        code: "invalid_transition",
+      });
+    // The member is reached through the idea itself: the console never learns who wrote it.
+    const unchanged = "EXISTS (SELECT 1 FROM demo_suggestions WHERE id = ? AND status = ?)";
+    const [, , responded] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, ?, 'suggestion', ?, ?, ? WHERE ${unchanged}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          `suggestion.${outcome}`,
+          suggestionId,
+          JSON.stringify({ fromStatus: idea.status, reason: message, role: adminRole, scope: scopedCenters }),
+          now,
+          suggestionId,
+          idea.status,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, user_id, 'Ide', ?, ?, ?, NULL FROM demo_suggestions WHERE id = ? AND status = ?`,
+        )
+        .bind(
+          safeId("notification"),
+          outcome === "answered"
+            ? `Ideja jote mori përgjigje: ${idea.title}`
+            : `Ideja jote u mbyll: ${idea.title}`,
+          message,
+          now,
+          suggestionId,
+          idea.status,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_suggestions SET status = ?, response_text = ?, responded_at = ?, updated_at = ? WHERE id = ? AND status = ?",
+        )
+        .bind(outcome, message, now, now, suggestionId, idea.status),
+    ]);
+    if (!responded.meta.changes)
+      return fail(409, "Ideja u ndryshua ndërkohë. Rifresko listën dhe kontrollo gjendjen e saj.", {
+        code: "suggestion_changed",
+      });
+    return NextResponse.json(
+      { ok: true, demo: true, id: suggestionId, status: outcome },
+      { headers: responseHeaders },
+    );
+  }
+
   if (body.action === "create_population_plan") {
     const configuration = await db
       .prepare("SELECT target_population FROM demo_capacity_configuration WHERE id = 'capacity-national'")
@@ -4495,7 +4573,7 @@ async function performAction(request: Request) {
         .bind(subject),
       db
         .prepare(
-          "SELECT category, title, status, created_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at",
+          "SELECT category, title, status, response_text, responded_at, created_at FROM demo_suggestions WHERE user_id = ? ORDER BY created_at",
         )
         .bind(subject),
       db

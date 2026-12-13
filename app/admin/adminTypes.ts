@@ -71,6 +71,9 @@ export type Suggestion = {
   description?: string | null;
   status: string;
   private_submission: number;
+  /** What the coordinator wrote to the member when the idea was answered or closed. */
+  response_text?: string | null;
+  responded_at?: number | null;
   created_at?: number;
   updated_at: number;
 };
