@@ -68,6 +68,17 @@ for (const role of ["coordinator", "finance", "privacy", "auditor"]) {
   assert.equal(state.access.role, role);
 }
 await get({ scope: "admin", adminRole: "coordinator" }, 403, memberHeaders, "member admin read denied");
+// The console page answers an account without an administrative role with 403 and the page that says why.
+const deniedConsole = await fetch(`${base}/admin`, { headers: memberHeaders, redirect: "manual" });
+const deniedConsoleHtml = await deniedConsole.text();
+assert.equal(deniedConsole.status, 403, "member opening the console");
+assert.match(deniedConsoleHtml, /Kjo llogari nuk ka rol administrativ\./);
+assert.match(deniedConsoleHtml, /href="\/portal"/);
+assert.match(deniedConsole.headers.get("cache-control") || "", /no-store/, "the refusal is never stored");
+assert.match(deniedConsole.headers.get("content-security-policy") || "", /script-src 'self' 'nonce-/);
+const adminConsole = await fetch(`${base}/admin`, { headers: adminHeaders, redirect: "manual" });
+assert.equal(adminConsole.status, 200, "administrator opening the console");
+assert.doesNotMatch(await adminConsole.text(), /nuk ka rol administrativ/);
 await post(
   {
     action: "create_event",

@@ -213,6 +213,11 @@ test("application, member portal, and admin routes use server identity and autho
   assert.match(activationPage, /requireChatGPTUser\("\/aktivizo"\)/);
   assert.match(adminPage, /getAdminAccess/);
   assert.match(adminPage, /allowedRoles=\{access\.roles\}/);
+  // An account without a role is refused with 403 and the page in forbidden.tsx, not a success page.
+  assert.match(adminPage, /if \(!access\.roles\.length\) forbidden\(\);/);
+  const adminForbidden = await read("app/admin/forbidden.tsx");
+  assert.match(adminForbidden, /Kjo llogari nuk ka rol administrativ\./);
+  assert.match(adminForbidden, /chatGPTSignOutPath\("\/login\?mode=admin"\)/);
   assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
   assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
   assert.match(auth, /return \{ roles: \[\], centerIds: \[\] \}/);

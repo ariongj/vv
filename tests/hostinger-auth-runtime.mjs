@@ -213,6 +213,28 @@ const memberAdmin = await request("/api/demo?scope=admin&adminRole=coordinator",
 });
 assert.equal(memberAdmin.response.status, 403, JSON.stringify(memberAdmin.data));
 
+// The console page refuses the member the same way: 403 and the page that says why, with every header a page
+// carries and stored nowhere.
+const deniedConsole = await fetch(`${base}/admin?rol=finance`, {
+  headers: { cookie: memberCookie },
+  redirect: "manual",
+});
+const deniedConsoleHtml = await deniedConsole.text();
+assert.equal(deniedConsole.status, 403, "a member opening the console is refused with 403");
+assert.match(deniedConsoleHtml, /Kjo llogari nuk ka rol administrativ\./);
+assert.match(deniedConsoleHtml, /<title>Administrata — Platforma e Anëtarësimit<\/title>/);
+assert.match(deniedConsoleHtml, /href="\/portal"/, "the refusal leads to the member portal");
+assert.match(deniedConsole.headers.get("content-type") || "", /text\/html/);
+assert.match(deniedConsole.headers.get("cache-control") || "", /no-store/, "the refusal is never stored");
+assert.equal(deniedConsole.headers.get("x-content-type-options"), "nosniff");
+assert.equal(deniedConsole.headers.get("x-frame-options"), "DENY");
+const deniedNonce = (deniedConsole.headers.get("content-security-policy") || "").match(
+  /'nonce-([^']+)'/,
+)?.[1];
+assert.ok(deniedNonce, "the refusal page has its own script nonce");
+for (const script of deniedConsoleHtml.match(/<script\b[^>]*>/g) || [])
+  assert.ok(script.includes(`nonce="${deniedNonce}"`), `every script carries the nonce: ${script}`);
+
 // The not-found page carries the signed-in person's name like every page, so it is never stored.
 for (const path of ["/portal/nope", "/admin/nope", "/nope-page"]) {
   const missing = await fetch(`${base}${path}`, { headers: { cookie: memberCookie } });
@@ -601,6 +623,10 @@ const adminState = await request("/api/demo?scope=admin&adminRole=coordinator", 
   headers: { cookie: adminCookie },
 });
 assert.equal(adminState.response.status, 200, JSON.stringify(adminState.data));
+const adminConsole = await fetch(`${base}/admin`, { headers: { cookie: adminCookie }, redirect: "manual" });
+const adminConsoleHtml = await adminConsole.text();
+assert.equal(adminConsole.status, 200, "the administrator opens the console");
+assert.doesNotMatch(adminConsoleHtml, /nuk ka rol administrativ/);
 
 // This runtime has one administrator principal. Results held for an audit need
 // an auditor other than the poll's author, so the rule is neither offered nor
