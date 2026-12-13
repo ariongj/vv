@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { birthDateError } from "@/lib/birth-date";
 import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
+import { readLimitedText } from "@/lib/request-body";
 import { AdminRole, getAdminAccess, getChatGPTUser, isAdminUser } from "@/app/chatgpt-auth";
 import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from "@/lib/organization";
 import {
@@ -56,33 +57,17 @@ async function readBody(request: Request): Promise<{ body: DemoAction } | { refu
         code: "unsupported_media_type",
       }),
     };
-  const tooLarge = () => ({
-    refusal: fail(413, "Kërkesa është shumë e madhe. Shkurto tekstin dhe provo përsëri.", {
-      code: "payload_too_large",
-    }),
-  });
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return tooLarge();
-  let text = "";
-  if (request.body) {
-    // Read in pieces so an oversized upload is dropped instead of buffered.
-    const reader = request.body.getReader();
-    const decoder = new TextDecoder();
-    let received = 0;
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      received += chunk.value.byteLength;
-      if (received > MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return tooLarge();
-      }
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    text += decoder.decode();
-  }
+  // Counted as it arrives, so an oversized upload is dropped instead of buffered.
+  const read = await readLimitedText(request, MAX_BODY_BYTES);
+  if ("tooLarge" in read)
+    return {
+      refusal: fail(413, "Kërkesa është shumë e madhe. Shkurto tekstin dhe provo përsëri.", {
+        code: "payload_too_large",
+      }),
+    };
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(read.text);
   } catch {
     return { refusal: fail(400, "Kërkesa nuk përmban JSON të vlefshëm.", { code: "invalid_json" }) };
   }

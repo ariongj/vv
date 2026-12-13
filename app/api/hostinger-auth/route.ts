@@ -17,6 +17,7 @@ import {
   recordLoginFailure,
   registerMemberAccount,
 } from "@/lib/account-auth";
+import { readLimitedText } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -68,15 +69,36 @@ export async function POST(request: NextRequest) {
       { status: 415 },
     );
   }
-  if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Kërkesa është shumë e madhe." }, { status: 413 });
+  // The limit counts the bytes as they arrive: a chunked upload announces no
+  // length, and nothing larger than a sign-in form is ever read or parsed.
+  const read = await readLimitedText(request, MAX_BODY_BYTES);
+  if ("tooLarge" in read) {
+    return NextResponse.json(
+      { error: "Kërkesa është shumë e madhe për një formular hyrjeje." },
+      { status: 413 },
+    );
   }
 
   // Pages send JSON from script. A browser without script sends the same form
   // fields as a plain form post and gets a redirect instead of JSON.
-  if (kind === "json") return answer(request, (await request.json().catch(() => null)) as AuthBody);
-  const body = await formBody(request);
+  if (kind === "json") {
+    const body = jsonBody(read.text);
+    if (!body)
+      return NextResponse.json({ error: "Kërkesa nuk përmban të dhëna të vlefshme." }, { status: 400 });
+    return answer(request, body);
+  }
+  const body = formBody(read.text);
   return browserRedirect(await answer(request, body), body);
+}
+
+/** The fields of a JSON request; anything other than one object is refused. */
+function jsonBody(text: string): AuthBody {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as AuthBody) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function answer(request: NextRequest, body: AuthBody): Promise<NextResponse> {
@@ -287,9 +309,8 @@ function bodyKind(request: NextRequest): "json" | "form" | null {
 }
 
 /** The fields of a plain form post. The landing card asks for first and last name separately. */
-async function formBody(request: NextRequest): Promise<AuthBody> {
-  const text = await request.text().catch(() => "");
-  if (!text || text.length > MAX_BODY_BYTES) return null;
+function formBody(text: string): AuthBody {
+  if (!text) return null;
   const fields = new URLSearchParams(text);
   const field = (name: string) => fields.get(name) ?? undefined;
   const fullName = [field("firstName"), field("lastName")]

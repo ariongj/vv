@@ -67,15 +67,17 @@ test("every sign-in action requires a same-origin JSON or form request", async (
   const route = await read("app/api/hostinger-auth/route.ts");
   const guard = route.indexOf("if (!sameOriginRequest(request))");
   const contentType = route.indexOf("if (!kind)");
-  const parse = route.indexOf("request.json()");
-  const parseForm = route.indexOf("await formBody(request)");
+  const bodyRead = route.indexOf("await readLimitedText(request, MAX_BODY_BYTES)");
   assert.ok(
-    guard > 0 && contentType > guard && parse > contentType && parseForm > contentType,
+    guard > 0 && contentType > guard && bodyRead > contentType,
     "guards must run before the body is read",
   );
+  // The body is read only through the counting reader: a chunked upload has no
+  // Content-Length, so checking the header alone lets any size through.
+  assert.doesNotMatch(route, /request\.(json|text|formData|arrayBuffer)\(\)/);
   // Only the two kinds a page of this site sends: JSON from script, a plain
   // form without it. Text and multipart bodies stay refused.
-  const kinds = route.slice(route.indexOf("function bodyKind"), route.indexOf("async function formBody"));
+  const kinds = route.slice(route.indexOf("function bodyKind"), route.indexOf("function formBody("));
   assert.match(kinds, /mediaType === "application\/json"\) return "json"/);
   assert.match(kinds, /mediaType === "application\/x-www-form-urlencoded"\) return "form"/);
   assert.doesNotMatch(kinds, /text\/plain|multipart/);
@@ -96,6 +98,16 @@ test("the visitor address is only believed when the Node entry vouches for it", 
   // Addresses reach the log only on request, and only for the health probe.
   assert.match(entry, /const forwardingCheck = process\.env\.VV_LOG_FORWARDING === "1"/);
   assert.match(entry, /if \(forwardingCheck && String\(incomingRequest\.url\)\.startsWith\(HEALTH_PATH\)\)/);
+});
+
+test("the Node entry refuses oversized uploads before the application reads them", async () => {
+  const entry = await read("hostinger-entry.mjs");
+  assert.match(entry, /const MAX_REQUEST_BODY_BYTES = 128 \* 1024/);
+  // Announced lengths are refused at once; chunked uploads are counted as they arrive.
+  assert.match(entry, /incomingRequest\.headers\["content-length"\][^\n]*> MAX_REQUEST_BODY_BYTES/);
+  assert.match(entry, /received \+= chunk\.length/);
+  assert.match(entry, /incomingRequest\.unpipe\(proxyRequest\)/);
+  assert.match(entry, /connection: "close"/);
 });
 
 test("the Node entry cannot fall into the identity-header runtime by omission", async () => {

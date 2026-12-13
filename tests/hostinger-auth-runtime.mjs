@@ -245,6 +245,44 @@ const formEncoded = await request(
   authBody(credentials, { "content-type": "text/plain" }),
 );
 assert.equal(formEncoded.response.status, 415, "a body that is neither JSON nor a form is refused");
+
+// The size limit counts the bytes that arrive. A chunked upload announces no
+// length, so the header alone would let any amount through to the parser.
+function chunkedBody(text) {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += 16_384)
+        controller.enqueue(bytes.subarray(offset, offset + 16_384));
+      controller.close();
+    },
+  });
+}
+// The sign-in route stops past its own small limit; the Node entry stops
+// anything larger before the application sees it.
+for (const [contentType, payload] of [
+  ["application/json", JSON.stringify({ ...credentials, pad: "y".repeat(20_000) })],
+  [
+    "application/x-www-form-urlencoded",
+    `action=login&email=x%40example.com&password=x&pad=${"y".repeat(20_000)}`,
+  ],
+  ["application/json", JSON.stringify({ ...credentials, pad: "y".repeat(300_000) })],
+]) {
+  const chunked = await request("/api/hostinger-auth", {
+    method: "POST",
+    headers: { "content-type": contentType, origin: base, "x-forwarded-for": otherClientAddress },
+    body: chunkedBody(payload),
+    duplex: "half",
+  });
+  assert.equal(chunked.response.status, 413, `a chunked ${contentType} body over the limit is refused`);
+  assert.match(chunked.data.error, /shumë e madhe/);
+}
+const malformedJson = await request("/api/hostinger-auth", {
+  method: "POST",
+  headers: { "content-type": "application/json", origin: base, "x-forwarded-for": otherClientAddress },
+  body: "{not json",
+});
+assert.equal(malformedJson.response.status, 400, "malformed JSON is not read as an empty sign-in");
 const crossSiteWrite = await request("/api/demo", {
   method: "POST",
   headers: {
