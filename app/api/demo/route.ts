@@ -2817,12 +2817,16 @@ async function performAction(request: Request) {
       .bind(userId)
       .first<{ id: string; reference_number: string; status: string }>();
     if (!own) return fail(404, "Kjo llogari nuk ka aplikim.", { code: "no_application" });
-    // The same answer sent twice (a second click, a retry) is the same answer.
+    // The same answer sent twice (a second click, a retry) is the same answer. Only an answer given since the
+    // latest request for information counts: the same words sent for a second request answer that request.
     const sent = await db
       .prepare(
-        "SELECT id FROM demo_application_status_history WHERE application_id = ? AND actor_user_id = ? AND public_reason = ? AND from_status = 'additional_information_requested' LIMIT 1",
+        `SELECT id FROM demo_application_status_history WHERE application_id = ? AND actor_user_id = ? AND public_reason = ?
+        AND from_status = 'additional_information_requested'
+        AND created_at >= COALESCE((SELECT MAX(created_at) FROM demo_application_status_history
+          WHERE application_id = ? AND to_status = 'additional_information_requested'), 0) LIMIT 1`,
       )
-      .bind(own.id, userId, details)
+      .bind(own.id, userId, details, own.id)
       .first<{ id: string }>();
     if (sent)
       return NextResponse.json(

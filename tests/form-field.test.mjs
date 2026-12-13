@@ -102,6 +102,20 @@ test("an invalid control is marked over the theme's field colours, which load la
   );
 });
 
+test("a field's hint and error keep their own colours inside the portal's application card", () => {
+  const qa = readFileSync(new URL("../app/qa-ready.css", import.meta.url), "utf8");
+  // The card greys its paragraphs with a selector of specificity (0,1,1), which loads after globals.css and
+  // outweighs .form-field-error; the field's own texts are left out of it, and :where() keeps its weight as it
+  // was for every other paragraph of the card.
+  assert.match(
+    qa,
+    /\.application-tracker p:not\(:where\(\.form-field-hint, \.form-field-error\)\) \{[^}]*color: var\(--muted\)/,
+  );
+  for (const rule of qa.matchAll(/([^{}]*\.application-tracker[^{}]*)\{([^}]*)\}/g))
+    if (/(^|[\s,])p\s*(,|$)/.test(rule[1].trim()) && /(^|;)\s*color:/.test(rule[2]))
+      assert.fail(`a rule colours every paragraph of the card, field errors included: ${rule[1].trim()}`);
+});
+
 test("the summary announces every problem and links to its field", () => {
   const empty = renderToStaticMarkup(
     createElement(FormErrorSummary, { title: "Kontrollo fushat.", problems: [] }),

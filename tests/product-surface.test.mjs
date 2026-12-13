@@ -229,6 +229,17 @@ test("application, member portal, and admin routes use server identity and autho
   const adminForbidden = await read("app/admin/forbidden.tsx");
   assert.match(adminForbidden, /Kjo llogari nuk ka rol administrativ\./);
   assert.match(adminForbidden, /chatGPTSignOutPath\("\/login\?mode=admin"\)/);
+  // The portal refuses an administrative account the same way: 403 and the page in its own forbidden.tsx, called
+  // before any portal renders, after a signed-out visitor has been sent to sign in.
+  assert.match(
+    portalPage,
+    /const user = await requireChatGPTUser\("\/portal"\);[\s\S]*?if \(isAdminUser\(user\)\) forbidden\(\);\s*return \(\s*<MemberPortal/,
+  );
+  assert.doesNotMatch(portalPage, /access-denied/, "the refusal is not rendered by the portal page itself");
+  const portalForbidden = await read("app/portal/forbidden.tsx");
+  assert.match(portalForbidden, /Kjo llogari është administrative\./);
+  assert.match(portalForbidden, /<a className="button" href="\/admin">/);
+  assert.match(portalForbidden, /chatGPTSignOutPath\("\/login\?mode=login&return_to=%2Fportal"\)/);
   assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
   assert.match(auth, /QA_ADMIN_ROLE_ASSIGNMENTS/);
   assert.match(auth, /return \{ roles: \[\], centerIds: \[\] \}/);

@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 import { adminSessionPrefix } from "./admin-credential";
 import { DEMO_CENTERS, DEMO_ORGANIZATION_UNITS } from "./organization";
-import { seedQaActivity } from "./qa-activity.mjs";
+import { renameNumberedQaPeople, seedQaActivity } from "./qa-activity.mjs";
 
 export const DEMO_USER_ID = "demo-member-001";
 
 const DEMO_SCHEMA_STATE_ID = "demo-schema";
 // Runtime compatibility gate for the demo only. Bump with schema changes; production
 // deployments should still run explicit, reviewed migrations before serving traffic.
-const DEMO_SCHEMA_VERSION = 11;
+const DEMO_SCHEMA_VERSION = 12;
 const DEMO_MIGRATION_LEASE_MS = 30_000;
 const DEMO_MIGRATION_POLL_MS = 250;
 const DEMO_MIGRATION_MAX_POLLS = 140;
@@ -723,7 +723,7 @@ const REFERENCE_COLUMNS = {
 } as const;
 
 /**
- * Short reference such as VV-QA-7K3M-9XQ2 that is not yet used in its table.
+ * Short reference, such as APL-QA-7K3M-9XQ2 for an application, that is not yet used in its table.
  * The column's UNIQUE constraint remains the final guard against a race.
  */
 export async function uniqueReference(
@@ -935,6 +935,8 @@ async function applyRuntimeMigrations(db: typeof env.DB) {
       "UPDATE demo_admin_events SET event_date = (event_date / 86400000) * 86400000 + 57600000 WHERE id = 'event-admin-forum' AND event_date % 86400000 != 57600000",
     ),
   ]);
+  // The fictional people of an earlier activity pack carried numbered names; they get the pack's names now.
+  await renameNumberedQaPeople(db);
 }
 
 // A secret ballot must not be traceable to its voter by anyone who can read

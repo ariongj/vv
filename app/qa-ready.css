@@ -79,7 +79,9 @@ button:disabled {
   font-size: clamp(28px, 4vw, 48px);
   letter-spacing: -0.045em;
 }
-.application-tracker p {
+/* A form field's hint and error keep their own colour, size and spacing: the error stays in the error colour.
+   :where() keeps this rule's weight what it was, so every other paragraph in the card looks as before. */
+.application-tracker p:not(:where(.form-field-hint, .form-field-error)) {
   max-width: 720px;
   color: var(--muted);
   line-height: 1.6;

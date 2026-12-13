@@ -6,7 +6,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { startDataLayer, temporaryDatabasePath } from "./support/data-layer.mjs";
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 const scalar = async (db, sql, ...bindings) => {
   const row = await db
@@ -498,5 +498,99 @@ test("human-facing references are short, unambiguous and checked against the tab
     );
   } finally {
     layer.db.close();
+  }
+});
+
+test("an older database's numbered fictional people are renamed once, without duplicates or lost edits", async () => {
+  const file = await temporaryDatabasePath("qa-people");
+  const seeded = await startDataLayer(file);
+  await seeded.ensureDemoTables();
+  seeded.db.close();
+
+  // Put the activity pack's people back the way an earlier version of the pack named them, as a database
+  // filled before this schema version holds them. One of them was renamed by hand since then.
+  const pack = "qa-activity-v27-application-";
+  const old = new DatabaseSync(file);
+  let counts;
+  try {
+    old.exec(`
+      UPDATE demo_application_profiles SET first_name = 'Testues ' || substr(application_id, -3), last_name = 'Fiktiv QA'
+        WHERE application_id LIKE '${pack}%';
+      UPDATE demo_members SET first_name = 'Testues ' || substr(application_id, -3), last_name = 'Fiktiv QA'
+        WHERE application_id LIKE '${pack}%';
+      UPDATE demo_application_profiles SET first_name = 'Teuta', last_name = 'Ndryshuar Me Dorë'
+        WHERE application_id = '${pack}005';
+      UPDATE demo_schema_state SET version = ${SCHEMA_VERSION - 1};
+    `);
+    assert.equal(
+      old
+        .prepare("SELECT COUNT(*) AS n FROM demo_application_profiles WHERE first_name LIKE 'Testues %'")
+        .get().n,
+      71,
+    );
+    counts = {
+      profiles: old.prepare("SELECT COUNT(*) AS n FROM demo_application_profiles").get().n,
+      members: old.prepare("SELECT COUNT(*) AS n FROM demo_members").get().n,
+    };
+  } finally {
+    old.close();
+  }
+
+  const upgraded = await startDataLayer(file);
+  try {
+    const db = await upgraded.ensureDemoTables();
+    assert.equal(await scalar(db, "SELECT version FROM demo_schema_state"), SCHEMA_VERSION);
+    assert.equal(await scalar(db, "SELECT COUNT(*) FROM demo_application_profiles"), counts.profiles);
+    assert.equal(await scalar(db, "SELECT COUNT(*) FROM demo_members"), counts.members);
+    const people = (
+      await db
+        .prepare(
+          `SELECT 'profile' AS kind, application_id, first_name, last_name FROM demo_application_profiles
+           WHERE application_id LIKE ? UNION ALL
+           SELECT 'member', application_id, first_name, last_name FROM demo_members WHERE application_id LIKE ?`,
+        )
+        .bind(`${pack}%`, `${pack}%`)
+        .all()
+    ).results;
+    assert.equal(people.length, 72 + 48);
+    for (const person of people) {
+      assert.doesNotMatch(`${person.first_name} ${person.last_name}`, /\d/, JSON.stringify(person));
+      if (person.kind === "profile" && person.application_id === `${pack}005`) continue;
+      assert.match(person.last_name, / - Fiktiv QA$/, JSON.stringify(person));
+    }
+    assert.deepEqual(
+      await db
+        .prepare("SELECT first_name, last_name FROM demo_application_profiles WHERE application_id = ?")
+        .bind(`${pack}005`)
+        .first(),
+      { first_name: "Teuta", last_name: "Ndryshuar Me Dorë" },
+      "a name edited by hand stays as it is",
+    );
+    // A profile and its member carry the same name.
+    assert.equal(
+      await scalar(
+        db,
+        `SELECT COUNT(*) FROM demo_members m JOIN demo_application_profiles p ON p.application_id = m.application_id
+         WHERE m.application_id LIKE ? AND m.application_id != ? AND (m.first_name != p.first_name OR m.last_name != p.last_name)`,
+        `${pack}%`,
+        `${pack}005`,
+      ),
+      0,
+    );
+  } finally {
+    upgraded.db.close();
+  }
+
+  const restarted = await startDataLayer(file);
+  try {
+    const db = await restarted.ensureDemoTables();
+    assert.equal(await scalar(db, "SELECT COUNT(*) FROM demo_application_profiles"), counts.profiles);
+    assert.equal(await scalar(db, "SELECT COUNT(*) FROM demo_members"), counts.members);
+    assert.equal(
+      await scalar(db, "SELECT COUNT(*) FROM demo_application_profiles WHERE first_name LIKE 'Testues %'"),
+      0,
+    );
+  } finally {
+    restarted.db.close();
   }
 });

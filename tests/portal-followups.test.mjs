@@ -142,8 +142,9 @@ test("the administration's request for information is answered on the home, not 
     home,
     /const \{ existing, waiting \} = await onAnswer\(text\);\s*if \(waiting\) \{[^}]*setError\([^}]*return;\s*\}\s*clearDraft\(ANSWER_DRAFT, owner\);\s*onAnswered\(/,
   );
-  // Text that answered an earlier request is recognised by the server, and the application still waits: the field
-  // says so and keeps the text instead of reporting a success that moved nothing.
+  // The server records the same words again for a later request. Should an answer ever come back as already given
+  // while the application still waits, the field says so and keeps the text instead of reporting a success that
+  // moved nothing.
   assert.match(portal, /const waiting = status === "additional_information_requested";/);
   assert.match(portal, /return \{ existing: result\.existing === true, waiting \};/);
   assert.match(home, /Këtë tekst e ke dërguar tashmë si përgjigje për një kërkesë të mëparshme\./);

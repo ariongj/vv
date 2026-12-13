@@ -267,6 +267,12 @@ const deniedNonce = (deniedConsole.headers.get("content-security-policy") || "")
 assert.ok(deniedNonce, "the refusal page has its own script nonce");
 for (const script of deniedConsoleHtml.match(/<script\b[^>]*>/g) || [])
   assert.ok(script.includes(`nonce="${deniedNonce}"`), `every script carries the nonce: ${script}`);
+// The member keeps the portal, which an administrative account is refused further on.
+const memberPortal = await fetch(`${base}/portal`, { headers: { cookie: memberCookie }, redirect: "manual" });
+const memberPortalHtml = await memberPortal.text();
+assert.equal(memberPortal.status, 200, "a member opening the portal");
+assert.match(memberPortalHtml, /MemberPortal/);
+assert.doesNotMatch(memberPortalHtml, /<main class="access-denied"/, "a member is never refused the portal");
 
 // The not-found page carries the signed-in person's name like every page, so it is never stored.
 for (const path of ["/portal/nope", "/admin/nope", "/nope-page"]) {
@@ -838,12 +844,53 @@ for (const memberAction of [
   assert.equal(refused.data.code, "staff_account");
   assert.match(refused.data.error, /llogari anëtari/);
 }
-// The pages lead the administrator account to the console, never into a portal that would refuse it.
-const staffPortal = await (await fetch(`${base}/portal`, { headers: { cookie: adminCookie } })).text();
+// The pages lead the administrator account to the console, never into a portal that would refuse it. The portal
+// refuses it as the console refuses a member: 403 and the page that says why, with every header a page carries,
+// stored nowhere, and nothing of the portal in the page or in its page data.
+const staffPortalResponse = await fetch(`${base}/portal`, {
+  headers: { cookie: adminCookie },
+  redirect: "manual",
+});
+const staffPortal = await staffPortalResponse.text();
+assert.equal(
+  staffPortalResponse.status,
+  403,
+  "an administrative account opening the portal is refused with 403",
+);
+assert.match(staffPortal, /<main class="access-denied">/);
 assert.match(staffPortal, /Kjo llogari është administrative\./);
 assert.match(staffPortal, /<a class="button" href="\/admin">Hap administratën<\/a>/);
 assert.match(staffPortal, /Dil dhe hyr si anëtar/);
+assert.match(staffPortal, /<title>Portali i Anëtarit<\/title>/);
 assert.doesNotMatch(staffPortal, /Fillo aplikimin|Regjistrohu/, "no member home for a staff account");
+assert.doesNotMatch(staffPortal, /MemberPortal/, "no portal is rendered or sent");
+assert.match(staffPortalResponse.headers.get("content-type") || "", /text\/html/);
+assert.match(
+  staffPortalResponse.headers.get("cache-control") || "",
+  /no-store/,
+  "the refusal is never stored",
+);
+assert.equal(staffPortalResponse.headers.get("x-content-type-options"), "nosniff");
+assert.equal(staffPortalResponse.headers.get("x-frame-options"), "DENY");
+const staffPortalNonce = (staffPortalResponse.headers.get("content-security-policy") || "").match(
+  /'nonce-([^']+)'/,
+)?.[1];
+assert.ok(staffPortalNonce, "the refusal page has its own script nonce");
+for (const script of staffPortal.match(/<script\b[^>]*>/g) || [])
+  assert.ok(script.includes(`nonce="${staffPortalNonce}"`), `every script carries the nonce: ${script}`);
+const staffPortalData = await fetch(`${base}/portal.rsc`, {
+  headers: { cookie: adminCookie, RSC: "1" },
+  redirect: "manual",
+});
+const staffPortalPayload = await staffPortalData.text();
+assert.equal(staffPortalData.status, 403, "the portal's page data refuses an administrative account too");
+assert.match(staffPortalPayload, /Kjo llogari është administrative\./);
+assert.doesNotMatch(staffPortalPayload, /MemberPortal/, "the page data holds no portal");
+// A signed-out visitor is still sent to sign in first.
+const signedOutPortal = await fetch(`${base}/portal`, { redirect: "manual" });
+await signedOutPortal.arrayBuffer();
+assert.equal(signedOutPortal.status, 307, "a signed-out visitor opening the portal");
+assert.equal(signedOutPortal.headers.get("location"), "/login?mode=login&return_to=%2Fportal");
 const staffHome = await (await fetch(`${base}/`, { headers: { cookie: adminCookie } })).text();
 assert.match(staffHome, /href="\/admin#events"[^>]*>Hap ngjarjet në administratë/);
 assert.doesNotMatch(staffHome, /href="\/portal#events"/);
