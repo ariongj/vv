@@ -229,11 +229,15 @@ test("sign-in refusals keep one wording whether or not the account exists", () =
   assert.equal(route.match(/nuk është i saktë për administratën/g)?.length, 1);
   assert.match(route, /Provo përsëri \$\{waitPhrase\(rate\.retryAfterSeconds\)\}/);
   assert.match(route, /import \{ waitPhrase \} from "@\/lib\/wait-phrase"/);
-  // An answer that is filled in but too long is told its limit, with the field it belongs to.
-  assert.match(route, /`Emaili mund të ketë më së shumti \$\{EMAIL_MAX_LENGTH\} shenja\.`, field: "email"/);
+  // An answer that is filled in but too long is told its limit, with the field it belongs to, and
+  // is not counted as left empty.
   assert.match(
     route,
-    /`Fjalëkalimi mund të ketë më së shumti \$\{PASSWORD_MAX_LENGTH\} shenja\.`,\s*field: "password"/,
+    /fieldRefusal\(`Emaili mund të ketë më së shumti \$\{EMAIL_MAX_LENGTH\} shenja\.`, "email", false\)/,
+  );
+  assert.match(
+    route,
+    /fieldRefusal\(\s*`Fjalëkalimi mund të ketë më së shumti \$\{PASSWORD_MAX_LENGTH\} shenja\.`,\s*"password",\s*false,?\s*\)/,
   );
   assert.match(
     route,
@@ -297,10 +301,10 @@ test("a form refused without script names the field, never what was typed", () =
   assert.equal(name.fieldMessage, name.message);
   assert.ok(name.message.includes(rules.PERSON_NAME_ALLOWED), "the words of the name rule");
   assert.doesNotMatch(name.message, /shifr/);
-  assert.equal(
-    addressedProblem("invalid", undefined, "login", "password").fieldMessage,
-    "Shkruaj fjalëkalimin.",
-  );
+  // Sign-in refuses a filled-in password only for its length, never with the rules of a new one.
+  const signInPassword = addressedProblem("invalid", undefined, "login", "password").fieldMessage;
+  assert.match(signInPassword, /^Fjalëkalimi mund të ketë më së shumti \d+ shenja\.$/);
+  assert.doesNotMatch(signInPassword, /shkronjë të madhe/);
   // The sign-in tab has no name field, and a made-up field marks nothing.
   for (const [mode, field] of [
     ["login", "displayName"],
@@ -349,6 +353,88 @@ test("a form refused without script names the field, never what was typed", () =
   assert.match(read("app/components/HeroEnrollmentForm.tsx"), /signInLabel: "Hyr në llogari"/);
 });
 
+test("an answer left empty without script is asked for, not told the rule of its field", () => {
+  const { addressedProblem, CARD_FIELDS } = run(read("app/login/addressed-problem.ts"));
+  const access = run(read("app/components/accountAccess.ts"));
+  // The landing card says what its own checks say about an empty answer.
+  for (const [field, sentence] of [
+    ["firstName", "Shkruaj emrin."],
+    ["lastName", "Shkruaj mbiemrin."],
+    ["email", access.emailError("")],
+    ["password", access.newPasswordError("")],
+  ]) {
+    const problem = addressedProblem("empty", undefined, "register", field, CARD_FIELDS);
+    assert.equal(problem.field, field);
+    assert.equal(problem.fieldMessage, sentence, field);
+    assert.equal(problem.message, sentence, field);
+    // One filled in against the rule is still told the rule.
+    assert.notEqual(addressedProblem("invalid", undefined, "register", field, CARD_FIELDS).message, sentence);
+  }
+  // So does the registration and the sign-in on /login.
+  assert.equal(
+    addressedProblem("empty", undefined, "register", "displayName").fieldMessage,
+    "Shkruaj emrin.",
+  );
+  assert.equal(
+    addressedProblem("empty", undefined, "login", "password").fieldMessage,
+    "Shkruaj fjalëkalimin.",
+  );
+  assert.equal(addressedProblem("empty", undefined, "admin", "email").fieldMessage, access.emailError(""));
+  // A made-up code or field, a field the form lacks, or "empty" without a field shows nothing.
+  for (const [problem, mode, field, fields] of [
+    ["empty", "register", undefined, CARD_FIELDS],
+    ["empty", "register", "<b>x</b>", CARD_FIELDS],
+    ["empty", "register", "displayName", CARD_FIELDS],
+    ["empty", "login", "displayName", undefined],
+    ["Empty", "register", "firstName", CARD_FIELDS],
+    ["blank", "register", "firstName", CARD_FIELDS],
+  ])
+    assert.equal(addressedProblem(problem, undefined, mode, field, fields), null, `${problem} ${field}`);
+  // The server tells the two apart by a fixed word, from a fixed code of its own answer.
+  const route = read("app/api/hostinger-auth/route.ts");
+  assert.match(route, /const EMPTY_FIELD = "field_empty";/);
+  assert.match(route, /const empty = response\.status === 422 && payload\?\.code === EMPTY_FIELD;/);
+  assert.match(
+    route,
+    /query\.set\("problem", empty \? "empty" : \(PROBLEM_BY_STATUS\[response\.status\] \?\? "failed"\)\);/,
+  );
+  for (const [field, part] of [
+    ["firstName", "firstName"],
+    ["lastName", "lastName"],
+  ])
+    assert.match(
+      route,
+      new RegExp(`fieldRefusal\\(\\w+Problem, "${field}", !accountDisplayName\\(${part}\\)\\)`),
+    );
+  assert.match(route, /fieldRefusal\(error, "displayName", !accountDisplayName\(displayName\)\)/);
+});
+
+test("the landing card never puts the typed email in an address", () => {
+  const card = read("app/components/HeroEnrollmentForm.tsx");
+  // The sign-in offered for an existing account is one fixed address, without the email.
+  assert.match(card, /const SIGN_IN_FOR_APPLICATION = "\/login\?mode=login&return_to=%2Fapliko";/);
+  assert.doesNotMatch(card, /encodeURIComponent\(values\.email\)|[?&]email=/);
+  for (const href of card.match(/signInHref: [^,\n]+/g) ?? [])
+    assert.match(href, /SIGN_IN_FOR_APPLICATION/, href);
+  // The email waits in this tab's storage, and the link promises it only when it was stored.
+  const exists = card.match(/if \(result\.status === 409\) \{[\s\S]*?\n {4}\}/)?.[0] ?? "";
+  assert.match(
+    exists,
+    /window\.sessionStorage\.setItem\(PREFILL_KEY, JSON\.stringify\(prefill\)\);\s*handedOver = true;/,
+  );
+  assert.match(exists, /signInLabel: handedOver \? "Hyr me këtë email" : "Hyr në llogari"/);
+  assert.match(
+    card,
+    /const prefill = \{\s*firstName: values\.firstName,\s*lastName: values\.lastName,\s*email: values\.email,/,
+  );
+  // The sign-in page reads it from there when its address names no email.
+  const loginForm = read("app/hostinger-login/HostingerLoginForm.tsx");
+  assert.match(
+    loginForm,
+    /const saved = window\.sessionStorage\.getItem\(PREFILL_KEY\);[\s\S]*?if \(typeof parsed\.email === "string"\) setEmail\(/,
+  );
+});
+
 test("the centre search ignores diacritics and stray spaces and covers every test centre", () => {
   const finder = read("app/components/PublicInteractiveSections.tsx");
   assert.match(finder, /\.normalize\("NFD"\)/);
@@ -395,6 +481,10 @@ test("the landing page works before its script runs and without it", () => {
   // Centre cards are native disclosures, and a search sent without script is filtered on the server.
   assert.match(finder, /<details[\s\S]*?onToggle=/);
   assert.match(finder, /<summary>/);
+  // Each centre keeps a heading, inside its summary, so heading navigation lists the centres.
+  assert.match(finder, /<summary>\s*<h3>\{center\.name\}<\/h3>/);
+  const styles = compact(read("app/landing-unique.css"));
+  assert.match(styles, /\.lp-center-listsummaryh3\{[^}]*margin:0;[^}]*color:inherit;[^}]*font:inherit;/);
   assert.doesNotMatch(finder, /aria-expanded=\{open\}\s*aria-controls=\{`\$\{center\.id\}/);
   assert.match(finder, /action="\/#kerko-qendren"/);
   assert.match(finder, /useState\(initialQuery\)/);
@@ -433,18 +523,52 @@ test("an administrative account is led to the console, never into the member por
   );
   assert.match(denied, /<aclassName="text-link"href="\/">Kthehunëfaqenkryesore<\/a>/);
   assert.match(portal, /<MemberPortal/, "members keep their portal");
-  // The landing page's meetings lead a staff account to the console's module for them.
+  // The landing page's meetings lead a staff account to the console's module for them when one of
+  // its roles opens it, and to the console's front page when none does.
   const sections = read("app/components/PublicInteractiveSections.tsx");
-  assert.match(sections, /const eventsHref = staff\s*\? "\/admin#events"/);
-  assert.match(sections, /"Hap ngjarjet në administratë"/);
+  assert.match(sections, /const eventsHref = staff\s*\? staffEvents\s*\? "\/admin#events"\s*: "\/admin"/);
+  assert.match(sections, /staffEvents\s*\? "Hap ngjarjet në administratë"\s*: "Hap administratën"/);
   assert.match(
-    read("app/page.tsx"),
-    /<PublicInteractiveSections signedIn=\{signedIn\} staff=\{Boolean\(session\?\.admin\)\} \/>/,
+    compact(read("app/page.tsx")),
+    /<PublicInteractiveSectionssignedIn=\{signedIn\}staff=\{Boolean\(session\?\.admin\)\}staffEvents=\{Boolean\(session\?\.adminModules\.includes\("events"\)\)\}\/>/,
   );
-  // The donation page's way "with an account" leads a staff account to Finance, and the guest preview offers no switch.
+  // The donation page's way "with an account" leads a staff account to Finance when its roles open it,
+  // otherwise to the console's front page, and the guest preview offers no switch.
   const donations = read("app/donacione/page.tsx");
   assert.match(donations, /const staff = Boolean\(user\?\.admin\);/);
-  assert.match(donations, /\{staff \? \(\s*<a className="donation-choice" href="\/admin#finance">/);
+  assert.match(donations, /const financeInConsole = Boolean\(user\?\.adminModules\.includes\("finance"\)\);/);
+  assert.match(
+    donations,
+    /\{staff \? \(\s*<a className="donation-choice" href=\{financeInConsole \? "\/admin#finance" : "\/admin"\}>/,
+  );
+  assert.match(donations, /financeInConsole \? "Hap Financat në administratë" : "Hap administratën"/);
   assert.match(donations, /<GuestDonationPreview accountHref=\{staff \? null : accountHref\} \/>/);
+  // The public session carries the modules from the roles the account holds, never from the browser.
+  const publicSession = read("app/components/publicSession.ts");
+  assert.match(publicSession, /const \{ roles \} = getAdminAccess\(user\);/);
+  assert.match(publicSession, /admin: roles\.length > 0,\s*adminModules: staffModules\(roles\),/);
   assert.match(read("app/donacione/GuestDonationPreview.tsx"), /\{accountHref && \(/);
+});
+
+test("a public page links a staff account only to a console module one of its roles opens", () => {
+  const { staffModules } = run(read("app/components/staffModules.ts"));
+  // The roles and their modules as the console defines them.
+  const console = read("app/admin/AdminClient.tsx");
+  const roles = console.match(/export const roles: Record<AdminRole,[\s\S]*?\n};\n/)?.[0] ?? "";
+  const consoleModules = Object.fromEntries(
+    [...roles.matchAll(/\n {2}(\w+): \{[\s\S]*?modules: \[([^\]]*)\]/g)].map(([, role, list]) => [
+      role,
+      [...list.matchAll(/"(\w+)"/g)].map(([, name]) => name),
+    ]),
+  );
+  assert.deepEqual(Object.keys(consoleModules).sort(), ["auditor", "coordinator", "finance", "privacy"]);
+  for (const role of Object.keys(consoleModules)) {
+    const linked = staffModules([role]);
+    for (const name of ["events", "finance"])
+      assert.equal(linked.includes(name), consoleModules[role].includes(name), `${role} ${name}`);
+  }
+  // Several roles open what any of them opens; no role opens nothing linked.
+  assert.deepEqual(staffModules(["privacy", "finance"]), ["finance"]);
+  assert.deepEqual(staffModules(["coordinator", "finance"]), ["events", "finance"]);
+  assert.deepEqual(staffModules([]), []);
 });

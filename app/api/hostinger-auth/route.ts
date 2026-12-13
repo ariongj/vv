@@ -119,19 +119,31 @@ function jsonBody(text: string): AuthBody {
   }
 }
 
+/** The code of a refusal for an answer left empty, as opposed to one filled in against its rule. */
+const EMPTY_FIELD = "field_empty";
+
+/**
+ * A refusal that belongs to one field. An answer left empty also carries a fixed code, so a
+ * page sent without script can say "fill it in" instead of repeating the rule of the field.
+ */
+function fieldRefusal(error: string, field: string, empty: boolean) {
+  return empty ? { error, field, code: EMPTY_FIELD } : { error, field };
+}
+
 // Each refusal names what is wrong with the field it belongs to: an answer
 // that is filled in but too long is told its limit, not to fill it in.
 function credentialFieldProblem(email: string, password: string) {
-  if (!email && !password) return { error: "Plotëso emailin dhe fjalëkalimin.", field: "email" };
-  if (!email) return { error: "Shkruaj emailin.", field: "email" };
+  if (!email && !password) return fieldRefusal("Plotëso emailin dhe fjalëkalimin.", "email", true);
+  if (!email) return fieldRefusal("Shkruaj emailin.", "email", true);
   if (email.length > EMAIL_MAX_LENGTH)
-    return { error: `Emaili mund të ketë më së shumti ${EMAIL_MAX_LENGTH} shenja.`, field: "email" };
-  if (!password) return { error: "Shkruaj fjalëkalimin.", field: "password" };
+    return fieldRefusal(`Emaili mund të ketë më së shumti ${EMAIL_MAX_LENGTH} shenja.`, "email", false);
+  if (!password) return fieldRefusal("Shkruaj fjalëkalimin.", "password", true);
   if (password.length > PASSWORD_MAX_LENGTH)
-    return {
-      error: `Fjalëkalimi mund të ketë më së shumti ${PASSWORD_MAX_LENGTH} shenja.`,
-      field: "password",
-    };
+    return fieldRefusal(
+      `Fjalëkalimi mund të ketë më së shumti ${PASSWORD_MAX_LENGTH} shenja.`,
+      "password",
+      false,
+    );
   return null;
 }
 
@@ -383,9 +395,9 @@ function namePartsProblem(body: AuthBody) {
   const firstName = typeof body?.firstName === "string" ? body.firstName : "";
   const lastName = typeof body?.lastName === "string" ? body.lastName : "";
   const firstProblem = namePartError(firstName, "Emri");
-  if (firstProblem) return { error: firstProblem, field: "firstName" };
+  if (firstProblem) return fieldRefusal(firstProblem, "firstName", !accountDisplayName(firstName));
   const lastProblem = namePartError(lastName, "Mbiemri");
-  if (lastProblem) return { error: lastProblem, field: "lastName" };
+  if (lastProblem) return fieldRefusal(lastProblem, "lastName", !accountDisplayName(lastName));
   if (accountDisplayName(`${firstName} ${lastName}`).length > NAME_MAX_LENGTH)
     return {
       error: `Emri dhe mbiemri së bashku mund të kenë më së shumti ${NAME_MAX_LENGTH} shenja.`,
@@ -397,7 +409,7 @@ function namePartsProblem(body: AuthBody) {
 /** The name of the account, refused with the field it belongs to. */
 function displayNameProblem(displayName: string) {
   const error = displayNameError(displayName);
-  return error ? { error, field: "displayName" } : null;
+  return error ? fieldRefusal(error, "displayName", !accountDisplayName(displayName)) : null;
 }
 
 /** The fields a refusal may name in the address of the page that explains it. */
@@ -417,7 +429,8 @@ const PROBLEM_BY_STATUS: Record<number, string> = {
 /**
  * Turns the JSON answer into what a browser without script can follow: the
  * page to open next, with the session cookie, or the form again with the kind
- * of refusal and, when it belongs to one answer, the name of that field. A
+ * of refusal (an empty answer is "empty", one against the rule "invalid") and,
+ * when it belongs to one answer, the name of that field. A
  * registration from the landing card returns to the card; every other form to
  * the sign-in page. Nothing the visitor typed is put in the address.
  */
@@ -426,7 +439,7 @@ async function browserRedirect(response: NextResponse, body: AuthBody): Promise<
   const payload = (await response
     .clone()
     .json()
-    .catch(() => null)) as { redirectTo?: unknown; field?: unknown } | null;
+    .catch(() => null)) as { redirectTo?: unknown; field?: unknown; code?: unknown } | null;
   if (response.ok) {
     location = safeReturnTo(typeof payload?.redirectTo === "string" ? payload.redirectTo : "/login");
   } else {
@@ -434,7 +447,9 @@ async function browserRedirect(response: NextResponse, body: AuthBody): Promise<
     const mode = register ? "register" : body?.mode === "admin" ? "admin" : "login";
     const card = register && body?.origin === "card";
     const query = new URLSearchParams(card ? {} : { mode });
-    query.set("problem", PROBLEM_BY_STATUS[response.status] ?? "failed");
+    // An answer left empty is told apart from one that breaks the rule of its field, by a fixed word.
+    const empty = response.status === 422 && payload?.code === EMPTY_FIELD;
+    query.set("problem", empty ? "empty" : (PROBLEM_BY_STATUS[response.status] ?? "failed"));
     // Only the name of a field, from the fixed set, ever reaches the address.
     if (typeof payload?.field === "string" && ADDRESSED_FIELDS.has(payload.field))
       query.set("field", payload.field);

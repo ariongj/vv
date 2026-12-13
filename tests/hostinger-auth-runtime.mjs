@@ -153,27 +153,33 @@ assert.equal(
   "the refusal names every job of the address, not only sign-out",
 );
 
-// A filled-in answer that is too long is told its limit, beside the field it belongs to.
-for (const [body, field, message] of [
+// A filled-in answer that is too long is told its limit, beside the field it belongs to. An answer
+// left empty also carries a fixed code, so a form sent without script is asked to fill it in.
+for (const [body, field, message, empty] of [
   [
     { email: `${"a".repeat(250)}@example.com`, password: "Fjalekalim-i-gjate-1!" },
     "email",
     "Emaili mund të ketë më së shumti 254 shenja.",
+    false,
   ],
   [
     { email: "dikush@example.com", password: `Aa1!${"x".repeat(125)}` },
     "password",
     "Fjalëkalimi mund të ketë më së shumti 128 shenja.",
+    false,
   ],
-  [{ email: "dikush@example.com", password: "" }, "password", "Shkruaj fjalëkalimin."],
-  [{ email: "", password: "" }, "email", "Plotëso emailin dhe fjalëkalimin."],
+  [{ email: "dikush@example.com", password: "" }, "password", "Shkruaj fjalëkalimin.", true],
+  [{ email: "", password: "" }, "email", "Plotëso emailin dhe fjalëkalimin.", true],
 ]) {
   const refused = await request(
     "/api/hostinger-auth",
     authBody({ action: "login", mode: "member", ...body }),
   );
   assert.equal(refused.response.status, 422, JSON.stringify(refused.data));
-  assert.deepEqual(refused.data, { error: message, field });
+  assert.deepEqual(
+    refused.data,
+    empty ? { error: message, field, code: "field_empty" } : { error: message, field },
+  );
 }
 // A registration is refused with the field it belongs to, and a name follows the rule of every name.
 for (const [body, field, message] of [
@@ -651,9 +657,25 @@ for (const [fields, location] of [
     { action: "register", displayName: typedName, email: `typed-${typed}@example.com`, password: "dobet" },
     "/login?mode=register&problem=invalid&field=password&return_to=%2Fapliko",
   ],
+  // An answer left empty is "empty", so the page asks for it instead of repeating the rule.
   [
     { action: "login", email: `typed-${typed}@example.com`, password: "" },
-    "/login?mode=login&problem=invalid&field=password&return_to=%2Fapliko",
+    "/login?mode=login&problem=empty&field=password&return_to=%2Fapliko",
+  ],
+  [
+    { action: "register", displayName: "  ", email: `typed-${typed}@example.com`, password: memberPassword },
+    "/login?mode=register&problem=empty&field=displayName&return_to=%2Fapliko",
+  ],
+  [
+    {
+      action: "register",
+      origin: "card",
+      firstName: "",
+      lastName: "Pa Skript",
+      email: `typed-${typed}@example.com`,
+      password: memberPassword,
+    },
+    "/?problem=empty&field=firstName#fillo",
   ],
   [
     {
@@ -672,6 +694,17 @@ for (const [fields, location] of [
       origin: "card",
       firstName: typedName,
       lastName: "",
+      email: `typed-${typed}@example.com`,
+      password: memberPassword,
+    },
+    "/?problem=empty&field=lastName#fillo",
+  ],
+  [
+    {
+      action: "register",
+      origin: "card",
+      firstName: typedName,
+      lastName: "Q",
       email: `typed-${typed}@example.com`,
       password: memberPassword,
     },
@@ -716,6 +749,25 @@ assert.match(
 );
 assert.match(refusedCardHtml, /Emri duhet të ketë së paku dy shkronja dhe mund të përmbajë vetëm shkronja/);
 assert.match(refusedCardHtml, /<input type="hidden" name="origin" value="card"\/>/);
+// Without script an empty name is asked for, as the card's own check asks for it, never the rule of names.
+for (const [field, sentence] of [
+  ["firstName", "Shkruaj emrin."],
+  ["lastName", "Shkruaj mbiemrin."],
+]) {
+  const emptyCard = await (await fetch(`${base}/?problem=empty&field=${field}#fillo`)).text();
+  assert.match(emptyCard, new RegExp(`<input[^>]*id="hero-${field}"[^>]*aria-invalid="true"`), field);
+  assert.match(emptyCard, new RegExp(sentence.replace(".", "\\.")), field);
+  assert.doesNotMatch(emptyCard, /duhet të ketë së paku dy shkronja/, field);
+}
+const emptyName = await (await fetch(`${base}/login?mode=register&problem=empty&field=displayName`)).text();
+assert.match(emptyName, /<input[^>]*id="signin-name"[^>]*aria-invalid="true"/);
+assert.match(emptyName, /Shkruaj emrin\./);
+// A field the card does not have, or a code the server never sends, marks and says nothing.
+for (const address of ["/?problem=empty&field=middleName#fillo", "/?problem=blank&field=firstName#fillo"]) {
+  const madeUp = await (await fetch(`${base}${address}`)).text();
+  assert.doesNotMatch(madeUp, /aria-invalid="true"/, address);
+  assert.doesNotMatch(madeUp, /Llogaria nuk u krijua\./, address);
+}
 const refusedLogin = await fetch(`${base}/login?mode=register&problem=invalid&field=displayName`);
 assert.match(
   await refusedLogin.text(),

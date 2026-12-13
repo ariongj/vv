@@ -1,6 +1,7 @@
-import { chatGPTSignOutPath, getChatGPTUser, isAdminUser } from "../chatgpt-auth";
+import { chatGPTSignOutPath, getAdminAccess, getChatGPTUser, isAdminUser } from "../chatgpt-auth";
 import { accountRoad } from "../apliko/account-state";
 import type { AccountNextStep, PublicSession } from "./SiteChrome";
+import { staffModules } from "./staffModules";
 
 /**
  * The signed-in person as the public pages show them, or null for a visitor.
@@ -9,10 +10,13 @@ import type { AccountNextStep, PublicSession } from "./SiteChrome";
 export async function getPublicSession(signOutReturnTo = "/"): Promise<PublicSession | null> {
   const user = await getChatGPTUser();
   if (!user) return null;
+  // A staff account may hold only some roles (on the Cloudflare runtime, from its assignment).
+  const { roles } = getAdminAccess(user);
   return {
     displayName: user.displayName,
     email: user.email,
-    admin: isAdminUser(user),
+    admin: roles.length > 0,
+    adminModules: staffModules(roles),
     signOutHref: chatGPTSignOutPath(signOutReturnTo),
   };
 }

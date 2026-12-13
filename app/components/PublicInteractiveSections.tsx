@@ -138,7 +138,8 @@ export function CenterFinder({
             const open = openCenter === center.id;
             const point = matchedPoint(center, needle);
             return (
-              // A native disclosure, so the card opens before the script runs and without it.
+              // A native disclosure, so the card opens before the script runs and without it. The
+              // centre's name is a heading inside the summary, so heading navigation lists every centre.
               <details
                 key={center.id}
                 open={open}
@@ -148,7 +149,7 @@ export function CenterFinder({
                 }}
               >
                 <summary>
-                  <span>{center.name}</span>
+                  <h3>{center.name}</h3>
                   {point ? <small>{point.name}</small> : <span />}
                   <i aria-hidden="true" />
                 </summary>
@@ -202,10 +203,13 @@ export function CenterFinder({
 export function PublicInteractiveSections({
   signedIn = false,
   staff = false,
+  staffEvents = false,
 }: {
   signedIn?: boolean;
   /** An administrative account, which manages the meetings in the console instead of joining them in the portal. */
   staff?: boolean;
+  /** One of its roles opens the console's Events module; otherwise the link leads to the console's front page. */
+  staffEvents?: boolean;
 }) {
   const [selectedEvent, setSelectedEvent] = useState("");
   const [events, setEvents] = useState<PublishedEvent[]>([]);
@@ -237,9 +241,12 @@ export function PublicInteractiveSections({
     if (status === "error" && attempt > 0) retryRef.current?.focus();
   }, [status, attempt]);
 
-  // The portal is for members; an administrative account is sent to the console's module for meetings.
+  // The portal is for members; an administrative account is sent to the console's module for
+  // meetings when one of its roles opens it, and to the console's front page when none does.
   const eventsHref = staff
-    ? "/admin#events"
+    ? staffEvents
+      ? "/admin#events"
+      : "/admin"
     : signedIn
       ? "/portal#events"
       : "/login?return_to=%2Fportal%23events";
@@ -278,7 +285,9 @@ export function PublicInteractiveSections({
                 : "Regjistrimi në takime bëhet nga portali."}{" "}
               <Link href={eventsHref} className="lp-link">
                 {staff
-                  ? "Hap ngjarjet në administratë"
+                  ? staffEvents
+                    ? "Hap ngjarjet në administratë"
+                    : "Hap administratën"
                   : signedIn
                     ? "Hap ngjarjet në portal"
                     : "Hyr për t’u regjistruar"}{" "}
@@ -294,7 +303,9 @@ export function PublicInteractiveSections({
                   <strong>Lista e takimeve ka nevojë për JavaScript.</strong>
                   <p>
                     {staff
-                      ? "Pa të, takimet i gjen në administratë, te Ngjarjet."
+                      ? staffEvents
+                        ? "Pa të, takimet i gjen në administratë, te Ngjarjet."
+                        : "Pa të, takimet nuk shfaqen këtu. Rolet e tua në administratë nuk e përfshijnë modulin Ngjarjet."
                       : "Pa të, takimet i gjen në portal pas hyrjes, te Ngjarjet."}
                   </p>
                 </noscript>

@@ -23,14 +23,17 @@ type Failure = {
   title: string;
   message: string;
   signInHref?: string;
-  /** The words of that link: only a link that carries the email promises it. */
+  /** The words of that link: only a link whose sign-in page receives the email promises it. */
   signInLabel?: string;
   retry?: boolean;
   /** The field the message belongs to, when the card was sent without script and refused for one answer. */
   field?: FieldName;
 };
 
-/** Sign-in for an address that already has an account; without script the address cannot carry the email. */
+/**
+ * Sign-in for an address that already has an account. Nothing typed is ever put in an address
+ * (history, logs, referrers): with script the email waits for the sign-in page in this tab's storage.
+ */
 const SIGN_IN_FOR_APPLICATION = "/login?mode=login&return_to=%2Fapliko";
 
 /** The field of the card a refusal names, if it names one of them. */
@@ -219,9 +222,12 @@ export function HeroEnrollmentForm({
     }
     setPending(false);
     if (result.status === 409) {
-      // The answers travel with the visitor to sign-in, so nothing is typed twice.
+      // The answers, the email among them, travel with the visitor to sign-in in this tab's
+      // storage, so nothing is typed twice and nothing typed goes in the address.
+      let handedOver = false;
       try {
         window.sessionStorage.setItem(PREFILL_KEY, JSON.stringify(prefill));
+        handedOver = true;
       } catch {
         // Sign-in works without them.
       }
@@ -229,7 +235,8 @@ export function HeroEnrollmentForm({
       setFailure({
         title: "Kjo llogari ekziston.",
         message: "Hyr me fjalëkalimin që zgjodhe kur e krijove, ose përdor një adresë tjetër testimi.",
-        signInHref: `/login?mode=login&email=${encodeURIComponent(values.email)}&return_to=%2Fapliko`,
+        signInHref: SIGN_IN_FOR_APPLICATION,
+        signInLabel: handedOver ? "Hyr me këtë email" : "Hyr në llogari",
       });
       return;
     }
@@ -250,7 +257,7 @@ export function HeroEnrollmentForm({
               {failure.message}
               {failure.signInHref && (
                 <a className="access-inline-action" href={failure.signInHref}>
-                  {failure.signInLabel ?? "Hyr me këtë email"}
+                  {failure.signInLabel ?? "Hyr në llogari"}
                 </a>
               )}
               {failure.retry && (

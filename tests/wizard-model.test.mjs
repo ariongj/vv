@@ -264,3 +264,30 @@ test("the draft keeps answers but never the confirmations, and survives anything
   });
   assert.deepEqual(model.namesFromDisplayName("vera@example.com"), { firstName: "", lastName: "" });
 });
+
+test("the wizard names only the TEST- prefix while the server still accepts both", () => {
+  const rules = load("app/api/demo/rules.ts");
+  const steps = readFileSync(new URL("../app/apliko/WizardSteps.tsx", import.meta.url), "utf8");
+  // The hint and its example show TEST- alone: VV-QA- reads like a member number.
+  const hint = steps.match(/label="Identifikues testues"[\s\S]*?hint="([^"]*)"/)?.[1] ?? "";
+  assert.match(hint, /Fillon me TEST-, për shembull TEST-QA2026\./);
+  assert.doesNotMatch(hint, /VV-QA|APL-QA/);
+  // Both beginnings stay valid, on the server and in the wizard alike.
+  for (const value of ["TEST-QA2026", "VV-QA-1234", "VV-DEMO-1234", "test-abcd"]) {
+    assert.equal(rules.testIdentifierError(model.normalizedIdentifier(value)), null, value);
+    assert.equal(model.identifierError(model.normalizedIdentifier(value)), null, value);
+    assert.deepEqual(model.stepProblems("personal", { ...complete, personalNumber: value }), [], value);
+  }
+  // A wrong beginning is told in the wizard's words, naming TEST- alone.
+  const [wrong] = model.stepProblems("personal", { ...complete, personalNumber: "ABC-12345" });
+  assert.equal(wrong.field, "personalNumber");
+  assert.equal(wrong.message, "Identifikuesi i testimit fillon me TEST-, për shembull TEST-QA2026.");
+  // Every other problem is the server's own sentence.
+  for (const value of ["TEST-AB", "VV-QA-12", "TEST-AB CD", `TEST-${"A".repeat(21)}`]) {
+    const expected = rules.testIdentifierError(value);
+    assert.ok(expected, value);
+    assert.equal(model.identifierError(value), expected, value);
+    assert.doesNotMatch(expected, /VV-QA/, value);
+  }
+  assert.equal(model.identifierError(""), null, "the identifier is optional");
+});

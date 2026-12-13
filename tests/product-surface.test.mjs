@@ -26,9 +26,17 @@ test("member, admin CRM, CMS, and legal routes exist", async () => {
   assert.match(admin, /cms/i);
   assert.match(content, /applications|aplik/i);
   assert.match(legal, /Privat|privacy/i);
-  assert.match(favicon, /vv-logo\.png/);
-  assert.match(favicon, /location:\s*"\/vv-logo\.png"/);
+  // The favicon is the small mark the header shows, not the full-size original.
+  const target = favicon.match(/location:\s*"(\/[^"]+)"/)?.[1];
+  assert.equal(target, "/vv-logo-mark.png");
   assert.doesNotMatch(favicon, /request\.url/);
+  const mark = await readFile(new URL(`../public${target}`, import.meta.url));
+  // A PNG whose IHDR names a small square: large enough for a sharp tab icon, small enough to load at once.
+  assert.equal(mark.subarray(1, 4).toString("latin1"), "PNG");
+  const [width, height] = [mark.readUInt32BE(16), mark.readUInt32BE(20)];
+  assert.equal(width, height, "the favicon is square");
+  assert.ok(width >= 32 && width <= 256, `the favicon is ${width}px wide`);
+  assert.ok(mark.length < 8 * 1024, `the favicon is ${mark.length} bytes`);
 });
 
 test("mobile navigation, reduced motion, and visible focus states are defined", async () => {
@@ -360,6 +368,47 @@ test("continuing cannot submit the wizard before explicit final review", async (
   // Problems are listed with links to their fields and focus moves to the first one.
   assert.match(wizard, /FormErrorSummary/);
   assert.match(source, /document\.getElementById\(fieldId\(attempt\.field\)\)/);
+});
+
+test("while another account is signed in, the review offers a quiet re-check instead of sending", async () => {
+  const wizard = await read("app/apliko/ApplicationWizard.tsx");
+  const source = compact(wizard);
+  // A staff refusal is the same warning: the wizard only opens for a member.
+  assert.match(
+    source,
+    /if\(data\.code==="account_mismatch"\|\|data\.code==="staff_account"\)returnsetFailure\(accountFailure\(session\.email\)\);/,
+  );
+  // The warning's own link is the way out: signing in as this account in another tab.
+  assert.match(wizard, /<a className="button" href=\{switchBackHref\} target="_blank"/);
+  // The action bar of the review then holds a quiet button that checks the session again, not "Dorëzo".
+  const actions = source.match(/<divclassName="apply-actionsneeds-script"[\s\S]*?<\/div>/)?.[0] ?? "";
+  assert.match(
+    actions,
+    /\{isReview&&failure\?\.kind==="account"\?\([\s\S]*?<buttontype="button"className="apply-back"onClick=\{\(\)=>voidcheckSession\(true\)\}/,
+  );
+  assert.match(actions, /"Kontrollopërsërillogarinë"/);
+  const recheck = actions.match(/failure\?\.kind==="account"\?\(([\s\S]*?)\):isReview\?/)?.[1] ?? "";
+  assert.doesNotMatch(
+    recheck,
+    /Dorëzo|className="button"|submit\(\)/,
+    "no loud sending button during the warning",
+  );
+  assert.match(
+    actions,
+    /:isReview\?\(<buttontype="button"className="button"onClick=\{\(\)=>voidsubmit\(\)\}/,
+  );
+  // The check clears the warning once the right account is back, says so, and otherwise shows it again.
+  assert.match(
+    source,
+    /if\(current\.userId!==session\.userId\)returnsetFailure\(accountFailure\(session\.email\)\);/,
+  );
+  assert.match(source, /shown\?\.kind==="account"\|\|shown\?\.kind==="session"\?null:shown/);
+  assert.match(
+    source,
+    /if\(pressed\)setSavedNote\(`Jesërish\$\{session\.email\}\.Mundtadorëzoshaplikimin\.`\);/,
+  );
+  // Returning to the tab runs the same check.
+  assert.match(source, /window\.addEventListener\("focus",onReturn\);/);
 });
 
 test("an in-page hash keeps the open module, and in-content links open modules at the top", async () => {

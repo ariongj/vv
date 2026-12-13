@@ -3,6 +3,7 @@ import { SafeLink as Link } from "./SafeLink";
 import { publicContent } from "@/lib/content";
 import { PublicMobileNavigation } from "./PublicMobileNavigation";
 import { LogoutControl, SignedOutNotice } from "./LogoutControl";
+import type { StaffModule } from "./staffModules";
 
 /** What the public pages need to know about the person who is signed in. */
 export type PublicSession = {
@@ -10,6 +11,8 @@ export type PublicSession = {
   email: string;
   /** True for an account with an administrative role; it opens the administration instead of the portal. */
   admin: boolean;
+  /** The console modules its roles open, so a page links to a module only for an account that can open it. */
+  adminModules: StaffModule[];
   signOutHref: string;
 };
 
