@@ -520,18 +520,52 @@ test("an administrative account is led to the console, never into the member por
   );
   assert.match(portal, /<aclassName="text-link"href="\/">Kthehunëfaqenkryesore<\/a>/);
   assert.match(portal, /<MemberPortal/, "members keep their portal");
-  // The landing page's meetings lead a staff account to the console's module for them.
+  // The landing page's meetings lead a staff account to the console's module for them when one of
+  // its roles opens it, and to the console's front page when none does.
   const sections = read("app/components/PublicInteractiveSections.tsx");
-  assert.match(sections, /const eventsHref = staff\s*\? "\/admin#events"/);
-  assert.match(sections, /"Hap ngjarjet në administratë"/);
+  assert.match(sections, /const eventsHref = staff\s*\? staffEvents\s*\? "\/admin#events"\s*: "\/admin"/);
+  assert.match(sections, /staffEvents\s*\? "Hap ngjarjet në administratë"\s*: "Hap administratën"/);
   assert.match(
-    read("app/page.tsx"),
-    /<PublicInteractiveSections signedIn=\{signedIn\} staff=\{Boolean\(session\?\.admin\)\} \/>/,
+    compact(read("app/page.tsx")),
+    /<PublicInteractiveSectionssignedIn=\{signedIn\}staff=\{Boolean\(session\?\.admin\)\}staffEvents=\{Boolean\(session\?\.adminModules\.includes\("events"\)\)\}\/>/,
   );
-  // The donation page's way "with an account" leads a staff account to Finance, and the guest preview offers no switch.
+  // The donation page's way "with an account" leads a staff account to Finance when its roles open it,
+  // otherwise to the console's front page, and the guest preview offers no switch.
   const donations = read("app/donacione/page.tsx");
   assert.match(donations, /const staff = Boolean\(user\?\.admin\);/);
-  assert.match(donations, /\{staff \? \(\s*<a className="donation-choice" href="\/admin#finance">/);
+  assert.match(donations, /const financeInConsole = Boolean\(user\?\.adminModules\.includes\("finance"\)\);/);
+  assert.match(
+    donations,
+    /\{staff \? \(\s*<a className="donation-choice" href=\{financeInConsole \? "\/admin#finance" : "\/admin"\}>/,
+  );
+  assert.match(donations, /financeInConsole \? "Hap Financat në administratë" : "Hap administratën"/);
   assert.match(donations, /<GuestDonationPreview accountHref=\{staff \? null : accountHref\} \/>/);
+  // The public session carries the modules from the roles the account holds, never from the browser.
+  const publicSession = read("app/components/publicSession.ts");
+  assert.match(publicSession, /const \{ roles \} = getAdminAccess\(user\);/);
+  assert.match(publicSession, /admin: roles\.length > 0,\s*adminModules: staffModules\(roles\),/);
   assert.match(read("app/donacione/GuestDonationPreview.tsx"), /\{accountHref && \(/);
+});
+
+test("a public page links a staff account only to a console module one of its roles opens", () => {
+  const { staffModules } = run(read("app/components/staffModules.ts"));
+  // The roles and their modules as the console defines them.
+  const console = read("app/admin/AdminClient.tsx");
+  const roles = console.match(/export const roles: Record<AdminRole,[\s\S]*?\n};\n/)?.[0] ?? "";
+  const consoleModules = Object.fromEntries(
+    [...roles.matchAll(/\n {2}(\w+): \{[\s\S]*?modules: \[([^\]]*)\]/g)].map(([, role, list]) => [
+      role,
+      [...list.matchAll(/"(\w+)"/g)].map(([, name]) => name),
+    ]),
+  );
+  assert.deepEqual(Object.keys(consoleModules).sort(), ["auditor", "coordinator", "finance", "privacy"]);
+  for (const role of Object.keys(consoleModules)) {
+    const linked = staffModules([role]);
+    for (const name of ["events", "finance"])
+      assert.equal(linked.includes(name), consoleModules[role].includes(name), `${role} ${name}`);
+  }
+  // Several roles open what any of them opens; no role opens nothing linked.
+  assert.deepEqual(staffModules(["privacy", "finance"]), ["finance"]);
+  assert.deepEqual(staffModules(["coordinator", "finance"]), ["events", "finance"]);
+  assert.deepEqual(staffModules([]), []);
 });

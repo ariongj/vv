@@ -19,8 +19,10 @@ export default async function DonationsPage({
   const [params, user] = await Promise.all([searchParams, getPublicSession("/donacione")]);
   const guest = params.menyra === "mysafir";
   // An administrative account does not contribute as a member: its way leads to the console's
-  // Finance module, where contributions are followed, and never into the member portal.
+  // Finance module, where contributions are followed, and never into the member portal. A staff
+  // account whose roles do not open Finance is led to the console's front page instead.
   const staff = Boolean(user?.admin);
+  const financeInConsole = Boolean(user?.adminModules.includes("finance"));
   const accountHref = user ? "/portal#contributions" : "/login?return_to=%2Fportal%23contributions";
   return (
     <PublicFrame session={user} className="donation-page" mainClassName="donation-layout">
@@ -64,15 +66,18 @@ export default async function DonationsPage({
               </div>
             </a>
             {staff ? (
-              <a className="donation-choice" href="/admin#finance">
+              <a className="donation-choice" href={financeInConsole ? "/admin#finance" : "/admin"}>
                 <div>
                   <h3>Në administratë</h3>
                   <p>
-                    Llogaria jote është administrative dhe nuk kontribuon si anëtare. Kontributet e anëtarëve
-                    i ndjek te Financat.
+                    Llogaria jote është administrative dhe nuk kontribuon si anëtare.{" "}
+                    {financeInConsole
+                      ? "Kontributet e anëtarëve i ndjek te Financat."
+                      : "Kontributet e anëtarëve i ndjekin rolet e financave dhe të auditimit."}
                   </p>
                   <strong>
-                    Hap Financat në administratë <span aria-hidden="true">→</span>
+                    {financeInConsole ? "Hap Financat në administratë" : "Hap administratën"}{" "}
+                    <span aria-hidden="true">→</span>
                   </strong>
                 </div>
               </a>
