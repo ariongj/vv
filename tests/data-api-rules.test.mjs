@@ -116,6 +116,23 @@ test("activation inputs are normalised and explained per field", () => {
   for (const value of ["ABC", "VV-QA-", "VV-QA-1", "VV-DEMO-02481", "VV-QA-02481;DROP"])
     assert.match(rules.memberNumberError(value), /fillon me VV-QA-/, value);
   assert.match(rules.memberNumberError(""), /Shkruaj numrin/);
+  // An application reference is named as one, whether it carries the current
+  // APL-QA- beginning or the VV-QA- of references issued before.
+  for (const value of ["APL-QA-AB12-CD34", "VV-QA-AB12-CD34", "VV-QA-2026-A81F"]) {
+    assert.equal(rules.isApplicationReference(value), true, value);
+    assert.match(rules.memberNumberError(value), /referencë aplikimi, jo numër anëtari/, value);
+  }
+  assert.equal(rules.isApplicationReference(" apl-qa-ab12-cd34 "), true, "typed in lower case");
+  assert.match(
+    rules.memberNumberError(rules.normalizeMemberNumber(" apl-qa-ab12-cd34 ")),
+    /referencë aplikimi/,
+  );
+  for (const value of ["VV-QA-02481", "VV-QA-M-7K3M9XQ2", "VV-QA-M-AB12-CD34", "APL-QA-AB12"])
+    assert.equal(rules.isApplicationReference(value), false, value);
+  // A search finds a reference whichever fixed beginning was copied.
+  assert.equal(rules.applicationReferenceCode("APL-QA-AB12-CD34"), "AB12-CD34");
+  assert.equal(rules.applicationReferenceCode("VV-QA-AB12"), "AB12");
+  assert.equal(rules.applicationReferenceCode("AB12-CD34"), "AB12-CD34");
   assert.equal(rules.registryEmailError("arta.berisha@demo.example.com"), null);
   assert.equal(rules.registryEmailError("arta@example.com"), null);
   assert.match(rules.registryEmailError("arta@gmail.com"), /@example\.com/);
@@ -140,8 +157,11 @@ test("new references are short, readable and collision-checked", () => {
   assert.match(runtime, /export async function uniqueReference/);
   assert.match(runtime, /SELECT 1 AS taken FROM \$\{table\} WHERE \$\{column\} = \?/);
   const api = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  // Applications take APL-QA-, which no member number begins with.
+  assert.equal(rules.APPLICATION_REFERENCE_PREFIX, "APL-QA");
+  assert.match(api, /uniqueReference\(APPLICATION_REFERENCE_PREFIX, "demo_membership_applications"/);
+  assert.doesNotMatch(api, /uniqueReference\("VV-QA", "demo_membership_applications"/);
   for (const [prefix, table] of [
-    ["VV-QA", "demo_membership_applications"],
     ["ACT-QA", "demo_activation_requests"],
     ["PRIV-QA", "demo_privacy_requests"],
     ["QA-TX", "demo_contributions"],

@@ -176,7 +176,7 @@ assert.equal(
   correctionDetails,
 );
 assert.equal(application.status, "submitted");
-assert.match(application.reference, /^VV-QA-/);
+assert.match(application.reference, /^APL-QA-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
 
 let memberState = await get({ scope: "member" }, 200, memberHeaders, "submitted member state");
 assert.equal(memberState.account.reference_number, application.reference);

@@ -18,6 +18,8 @@ import {
   ADDRESS_MAX_LENGTH,
   ANNUAL_CONTRIBUTION_CEILING_EUR,
   annualCeilingMessage,
+  APPLICATION_REFERENCE_PREFIX,
+  applicationReferenceCode,
   CONTACT_CHANNELS,
   caseVariants,
   PREFERRED_LANGUAGES,
@@ -26,6 +28,7 @@ import {
   formatEuro,
   IDEA_CATEGORIES,
   isRecordId,
+  LEGACY_APPLICATION_REFERENCE_PREFIX,
   memberNumberError,
   MONTHLY_LIMIT_MESSAGE,
   MONTHLY_PLEDGE_MAXIMUM_EUR,
@@ -1047,9 +1050,15 @@ async function readData(request: Request) {
     if (searchText) {
       const clauses: string[] = [];
       if (search && looksLikeReference(searchText)) {
-        // People copy the reference with or without its fixed beginning.
-        clauses.push("(a.reference_number GLOB ? OR a.reference_number GLOB ?)");
-        bindings.push(`${search}*`, `VV-QA-${search}*`);
+        // People copy the reference with or without its fixed beginning, and either beginning also
+        // finds the references issued before applications took APL-QA-.
+        const code = applicationReferenceCode(search);
+        clauses.push("(a.reference_number GLOB ? OR a.reference_number GLOB ? OR a.reference_number GLOB ?)");
+        bindings.push(
+          `${search}*`,
+          `${APPLICATION_REFERENCE_PREFIX}-${code}*`,
+          `${LEGACY_APPLICATION_REFERENCE_PREFIX}-${code}*`,
+        );
       }
       if (searchWords.length) {
         // Every typed word must begin a word of the name, with or without diacritics.
@@ -1875,7 +1884,7 @@ async function performAction(request: Request) {
     if (!point || point.type !== "point" || point.parentId !== centerId)
       return fail(422, "Zgjidh një Pikë brenda Qendrës së zgjedhur.", { field: "pointId" });
     const id = safeId("app"),
-      ref = await uniqueReference("VV-QA", "demo_membership_applications");
+      ref = await uniqueReference(APPLICATION_REFERENCE_PREFIX, "demo_membership_applications");
     const consentHashes = Object.fromEntries(
       await Promise.all(
         Object.entries(REQUIRED_CONSENTS).map(async ([purpose, text]) => [purpose, await sha256Hex(text)]),

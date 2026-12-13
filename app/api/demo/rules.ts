@@ -195,8 +195,32 @@ export function normalizeMemberNumber(value: unknown) {
     : "";
 }
 
+/**
+ * Application references begin with APL-QA-, so they no longer look like
+ * member numbers (VV-QA-02481, VV-QA-M-…). References issued before carry
+ * VV-QA- and stay valid wherever a reference is read or searched.
+ */
+export const APPLICATION_REFERENCE_PREFIX = "APL-QA";
+export const LEGACY_APPLICATION_REFERENCE_PREFIX = "VV-QA";
+const APPLICATION_REFERENCE_SHAPE = /^(?:APL-QA|VV-QA)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+/** True for an application reference of either spelling, whatever the letter case or stray spaces. */
+export function isApplicationReference(value: string) {
+  return APPLICATION_REFERENCE_SHAPE.test(value.replace(/\s+/g, "").toUpperCase());
+}
+
+/**
+ * The part of a typed reference after its fixed beginning, in either
+ * spelling, so a search finds a reference whichever beginning was copied.
+ */
+export function applicationReferenceCode(value: string) {
+  return value.replace(/^(?:APL-QA|VV-QA)-/i, "");
+}
+
 export function memberNumberError(value: string): string | null {
   if (!value) return "Shkruaj numrin e anëtarit.";
+  if (isApplicationReference(value))
+    return "Kjo është referencë aplikimi, jo numër anëtari. Statusin e aplikimit e sheh te faqja e aplikimit dhe në portal.";
   if (!/^VV-QA-[A-Z0-9][A-Z0-9-]{2,23}$/.test(value))
     return "Numri i anëtarit fillon me VV-QA- dhe vazhdon me shkronja ose shifra, për shembull VV-QA-02481.";
   return null;

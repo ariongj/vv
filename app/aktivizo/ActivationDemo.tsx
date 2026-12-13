@@ -34,9 +34,6 @@ const TEST_PAIRS: ReadonlyArray<{ number: string; email: string; note?: string }
   { number: "VV-QA-00914", email: "lira.dervishi@demo.example.com", note: "anëtarësi e pezulluar" },
 ];
 
-/** The shape of an application reference (VV-QA-AB12-CD34), which people mistake for a member number. */
-const APPLICATION_REFERENCE = /^VV-QA-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
-
 const LOAD_FAILED = "Lidhja me serverin dështoi ose shërbimi nuk u përgjigj si duhet.";
 const SEND_FAILED =
   "Kërkesa nuk u dërgua: lidhja me serverin dështoi. Ajo që shkrove është ende këtu; provo përsëri.";
@@ -232,9 +229,8 @@ export function ActivationDemo({
     const memberNumber = normalizeMemberNumber(memberNo);
     const registryEmail = email.trim().toLowerCase();
     const found: Partial<Record<Field, string>> = {};
-    const numberProblem = APPLICATION_REFERENCE.test(memberNumber)
-      ? "Kjo është referencë aplikimi, jo numër anëtari. Statusin e aplikimit e sheh te faqja e aplikimit dhe në portal."
-      : memberNumberError(memberNumber);
+    // An application reference, in either spelling, is named as such rather than refused as a bad number.
+    const numberProblem = memberNumberError(memberNumber);
     if (numberProblem) found.memberNumber = numberProblem;
     const emailProblem = registryEmailError(registryEmail);
     if (emailProblem) found.email = emailProblem;
@@ -433,7 +429,7 @@ export function ActivationDemo({
                   required
                   id={FIELD_ID.memberNumber}
                   error={errors.memberNumber}
-                  hint="Për shembull VV-QA-02481. Referenca e aplikimit, si VV-QA-AB12-CD34, nuk është numër anëtari."
+                  hint="Për shembull VV-QA-02481. Referenca e aplikimit, si APL-QA-AB12-CD34, nuk është numër anëtari."
                 >
                   {(control) => (
                     <input

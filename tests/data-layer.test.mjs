@@ -484,9 +484,9 @@ test("human-facing references are short, unambiguous and checked against the tab
     }
     assert.equal(seen.size, 400);
     assert.match(layer.referenceCode(3), /^[2-9A-HJKMNP-Z]{4}(-[2-9A-HJKMNP-Z]{4}){2}$/);
-    const fresh = await layer.uniqueReference("VV-QA", "demo_membership_applications");
-    assert.match(fresh, /^VV-QA-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
-    assert.ok(fresh.length <= 15);
+    const fresh = await layer.uniqueReference("APL-QA", "demo_membership_applications");
+    assert.match(fresh, /^APL-QA-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+    assert.ok(fresh.length <= 16);
     const taken = await scalar(db, "SELECT membership_number FROM demo_members LIMIT 1");
     assert.ok(taken);
     const replacement = await layer.uniqueReference("VV-QA-M", "demo_members", { preferred: taken });

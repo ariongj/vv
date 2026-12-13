@@ -267,7 +267,7 @@ export function Applications({
     const typed = query.trim().replace(/\s+/g, " ");
     if (typed && !/[\p{L}\p{N}]/u.test(typed)) {
       setSearchProblem(
-        `Shkruaj emrin, mbiemrin ose referencën e aplikimit, për shembull Arta ose VV-QA-7K2D.${applied ? ` Lista tregon ende rezultatet për «${applied}».` : ""}`,
+        `Shkruaj emrin, mbiemrin ose referencën e aplikimit, për shembull Arta ose APL-QA-7K2D.${applied ? ` Lista tregon ende rezultatet për «${applied}».` : ""}`,
       );
       return;
     }
