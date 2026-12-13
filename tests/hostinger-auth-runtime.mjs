@@ -649,6 +649,117 @@ for (const memberAction of [
   assert.match(refused.data.error, /llogari anëtari/);
 }
 
+// --- Answer to a request for information ---------------------------------------
+// The portal's "Dërgo të dhënat e kërkuara" sends this action with the
+// applicant's session: the answer reaches the application and its reviewer,
+// and nothing reaches the privacy queue. Its own visitor address, so the
+// registration limiter below counts only its own attempts.
+const answeringAddress = "198.51.100.73";
+const answeringEmail = `answer-${tag}@example.com`;
+const answeringRegistration = await request(
+  "/api/hostinger-auth",
+  authBody(
+    {
+      action: "register",
+      mode: "member",
+      displayName: "Answer Tester",
+      email: answeringEmail,
+      password: memberPassword,
+      returnTo: "/portal",
+    },
+    { "x-forwarded-for": answeringAddress },
+  ),
+);
+assert.equal(answeringRegistration.response.status, 200, JSON.stringify(answeringRegistration.data));
+const answeringCookie = sessionCookie(answeringRegistration.response);
+const memberWrite = (cookie, body) =>
+  request("/api/demo", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base, cookie },
+    body: JSON.stringify(body),
+  });
+const answeringApplication = await memberWrite(answeringCookie, {
+  action: "submit_application",
+  termsAccepted: true,
+  declarationAccepted: true,
+  politicalDataConsent: true,
+  codeAccepted: true,
+  firstName: "Përgjigje",
+  lastName: "Provë",
+  birthDate: "1990-01-01",
+  municipality: "Prishtinë",
+  centerId: "center-prishtina",
+  pointId: "point-prishtina-dardani",
+  address: "Rruga TEST 1",
+  country: "Kosovë",
+  phone: "",
+  language: "Shqip",
+  personalNumber: "",
+  channels: ["email"],
+  contribution: 0,
+  cadence: "one_time",
+});
+assert.equal(answeringApplication.response.status, 201, JSON.stringify(answeringApplication.data));
+const answeringId = answeringApplication.data.id;
+const informationRequest = await memberWrite(adminCookie, {
+  action: "review_application",
+  adminRole: "coordinator",
+  applicationId: answeringId,
+  status: "additional_information_requested",
+  reason: "Shkruaj adresën e plotë me numrin e hyrjes.",
+});
+assert.equal(informationRequest.response.status, 200, JSON.stringify(informationRequest.data));
+const tooShortAnswer = await memberWrite(answeringCookie, {
+  action: "answer_information_request",
+  details: "shkurt",
+});
+assert.equal(tooShortAnswer.response.status, 422, JSON.stringify(tooShortAnswer.data));
+assert.equal(tooShortAnswer.data.field, "details");
+const answerText = `Adresa e plotë: Rruga TEST 1, hyrja B. ${tag}`;
+const answered = await memberWrite(answeringCookie, {
+  action: "answer_information_request",
+  details: answerText,
+});
+assert.equal(answered.response.status, 201, JSON.stringify(answered.data));
+assert.equal(answered.data.status, "under_local_review");
+const answeredAgain = await memberWrite(answeringCookie, {
+  action: "answer_information_request",
+  details: "Një përgjigje tjetër, kur asgjë nuk pritet më.",
+});
+assert.equal(answeredAgain.response.status, 409, JSON.stringify(answeredAgain.data));
+assert.equal(answeredAgain.data.code, "not_waiting");
+// The console's list marks the answer ("Aplikanti u përgjigj") and the history
+// shows it as the applicant's answer ("Përgjigjja e aplikantit").
+const reviewQueue = await request(
+  `/api/demo?scope=admin&adminRole=coordinator&limit=100&query=${encodeURIComponent(answeringApplication.data.reference)}`,
+  { headers: { cookie: adminCookie } },
+);
+assert.equal(reviewQueue.response.status, 200, JSON.stringify(reviewQueue.data));
+const answeredRow = reviewQueue.data.applications.find((row) => row.id === answeringId);
+assert.equal(answeredRow?.status, "under_local_review", "the application goes back to its reviewer");
+assert.ok(answeredRow.answered_at > 0, "the console marks that the applicant answered");
+const answerHistory = await request(
+  `/api/demo?scope=application_history&adminRole=coordinator&applicationId=${answeringId}`,
+  { headers: { cookie: adminCookie } },
+);
+assert.equal(answerHistory.response.status, 200, JSON.stringify(answerHistory.data));
+const answerStep = answerHistory.data.history.find((step) => step.is_answer);
+assert.equal(answerStep?.public_reason, answerText, "the reviewer reads the answer in the history");
+const applicantView = await request("/api/demo?scope=member", { headers: { cookie: answeringCookie } });
+assert.equal(applicantView.response.status, 200, JSON.stringify(applicantView.data));
+assert.equal(applicantView.data.account.status, "under_local_review");
+assert.deepEqual(applicantView.data.privacyRequests, [], "the answer opens no privacy request");
+const privacyQueue = await request("/api/demo?scope=admin&adminRole=privacy", {
+  headers: { cookie: adminCookie },
+});
+assert.equal(privacyQueue.response.status, 200, JSON.stringify(privacyQueue.data));
+assert.ok(
+  !privacyQueue.data.privacyRequests.some(
+    (item) => item.requester_application === answeringApplication.data.reference,
+  ),
+  "nothing reaches the privacy queue",
+);
+
 // Each guess claims a different origin address in every header a visitor can
 // set. Only the entry appended by the proxy counts, so all of them land on the
 // same client.
@@ -746,6 +857,7 @@ console.log(
       ok: true,
       memberRegistration: registration.response.status,
       memberAdminDenied: memberAdmin.response.status,
+      informationAnswer: answered.response.status,
       crossSiteSignIn: crossSiteForm.response.status,
       crossSiteWrite: crossSiteWrite.response.status,
       forgedIdentityHeaders: forgedIdentity.response.status,

@@ -252,6 +252,22 @@ export function MemberPortal({
     void load({ quiet: true }).catch(() => undefined);
     return { reference: result.reference, existing: result.existing === true };
   }
+  /**
+   * Sends the answer to the administration's request for information. It joins
+   * the application's history and the application goes back to its reviewer at
+   * once on screen, before the quiet read confirms it.
+   */
+  async function answerInformationRequest(details: string) {
+    const result = await postDemo({ action: "answer_information_request", details });
+    const status = typeof result.status === "string" ? result.status : "under_local_review";
+    setData((current) =>
+      current.account
+        ? { ...current, account: { ...current.account, status, updated_at: Date.now() } }
+        : current,
+    );
+    void load({ quiet: true }).catch(() => undefined);
+    return { existing: result.existing === true };
+  }
   async function savePreferences(channels: ChannelPreferences) {
     // An answer with existing: true means these channels were stored already: a success too.
     await postDemo({ action: "update_preferences", channels });
@@ -450,6 +466,8 @@ export function MemberPortal({
               onRequest={openRequest}
               votingError={votingError}
               onRetryVoting={() => reloadVoting()}
+              onAnswer={answerInformationRequest}
+              onReload={() => load({ quiet: true })}
             />
           )}
           {active === "events" && (
