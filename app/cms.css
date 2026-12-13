@@ -488,6 +488,34 @@ button.figure:hover {
   gap: 6px;
   overflow-wrap: normal;
 }
+/* The period the finance register and its exports read. */
+.finance-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 18px;
+}
+.finance-period label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.finance-period select {
+  min-height: 44px;
+  min-width: 220px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.finance-period p {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .state-with-note {
   display: grid;
   justify-items: start;

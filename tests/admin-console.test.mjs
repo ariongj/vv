@@ -16,6 +16,7 @@ const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf
 
 const privacy = load("app/api/demo/privacy-rules.ts");
 const search = load("app/api/demo/admin-search.ts");
+const finance = load("app/api/demo/finance-period.ts");
 
 test("closing or restricting a privacy request needs the words the member reads", () => {
   assert.match(privacy.privacyMessageError("completed", ""), /përgjigjen për anëtarin/);
@@ -101,4 +102,52 @@ test("an application search never rewrites what was typed and finds names", () =
   assert.match(api, /body\.action === "answer_information_request"/);
   const client = read("app/admin/Applications.tsx");
   assert.doesNotMatch(client, /referenceSearch/, "the console no longer strips names from the search");
+});
+
+test("a finance period is a month in Kosovo time, and each file answers its own question", () => {
+  // Winter is one hour ahead of UTC, summer two.
+  assert.equal(finance.kosovoMidnight(2026, 1, 1), Date.UTC(2025, 11, 31, 23));
+  assert.equal(finance.kosovoMidnight(2026, 7, 1), Date.UTC(2026, 5, 30, 22));
+  const november = finance.financePeriod("2026-11");
+  assert.equal(november.from, Date.UTC(2026, 9, 31, 23));
+  assert.equal(november.to, Date.UTC(2026, 10, 30, 23));
+  assert.equal(finance.financePeriod("all"), null);
+  assert.equal(finance.financePeriod(undefined), null);
+  for (const bad of ["2026-13", "nëntor", "2026-1", 202611])
+    assert.equal(finance.financePeriod(bad), "invalid");
+  const rows = [
+    // 23:30 UTC on 30 November is already 1 December in Kosovo.
+    {
+      transaction_reference: "T-1",
+      amount_cents: 1000,
+      payment_type: "one_time",
+      status: "simulated",
+      created_at: Date.UTC(2026, 10, 30, 23, 30),
+    },
+    {
+      transaction_reference: "T-2",
+      amount_cents: 550,
+      payment_type: "recurring",
+      status: "simulated",
+      created_at: Date.UTC(2026, 10, 5, 9),
+    },
+    {
+      transaction_reference: "T-3",
+      amount_cents: 250,
+      payment_type: "recurring",
+      status: "simulated",
+      created_at: Date.UTC(2026, 10, 5, 10),
+    },
+  ];
+  assert.equal(finance.accountingCsv(rows).split("\n").length, 4, "one line per contribution");
+  assert.deepEqual(finance.monthlyCsv(rows).split("\n"), [
+    "Muaji,Lloji,Kontribute,Shuma (EUR)",
+    "2026-11,Mujor,2,8.00",
+    "2026-12,Një herë,1,10.00",
+    "Gjithsej,,3,18.00",
+  ]);
+  assert.deepEqual(finance.dailyCsv(rows).split("\n").slice(1), [
+    "2026-11-05,2,8.00,0.00,Jo (simulim)",
+    "2026-12-01,1,10.00,0.00,Jo (simulim)",
+  ]);
 });

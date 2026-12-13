@@ -522,6 +522,7 @@ export function AdminPlatform({
             <Finance
               items={data.contributions}
               summary={data.financeSummary}
+              role={role}
               canExport={role === "finance"}
               busy={busy}
               action={action}

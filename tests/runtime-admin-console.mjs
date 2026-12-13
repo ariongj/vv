@@ -517,6 +517,67 @@ export async function runAdminConsoleChecks(base) {
     "unknown content",
   );
 
+  // The three finance files answer three questions, for the whole register or one month.
+  const financeFile = (exportType, period) =>
+    post(admin, {
+      action: "generate_export",
+      adminRole: "finance",
+      exportType,
+      ...(period ? { period } : {}),
+    });
+  const files = {};
+  for (const type of ["accounting", "legal", "settlements"])
+    files[type] = await expect(financeFile(type), 200, `${type} file`);
+  assert.equal(new Set(Object.values(files).map((file) => file.sha256)).size, 3, "three different files");
+  assert.equal(files.legal.content.split("\n")[0], "Muaji,Lloji,Kontribute,Shuma (EUR)");
+  assert.match(
+    files.legal.content.split("\n").at(-1),
+    /^Gjithsej,,\d+,\d+\.\d{2}$/,
+    "the summary closes with a total",
+  );
+  assert.match(files.settlements.content.split("\n")[0], /^Dita,Kontribute,/);
+  assert.match(files.settlements.filename, /^pajtimi-ditor-qa-e-plote-\d{4}-\d{2}-\d{2}-/);
+  await expect(financeFile("accounting", "2026-13"), 422, "an impossible month", { field: "period" });
+  const month = new Date().toISOString().slice(0, 7);
+  const monthly = await expect(financeFile("accounting", month), 200, "one month");
+  assert.match(monthly.filename, new RegExp(`^kontabiliteti-qa-${month}-`));
+  assert.ok(monthly.rowCount <= files.accounting.rowCount, "a month holds no more than the register");
+  const register = await expect(
+    get(admin, { scope: "finance", adminRole: "finance", limit: "2" }),
+    200,
+    "finance register page",
+  );
+  assert.ok(register.contributions.length <= 2);
+  assert.equal(
+    register.periodSummary.record_count,
+    files.accounting.rowCount,
+    "the totals cover the register",
+  );
+  if (register.hasMore) {
+    const next = await expect(
+      get(admin, { scope: "finance", adminRole: "finance", limit: "2", cursor: register.nextCursor }),
+      200,
+      "next finance page",
+    );
+    assert.ok(
+      next.contributions.every((row) => !register.contributions.some((seen) => seen.id === row.id)),
+      "a page never repeats a row",
+    );
+  }
+  await expect(
+    get(admin, { scope: "finance", adminRole: "coordinator" }),
+    403,
+    "the coordinator does not read finances",
+  );
+  await expect(
+    get(admin, { scope: "finance", adminRole: "auditor", period: "nëntor" }),
+    422,
+    "a period is a month",
+    {
+      field: "period",
+    },
+  );
+
   // A refusal is reopened only by someone who did not refuse.
   await expect(review("declined", "Adresa nuk është brenda Qendrës së zgjedhur."), 200, "declined");
   await expect(

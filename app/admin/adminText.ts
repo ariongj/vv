@@ -133,7 +133,7 @@ export const resultRuleLabel = word(
   "Rregull i panjohur",
 );
 export const exportTypeLabel = word(
-  { accounting: "Eksport kontabiliteti", legal: "Raport ligjor", settlements: "Raport i pajtimeve" },
+  { accounting: "Eksport kontabiliteti", legal: "Përmbledhje mujore", settlements: "Pajtimi ditor" },
   "Eksport",
 );
 
@@ -294,6 +294,7 @@ const AUDIT_FIELDS: Record<string, [label: string, read: (value: unknown) => str
   visibility: ["Dukshmëria", (value) => visibilityLabel(String(value))],
   capacity: ["Kapaciteti", (value) => formatNumber(Number(value))],
   recipientCount: ["Marrës", (value) => formatNumber(Number(value))],
+  period: ["Periudha", (value) => (value === "all" ? "Gjithë regjistri" : String(value))],
   notified: ["Të regjistruar të njoftuar", (value) => formatNumber(Number(value))],
   deliveryPerformed: ["Dërgim i kryer", yesNo],
   amountCents: ["Shuma", (value) => formatCents(Number(value), { cents: "always" })],

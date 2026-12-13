@@ -28,6 +28,14 @@ import {
 } from "./rules";
 import { foldedNameSql, listOrder, looksLikeReference, nameSearchWords } from "./admin-search";
 import {
+  accountingCsv,
+  dailyCsv,
+  financePeriod,
+  kosovoDay,
+  monthlyCsv,
+  type ContributionLine,
+} from "./finance-period";
+import {
   CORRECTABLE_FIELDS,
   PRIVACY_STATUS_WORDS,
   PRIVACY_TRANSITIONS,
@@ -690,6 +698,60 @@ async function readData(request: Request) {
         contentItems: contentItems.results,
         organizationUnits: allowedUnits,
         access: { centerIds: scopedCenters },
+      },
+      { headers: responseHeaders },
+    );
+  }
+
+  // The contribution register a page at a time, for the whole register or one month in Kosovo time, with the
+  // totals of the same period.
+  if (scope === "finance") {
+    const role = requestedAdminRole(url.searchParams.get("adminRole"));
+    const deniedRead = adminReadDenied(role, adminAccess.roles, ["finance", "auditor"]);
+    if (deniedRead) return deniedRead;
+    const period = financePeriod(url.searchParams.get("period"));
+    if (period === "invalid")
+      return fail(422, "Zgjidh një muaj nga lista ose të gjitha periudhat.", { field: "period" });
+    const cursor = paginationCursor(url.searchParams.get("cursor"));
+    const limit = boundedInteger(url.searchParams.get("limit"), 50, 100);
+    const where: string[] = [];
+    const bindings: Array<string | number> = [];
+    if (period) {
+      where.push("created_at >= ? AND created_at < ?");
+      bindings.push(period.from, period.to);
+    }
+    const totals = await db
+      .prepare(
+        `SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions${
+          where.length ? ` WHERE ${where.join(" AND ")}` : ""
+        }`,
+      )
+      .bind(...bindings)
+      .first<{ record_count: number; amount_cents: number }>();
+    if (cursor) {
+      where.push("(created_at < ? OR (created_at = ? AND id < ?))");
+      bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
+    }
+    const found = await db
+      .prepare(
+        `SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions${
+          where.length ? ` WHERE ${where.join(" AND ")}` : ""
+        } ORDER BY created_at DESC, id DESC LIMIT ?`,
+      )
+      .bind(...bindings, limit + 1)
+      .all<{ id: string; created_at: number }>();
+    const page = found.results.slice(0, limit);
+    const last = page.at(-1);
+    const nextCursor = found.results.length > limit && last ? `${last.created_at}:${last.id}` : null;
+    return NextResponse.json(
+      {
+        demo: true,
+        contributions: page,
+        period: period ? period.month : "all",
+        periodSummary: totals,
+        nextCursor,
+        hasMore: Boolean(nextCursor),
+        limit,
       },
       { headers: responseHeaders },
     );
@@ -4510,11 +4572,17 @@ async function performAction(request: Request) {
     const exportType = String(body.exportType ?? "");
     if (!["accounting", "legal", "settlements"].includes(exportType))
       return NextResponse.json(
-        { error: "Zgjidh një nga eksportet: kontabiliteti, raporti ligjor ose raporti i pajtimeve." },
+        { error: "Zgjidh një nga eksportet: kontabiliteti, përmbledhja mujore ose pajtimi ditor." },
         { status: 422, headers: responseHeaders },
       );
+    const period = financePeriod(body.period);
+    if (period === "invalid")
+      return fail(422, "Zgjidh një muaj nga lista ose të gjitha periudhat.", { field: "period" });
+    const within = period ? " WHERE created_at >= ? AND created_at < ?" : "";
+    const bounds = period ? [period.from, period.to] : [];
     const summary = await db
-      .prepare("SELECT COUNT(*) AS record_count FROM demo_contributions")
+      .prepare(`SELECT COUNT(*) AS record_count FROM demo_contributions${within}`)
+      .bind(...bounds)
       .first<{ record_count: number }>();
     const recordCount = Number(summary?.record_count ?? 0);
     if (recordCount > 10000)
@@ -4527,38 +4595,34 @@ async function performAction(request: Request) {
       );
     const rows = await db
       .prepare(
-        "SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC",
+        `SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions${within} ORDER BY created_at DESC`,
       )
-      .all<Record<string, unknown>>();
-    // Albanian headings and words for the people who open the file; the amount keeps a decimal point and the time
-    // stays ISO 8601 in UTC, so spreadsheets and accounting tools read both without guessing.
-    const typeWord: Record<string, string> = { recurring: "Mujor", one_time: "Një herë" };
-    const statusWord: Record<string, string> = { simulated: "Simuluar" };
-    const csv = [
-      "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)",
-      ...rows.results.map((row) =>
-        [
-          row.transaction_reference,
-          (Number(row.amount_cents) / 100).toFixed(2),
-          typeWord[String(row.payment_type)] ?? row.payment_type,
-          statusWord[String(row.status)] ?? row.status,
-          new Date(Number(row.created_at)).toISOString(),
-        ].join(","),
-      ),
-    ].join("\n");
+      .bind(...bounds)
+      .all<ContributionLine>();
+    // Each file answers its own question: every contribution for accounting, totals by month and type for
+    // reporting, and totals by day to compare with the bank. Albanian headings; amounts keep a decimal point and
+    // the accounting file keeps ISO 8601 times in UTC, so spreadsheets and accounting tools read them without guessing.
+    const csv =
+      exportType === "legal"
+        ? monthlyCsv(rows.results)
+        : exportType === "settlements"
+          ? dailyCsv(rows.results)
+          : accountingCsv(rows.results);
     const exportId = safeId("export");
     const fileStems: Record<string, string> = {
       accounting: "kontabiliteti",
-      legal: "raporti-ligjor",
-      settlements: "pajtimet",
+      legal: "permbledhja-mujore",
+      settlements: "pajtimi-ditor",
     };
     const fileStem = fileStems[exportType];
-    const filename = `${fileStem}-qa-${exportId}.csv`;
+    // The name says what the file is, which period it covers and when it was made.
+    const filename = `${fileStem}-qa-${period ? period.month : "e-plote"}-${kosovoDay(now)}-${exportId.slice(-8)}.csv`;
     const sha256 = await sha256Hex("\uFEFF" + csv);
     await recordAudit("finance.export_generated", "export", exportId, {
       exportType,
       filename,
       sha256,
+      period: period ? period.month : "all",
       rowCount: rows.results.length,
       complete: rows.results.length === recordCount,
       role: adminRole,
@@ -4571,6 +4635,7 @@ async function performAction(request: Request) {
         filename,
         sha256,
         content: csv,
+        period: period ? period.month : "all",
         rowCount: rows.results.length,
         complete: rows.results.length === recordCount,
       },

@@ -613,7 +613,8 @@ const auditedExport = await post(
   adminHeaders,
   "QA-08 audited export",
 );
-assert.match(auditedExport.filename, /^kontabiliteti-qa-export-[A-Za-z0-9-]+\.csv$/);
+// The name says what the file is, that it is QA data, its period and the day it was made.
+assert.match(auditedExport.filename, /^kontabiliteti-qa-e-plote-\d{4}-\d{2}-\d{2}-[A-Za-z0-9-]{8}\.csv$/);
 assert.equal(auditedExport.content.split("\n")[0], "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)");
 assert.ok(
   auditedExport.content
