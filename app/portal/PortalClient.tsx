@@ -220,6 +220,8 @@ export function MemberPortal({
     setEventFocus({ id: eventId });
     openModule("events");
   }
+  // Shown once: the next visit to the events, from the menu or back, opens at the top.
+  const eventFocusShown = useCallback(() => setEventFocus(null), []);
 
   function retryLoad() {
     setLoading(true);
@@ -443,6 +445,7 @@ export function MemberPortal({
               onStatus={changeRsvp}
               onNavigate={openModule}
               focus={eventFocus}
+              onFocusShown={eventFocusShown}
             />
           )}
           {active === "notifications" && (

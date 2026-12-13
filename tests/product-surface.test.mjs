@@ -356,6 +356,11 @@ test("an in-page hash keeps the open module, and in-content links open modules a
     /function openModule\(id: string\) \{\s*setActive\(id\);\s*window\.scrollTo\(\{ top: 0/,
   );
   assert.doesNotMatch(portal, /onNavigate=\{setActive\}/, "links inside modules go through openModule");
+  // An event the home pointed to is shown once; the next visit to the events opens at the top.
+  const events = await read("app/portal/MemberEvents.tsx");
+  assert.match(portal, /onFocusShown=\{eventFocusShown\}/);
+  assert.match(portal, /const eventFocusShown = useCallback\(\(\) => setEventFocus\(null\), \[\]\);/);
+  assert.match(events, /onFocusShown\?\.\(\);\s*\}, 0\);/);
 });
 
 test("a failed vote or voting list never replaces the portal or claims there is nothing to vote on", async () => {
