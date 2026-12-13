@@ -1,37 +1,39 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { VOLUNTEER_OPPORTUNITY_IDS } from "@/app/api/demo/rules";
 import { Problem, problemOf, VolunteerInterest } from "./portal-data";
 import { Chip, Note, ProblemNote } from "./ui";
 
-// The opportunities of the concept. The data API stores only the interest;
-// place and duration are part of the description, the time is agreed later.
-const opportunities = [
-  {
-    id: "volunteer-welcome",
+type OpportunityId = (typeof VOLUNTEER_OPPORTUNITY_IDS)[number];
+type Opportunity = { title: string; summary: string; place: string; duration: string; kind: string };
+// The opportunities of the concept, one for each id the data API accepts. The
+// API stores only the interest; place and duration are part of the
+// description, the time is agreed later.
+const details: Record<OpportunityId, Opportunity> = {
+  "volunteer-welcome": {
     title: "Mirëpritje në forum lokal",
     summary: "Mirëprit pjesëmarrësit, ndihmo me regjistrimin dhe orientimin në sallë.",
     place: "Prishtinë",
     duration: "2 orë",
     kind: "Organizim",
   },
-  {
-    id: "volunteer-access",
+  "volunteer-access": {
     title: "Mbështetje për qasshmëri",
     summary: "Ndihmo që salla dhe materialet të jenë të qasshme për çdo pjesëmarrës.",
     place: "Prishtinë",
     duration: "3 orë",
     kind: "Logjistikë",
   },
-  {
-    id: "volunteer-digital",
+  "volunteer-digital": {
     title: "Përgatitje e materialeve publike",
     summary: "Përgatit dhe kontrollo materialet që ndahen me publikun para një takimi.",
     place: "Online",
     duration: "90 minuta",
     kind: "Digjitale",
   },
-];
+};
+const opportunities = VOLUNTEER_OPPORTUNITY_IDS.map((id) => ({ id, ...details[id] }));
 const places = ["Prishtinë", "Online"];
 
 export function Volunteer({

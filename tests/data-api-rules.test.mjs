@@ -422,12 +422,33 @@ test("choices from a list are accepted only from the list the interface offers",
   const strings = (text) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   const countries = source("app/apliko/wizard-model.ts").match(/export const COUNTRIES = \[([^\]]+)\]/)?.[1];
   assert.deepEqual(strings(countries), [...rules.RESIDENCE_COUNTRIES], "wizard countries");
-  const categories = source("app/portal/Ideas.tsx").match(/const CATEGORIES = \[([^\]]+)\]/)?.[1];
-  assert.deepEqual(strings(categories), [...rules.IDEA_CATEGORIES], "idea categories");
-  const opportunities = [...source("app/portal/Volunteer.tsx").matchAll(/id: "(volunteer-[a-z-]+)"/g)].map(
-    (match) => match[1],
+  // The portal offers the server's own lists, imported, never a copy that could drift from them.
+  const ideas = source("app/portal/Ideas.tsx");
+  assert.match(ideas, /import \{[^}]*\bIDEA_CATEGORIES\b[^}]*\} from "@\/app\/api\/demo\/rules";/);
+  assert.match(ideas, /\{IDEA_CATEGORIES\.map\(\(item\) => \(\s*<option key=\{item\}>/, "idea categories");
+  assert.match(
+    ideas,
+    /oneOf\(IDEA_CATEGORIES, draft\.category\)/,
+    "a restored draft keeps a listed category",
   );
-  assert.deepEqual(opportunities, [...rules.VOLUNTEER_OPPORTUNITY_IDS], "volunteer opportunities");
+  for (const category of rules.IDEA_CATEGORIES)
+    assert.ok(!ideas.includes(`"${category}"`), `no copy of the category ${category}`);
+  const volunteer = source("app/portal/Volunteer.tsx");
+  assert.match(
+    volunteer,
+    /import \{[^}]*\bVOLUNTEER_OPPORTUNITY_IDS\b[^}]*\} from "@\/app\/api\/demo\/rules";/,
+  );
+  assert.match(volunteer, /const details: Record<OpportunityId, Opportunity> = \{/);
+  assert.match(
+    volunteer,
+    /const opportunities = VOLUNTEER_OPPORTUNITY_IDS\.map\(\(id\) => \(\{ id, \.\.\.details\[id\] \}\)\);/,
+  );
+  // Every id the server accepts has a description, and nothing else does.
+  const described = [...volunteer.matchAll(/^ {2}"(volunteer-[a-z-]+)": \{$/gm)].map((match) => match[1]);
+  assert.deepEqual(described, [...rules.VOLUNTEER_OPPORTUNITY_IDS], "volunteer opportunities");
+  assert.doesNotMatch(volunteer, /id: "volunteer-/, "no list of ids of its own");
+  // The shared module stays safe for the browser: it imports nothing.
+  assert.doesNotMatch(source("app/api/demo/rules.ts"), /^import /m);
   assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "Kosovë"), true);
   assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "kosovë"), false);
   assert.equal(rules.oneOf(rules.POPULATION_BATCH_SIZES, "5000"), false);
