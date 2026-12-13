@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { dateParts, formatDate, formatDateTime, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
@@ -230,6 +230,7 @@ function Attention({
   onRetryVoting: () => Promise<unknown>;
 }) {
   const [retrying, setRetrying] = useState(false);
+  const card = useRef<HTMLElement>(null);
   const member = data.hasActiveMembership;
   // Without the list the home cannot know whether a vote is open, so it says
   // that instead of reporting that nothing waits.
@@ -253,6 +254,16 @@ function Attention({
       // The row stays with its retry.
     } finally {
       setRetrying(false);
+      // The pressed button was disabled while it worked, or is gone now: focus
+      // stays in this card, on the retry again or on the first task.
+      window.setTimeout(() => {
+        const current = document.activeElement;
+        if (current && current !== document.body && !card.current?.contains(current)) return;
+        const target =
+          card.current?.querySelector<HTMLElement>(".pt-tasks button") ??
+          card.current?.querySelector<HTMLElement>("#pt-attention-title");
+        target?.focus();
+      }, 0);
     }
   }
 
@@ -302,10 +313,12 @@ function Attention({
   // Without an application the next step is applying, said in the card above.
   if (!tasks.length && !votingUnknown && !data.account) return null;
   return (
-    <section className="pt-card pt-attention" aria-labelledby="pt-attention-title">
+    <section className="pt-card pt-attention" aria-labelledby="pt-attention-title" ref={card}>
       <div className="pt-head">
         <div>
-          <h2 id="pt-attention-title">Kërkon vëmendjen tënde</h2>
+          <h2 id="pt-attention-title" tabIndex={-1}>
+            Kërkon vëmendjen tënde
+          </h2>
           <p>
             {member
               ? "Votimet e hapura dhe mesazhet që nuk i ke lexuar ende."

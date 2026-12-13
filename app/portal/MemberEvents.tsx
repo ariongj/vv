@@ -19,6 +19,7 @@ export function MemberEvents({
   onStatus,
   onNavigate,
   focus = null,
+  onFocused,
 }: {
   items: MemberEvent[];
   rsvps: Rsvp[];
@@ -27,6 +28,8 @@ export function MemberEvents({
   onNavigate: (module: string) => void;
   /** An event another screen pointed to: it is brought into view with its action focused. */
   focus?: { id: string } | null;
+  /** The pointed event was shown; the request is spent, so a later visit opens at the top. */
+  onFocused?: () => void;
 }) {
   const [view, setView] = useState<View>("upcoming");
   const [query, setQuery] = useState("");
@@ -60,12 +63,13 @@ export function MemberEvents({
     if (!focus) return;
     const timer = window.setTimeout(() => {
       const card = cards.current.get(focus.id);
+      onFocused?.();
       if (!card) return;
       card.scrollIntoView({ block: "center" });
       card.querySelector<HTMLElement>('[data-focus="action"]')?.focus({ preventScroll: true });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [focus]);
+  }, [focus, onFocused]);
 
   const statusOf = (id: string) => rsvps.find((item) => item.event_id === id)?.status ?? "";
   const isMine = (id: string) => ["going", "waitlist"].includes(statusOf(id));
