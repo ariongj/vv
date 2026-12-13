@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
   const kind = bodyKind(request);
   if (!kind) {
     return NextResponse.json(
-      { error: "Kërkesa duhet të dërgohet si JSON ose si formular." },
+      { error: "Kërkesa duhet të dërgohet si JSON ose si formular.", code: "unsupported_media_type" },
       { status: 415 },
     );
   }
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
   const read = await readLimitedText(request, MAX_BODY_BYTES);
   if ("tooLarge" in read) {
     return NextResponse.json(
-      { error: "Kërkesa është shumë e madhe për një formular hyrjeje." },
+      { error: "Kërkesa është shumë e madhe për një formular hyrjeje.", code: "payload_too_large" },
       { status: 413 },
     );
   }
@@ -87,7 +87,10 @@ export async function POST(request: NextRequest) {
   if (kind === "json") {
     const body = jsonBody(read.text);
     if (!body)
-      return NextResponse.json({ error: "Kërkesa nuk përmban të dhëna të vlefshme." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Kërkesa nuk përmban të dhëna të vlefshme.", code: "invalid_json" },
+        { status: 400 },
+      );
     return answer(request, body);
   }
   const body = formBody(read.text);

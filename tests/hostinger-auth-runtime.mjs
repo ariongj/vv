@@ -340,6 +340,8 @@ const formEncoded = await request(
   authBody(credentials, { "content-type": "text/plain" }),
 );
 assert.equal(formEncoded.response.status, 415, "a body that is neither JSON nor a form is refused");
+// Every refusal of the sign-in route has the shape of the data API's: a sentence and a code.
+assert.equal(formEncoded.data.code, "unsupported_media_type");
 
 // The size limit counts the bytes that arrive. A chunked upload announces no
 // length, so the header alone would let any amount through to the parser.
@@ -371,6 +373,7 @@ for (const [contentType, payload] of [
   });
   assert.equal(chunked.response.status, 413, `a chunked ${contentType} body over the limit is refused`);
   assert.match(chunked.data.error, /shumë e madhe/);
+  assert.equal(chunked.data.code, "payload_too_large", `a chunked ${contentType} body names its code`);
 }
 const malformedJson = await request("/api/hostinger-auth", {
   method: "POST",
@@ -378,6 +381,8 @@ const malformedJson = await request("/api/hostinger-auth", {
   body: "{not json",
 });
 assert.equal(malformedJson.response.status, 400, "malformed JSON is not read as an empty sign-in");
+assert.equal(malformedJson.data.code, "invalid_json");
+assert.match(malformedJson.data.error, /nuk përmban të dhëna të vlefshme/);
 const crossSiteWrite = await request("/api/demo", {
   method: "POST",
   headers: {
