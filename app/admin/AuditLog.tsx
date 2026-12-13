@@ -33,12 +33,14 @@ type AuditPage = {
 function actorName(entry: AuditEntry, viewerId: string) {
   if (entry.actor_user_id && entry.actor_user_id === viewerId)
     return `Ti${entry.actor_name ? ` (${entry.actor_name})` : ""}`;
+  if (entry.actor_kind === "withheld") return "Anëtari";
   if (entry.actor_kind === "system" || !entry.actor_user_id) return "Sistemi";
   if (entry.actor_name) return entry.actor_name;
   return entry.actor_kind === "member" ? "Llogari anëtari pa profil" : "Llogari pa emër të ruajtur";
 }
 function actorNote(entry: AuditEntry, viewerId: string) {
   if (entry.actor_kind === "staff") return entry.actor_email || "Staf";
+  if (entry.actor_kind === "withheld") return "Identiteti nuk shfaqet në auditim";
   if (entry.actor_user_id && entry.actor_user_id === viewerId) return "Llogaria jote";
   if (entry.actor_kind === "system" || !entry.actor_user_id) return "Veprim automatik";
   return entry.actor_kind === "member" ? "Anëtar ose aplikant" : "Ndiqe sipas identifikuesit";

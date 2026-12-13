@@ -54,8 +54,11 @@ export type AuditEntry = {
   actor_name?: string | null;
   /** The address of a staff account; members are never named by address here. */
   actor_email?: string | null;
-  /** Unknown: an account that acted before staff accounts were recorded, or one without a profile. */
-  actor_kind?: "staff" | "member" | "system" | "unknown";
+  /**
+   * Unknown: an account that acted before staff accounts were recorded, or one without a profile. Withheld: a
+   * member's own step on a privacy request or an idea, kept without the account.
+   */
+  actor_kind?: "staff" | "member" | "system" | "unknown" | "withheld";
   /** The reference or title of the record the entry concerns, as people know it. */
   target_label?: string | null;
   action: string;

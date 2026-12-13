@@ -287,11 +287,20 @@ const AUDIT_TARGET_LABEL = `CASE l.target_type
     WHEN 'suggestion' THEN (SELECT title FROM demo_suggestions WHERE id = l.target_id)
     WHEN 'campaign' THEN (SELECT title FROM demo_campaign_tests WHERE id = l.target_id)
   END`;
-const AUDIT_SELECT = `SELECT l.id, l.actor_user_id, l.action, l.target_type, l.target_id, l.safe_metadata_json, l.created_at,
+/**
+ * A member's own step on a privacy request or an idea. Who asked about their data reaches only the privacy role,
+ * and who wrote an idea reaches nobody in the console, so the log keeps these steps without the account: no name,
+ * no identifier to follow, and following an account never lists them.
+ */
+const AUDIT_ACTOR_WITHHELD = `(l.actor_user_id IS NOT NULL AND s.user_id IS NULL AND l.target_type IN ('privacy_request', 'suggestion'))`;
+const AUDIT_SELECT = `SELECT l.id, CASE WHEN ${AUDIT_ACTOR_WITHHELD} THEN NULL ELSE l.actor_user_id END AS actor_user_id,
+  l.action, l.target_type, l.target_id, l.safe_metadata_json, l.created_at,
   ${AUDIT_TARGET_LABEL} AS target_label,
-  COALESCE(s.display_name, NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), acc.display_name) AS actor_name,
+  CASE WHEN ${AUDIT_ACTOR_WITHHELD} THEN NULL
+    ELSE COALESCE(s.display_name, NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), acc.display_name) END AS actor_name,
   s.email AS actor_email,
   CASE WHEN l.actor_user_id IS NULL THEN 'system' WHEN s.user_id IS NOT NULL THEN 'staff'
+    WHEN ${AUDIT_ACTOR_WITHHELD} THEN 'withheld'
     WHEN p.auth_user_id IS NOT NULL OR acc.id IS NOT NULL THEN 'member' ELSE 'unknown' END AS actor_kind
   FROM demo_audit_logs l
   LEFT JOIN demo_staff_directory s ON s.user_id = l.actor_user_id
@@ -627,7 +636,7 @@ async function readData(request: Request) {
     // The auditor can follow one account: "me" for the signed-in account, or the account of an entry.
     const actor = (url.searchParams.get("actor") || "").trim().slice(0, 120);
     if (role === "auditor" && actor) {
-      where.push("l.actor_user_id = ?");
+      where.push(`l.actor_user_id = ? AND NOT ${AUDIT_ACTOR_WITHHELD}`);
       bindings.push(actor === "me" ? userId : actor);
     }
     // Searched literally, also in the stored details and in the reference or title of the record.

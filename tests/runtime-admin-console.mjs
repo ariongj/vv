@@ -266,10 +266,29 @@ export async function runAdminConsoleChecks(base) {
   assert.equal(staffEntry.target_label, correction.reference);
   assert.equal(staffEntry.actor_kind, "staff");
   assert.equal(staffEntry.actor_email, "admin@demo.example.com", "the staff account is named");
+  // Who asked about their data reaches only the privacy role: the log keeps the member's step without the account,
+  // and following that account never lists it.
   const memberEntry = byReference.entries.find((entry) => entry.action === "privacy.request_created");
-  assert.equal(memberEntry.actor_kind, "member");
+  assert.ok(memberEntry, "the member's request is in the log");
+  assert.equal(memberEntry.actor_kind, "withheld");
   assert.equal(memberEntry.actor_email, null, "a member is not named by address");
-  assert.equal(memberEntry.actor_name, "Provë Konsole");
+  assert.equal(memberEntry.actor_name, null, "nor by name");
+  assert.equal(memberEntry.actor_user_id, null, "nor by an account to follow");
+  assert.ok(
+    !JSON.stringify(byReference.entries).includes(requester["oai-authenticated-user-id"]),
+    "the requester's account is nowhere in the entries",
+  );
+  const followed = await expect(
+    get(admin, {
+      scope: "audit",
+      adminRole: "auditor",
+      actor: requester["oai-authenticated-user-id"],
+      query: correction.reference,
+    }),
+    200,
+    "audit following the requester",
+  );
+  assert.equal(followed.entries.length, 0, "following the requester does not reveal the request");
   const mine = await expect(
     get(admin, { scope: "audit", adminRole: "auditor", actor: "me", query: correction.reference }),
     200,
@@ -798,6 +817,13 @@ export async function runAdminConsoleChecks(base) {
   assert.ok(answeredEntry, "the answer is audited");
   assert.equal(answeredEntry.target_label, ideaTitle, "the entry names the idea");
   assert.equal(JSON.parse(answeredEntry.safe_metadata_json).reason, ideaReply);
+  assert.equal(answeredEntry.actor_kind, "staff", "the coordinator who answered is named");
+  // The console never learns who wrote an idea, the audit included.
+  const submittedEntry = ideaTrail.entries.find((entry) => entry.action === "suggestion.submitted");
+  assert.ok(submittedEntry, "the idea's submission is audited");
+  assert.equal(submittedEntry.actor_kind, "withheld");
+  assert.equal(submittedEntry.actor_name, null, "the author is not named");
+  assert.equal(submittedEntry.actor_user_id, null, "the author's account is not given");
 
   // The poll builder shows the same voter count the poll freezes when it opens.
   const voting = await expect(
