@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { ConfirmDialog } from "./AdminDialog";
+import { adminRead } from "./adminApi";
 import {
   APPLICATION_STATES,
+  PENDING_APPLICATION_STATES,
   applicationState,
   municipalityName,
   personName,
   relativeDay,
   unitName,
 } from "./adminText";
-import type { AdminAction, AdminReload, ApiApplication, ListPage } from "./adminTypes";
+import type { AdminAction, AdminReload, ApiApplication, ApplicationStep, ListPage } from "./adminTypes";
 import {
   AdminTable,
   Notice,
@@ -20,6 +22,7 @@ import {
   RecordName,
   StatePill,
   TableToolbar,
+  focusSoon,
   useNow,
   type Column,
   type FilterOption,
@@ -68,7 +71,7 @@ const DECISIONS: Record<string, Omit<Decision, "status">> = {
     title: "Refuzo aplikimin",
     confirm: "Refuzo aplikimin",
     explain:
-      "Aplikimi mbyllet dhe nuk mund të rihapet nga konsola. Aplikanti njoftohet dhe e lexon arsyen që shkruan këtu.",
+      "Aplikimi mbyllet. Për ta rihapur duhet një koordinator tjetër, jo ti. Aplikanti njoftohet dhe e lexon arsyen që shkruan këtu.",
     reasonLabel: "Arsyeja publike e refuzimit",
     reasonHint: "Shkruaj arsyen konkrete; një refuzim pa arsye nuk pranohet.",
     danger: true,
@@ -104,7 +107,7 @@ const DECISIONS: Record<string, Omit<Decision, "status">> = {
 };
 
 /** What a coordinator may decide from each state; the server enforces the same list. */
-const TRANSITIONS: Record<string, Array<{ status: string; label?: string }>> = {
+const TRANSITIONS: Record<string, Array<{ status: string; label?: string; explain?: string }>> = {
   submitted: [
     { status: "under_local_review" },
     { status: "additional_information_requested" },
@@ -134,6 +137,14 @@ const TRANSITIONS: Record<string, Array<{ status: string; label?: string }>> = {
     { status: "withdrawn" },
     { status: "archived" },
   ],
+  declined: [
+    {
+      status: "under_local_review",
+      label: "Rihap për rishqyrtim",
+      explain:
+        "Aplikimi rihapet dhe kalon në shqyrtim. Rishqyrtimin e hap vetëm një koordinator që nuk e ka refuzuar vetë. Aplikanti njoftohet dhe e lexon arsyen.",
+    },
+  ],
 };
 
 /* A state appears as a filter only while some application is in it, so every chip leads somewhere. */
@@ -150,20 +161,20 @@ const FILTERS: Array<{ id: string; label: string; always?: boolean }> = [
   { id: "archived", label: "Arkivuar" },
 ];
 
-/** The server searches references only: letters A–Z, digits and dashes, in capitals. */
-function referenceSearch(text: string) {
-  return text
-    .trim()
-    .replace(/[^a-zA-Z0-9-]/g, "")
-    .slice(0, 50)
-    .toUpperCase();
-}
+/** Applications that wait for a person are read oldest first; finished ones newest first. */
+const defaultOrder = (status: string) => (PENDING_APPLICATION_STATES.includes(status) ? "oldest" : "newest");
+
+/** An application the dashboard asked to open. */
+export type ApplicationTarget = { id: string; reference: string };
 
 export function Applications({
   rows,
   page,
   counts,
   canAct,
+  role,
+  target,
+  onTargetShown,
   onLoad,
   action,
 }: {
@@ -171,11 +182,18 @@ export function Applications({
   page: ListPage;
   counts: Array<{ status: string; record_count: number }>;
   canAct: boolean;
+  /** The role the console reads with; the decision history is read with the same role. */
+  role: string;
+  target?: ApplicationTarget | null;
+  onTargetShown?: () => void;
   onLoad: AdminReload;
   action: AdminAction;
 }) {
   const now = useNow();
+  // The chip, the search and the order change only once the list for them has arrived, so what is
+  // pressed always describes the rows on the screen.
   const [filter, setFilter] = useState(page.status || "all");
+  const [order, setOrder] = useState(page.order || "newest");
   const [query, setQuery] = useState(page.query || "");
   const [applied, setApplied] = useState(page.query || "");
   const [searchProblem, setSearchProblem] = useState("");
@@ -184,6 +202,7 @@ export function Applications({
   const [listError, setListError] = useState("");
   const [opened, setOpened] = useState("");
   const [decision, setDecision] = useState<{ row: ApiApplication; decision: Decision } | null>(null);
+  const shownTarget = useRef("");
 
   const total = counts.reduce((sum, row) => sum + Number(row.record_count || 0), 0);
   const countOf = (status: string) =>
@@ -192,48 +211,90 @@ export function Applications({
     (item) => item.always || countOf(item.id) > 0 || filter === item.id,
   ).map((item) => ({ id: item.id, label: item.label, count: countOf(item.id) }));
 
-  async function read(nextFilter: string, nextQuery: string, nextCursors: Array<string | null>) {
+  async function read(
+    next: { filter?: string; query?: string; order?: string; cursors?: Array<string | null> },
+    open = "",
+  ) {
+    const nextFilter = next.filter ?? filter;
+    const nextQuery = next.query ?? applied;
+    const nextOrder = next.order ?? order;
+    const nextCursors = next.cursors ?? [null];
     setLoading(true);
     setListError("");
     const ok = await onLoad({
       applicationStatus: nextFilter,
+      applicationOrder: nextOrder,
       query: nextQuery,
       cursor: nextCursors[nextCursors.length - 1],
     });
     setLoading(false);
     if (ok) {
+      setFilter(nextFilter);
+      setApplied(nextQuery);
+      setOrder(nextOrder);
       setCursors(nextCursors);
-      setOpened("");
-    } else setListError("Lista nuk u rifreskua. Kontrollo lidhjen dhe provo përsëri.");
+      setOpened(open);
+    } else
+      setListError(
+        "Lista nuk u rifreskua. Rreshtat më poshtë janë ende ata të mëparshmit. Kontrollo lidhjen dhe provo përsëri.",
+      );
+    return ok;
   }
 
+  // The dashboard opens one application: the list is narrowed to its reference and the record opens.
+  useEffect(() => {
+    if (!target || shownTarget.current === target.id) return;
+    shownTarget.current = target.id;
+    const timer = window.setTimeout(() => {
+      setQuery(target.reference);
+      setSearchProblem("");
+      void read({ filter: "all", query: target.reference, order: "newest" }, target.id).then((ok) => {
+        if (ok) focusSoon(`application-${target.id}-state`, `application-${target.id}-open`);
+        onTargetShown?.();
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // Only a new target starts this; the read uses the state of that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
   function changeFilter(next: string) {
-    setFilter(next);
-    void read(next, applied, [null]);
+    if (next === filter && !listError) return;
+    void read({ filter: next, order: defaultOrder(next) });
   }
   function submitSearch() {
-    const normalized = referenceSearch(query);
-    if (query.trim() && !normalized) {
+    const typed = query.trim().replace(/\s+/g, " ");
+    if (typed && !/[\p{L}\p{N}]/u.test(typed)) {
       setSearchProblem(
-        "Kërkimi bëhet sipas referencës së aplikimit, për shembull VV-QA-7K2D. Shkruaj shkronja A–Z, shifra ose vizë.",
+        `Shkruaj emrin, mbiemrin ose referencën e aplikimit, për shembull Arta ose VV-QA-7K2D.${applied ? ` Lista tregon ende rezultatet për «${applied}».` : ""}`,
       );
       return;
     }
     setSearchProblem("");
-    setApplied(normalized);
-    void read(filter, normalized, [null]);
+    void read({ query: typed });
   }
   function clearSearch() {
     setQuery("");
-    setApplied("");
     setSearchProblem("");
-    void read(filter, "", [null]);
+    void read({ query: "" });
   }
 
-  function open(row: ApiApplication, status: string, label?: string) {
+  function open(row: ApiApplication, status: string, label?: string, explain?: string) {
     const base = DECISIONS[status];
     if (!base) return;
-    setDecision({ row, decision: { status, ...base, label: label ?? base.label } });
+    setDecision({
+      row,
+      decision: { status, ...base, label: label ?? base.label, explain: explain ?? base.explain },
+    });
+  }
+
+  /** After a decision: the record's new state, or the application that took its place in the list. */
+  function afterDecision(row: ApiApplication) {
+    const index = rows.findIndex((item) => item.id === row.id);
+    const neighbours = [rows[index + 1], rows[index - 1]]
+      .filter(Boolean)
+      .map((item) => `application-${item.id}-open`);
+    focusSoon(`application-${row.id}-state`, ...neighbours, "applications-filter");
   }
 
   const columns: Column<ApiApplication>[] = [
@@ -258,6 +319,11 @@ export function Applications({
       id: "submitted",
       header: "Dorëzuar",
       width: "minmax(130px, 0.8fr)",
+      sort: {
+        direction: order === "oldest" ? "ascending" : "descending",
+        disabled: loading,
+        onToggle: () => void read({ order: order === "oldest" ? "newest" : "oldest" }),
+      },
       cell: (row) =>
         row.submitted_at ? (
           <span>
@@ -272,7 +338,15 @@ export function Applications({
       id: "status",
       header: "Statusi",
       width: "minmax(150px, 0.9fr)",
-      cell: (row) => <StatePill state={applicationState(row.status)} />,
+      cell: (row) =>
+        row.answered_at ? (
+          <span className="state-with-note">
+            <StatePill state={applicationState(row.status)} />
+            <small>Aplikanti u përgjigj {relativeDay(row.answered_at, now).toLowerCase()}</small>
+          </span>
+        ) : (
+          <StatePill state={applicationState(row.status)} />
+        ),
     },
     {
       id: "open",
@@ -281,6 +355,7 @@ export function Applications({
       cell: (row) => (
         <button
           type="button"
+          id={`application-${row.id}-open`}
           className="admin-button"
           aria-expanded={opened === row.id}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
@@ -301,10 +376,11 @@ export function Applications({
         filters={filters}
         filter={filter}
         onFilter={changeFilter}
+        pressedId="applications-filter"
         busy={loading}
         search={{
-          label: "Kërko sipas referencës",
-          placeholder: "Referenca, p.sh. VV-QA-7K2D",
+          label: "Kërko sipas emrit, mbiemrit ose referencës",
+          placeholder: "Emri, mbiemri ose referenca",
           value: query,
           onChange: (value) => {
             setQuery(value);
@@ -326,8 +402,8 @@ export function Applications({
           <button
             type="button"
             className="admin-button"
-            onClick={() => void read(filter, applied, cursors)}
-            disabled={loading}
+            onClick={() => void read({ cursors })}
+            aria-disabled={loading || undefined}
           >
             Provo përsëri
           </button>
@@ -344,7 +420,8 @@ export function Applications({
             <ApplicationDetail
               row={row}
               canAct={canAct}
-              onDecide={(status, label) => open(row, status, label)}
+              role={role}
+              onDecide={(status, label, explain) => open(row, status, label, explain)}
             />
           ) : null
         }
@@ -355,7 +432,7 @@ export function Applications({
             </strong>
             <p>
               {applied
-                ? `Nuk u gjet asnjë referencë që fillon me «${applied}»${filter !== "all" ? " në këtë status" : ""}.`
+                ? `Asnjë emër, mbiemër ose referencë nuk fillon me «${applied}»${filter !== "all" ? " në këtë status" : ""}.`
                 : hasFilters
                   ? "Asnjë aplikim në këtë status brenda fushës së rolit."
                   : "Aplikimet e dorëzuara nga faqja e aplikimit shfaqen këtu."}
@@ -365,10 +442,9 @@ export function Applications({
                 type="button"
                 className="admin-button"
                 onClick={() => {
-                  setFilter("all");
                   setQuery("");
-                  setApplied("");
-                  void read("all", "", [null]);
+                  setSearchProblem("");
+                  void read({ filter: "all", query: "", order: "newest" });
                 }}
               >
                 Shfaq të gjitha aplikimet
@@ -379,14 +455,14 @@ export function Applications({
       />
       {rows.length > 0 && (
         <Pagination
-          noun="aplikime"
+          nouns={["aplikim", "aplikime"]}
           shown={rows.length}
           limit={page.limit}
           hasPrevious={cursors.length > 1}
           hasNext={page.hasMore}
           busy={loading}
-          onPrevious={() => void read(filter, applied, cursors.slice(0, -1))}
-          onNext={() => void read(filter, applied, [...cursors, page.nextCursor])}
+          onPrevious={() => void read({ cursors: cursors.slice(0, -1) })}
+          onNext={() => void read({ cursors: [...cursors, page.nextCursor] })}
         />
       )}
       {decision && (
@@ -415,6 +491,7 @@ export function Applications({
             );
             if (!result.ok && (result.code === "conflict" || result.code === "invalid_transition"))
               void onLoad();
+            if (result.ok) afterDecision(row);
             return result.ok ? null : result;
           }}
         >
@@ -429,18 +506,72 @@ export function Applications({
   );
 }
 
+const STEP_NOTE: Record<string, string> = {
+  additional_information_requested: "Kërkesa që lexoi aplikanti",
+  declined: "Arsyeja që lexoi aplikanti",
+};
+
+/** The steps of one application, read when the record opens and again after each decision. */
+function useApplicationHistory(applicationId: string, status: string, role: string) {
+  const [state, setState] = useState<{
+    key: string;
+    steps: ApplicationStep[];
+    error: string;
+  }>({ key: "", steps: [], error: "" });
+  const [attempt, setAttempt] = useState(0);
+  const key = `${applicationId}:${status}:${attempt}`;
+  useEffect(() => {
+    let current = true;
+    const params = new URLSearchParams({ scope: "application_history", adminRole: role, applicationId });
+    void adminRead<{ history?: ApplicationStep[] }>(
+      params,
+      "Historia e aplikimit nuk u lexua. Provo përsëri.",
+    ).then((result) => {
+      if (!current) return;
+      setState(
+        result.ok
+          ? { key, steps: result.data.history ?? [], error: "" }
+          : { key, steps: [], error: result.error },
+      );
+    });
+    return () => {
+      current = false;
+    };
+  }, [applicationId, role, key]);
+  return {
+    loading: state.key !== key,
+    steps: state.key === key ? state.steps : [],
+    error: state.key === key ? state.error : "",
+    retry: () => setAttempt((value) => value + 1),
+  };
+}
+
 function ApplicationDetail({
   row,
   canAct,
+  role,
   onDecide,
 }: {
   row: ApiApplication;
   canAct: boolean;
-  onDecide: (status: string, label?: string) => void;
+  role: string;
+  onDecide: (status: string, label?: string, explain?: string) => void;
 }) {
-  const transitions = TRANSITIONS[row.status] ?? [];
+  const history = useApplicationHistory(row.id, row.status, role);
+  const lastRefusal = history.steps.filter((step) => step.to_status === "declined").at(-1);
+  // The server refuses the same person reopening a refusal; the button is not offered to them.
+  const refusedByMe = row.status === "declined" && Boolean(lastRefusal?.by_me);
+  const transitions = (TRANSITIONS[row.status] ?? []).filter(
+    (item) => !(refusedByMe && item.status === "under_local_review"),
+  );
   return (
     <>
+      <p className="detail-state" id={`application-${row.id}-state`} tabIndex={-1}>
+        Gjendja tani: <StatePill state={applicationState(row.status)} />
+        {row.answered_at ? (
+          <span>Aplikanti u përgjigj më {formatDateTime(row.answered_at, "short")}</span>
+        ) : null}
+      </p>
       <RecordFacts
         facts={[
           ["Referenca", row.reference_number],
@@ -453,6 +584,57 @@ function ApplicationDetail({
           ["Dorëzuar", row.submitted_at ? formatDateTime(row.submitted_at) : "Pa datë"],
         ]}
       />
+      <h3 className="detail-heading">Historia e aplikimit</h3>
+      {history.loading ? (
+        <p className="detail-note" role="status">
+          Duke lexuar historinë…
+        </p>
+      ) : history.error ? (
+        <div className="table-message failed" role="alert">
+          <span>{history.error}</span>
+          <button type="button" className="admin-button" onClick={history.retry}>
+            Provo përsëri
+          </button>
+        </div>
+      ) : history.steps.length ? (
+        <ul className="record-history">
+          {history.steps.map((step) => (
+            <li key={step.id} className={step.is_answer ? "from-person" : undefined}>
+              <div>
+                <strong>
+                  {step.is_answer
+                    ? "Përgjigjja e aplikantit"
+                    : step.from_status
+                      ? `${applicationState(step.from_status).label} → ${applicationState(step.to_status).label}`
+                      : applicationState(step.to_status).label}
+                </strong>
+                <time dateTime={new Date(step.created_at).toISOString()}>
+                  {formatDateTime(step.created_at, "short")}
+                  {step.by_applicant
+                    ? " · nga aplikanti"
+                    : step.by_me
+                      ? " · nga ti"
+                      : step.actor_name
+                        ? ` · ${step.actor_name}`
+                        : ""}
+                </time>
+              </div>
+              {step.public_reason ? (
+                <p>{step.public_reason}</p>
+              ) : step.is_answer ? (
+                <small>Teksti i përgjigjes shihet vetëm nga roli Koordinim.</small>
+              ) : null}
+              {!step.by_applicant && STEP_NOTE[step.to_status] && step.public_reason ? (
+                <small>{STEP_NOTE[step.to_status]}.</small>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="detail-note">
+          Ende asnjë vendim. Çdo vendim dhe çdo përgjigje e aplikantit ruhet këtu.
+        </p>
+      )}
       {canAct ? (
         transitions.length ? (
           <div className="detail-actions">
@@ -463,13 +645,17 @@ function ApplicationDetail({
                   type="button"
                   key={item.status}
                   className={`admin-button${item.status === "approved" ? " primary" : base?.danger ? " warn" : ""}`}
-                  onClick={() => onDecide(item.status, item.label)}
+                  onClick={() => onDecide(item.status, item.label, item.explain)}
                 >
                   {item.label ?? base?.label}
                 </button>
               );
             })}
           </div>
+        ) : refusedByMe ? (
+          <p className="detail-note">
+            Këtë aplikim e refuzove ti. Nëse duhet rishqyrtuar, e rihap një koordinator tjetër i Qendrës.
+          </p>
         ) : (
           <p className="detail-note">
             Ky aplikim është {applicationState(row.status).label.toLowerCase()} dhe nuk ka vendime të tjera në

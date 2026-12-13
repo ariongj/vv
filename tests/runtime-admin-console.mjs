@@ -282,5 +282,165 @@ export async function runAdminConsoleChecks(base) {
   );
   assert.ok(byReference.staff.some((item) => item.email === "admin@demo.example.com"));
 
+  // An answer to a request for information lands on the application, in front of the reviewer.
+  const tag = run.replace(/\d/g, (digit) => "abcdefghij"[Number(digit)]);
+  const surname = `Çela-${tag[0].toUpperCase()}${tag.slice(1)}`;
+  const answering = identity("answering");
+  const asked = await expect(
+    post(answering, application({ firstName: "Ëndrra", lastName: surname })),
+    201,
+    "applicant with diacritics applies",
+  );
+  const coordinatorList = (query) =>
+    get(admin, { scope: "admin", adminRole: "coordinator", limit: "100", ...query });
+  const findIn = async (query, label) =>
+    (await expect(coordinatorList(query), 200, label)).applications.find((row) => row.id === asked.id);
+  for (const query of [`endrra ${tag}`, `ËNDRRA ${tag}`, `cela ${tag}`, tag, `Ëndrra Çela-${tag}`])
+    assert.ok(await findIn({ query }, `name search ${query}`), `«${query}» finds the applicant`);
+  const searched = await expect(coordinatorList({ query: `Çela ${tag}` }), 200, "search echo");
+  assert.equal(searched.applicationPage.query, `Çela ${tag}`, "the search is echoed as typed");
+  assert.equal(
+    await findIn({ query: `ela ${tag}` }, "middle of a word"),
+    undefined,
+    "a word is matched from its start",
+  );
+  assert.ok(
+    await findIn({ query: asked.reference.slice(6) }, "reference search"),
+    "a reference still finds it",
+  );
+
+  const oldest = await expect(
+    coordinatorList({ applicationOrder: "oldest", applicationStatus: "submitted" }),
+    200,
+    "oldest first",
+  );
+  assert.equal(oldest.applicationPage.order, "oldest");
+  const times = oldest.applications.map((row) => row.submitted_at);
+  assert.deepEqual(
+    times,
+    [...times].sort((left, right) => left - right),
+    "the queue reads oldest first",
+  );
+  assert.ok(Array.isArray(oldest.pendingApplications), "the dashboard gets the oldest waiting work");
+  const members = (await expect(coordinatorList({ memberOrder: "newest" }), 200, "members by joining"))
+    .members;
+  const joinDates = members.map((row) => row.joined_at);
+  assert.deepEqual(
+    joinDates,
+    [...joinDates].sort((left, right) => right - left),
+    "members are ordered by joining date",
+  );
+
+  const review = (status, reason, adminRole = "coordinator") =>
+    post(admin, { action: "review_application", adminRole, applicationId: asked.id, status, reason });
+  const answer = (details) => post(answering, { action: "answer_information_request", details });
+  await expect(answer("Dokumenti u dërgua sot."), 409, "no answer before a request", { code: "not_waiting" });
+  await expect(
+    review("additional_information_requested", "Shkruaj adresën e plotë me numrin e hyrjes."),
+    200,
+    "information requested",
+  );
+  await expect(answer("shkurt"), 422, "an answer has a length", { field: "details" });
+  const answerText = `Adresa e plotë: Rruga TEST 1, hyrja B. ${run}`;
+  await expect(answer(answerText), 201, "the applicant answers", { status: "under_local_review" });
+  await expect(answer(answerText), 200, "the same answer twice", { existing: true });
+  await expect(answer("Një përgjigje tjetër e mjaftueshme."), 409, "nothing is waiting any more", {
+    code: "not_waiting",
+  });
+  const answered = await findIn({ query: asked.reference }, "answered row");
+  assert.equal(answered.status, "under_local_review", "the application goes back to the reviewer");
+  assert.ok(answered.answered_at > 0, "the list marks the answer");
+
+  const historyAs = (adminRole) =>
+    get(admin, { scope: "application_history", adminRole, applicationId: asked.id });
+  const steps = (await expect(historyAs("coordinator"), 200, "history for the coordinator")).history;
+  const reply = steps.find((step) => step.is_answer);
+  assert.equal(reply.public_reason, answerText, "the coordinator reads the answer");
+  assert.equal(reply.to_status, "under_local_review");
+  assert.ok(
+    steps.some((step) => step.to_status === "additional_information_requested" && step.by_me),
+    "the request appears as this coordinator's step",
+  );
+  const audited2 = (await expect(historyAs("auditor"), 200, "history for the auditor")).history;
+  assert.equal(
+    audited2.find((step) => step.is_answer).public_reason,
+    null,
+    "the auditor does not read the answer",
+  );
+  await expect(historyAs("finance"), 403, "finance does not read application history");
+  await expect(
+    get(admin, { scope: "application_history", adminRole: "coordinator", applicationId: "app-missing" }),
+    404,
+    "an unknown application",
+  );
+  const member2 = await expect(get(answering, { scope: "member" }), 200, "applicant view");
+  assert.ok(
+    member2.notifications.some((item) => item.title === "Informatat u dërguan"),
+    "the applicant is told the answer arrived",
+  );
+  assert.equal(
+    (
+      await expect(get(admin, { scope: "admin", adminRole: "privacy" }), 200, "privacy queue")
+    ).privacyRequests.some((item) => item.requester_application === asked.reference),
+    false,
+    "nothing reaches the privacy queue",
+  );
+
+  // A member is found without diacritics, by first name and surname, and by any part of a compound surname.
+  const joining = identity("joining");
+  const joined = await expect(
+    post(joining, application({ firstName: "Ëndrra", lastName: surname })),
+    201,
+    "second applicant applies",
+  );
+  await expect(
+    post(admin, {
+      action: "review_application",
+      adminRole: "coordinator",
+      applicationId: joined.id,
+      status: "approved",
+      reason: "Të dhënat e testimit janë të plota.",
+    }),
+    200,
+    "second applicant approved",
+  );
+  for (const memberQuery of [`endrra ${tag}`, `CELA ${tag}`, tag, `Ëndrra Çela-${tag}`]) {
+    const found = (
+      await expect(
+        get(admin, { scope: "admin", adminRole: "coordinator", memberQuery, memberLimit: "100" }),
+        200,
+        `member search ${memberQuery}`,
+      )
+    ).members;
+    assert.ok(
+      found.some((row) => row.application_reference === joined.reference),
+      `«${memberQuery}» finds the member`,
+    );
+  }
+
+  // A refusal is reopened only by someone who did not refuse.
+  await expect(review("declined", "Adresa nuk është brenda Qendrës së zgjedhur."), 200, "declined");
+  await expect(
+    review("under_local_review", "Rishqyrtim pas ankesës së aplikantit."),
+    403,
+    "the same person reopens",
+    {
+      code: "same_reviewer",
+    },
+  );
+  const trail2 = await expect(
+    get(admin, { scope: "audit", adminRole: "auditor", query: asked.reference }),
+    200,
+    "audit by application reference",
+  );
+  assert.ok(
+    trail2.entries.some((entry) => entry.action === "application.information_provided"),
+    "the answer is audited",
+  );
+  assert.ok(
+    trail2.entries.some((entry) => entry.action === "application.reviewed"),
+    "decisions are found by the application's reference",
+  );
+
   return { adminConsole: true };
 }

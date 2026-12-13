@@ -35,8 +35,21 @@ function memberSearch(text: string) {
  * The register of members within the role's Centers. A member only appears
  * here after a person approved the application or verified an activation.
  */
-export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListPage; onLoad: AdminReload }) {
+export function Members({
+  rows,
+  page,
+  onLoad,
+  onOpenApplication,
+}: {
+  rows: ApiMember[];
+  page: ListPage;
+  onLoad: AdminReload;
+  /** Opens the member's application, where its status is decided. */
+  onOpenApplication?: (target: { id: string; reference: string }) => void;
+}) {
+  // The chip, the search and the order change only once their list has arrived.
   const [status, setStatus] = useState(page.status || "all");
+  const [order, setOrder] = useState(page.order || "newest");
   const [query, setQuery] = useState(page.query || "");
   const [applied, setApplied] = useState(page.query || "");
   const [searchProblem, setSearchProblem] = useState("");
@@ -45,30 +58,47 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
   const [listError, setListError] = useState("");
   const [opened, setOpened] = useState("");
 
-  async function read(nextStatus: string, nextQuery: string, nextCursors: Array<string | null>) {
+  async function read(next: {
+    status?: string;
+    query?: string;
+    order?: string;
+    cursors?: Array<string | null>;
+  }) {
+    const nextStatus = next.status ?? status;
+    const nextQuery = next.query ?? applied;
+    const nextOrder = next.order ?? order;
+    const nextCursors = next.cursors ?? [null];
     setLoading(true);
     setListError("");
     const ok = await onLoad({
       memberStatus: nextStatus,
       memberQuery: nextQuery,
+      memberOrder: nextOrder,
       memberCursor: nextCursors[nextCursors.length - 1],
     });
     setLoading(false);
     if (ok) {
+      setStatus(nextStatus);
+      setApplied(nextQuery);
+      setOrder(nextOrder);
       setCursors(nextCursors);
       setOpened("");
-    } else setListError("Lista e anëtarëve nuk u rifreskua. Kontrollo lidhjen dhe provo përsëri.");
+    } else
+      setListError(
+        "Lista e anëtarëve nuk u rifreskua. Rreshtat më poshtë janë ende ata të mëparshmit. Kontrollo lidhjen dhe provo përsëri.",
+      );
   }
 
   function submitSearch() {
     const normalized = memberSearch(query);
     if (query.trim() && !normalized) {
-      setSearchProblem("Kërko me numrin e anëtarësisë, emrin ose mbiemrin: shkronja, shifra ose vizë.");
+      setSearchProblem(
+        `Kërko me numrin e anëtarësisë, emrin ose mbiemrin: shkronja, shifra ose vizë.${applied ? ` Lista tregon ende rezultatet për «${applied}».` : ""}`,
+      );
       return;
     }
     setSearchProblem("");
-    setApplied(normalized);
-    void read(status, normalized, [null]);
+    void read({ query: query.trim().replace(/\s+/g, " ") });
   }
 
   const columns: Column<ApiMember>[] = [
@@ -100,7 +130,12 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
     {
       id: "joined",
       header: "Anëtarësuar",
-      width: "minmax(120px, 0.7fr)",
+      width: "minmax(130px, 0.7fr)",
+      sort: {
+        direction: order === "oldest" ? "ascending" : "descending",
+        disabled: loading,
+        onToggle: () => void read({ order: order === "oldest" ? "newest" : "oldest" }),
+      },
       cell: (row) => formatDate(row.joined_at, "short"),
     },
     {
@@ -133,8 +168,7 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
         filters={FILTERS}
         filter={status}
         onFilter={(next) => {
-          setStatus(next);
-          void read(next, applied, [null]);
+          if (next !== status || listError) void read({ status: next });
         }}
         busy={loading}
         search={{
@@ -149,9 +183,8 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
           applied,
           onClear: () => {
             setQuery("");
-            setApplied("");
             setSearchProblem("");
-            void read(status, "", [null]);
+            void read({ query: "" });
           },
         }}
       />
@@ -166,8 +199,10 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
           <button
             type="button"
             className="admin-button"
-            disabled={loading}
-            onClick={() => void read(status, applied, cursors)}
+            aria-disabled={loading || undefined}
+            onClick={() => {
+              if (!loading) void read({ cursors });
+            }}
           >
             Provo përsëri
           </button>
@@ -181,17 +216,20 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
         busy={loading}
         detail={(row) =>
           opened === row.id ? (
-            <RecordFacts
-              facts={[
-                ["Numri i anëtarësisë", row.membership_number],
-                ["Emri dhe mbiemri", personName(row.first_name, row.last_name, "Pa emër")],
-                ["Qendra", unitName(row.local_center_id, "Pa Qendër")],
-                ["Pika", unitName(row.local_point_id, "Pa Pikë")],
-                ["Anëtarësuar", formatDateTime(row.joined_at)],
-                ["Ndryshimi i fundit", formatDateTime(row.updated_at)],
-                ["Aplikimi", row.application_reference || "Anëtar i regjistrit të vjetër, pa aplikim"],
-              ]}
-            />
+            <>
+              <RecordFacts
+                facts={[
+                  ["Numri i anëtarësisë", row.membership_number],
+                  ["Emri dhe mbiemri", personName(row.first_name, row.last_name, "Pa emër")],
+                  ["Qendra", unitName(row.local_center_id, "Pa Qendër")],
+                  ["Pika", unitName(row.local_point_id, "Pa Pikë")],
+                  ["Anëtarësuar", formatDateTime(row.joined_at)],
+                  ["Ndryshimi i fundit", formatDateTime(row.updated_at)],
+                  ["Aplikimi", row.application_reference || "Anëtar i regjistrit të vjetër, pa aplikim"],
+                ]}
+              />
+              <MemberApplicationLink row={row} onOpenApplication={onOpenApplication} />
+            </>
           ) : null
         }
         empty={
@@ -211,10 +249,9 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
                 type="button"
                 className="admin-button"
                 onClick={() => {
-                  setStatus("all");
                   setQuery("");
-                  setApplied("");
-                  void read("all", "", [null]);
+                  setSearchProblem("");
+                  void read({ status: "all", query: "" });
                 }}
               >
                 Shfaq të gjithë anëtarët
@@ -225,16 +262,44 @@ export function Members({ rows, page, onLoad }: { rows: ApiMember[]; page: ListP
       />
       {rows.length > 0 && (
         <Pagination
-          noun="anëtarë"
+          nouns={["anëtar", "anëtarë"]}
           shown={rows.length}
           limit={page.limit}
           hasPrevious={cursors.length > 1}
           hasNext={page.hasMore}
           busy={loading}
-          onPrevious={() => void read(status, applied, cursors.slice(0, -1))}
-          onNext={() => void read(status, applied, [...cursors, page.nextCursor])}
+          onPrevious={() => void read({ cursors: cursors.slice(0, -1) })}
+          onNext={() => void read({ cursors: [...cursors, page.nextCursor] })}
         />
       )}
+    </div>
+  );
+}
+
+/** Where a member's status is decided: the application, or nowhere in the console for the old register. */
+function MemberApplicationLink({
+  row,
+  onOpenApplication,
+}: {
+  row: ApiMember;
+  onOpenApplication?: (target: { id: string; reference: string }) => void;
+}) {
+  const id = row.application_id;
+  const reference = row.application_reference;
+  if (!id || !reference)
+    return (
+      <p className="detail-note">
+        Ky anëtar është nga regjistri i vjetër dhe nuk ka aplikim, prandaj statusi i tij nuk ndryshohet nga
+        konsola.
+      </p>
+    );
+  if (!onOpenApplication) return null;
+  return (
+    <div className="detail-actions">
+      <button type="button" className="admin-button" onClick={() => onOpenApplication({ id, reference })}>
+        Hap aplikimin {reference}
+      </button>
+      <p>Pezullimi, rikthimi dhe tërheqja vendosen te aplikimi, me arsye të shkruar.</p>
     </div>
   );
 }

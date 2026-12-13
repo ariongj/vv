@@ -17,6 +17,22 @@ export type ApiApplication = {
   municipality?: string | null;
   phone?: string | null;
   personal_number_masked?: string | null;
+  /** When the applicant answered a request for information and no one has decided since. */
+  answered_at?: number | null;
+};
+/** One step of an application's decision history. */
+export type ApplicationStep = {
+  id: string;
+  from_status?: string | null;
+  to_status: string;
+  /** The written reason, or the applicant's answer; withheld from the auditor for answers. */
+  public_reason?: string | null;
+  created_at: number;
+  by_applicant?: number;
+  /** The applicant's answer to a request for information. */
+  is_answer?: number;
+  by_me?: number;
+  actor_name?: string | null;
 };
 export type ApiMember = {
   id: string;
@@ -182,10 +198,14 @@ export type ListPage = {
   hasMore: boolean;
   query: string;
   status: string;
+  /** "oldest" or "newest" first, by the date the list is ordered by. */
+  order?: string;
 };
 export type AdminAccess = { role: AdminRole; scope: "centers" | "national"; centerIds: string[] };
 export type AdminData = {
   applications: ApiApplication[];
+  /** The oldest applications that wait for a decision, for the dashboard. */
+  pendingApplications?: ApiApplication[];
   applicationPage: ListPage;
   applicationCounts: Array<{ status: string; record_count: number }>;
   members: ApiMember[];
@@ -209,9 +229,11 @@ export type AdminData = {
 /** What a list asks the console to read: filters, search text and the page cursor. */
 export type AdminLoadOptions = {
   applicationStatus?: string;
+  applicationOrder?: string;
   query?: string;
   cursor?: string | null;
   memberStatus?: string;
+  memberOrder?: string;
   memberQuery?: string;
   memberCursor?: string | null;
 };

@@ -26,6 +26,7 @@ import {
   testIdentifierError,
   withholdSmallSecretTallies,
 } from "./rules";
+import { foldedNameSql, listOrder, looksLikeReference, nameSearchWords } from "./admin-search";
 import {
   CORRECTABLE_FIELDS,
   PRIVACY_STATUS_WORDS,
@@ -675,6 +676,53 @@ async function readData(request: Request) {
     );
   }
 
+  // The decision history of one application: every written reason and every answer from the applicant. The
+  // coordinator reads the answers; the auditor reviews the process and gets the same steps without their text.
+  if (scope === "application_history") {
+    if (!isAdminUser(user))
+      return NextResponse.json(
+        { error: "Kjo llogari nuk ka qasje administrative." },
+        { status: 403, headers: responseHeaders },
+      );
+    const role = requestedAdminRole(url.searchParams.get("adminRole"));
+    const deniedRead = adminReadDenied(role, adminAccess.roles, ["coordinator", "auditor"]);
+    if (deniedRead || !role) return deniedRead ?? fail(403, "Zgjidh një rol administrativ.");
+    const applicationId = url.searchParams.get("applicationId");
+    if (!isRecordId(applicationId)) return fail(422, "Zgjidh aplikimin.", { field: "applicationId" });
+    const scopedCenters = centerScope(role, adminAccess.centerIds);
+    const application = await db
+      .prepare(
+        `SELECT a.id, p.auth_user_id FROM demo_membership_applications a
+        LEFT JOIN demo_application_profiles p ON p.application_id = a.id
+        WHERE a.id = ?${scopedCenters.length ? ` AND a.assigned_center_id IN (${scopedCenters.map(() => "?").join(",")})` : ""}`,
+      )
+      .bind(applicationId, ...scopedCenters)
+      .first<{ id: string; auth_user_id: string | null }>();
+    if (!application)
+      return fail(404, "Aplikimi nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
+    const history = await db
+      .prepare(
+        `SELECT h.id, h.from_status, h.to_status, h.created_at,
+          (h.actor_user_id = ?) AS by_applicant, (h.actor_user_id = ?) AS by_me,
+          (h.actor_user_id = ? AND h.from_status = 'additional_information_requested') AS is_answer,
+          s.display_name AS actor_name,
+          CASE WHEN h.actor_user_id = ? AND ? != 'coordinator' THEN NULL ELSE h.public_reason END AS public_reason
+        FROM demo_application_status_history h
+        LEFT JOIN demo_staff_directory s ON s.user_id = h.actor_user_id
+        WHERE h.application_id = ? ORDER BY h.created_at, h.id`,
+      )
+      .bind(
+        application.auth_user_id ?? "",
+        userId,
+        application.auth_user_id ?? "",
+        application.auth_user_id ?? "",
+        role,
+        applicationId,
+      )
+      .all();
+    return NextResponse.json({ history: history.results }, { headers: responseHeaders });
+  }
+
   if (scope === "admin") {
     const role = requestedAdminRole(url.searchParams.get("adminRole"));
     const readError = adminReadDenied(role, adminAccess.roles, [
@@ -697,11 +745,20 @@ async function readData(request: Request) {
     const limit = boundedInteger(url.searchParams.get("limit"), 25, 100);
     const memberLimit = boundedInteger(url.searchParams.get("memberLimit"), 25, 100);
     const status = url.searchParams.get("applicationStatus") ?? "all";
-    const search = (url.searchParams.get("query") ?? "")
+    // An application is found by its reference or by the applicant's name; the text is echoed as it was typed.
+    const searchText = (url.searchParams.get("query") ?? "")
       .trim()
-      .replace(/[^a-zA-Z0-9-]/g, "")
-      .slice(0, 50)
-      .toUpperCase();
+      .replace(/[^\p{L}\p{N}\s-]/gu, "")
+      .replace(/\s+/g, " ")
+      .slice(0, 50);
+    const search = searchText.replace(/[^a-zA-Z0-9-]/g, "").toUpperCase();
+    const searchWords = nameSearchWords(searchText);
+    const applicationOrder = listOrder(
+      url.searchParams.get("applicationOrder"),
+      ["oldest", "newest"],
+      "newest",
+    );
+    const memberOrder = listOrder(url.searchParams.get("memberOrder"), ["oldest", "newest"], "newest");
     const cursor = paginationCursor(url.searchParams.get("cursor"));
     const memberStatus = ["all", "active", "suspended", "inactive"].includes(
       url.searchParams.get("memberStatus") ?? "",
@@ -724,25 +781,49 @@ async function readData(request: Request) {
       where.push("a.status = ?");
       bindings.push(status);
     }
-    if (search) {
-      // People copy the reference with or without its fixed beginning.
-      where.push("(a.reference_number GLOB ? OR a.reference_number GLOB ?)");
-      bindings.push(`${search}*`, `VV-QA-${search}*`);
+    if (searchText) {
+      const clauses: string[] = [];
+      if (search && looksLikeReference(searchText)) {
+        // People copy the reference with or without its fixed beginning.
+        clauses.push("(a.reference_number GLOB ? OR a.reference_number GLOB ?)");
+        bindings.push(`${search}*`, `VV-QA-${search}*`);
+      }
+      if (searchWords.length) {
+        // Every typed word must begin a word of the name, with or without diacritics.
+        const name = foldedNameSql("COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')");
+        clauses.push(`(${searchWords.map(() => `instr(${name}, ?) > 0`).join(" AND ")})`);
+        bindings.push(...searchWords.map((word) => ` ${word}`));
+      }
+      where.push(clauses.length ? `(${clauses.join(" OR ")})` : "0");
     }
     if (cursor) {
-      where.push("(a.submitted_at < ? OR (a.submitted_at = ? AND a.id < ?))");
+      where.push(
+        applicationOrder === "oldest"
+          ? "(a.submitted_at > ? OR (a.submitted_at = ? AND a.id > ?))"
+          : "(a.submitted_at < ? OR (a.submitted_at = ? AND a.id < ?))",
+      );
       bindings.push(cursor.timestamp, cursor.timestamp, cursor.id);
     }
     // Contact details go only to the role that acts on applications and claims; the auditor reviews the process
     // and gets the same rows without them.
     const contactColumn = (column: string, name: string) =>
       role === "coordinator" ? `${column} AS ${name}` : `NULL AS ${name}`;
-    const applicationQuery = `SELECT a.id, a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
-      p.first_name, p.last_name, p.municipality, ${contactColumn("p.phone", "phone")}, p.personal_number_masked
+    // An application whose newest step is the applicant's answer to a request for information waits for the reviewer.
+    const applicationColumns = `SELECT a.id, a.reference_number, a.status, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
+      p.first_name, p.last_name, p.municipality, ${contactColumn("p.phone", "phone")}, p.personal_number_masked,
+      (SELECT CASE WHEN h.actor_user_id = p.auth_user_id AND h.from_status = 'additional_information_requested' THEN h.created_at END
+        FROM demo_application_status_history h WHERE h.application_id = a.id ORDER BY h.created_at DESC, h.id DESC LIMIT 1) AS answered_at
       FROM demo_membership_applications a
-      LEFT JOIN demo_application_profiles p ON p.application_id = a.id
+      LEFT JOIN demo_application_profiles p ON p.application_id = a.id`;
+    const applicationQuery = `${applicationColumns}
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY a.submitted_at DESC, a.id DESC LIMIT ?`;
+      ORDER BY ${applicationOrder === "oldest" ? "a.submitted_at ASC, a.id ASC" : "a.submitted_at DESC, a.id DESC"} LIMIT ?`;
+    // The dashboard's waiting work is the oldest applications that wait for a person, whatever the list shows.
+    const pendingApplicationQuery = `${applicationColumns}
+      WHERE a.status IN ('submitted', 'local_review', 'under_local_review', 'additional_information_requested')${
+        scopedCenters.length ? ` AND a.assigned_center_id IN (${scopedCenters.map(() => "?").join(",")})` : ""
+      }
+      ORDER BY a.submitted_at ASC, a.id ASC LIMIT 6`;
     const memberWhere: string[] = [];
     const memberBindings: Array<string | number> = [];
     if (scopedCenters.length) {
@@ -759,24 +840,35 @@ async function readData(request: Request) {
       // the other case: "ëndr" finds "Ëndrra".
       const prefixes = caseVariants(memberSearch).map((variant) => `${variant}%`);
       const nameClauses = prefixes.flatMap(() => ["m.first_name LIKE ?", "m.last_name LIKE ?"]);
+      // Also without diacritics, a first name with a surname, and any part of a compound surname.
+      const words = nameSearchWords(memberSearch);
+      const folded = foldedNameSql("m.first_name || ' ' || m.last_name");
+      const wordClause = words.length
+        ? ` OR (${words.map(() => `instr(${folded}, ?) > 0`).join(" AND ")})`
+        : "";
       memberWhere.push(
-        `(m.membership_number GLOB ? OR m.membership_number GLOB ? OR ${nameClauses.join(" OR ")})`,
+        `(m.membership_number GLOB ? OR m.membership_number GLOB ? OR ${nameClauses.join(" OR ")}${wordClause})`,
       );
       memberBindings.push(
         `${memberSearch.toUpperCase()}*`,
         `VV-QA-${memberSearch.toUpperCase()}*`,
         ...prefixes.flatMap((prefix) => [prefix, prefix]),
+        ...words.map((word) => ` ${word}`),
       );
     }
     if (memberCursor) {
-      memberWhere.push("(m.updated_at < ? OR (m.updated_at = ? AND m.id < ?))");
+      memberWhere.push(
+        memberOrder === "oldest"
+          ? "(m.joined_at > ? OR (m.joined_at = ? AND m.id > ?))"
+          : "(m.joined_at < ? OR (m.joined_at = ? AND m.id < ?))",
+      );
       memberBindings.push(memberCursor.timestamp, memberCursor.timestamp, memberCursor.id);
     }
     const memberQuery = `SELECT m.id, m.application_id, m.membership_number, m.first_name, m.last_name,
       m.local_center_id, m.local_point_id, m.status, m.joined_at, m.updated_at, a.reference_number AS application_reference
       FROM demo_members m LEFT JOIN demo_membership_applications a ON a.id = m.application_id
       ${memberWhere.length ? `WHERE ${memberWhere.join(" AND ")}` : ""}
-      ORDER BY m.updated_at DESC, m.id DESC LIMIT ?`;
+      ORDER BY ${memberOrder === "oldest" ? "m.joined_at ASC, m.id ASC" : "m.joined_at DESC, m.id DESC"} LIMIT ?`;
     const centerPlaceholders = scopedCenters.map(() => "?").join(",");
     const applicationCountsQuery = scopedCenters.length
       ? db
@@ -884,6 +976,7 @@ async function readData(request: Request) {
     const sections: Record<string, ReturnType<typeof db.prepare>> = { audits: auditQuery };
     if (canSeeMembership) {
       sections.applications = db.prepare(applicationQuery).bind(...bindings, limit + 1);
+      sections.pendingApplications = db.prepare(pendingApplicationQuery).bind(...scopedCenters);
       sections.members = db.prepare(memberQuery).bind(...memberBindings, memberLimit + 1);
       sections.applicationCounts = applicationCountsQuery;
       sections.suggestions = suggestionsQuery;
@@ -950,6 +1043,7 @@ async function readData(request: Request) {
     const rows = (name: string) => ({ results: sectionResults[sectionNames.indexOf(name)]?.results ?? [] });
     const record = (name: string) => rows(name).results[0] ?? null;
     const applications = rows("applications"),
+      pendingApplications = rows("pendingApplications"),
       members = rows("members"),
       applicationCounts = rows("applicationCounts"),
       suggestions = rows("suggestions"),
@@ -972,16 +1066,24 @@ async function readData(request: Request) {
         ? `${last.submitted_at}:${last.id}`
         : null;
     const memberPageRows = members.results.slice(0, memberLimit);
-    const lastMember = memberPageRows.at(-1) as { id?: string; updated_at?: number } | undefined;
+    const lastMember = memberPageRows.at(-1) as { id?: string; joined_at?: number } | undefined;
     const nextMemberCursor =
-      members.results.length > memberLimit && lastMember?.id && lastMember.updated_at
-        ? `${lastMember.updated_at}:${lastMember.id}`
+      members.results.length > memberLimit && lastMember?.id && lastMember.joined_at
+        ? `${lastMember.joined_at}:${lastMember.id}`
         : null;
     return NextResponse.json(
       {
         demo: true,
         applications: page,
-        applicationPage: { limit, nextCursor, hasMore: Boolean(nextCursor), query: search, status },
+        pendingApplications: pendingApplications.results,
+        applicationPage: {
+          limit,
+          nextCursor,
+          hasMore: Boolean(nextCursor),
+          query: searchText,
+          status,
+          order: applicationOrder,
+        },
         members: memberPageRows,
         memberPage: {
           limit: memberLimit,
@@ -989,6 +1091,7 @@ async function readData(request: Request) {
           hasMore: Boolean(nextMemberCursor),
           query: memberSearch,
           status: memberStatus,
+          order: memberOrder,
         },
         applicationCounts: applicationCounts.results,
         suggestions: suggestions.results,
@@ -2258,6 +2361,96 @@ async function performAction(request: Request) {
     );
   }
 
+  // The applicant answers a request for information. The answer joins the application's history, the
+  // application goes back to the reviewer, and nothing reaches the privacy team.
+  if (body.action === "answer_information_request") {
+    if (body.details !== undefined && typeof body.details !== "string")
+      return fail(422, "Përgjigjja duhet të jetë tekst.", { field: "details" });
+    const details = typeof body.details === "string" ? body.details.trim() : "";
+    if (details.length < 10 || details.length > 2000)
+      return fail(422, "Shkruaj përgjigjen me 10–2.000 shenja. Përdor vetëm të dhëna testimi.", {
+        field: "details",
+      });
+    const own = await db
+      .prepare(
+        `SELECT a.id, a.reference_number, a.status FROM demo_application_profiles p
+        JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
+      )
+      .bind(userId)
+      .first<{ id: string; reference_number: string; status: string }>();
+    if (!own) return fail(404, "Kjo llogari nuk ka aplikim.", { code: "no_application" });
+    // The same answer sent twice (a second click, a retry) is the same answer.
+    const sent = await db
+      .prepare(
+        "SELECT id FROM demo_application_status_history WHERE application_id = ? AND actor_user_id = ? AND public_reason = ? AND from_status = 'additional_information_requested' LIMIT 1",
+      )
+      .bind(own.id, userId, details)
+      .first<{ id: string }>();
+    if (sent)
+      return NextResponse.json(
+        { ok: true, demo: true, reference: own.reference_number, status: own.status, existing: true },
+        { headers: responseHeaders },
+      );
+    if (own.status !== "additional_information_requested")
+      return fail(409, "Aplikimi yt nuk pret informata shtesë tani. Shiko gjendjen e tij në portal.", {
+        code: "not_waiting",
+      });
+    const waiting =
+      "EXISTS (SELECT 1 FROM demo_membership_applications WHERE id = ? AND status = 'additional_information_requested')";
+    const [, , , changed] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO demo_application_status_history
+        (id, application_id, from_status, to_status, public_reason, actor_user_id, created_at)
+        SELECT ?, ?, 'additional_information_requested', 'under_local_review', ?, ?, ? WHERE ${waiting}`,
+        )
+        .bind(safeId("history"), own.id, details, userId, now, own.id),
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
+        SELECT ?, ?, 'Anëtarësim', 'Informatat u dërguan', ?, ?, NULL WHERE ${waiting}`,
+        )
+        .bind(
+          safeId("notification"),
+          userId,
+          `Përgjigjja jote u shtua te aplikimi ${own.reference_number}. Shqyrtuesi vazhdon me vendimin.`,
+          now,
+          own.id,
+        ),
+      db
+        .prepare(
+          `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+        SELECT ?, ?, 'application.information_provided', 'membership_application', ?, ?, ? WHERE ${waiting}`,
+        )
+        .bind(
+          safeId("audit"),
+          userId,
+          own.id,
+          JSON.stringify({
+            reference: own.reference_number,
+            fromStatus: "additional_information_requested",
+            status: "under_local_review",
+            length: details.length,
+          }),
+          now,
+          own.id,
+        ),
+      db
+        .prepare(
+          "UPDATE demo_membership_applications SET status = 'under_local_review', updated_at = ? WHERE id = ? AND status = 'additional_information_requested'",
+        )
+        .bind(now, own.id),
+    ]);
+    if (!changed.meta.changes)
+      return fail(409, "Aplikimi u ndryshua ndërkohë. Rifresko faqen dhe kontrollo gjendjen.", {
+        code: "conflict",
+      });
+    return NextResponse.json(
+      { ok: true, demo: true, reference: own.reference_number, status: "under_local_review" },
+      { status: 201, headers: responseHeaders },
+    );
+  }
+
   if (body.action === "review_application") {
     const allowed = [
       "under_local_review",
@@ -2317,6 +2510,8 @@ async function performAction(request: Request) {
       additional_information_requested: ["under_local_review", "approved", "declined", "withdrawn"],
       approved: ["suspended", "withdrawn", "archived"],
       suspended: ["approved", "withdrawn", "archived"],
+      // A refusal is looked at again only by someone who did not take it.
+      declined: ["under_local_review"],
     };
     if (!(transitions[previous.status] ?? []).includes(status))
       return fail(
@@ -2324,6 +2519,18 @@ async function performAction(request: Request) {
         `Një aplikim ${applicationStatusLabel(previous.status)} nuk mund të kalojë në gjendjen “${applicationStatusLabel(status)}”.`,
         { code: "invalid_transition" },
       );
+    if (previous.status === "declined") {
+      const refusal = await db
+        .prepare(
+          "SELECT actor_user_id FROM demo_application_status_history WHERE application_id = ? AND to_status = 'declined' ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .bind(applicationId)
+        .first<{ actor_user_id: string }>();
+      if (refusal?.actor_user_id === userId)
+        return fail(403, "Rishqyrtimin e një refuzimi duhet ta hapë një person tjetër, jo ai që e refuzoi.", {
+          code: "same_reviewer",
+        });
+    }
     const publicReason = textInput(body.reason) ?? "";
     if (publicReason.length < 8)
       return fail(422, "Shkruaj një arsye publike prej së paku 8 shenjash.", { field: "reason" });
@@ -2445,6 +2652,7 @@ async function performAction(request: Request) {
           JSON.stringify({
             status,
             fromStatus: previous.status,
+            reference: previous.reference_number,
             publicReason,
             humanDecision: true,
             role: adminRole,

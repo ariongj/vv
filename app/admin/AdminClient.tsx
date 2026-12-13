@@ -10,7 +10,7 @@ import type { AdminAccess, AdminAction, AdminData, AdminLoadOptions, AdminRole }
 import { ModuleFailure, ModuleLoading, Notice } from "./AdminUi";
 import { AdminDashboard } from "./Dashboard";
 import { OrganizationStructure } from "./Structure";
-import { Applications } from "./Applications";
+import { Applications, type ApplicationTarget } from "./Applications";
 import { ActivationQueue } from "./Activations";
 import { Members } from "./Members";
 import { PopulationOperations } from "./PopulationOperations";
@@ -187,6 +187,7 @@ export function AdminPlatform({
     controller: null,
   });
   const loadOptions = useRef<AdminLoadOptions>({});
+  const [applicationTarget, setApplicationTarget] = useState<ApplicationTarget | null>(null);
   const running = useRef(false);
   const feedbackTimer = useRef(0);
 
@@ -216,6 +217,8 @@ export function AdminPlatform({
         applicationStatus: options.applicationStatus ?? "all",
         memberStatus: options.memberStatus ?? "all",
       });
+      if (options.applicationOrder) params.set("applicationOrder", options.applicationOrder);
+      if (options.memberOrder) params.set("memberOrder", options.memberOrder);
       if (options.query) params.set("query", options.query);
       if (options.cursor) params.set("cursor", options.cursor);
       if (options.memberQuery) params.set("memberQuery", options.memberQuery);
@@ -459,7 +462,10 @@ export function AdminPlatform({
               roleLabel={roleName(role)}
               roleDescription={roleDescription}
               modules={roles[role].modules}
-              onNavigate={setActive}
+              onNavigate={(module, open) => {
+                if (module === "applications" && open) setApplicationTarget(open);
+                setActive(module);
+              }}
               data={data}
               scopeLabel={scopeLabel}
             />
@@ -473,6 +479,9 @@ export function AdminPlatform({
               page={data.applicationPage}
               counts={data.applicationCounts}
               canAct={coordinator}
+              role={role}
+              target={applicationTarget}
+              onTargetShown={() => setApplicationTarget(null)}
               onLoad={load}
               action={action}
             />
@@ -480,7 +489,17 @@ export function AdminPlatform({
           {active === "activations" && (
             <ActivationQueue items={data.activationRequests} canAct={coordinator} action={action} />
           )}
-          {active === "members" && <Members rows={data.members} page={data.memberPage} onLoad={load} />}
+          {active === "members" && (
+            <Members
+              rows={data.members}
+              page={data.memberPage}
+              onLoad={load}
+              onOpenApplication={(open) => {
+                setApplicationTarget(open);
+                setActive("applications");
+              }}
+            />
+          )}
           {active === "population" && (
             <PopulationOperations
               capacity={data.capacity}

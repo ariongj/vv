@@ -39,10 +39,18 @@ test("admin reads are scoped, bounded, and keyset paginated", async () => {
   ]);
   for (const scope of ["activation", "voting", "cms", "admin", "member"])
     assert.match(api, new RegExp(`scope === ["']${scope}["']|scope !== ["']${scope}["']`));
-  assert.match(api, /ORDER BY a\.submitted_at DESC, a\.id DESC LIMIT \?/);
+  // Both lists page by a visible date and the id, in either direction, with a bounded LIMIT.
+  assert.match(
+    api,
+    /ORDER BY \$\{applicationOrder === "oldest" \? "a\.submitted_at ASC, a\.id ASC" : "a\.submitted_at DESC, a\.id DESC"\} LIMIT \?/,
+  );
   assert.match(api, /submitted_at < \?.*id < \?/s);
+  assert.match(api, /submitted_at > \?.*id > \?/s);
   assert.match(api, /reference_number GLOB \?/);
-  assert.match(api, /ORDER BY m\.updated_at DESC, m\.id DESC LIMIT \?/);
+  assert.match(
+    api,
+    /ORDER BY \$\{memberOrder === "oldest" \? "m\.joined_at ASC, m\.id ASC" : "m\.joined_at DESC, m\.id DESC"\} LIMIT \?/,
+  );
   assert.match(api, /memberCursor/);
   assert.match(admin, /scope: "admin"/);
   assert.match(adminUi, /maksimumi.*për faqe/);

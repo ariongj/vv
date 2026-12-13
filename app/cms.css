@@ -137,7 +137,8 @@
   color: var(--ink);
   text-decoration: underline;
 }
-.admin-button:disabled {
+.admin-button:disabled,
+.admin-button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -439,6 +440,28 @@ button.figure:hover {
   font-weight: 700;
   letter-spacing: 0.02em;
 }
+/* A header the list is ordered by: pressing it turns the order around. */
+.data-head .sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: -6px -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.data-head .sort-button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.data-head .sort-button[aria-disabled="true"] {
+  cursor: progress;
+}
 .data-row {
   align-items: center;
   border-bottom: 1px solid var(--line);
@@ -464,6 +487,11 @@ button.figure:hover {
   justify-content: flex-end;
   gap: 6px;
   overflow-wrap: normal;
+}
+.state-with-note {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 .data-row small,
 .record-name small {
