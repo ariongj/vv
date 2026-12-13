@@ -267,6 +267,12 @@ const deniedNonce = (deniedConsole.headers.get("content-security-policy") || "")
 assert.ok(deniedNonce, "the refusal page has its own script nonce");
 for (const script of deniedConsoleHtml.match(/<script\b[^>]*>/g) || [])
   assert.ok(script.includes(`nonce="${deniedNonce}"`), `every script carries the nonce: ${script}`);
+// The member keeps the portal, which an administrative account is refused further on.
+const memberPortal = await fetch(`${base}/portal`, { headers: { cookie: memberCookie }, redirect: "manual" });
+const memberPortalHtml = await memberPortal.text();
+assert.equal(memberPortal.status, 200, "a member opening the portal");
+assert.match(memberPortalHtml, /MemberPortal/);
+assert.doesNotMatch(memberPortalHtml, /<main class="access-denied"/, "a member is never refused the portal");
 
 // The not-found page carries the signed-in person's name like every page, so it is never stored.
 for (const path of ["/portal/nope", "/admin/nope", "/nope-page"]) {
@@ -880,12 +886,7 @@ const staffPortalPayload = await staffPortalData.text();
 assert.equal(staffPortalData.status, 403, "the portal's page data refuses an administrative account too");
 assert.match(staffPortalPayload, /Kjo llogari është administrative\./);
 assert.doesNotMatch(staffPortalPayload, /MemberPortal/, "the page data holds no portal");
-// A member keeps the portal, and a signed-out visitor is still sent to sign in first.
-const memberPortal = await fetch(`${base}/portal`, { headers: { cookie: memberCookie }, redirect: "manual" });
-const memberPortalHtml = await memberPortal.text();
-assert.equal(memberPortal.status, 200, "a member opening the portal");
-assert.match(memberPortalHtml, /MemberPortal/);
-assert.doesNotMatch(memberPortalHtml, /<main class="access-denied"/, "a member is never refused the portal");
+// A signed-out visitor is still sent to sign in first.
 const signedOutPortal = await fetch(`${base}/portal`, { redirect: "manual" });
 await signedOutPortal.arrayBuffer();
 assert.equal(signedOutPortal.status, 307, "a signed-out visitor opening the portal");
