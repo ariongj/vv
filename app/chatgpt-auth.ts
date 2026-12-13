@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authSessionIsActive, createAuthSession, revokeAuthSession } from "@/lib/account-auth";
+import { adminSessionPrefix } from "@/lib/admin-credential";
 import { DEMO_CENTERS } from "@/lib/organization";
 
 export type AuthMethod = "sites" | "local-qa" | "hostinger-member" | "hostinger-admin";
@@ -92,52 +93,11 @@ export function getAdminAccess(user: ChatGPTUser): AdminAccess {
   const hostingerRuntime = isHostingerRuntime();
   const assignmentPrincipalAllowed =
     !hostingerRuntime || (user.userId === "hostinger-admin" && user.authMethod === "hostinger-admin");
-  const configuredAssignments = hostingerRuntime
-    ? process.env.QA_ADMIN_ROLE_ASSIGNMENTS
-    : (env as unknown as Record<string, unknown>).QA_ADMIN_ROLE_ASSIGNMENTS;
-  if (
-    assignmentPrincipalAllowed &&
-    configuredAssignments !== undefined &&
-    configuredAssignments !== null &&
-    configuredAssignments !== ""
-  ) {
-    try {
-      if (typeof configuredAssignments !== "string") return { roles: [], centerIds: [] };
-      const assignments = JSON.parse(configuredAssignments) as Record<string, unknown>;
-      if (!assignments || typeof assignments !== "object" || Array.isArray(assignments))
-        return { roles: [], centerIds: [] };
-      const raw = assignments[user.email.toLowerCase()];
-      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-        const record = raw as { roles?: unknown; centerIds?: unknown };
-        if (
-          !Array.isArray(record.roles) ||
-          !record.roles.length ||
-          record.roles.some((role) => !ADMIN_ROLES.includes(role as AdminRole))
-        )
-          return { roles: [], centerIds: [] };
-        const rawCenters =
-          record.centerIds === undefined && !record.roles.includes("coordinator") ? [] : record.centerIds;
-        if (
-          !Array.isArray(rawCenters) ||
-          rawCenters.some(
-            (center) =>
-              typeof center !== "string" ||
-              (center !== "*" && !DEMO_CENTERS.some((item) => item.id === center)),
-          )
-        )
-          return { roles: [], centerIds: [] };
-        const centerIds = [...new Set(rawCenters as string[])];
-        // A wildcard is an intentional national assignment, never a fallback
-        // for an invalid local unit or a mixed national/local declaration.
-        if (centerIds.includes("*") && centerIds.length !== 1) return { roles: [], centerIds: [] };
-        const roles = [...new Set(record.roles as AdminRole[])];
-        if (roles.includes("coordinator") && !centerIds.length) return { roles: [], centerIds: [] };
-        return { roles, centerIds };
-      }
-    } catch {
-      // Invalid assignments fail closed.
-    }
-    return { roles: [], centerIds: [] };
+  const assignments = configuredAssignments();
+  if (assignmentPrincipalAllowed && assignments !== undefined) {
+    // Invalid assignments fail closed.
+    if (assignments === null) return { roles: [], centerIds: [] };
+    return assignmentAccess(assignments[user.email.toLowerCase()]);
   }
 
   // Hostinger's protected QA login has one server-owned administrator identity.
@@ -155,6 +115,80 @@ export function getAdminAccess(user: ChatGPTUser): AdminAccess {
   }
 
   return { roles: [], centerIds: [] };
+}
+
+/**
+ * Whether a staff member other than this person holds the role for the Center
+ * (or for the whole country when no Center is named). A two-person rule, such
+ * as an auditor other than the poll's author releasing its results, can only
+ * be offered when the answer is yes. The Node runtime signs in one
+ * administrator principal, so there the answer is always no.
+ */
+export function anotherStaffMemberHolds(user: ChatGPTUser, role: AdminRole, centerId: string | null) {
+  if (isHostingerRuntime()) return false;
+  const assignments = configuredAssignments();
+  if (!assignments) return false;
+  const ownEmail = user.email.toLowerCase();
+  return Object.entries(assignments).some(([email, raw]) => {
+    if (email.toLowerCase() === ownEmail) return false;
+    const access = assignmentAccess(raw);
+    if (!access.roles.includes(role)) return false;
+    const national = !access.centerIds.length || access.centerIds.includes("*");
+    return national || (centerId !== null && access.centerIds.includes(centerId));
+  });
+}
+
+/**
+ * The parsed QA_ADMIN_ROLE_ASSIGNMENTS map: undefined when none is configured,
+ * null when what is configured cannot be read.
+ */
+function configuredAssignments(): Record<string, unknown> | null | undefined {
+  const configured = isHostingerRuntime()
+    ? process.env.QA_ADMIN_ROLE_ASSIGNMENTS
+    : (env as unknown as Record<string, unknown>).QA_ADMIN_ROLE_ASSIGNMENTS;
+  if (configured === undefined || configured === null || configured === "") return undefined;
+  if (typeof configured !== "string") return null;
+  try {
+    const assignments = JSON.parse(configured) as unknown;
+    return assignments && typeof assignments === "object" && !Array.isArray(assignments)
+      ? (assignments as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One person's assignment. When centerIds names Centers, every role of the
+ * assignment is limited to them; "*" or no centerIds (allowed only without the
+ * coordinator role) means the whole country. Anything malformed grants nothing.
+ */
+function assignmentAccess(raw: unknown): AdminAccess {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { roles: [], centerIds: [] };
+  const record = raw as { roles?: unknown; centerIds?: unknown };
+  if (
+    !Array.isArray(record.roles) ||
+    !record.roles.length ||
+    record.roles.some((role) => !ADMIN_ROLES.includes(role as AdminRole))
+  )
+    return { roles: [], centerIds: [] };
+  const rawCenters =
+    record.centerIds === undefined && !record.roles.includes("coordinator") ? [] : record.centerIds;
+  if (
+    !Array.isArray(rawCenters) ||
+    rawCenters.some(
+      (center) =>
+        typeof center !== "string" || (center !== "*" && !DEMO_CENTERS.some((item) => item.id === center)),
+    )
+  )
+    return { roles: [], centerIds: [] };
+  const centerIds = [...new Set(rawCenters as string[])];
+  // A wildcard is an intentional national assignment, never a fallback
+  // for an invalid local unit or a mixed national/local declaration.
+  if (centerIds.includes("*") && centerIds.length !== 1) return { roles: [], centerIds: [] };
+  const roles = [...new Set(record.roles as AdminRole[])];
+  if (roles.includes("coordinator") && !centerIds.length) return { roles: [], centerIds: [] };
+  return { roles, centerIds };
 }
 
 export async function requireChatGPTUser(returnTo: string): Promise<ChatGPTUser> {
@@ -218,7 +252,12 @@ export async function createHostingerSessionToken(user: ChatGPTUser): Promise<st
     throw new Error("Hostinger sessions require an explicit Hostinger authentication method.");
   }
   const expiresAt = Date.now() + HOSTINGER_SESSION_SECONDS * 1000;
-  const sessionId = await createAuthSession(user.userId, user.authMethod, expiresAt);
+  const sessionId = await createAuthSession(
+    user.userId,
+    user.authMethod,
+    expiresAt,
+    user.authMethod === "hostinger-admin" ? ((await adminSessionPrefix()) ?? undefined) : undefined,
+  );
   const payload: HostingerSessionPayload = {
     ...user,
     sessionId,
@@ -258,16 +297,24 @@ async function verifyHostingerSessionToken(token: string): Promise<ChatGPTUser |
     ) {
       return null;
     }
-    if (
-      payload.authMethod === "hostinger-admin" &&
-      (payload.email !== (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase() ||
+    if (payload.authMethod === "hostinger-admin") {
+      const prefix = await adminSessionPrefix();
+      if (
+        !prefix ||
+        !payload.sessionId.startsWith(prefix) ||
+        payload.email !== (process.env.VV_QA_ADMIN_EMAIL || "").trim().toLowerCase() ||
         !payload.credentialVersion ||
         !(await verifyHostingerValue(
           `admin-credential:${process.env.VV_QA_ADMIN_PASSWORD || ""}`,
           payload.credentialVersion,
-        )))
-    )
-      return null;
+        ))
+      ) {
+        // Opened under another administrator credential: ended for good, so
+        // setting that credential again does not bring the session back.
+        await revokeAuthSession(payload.sessionId, payload.userId);
+        return null;
+      }
+    }
     return {
       userId: payload.userId,
       email: payload.email,

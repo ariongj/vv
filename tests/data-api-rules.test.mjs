@@ -302,3 +302,125 @@ test("the console offers the corrective coordinator actions with a recorded reas
     "only drafts offer editing",
   );
 });
+
+test("results held for an audit are accepted only when another auditor can release them", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const session = readFileSync(new URL("../app/chatgpt-auth.ts", import.meta.url), "utf8");
+  const createPoll = route.slice(
+    route.indexOf('body.action === "create_poll"'),
+    route.indexOf('body.action === "vote"'),
+  );
+  assert.match(
+    createPoll,
+    /resultVisibility === "after_audit" && !anotherStaffMemberHolds\(user, "auditor", centerId\)/,
+  );
+  assert.match(createPoll, /code: "second_auditor_unavailable"/);
+  // The builder is told whether to offer the rule at all.
+  assert.match(route, /resultRules: \{ afterClose: true, afterAudit \}/);
+  // The Node runtime signs in a single administrator principal.
+  const holds = session.slice(session.indexOf("export function anotherStaffMemberHolds"));
+  assert.match(holds, /if \(isHostingerRuntime\(\)\) return false;/);
+  assert.match(holds, /if \(email\.toLowerCase\(\) === ownEmail\) return false;/);
+});
+
+test("the Centers of an assignment limit every role, and national planning needs a national role", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  assert.match(
+    route,
+    /function centerScope\(centerIds: string\[\]\) \{\s*return centerIds\.includes\("\*"\) \? \[\] : centerIds;/,
+  );
+  assert.doesNotMatch(route, /role === "coordinator" && scopedCenters\.length/);
+  // Finance reads and exports follow the contributor's Center.
+  assert.equal((route.match(/contributionScopeSql\(scopedCenters\)/g) || []).length, 2);
+  const plan = route.slice(route.indexOf('body.action === "create_population_plan"'));
+  assert.match(
+    plan,
+    /if \(scopedCenters\.length\)\s*return fail\(\s*403,[\s\S]*?code: "national_role_required"/,
+  );
+  assert.match(route, /if \(!scopedCenters\.length\)\s*sections\.dataOperations =/);
+  // An auditor limited to Centers releases only their polls.
+  assert.match(route, /creator_user_id != \?\$\{releaseScopeSql\}/);
+});
+
+test("the portal and the wizard share one yearly ceiling and one monthly rule", () => {
+  assert.equal(rules.yearlyCents(16600, "monthly"), 199_200);
+  assert.equal(rules.yearlyCents(16600, "one_time"), 16600);
+  assert.equal(rules.pledgeError(167, "monthly"), rules.MONTHLY_LIMIT_MESSAGE);
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const simulate = route.slice(
+    route.indexOf('body.action === "simulate_contribution"'),
+    route.indexOf('body.action === "update_preferences"'),
+  );
+  assert.match(
+    simulate,
+    /amount > MONTHLY_PLEDGE_MAXIMUM_EUR \* 100\)\s*return fail\(422, MONTHLY_LIMIT_MESSAGE/,
+  );
+  // The insert itself checks the ceiling, counting the application's pledge too.
+  assert.match(simulate, /WHERE \? \+ \$\{usage\.sql\} \+ \$\{usage\.pledgeSql\} <= \?/);
+  assert.match(simulate, /yearlyCents\(amount, cadence\)/);
+  assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
+  assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
+});
+
+test("the administrator principal of the Node runtime never acts as a member", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const gate = route.indexOf('user.authMethod === "hostinger-admin" && MEMBER_ACTIONS.has(body.action)');
+  assert.ok(gate > 0 && gate < route.indexOf('if (body.action === "submit_application")'));
+  // Every action is either administrative or one a member does for themselves.
+  const handled = new Set([...route.matchAll(/body\.action === "([a-z_]+)"/g)].map((match) => match[1]));
+  const permissions = route.slice(
+    route.indexOf("const adminPermissions"),
+    route.indexOf("};", route.indexOf("const adminPermissions")),
+  );
+  const administrative = new Set([...permissions.matchAll(/^ {2}([a-z_]+): \[/gm)].map((match) => match[1]));
+  const memberList = route.slice(
+    route.indexOf("const MEMBER_ACTIONS"),
+    route.indexOf("]);", route.indexOf("const MEMBER_ACTIONS")),
+  );
+  const member = new Set([...memberList.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]));
+  for (const action of handled) assert.ok(administrative.has(action) || member.has(action), action);
+});
+
+test("a place freed by a cancellation is logged for the guest who takes it", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const start = route.indexOf('if (requestedStatus === "cancelled")');
+  const batch = route.slice(start, route.indexOf("} else {", start));
+  // The promotion, its log entry and its notice are one batch keyed on the same token.
+  const promote = batch.indexOf("UPDATE demo_rsvps SET status = ?, updated_at = ?");
+  const logged = batch.indexOf(
+    "SELECT 'audit-' || lower(hex(randomblob(16))), user_id, 'event.rsvp_changed'",
+  );
+  const settle = batch.indexOf("UPDATE demo_rsvps SET status = 'going' WHERE event_id = ? AND status = ?");
+  assert.ok(
+    promote > 0 && logged > promote && settle > logged,
+    "logged between the promotion and its settling",
+  );
+  assert.match(batch, /status: "going", fromWaitlist: true/);
+  // The cancellation is logged first, so the promotion is the newest word for the promoted guest.
+  assert.match(batch, /stamp \+ 1/);
+});
+
+test("choices from a list are accepted only from the list the interface offers", () => {
+  const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const strings = (text) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const countries = source("app/apliko/wizard-model.ts").match(/export const COUNTRIES = \[([^\]]+)\]/)?.[1];
+  assert.deepEqual(strings(countries), [...rules.RESIDENCE_COUNTRIES], "wizard countries");
+  const categories = source("app/portal/Ideas.tsx").match(/const CATEGORIES = \[([^\]]+)\]/)?.[1];
+  assert.deepEqual(strings(categories), [...rules.IDEA_CATEGORIES], "idea categories");
+  const opportunities = [...source("app/portal/Volunteer.tsx").matchAll(/id: "(volunteer-[a-z-]+)"/g)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(opportunities, [...rules.VOLUNTEER_OPPORTUNITY_IDS], "volunteer opportunities");
+  assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "Kosovë"), true);
+  assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "kosovë"), false);
+  assert.equal(rules.oneOf(rules.POPULATION_BATCH_SIZES, "5000"), false);
+  assert.equal(rules.oneOf(rules.POPULATION_BATCH_SIZES, 5000), true);
+  const route = source("app/api/demo/route.ts");
+  assert.match(route, /if \(!oneOf\(RESIDENCE_COUNTRIES, country\)\)/);
+  assert.match(route, /if \(!oneOf\(IDEA_CATEGORIES, category\)\)/);
+  assert.match(route, /if \(!oneOf\(VOLUNTEER_OPPORTUNITY_IDS, opportunityId\)\)/);
+  // The plan name is text or nothing; an object is refused instead of stored as "[object Object]".
+  assert.doesNotMatch(route, /String\(body\.sourceLabel/);
+  assert.match(route, /const labelInput = textInput\(body\.sourceLabel\)/);
+  assert.match(route, /typeof targetRows !== "number"/);
+});

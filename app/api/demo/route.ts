@@ -1,9 +1,18 @@
 import { localizedContent } from "@/lib/content-language";
 import { NextResponse } from "next/server";
 import { birthDateError } from "@/lib/birth-date";
-import { formatNumber } from "@/lib/format";
+import { formatCents, formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
-import { AdminRole, getAdminAccess, getChatGPTUser, isAdminUser } from "@/app/chatgpt-auth";
+import { readLimitedText } from "@/lib/request-body";
+import { waitPhrase } from "@/lib/wait-phrase";
+import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
+import {
+  AdminRole,
+  anotherStaffMemberHolds,
+  getAdminAccess,
+  getChatGPTUser,
+  isAdminUser,
+} from "@/app/chatgpt-auth";
 import { centerForMunicipality, DEMO_ORGANIZATION_UNITS, organizationUnit } from "@/lib/organization";
 import {
   ADDRESS_MAX_LENGTH,
@@ -13,18 +22,27 @@ import {
   PREFERRED_LANGUAGES,
   channelPhoneError,
   contributionCents,
+  IDEA_CATEGORIES,
   isRecordId,
   memberNumberError,
+  MONTHLY_LIMIT_MESSAGE,
+  MONTHLY_PLEDGE_MAXIMUM_EUR,
   normalizeMemberNumber,
+  oneOf,
   personNameError,
   phoneError,
   pledgeAmount,
   pledgeError,
+  POPULATION_BATCH_SIZES,
   READ_NOTIFICATION_RETENTION_DAYS,
   registryEmailError,
+  RESIDENCE_COUNTRIES,
   secretBallotElectorateError,
+  SOURCE_LABEL_MAX_LENGTH,
   testIdentifierError,
+  VOLUNTEER_OPPORTUNITY_IDS,
   withholdSmallSecretTallies,
+  yearlyCents,
 } from "./rules";
 
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
@@ -56,33 +74,17 @@ async function readBody(request: Request): Promise<{ body: DemoAction } | { refu
         code: "unsupported_media_type",
       }),
     };
-  const tooLarge = () => ({
-    refusal: fail(413, "Kërkesa është shumë e madhe. Shkurto tekstin dhe provo përsëri.", {
-      code: "payload_too_large",
-    }),
-  });
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return tooLarge();
-  let text = "";
-  if (request.body) {
-    // Read in pieces so an oversized upload is dropped instead of buffered.
-    const reader = request.body.getReader();
-    const decoder = new TextDecoder();
-    let received = 0;
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      received += chunk.value.byteLength;
-      if (received > MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return tooLarge();
-      }
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    text += decoder.decode();
-  }
+  // Counted as it arrives, so an oversized upload is dropped instead of buffered.
+  const read = await readLimitedText(request, MAX_BODY_BYTES);
+  if ("tooLarge" in read)
+    return {
+      refusal: fail(413, "Kërkesa është shumë e madhe. Shkurto tekstin dhe provo përsëri.", {
+        code: "payload_too_large",
+      }),
+    };
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(read.text);
   } catch {
     return { refusal: fail(400, "Kërkesa nuk përmban JSON të vlefshëm.", { code: "invalid_json" }) };
   }
@@ -137,16 +139,12 @@ async function guarded(handler: () => Promise<Response>): Promise<Response> {
   }
 }
 
-function methodNotAllowed() {
-  return NextResponse.json(
-    { error: "Kjo adresë pranon vetëm kërkesa GET dhe POST.", code: "method_not_allowed" },
-    { status: 405, headers: { ...responseHeaders, Allow: "GET, POST" } },
-  );
-}
+const refuseMethod = methodNotAllowed(["GET", "POST"]);
 
-export const PUT = methodNotAllowed;
-export const PATCH = methodNotAllowed;
-export const DELETE = methodNotAllowed;
+export const PUT = refuseMethod;
+export const PATCH = refuseMethod;
+export const DELETE = refuseMethod;
+export const OPTIONS = allowedMethods(["GET", "POST"]);
 const adminPermissions: Record<string, AdminRole[]> = {
   review_application: ["coordinator"],
   review_activation: ["coordinator"],
@@ -172,6 +170,21 @@ function isAdminAction(action: string) {
   return Object.hasOwn(adminPermissions, action);
 }
 
+/** What a member does for themselves; the administrator principal of the Node runtime does none of it. */
+const MEMBER_ACTIONS = new Set([
+  "submit_application",
+  "activate_membership",
+  "submit_suggestion",
+  "rsvp",
+  "volunteer_interest",
+  "simulate_contribution",
+  "update_preferences",
+  "enable_mfa",
+  "mark_notifications_read",
+  "create_privacy_request",
+  "vote",
+]);
+
 function denied(action: string, role: AdminRole | undefined, assignedRoles: AdminRole[]) {
   if (!isAdminAction(action)) return null;
   const allowed = adminPermissions[action];
@@ -196,9 +209,30 @@ function adminReadDenied(role: AdminRole | undefined, assignedRoles: AdminRole[]
   );
 }
 
-function centerScope(role: AdminRole, centerIds: string[]) {
-  if (role !== "coordinator" || centerIds.includes("*")) return [];
-  return centerIds;
+/**
+ * The Centers a role may read and act on; an empty list means the whole country. The Centers of an assignment
+ * limit every role in it, so an auditor or finance officer assigned to Prishtina sees Prishtina, like the
+ * coordinator beside them. "*", or an assignment without Centers (allowed only without the coordinator role), is
+ * national.
+ */
+function centerScope(centerIds: string[]) {
+  return centerIds.includes("*") ? [] : centerIds;
+}
+
+/**
+ * Contributions belong to the Center of the person who made them: the Center their application was assigned to,
+ * or the Center of the registry member their account is linked to. An empty scope is the whole country.
+ */
+function contributionScopeSql(scopedCenters: string[], column = "user_id") {
+  if (!scopedCenters.length) return { sql: "", bindings: [] as string[] };
+  const placeholders = scopedCenters.map(() => "?").join(",");
+  return {
+    sql: `${column} IN (SELECT p.auth_user_id FROM demo_application_profiles p
+      JOIN demo_membership_applications a ON a.id = p.application_id WHERE a.assigned_center_id IN (${placeholders})
+      UNION SELECT l.user_id FROM demo_member_account_links l
+      JOIN demo_members m ON m.id = l.member_id WHERE m.local_center_id IN (${placeholders}))`,
+    bindings: [...scopedCenters, ...scopedCenters],
+  };
 }
 
 function unitAllowedForScope(unitId: string, scopedCenters: string[]) {
@@ -305,6 +339,35 @@ function eventInput(body: DemoAction, now: number, scopedCenters: string[]) {
       targetUnitId,
     },
   };
+}
+
+/**
+ * What an account has used of the yearly contribution ceiling between `from` and `to`, as two SQL expressions:
+ * its contributions, a monthly one counted twelve times, and the pledge of its application when the application
+ * was submitted in that time and is still standing, a monthly pledge also twelve times. The wizard and the portal
+ * therefore share one ceiling.
+ */
+function ceilingUsage(userId: string, from: number, to: number) {
+  return {
+    sql: `(COALESCE((SELECT SUM(CASE WHEN payment_type = 'recurring' THEN amount_cents * 12 ELSE amount_cents END)
+        FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?), 0))`,
+    pledgeSql: `(COALESCE((SELECT CAST(json_extract(a.safe_demo_payload, '$.voluntaryContribution') AS INTEGER)
+          * CASE WHEN json_extract(a.safe_demo_payload, '$.cadence') = 'monthly' THEN 1200 ELSE 100 END
+        FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
+        WHERE p.auth_user_id = ? AND a.submitted_at >= ? AND a.submitted_at < ?
+          AND a.status NOT IN ('declined', 'withdrawn')), 0))`,
+    bindings: [userId, from, to],
+  };
+}
+
+/** The Center a poll belongs to, or null for a national poll. */
+function pollCenter(audienceRuleJson: string | null | undefined): string | null {
+  try {
+    const rule = JSON.parse(audienceRuleJson || "{}") as { centerId?: unknown };
+    return typeof rule.centerId === "string" ? rule.centerId : null;
+  } catch {
+    return null;
+  }
 }
 
 function unitsForScope(scopedCenters: string[]) {
@@ -502,7 +565,7 @@ async function readData(request: Request) {
           { error: "Zgjidh një rol administrativ të caktuar nga serveri." },
           { status: 403, headers: responseHeaders },
         );
-      const votingCenters = centerScope(role, adminAccess.centerIds);
+      const votingCenters = centerScope(adminAccess.centerIds);
       const pollScopeSql = votingCenters.length
         ? ` AND json_extract(p.audience_rule_json, '$.centerId') IN (${votingCenters.map(() => "?").join(",")})`
         : "";
@@ -536,8 +599,19 @@ async function readData(request: Request) {
           .bind(Date.now(), ...votingCenters),
       ]);
       const tallies = withholdSmallSecretTallies(polls.results, pollVotes.results);
+      // Whether the builder may offer results held for an audit: only when an
+      // auditor other than this person could release them.
+      const afterAudit = (votingCenters.length ? votingCenters : [null]).some((centerId) =>
+        anotherStaffMemberHolds(user, "auditor", centerId),
+      );
       return NextResponse.json(
-        { demo: true, polls: tallies.polls, pollOptions: pollOptions.results, pollVotes: tallies.votes },
+        {
+          demo: true,
+          polls: tallies.polls,
+          pollOptions: pollOptions.results,
+          pollVotes: tallies.votes,
+          resultRules: { afterClose: true, afterAudit },
+        },
         { headers: responseHeaders },
       );
     }
@@ -586,10 +660,9 @@ async function readData(request: Request) {
     const role = requestedAdminRole(url.searchParams.get("adminRole"));
     const readError = adminReadDenied(role, adminAccess.roles, ["coordinator", "auditor"]);
     if (readError) return readError;
-    const scopedCenters = role ? centerScope(role, adminAccess.centerIds) : [];
+    const scopedCenters = role ? centerScope(adminAccess.centerIds) : [];
     const allowedUnits = unitsForScope(scopedCenters);
-    const scopeIds =
-      role === "coordinator" && scopedCenters.length ? allowedUnits.map((unit) => unit.id) : [];
+    const scopeIds = scopedCenters.length ? allowedUnits.map((unit) => unit.id) : [];
     if (scopedCenters.length && !scopeIds.length)
       return NextResponse.json(
         { error: "Qendra administrative nuk është e konfiguruar." },
@@ -634,7 +707,7 @@ async function readData(request: Request) {
         { error: "Zgjidh një rol administrativ të caktuar nga serveri." },
         { status: 403, headers: responseHeaders },
       );
-    const scopedCenters = centerScope(role, adminAccess.centerIds);
+    const scopedCenters = centerScope(adminAccess.centerIds);
     const canSeeMembership = role === "coordinator" || role === "auditor";
     const canSeeFinance = role === "finance" || role === "auditor";
     const canSeePrivacy = role === "privacy" || role === "auditor";
@@ -836,12 +909,18 @@ async function readData(request: Request) {
       sections.suggestions = suggestionsQuery;
     }
     if (canSeeFinance) {
-      sections.contributions = db.prepare(
-        "SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC LIMIT 50",
-      );
-      sections.financeSummary = db.prepare(
-        "SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions",
-      );
+      const contributionScope = contributionScopeSql(scopedCenters);
+      const contributionWhere = contributionScope.sql ? `WHERE ${contributionScope.sql}` : "";
+      sections.contributions = db
+        .prepare(
+          `SELECT id, transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ${contributionWhere} ORDER BY created_at DESC LIMIT 50`,
+        )
+        .bind(...contributionScope.bindings);
+      sections.financeSummary = db
+        .prepare(
+          `SELECT COUNT(*) AS record_count, COALESCE(SUM(amount_cents), 0) AS amount_cents FROM demo_contributions ${contributionWhere}`,
+        )
+        .bind(...contributionScope.bindings);
     }
     if (canSeePrivacy)
       sections.privacyRequests = db.prepare(
@@ -854,9 +933,11 @@ async function readData(request: Request) {
         "SELECT target_population, import_batch_size, peak_ballot_sessions, design_status, assumptions_json, updated_at FROM demo_capacity_configuration WHERE id = 'capacity-national'",
       );
       sections.population = populationQuery;
-      sections.dataOperations = db.prepare(
-        "SELECT id, operation_type, status, source_label, target_rows, batch_size, processed_rows, failed_rows, dry_run, requested_by_role, created_at, updated_at, completed_at FROM demo_data_operations ORDER BY created_at DESC LIMIT 20",
-      );
+      // Import plans are national; a role limited to Centers neither makes nor reads them.
+      if (!scopedCenters.length)
+        sections.dataOperations = db.prepare(
+          "SELECT id, operation_type, status, source_label, target_rows, batch_size, processed_rows, failed_rows, dry_run, requested_by_role, created_at, updated_at, completed_at FROM demo_data_operations ORDER BY created_at DESC LIMIT 20",
+        );
       sections.activationRequests = activationQuery;
       sections.organizationUnits = organizationQuery;
     }
@@ -931,6 +1012,11 @@ async function readData(request: Request) {
       { error: "Fushë e panjohur e të dhënave." },
       { status: 400, headers: responseHeaders },
     );
+  const yearUsage = ceilingUsage(
+    userId,
+    Date.UTC(new Date().getUTCFullYear(), 0, 1),
+    Date.UTC(new Date().getUTCFullYear() + 1, 0, 1),
+  );
   // One round trip and one consistent snapshot for everything the portal shows.
   const [
     accountRows,
@@ -959,7 +1045,7 @@ async function readData(request: Request) {
       .prepare(
         `SELECT m.id, m.membership_number AS reference_number, m.status, m.local_center_id AS assigned_center_id, m.local_point_id AS assigned_point_id,
       m.joined_at AS submitted_at, m.updated_at, m.first_name, m.last_name,
-      '' AS birth_date, REPLACE(REPLACE(m.local_center_id, 'center-', ''), '-', ' ') AS municipality,
+      '' AS birth_date, '' AS municipality,
       'Kosovë' AS country, '' AS phone, 'Shqip' AS preferred_language
       FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id
       WHERE l.user_id = ? AND l.status = 'active' LIMIT 1`,
@@ -988,14 +1074,8 @@ async function readData(request: Request) {
       )
       .bind(userId),
     db
-      .prepare(
-        "SELECT COALESCE(SUM(amount_cents), 0) AS annual_total_cents FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?",
-      )
-      .bind(
-        userId,
-        Date.UTC(new Date().getUTCFullYear(), 0, 1),
-        Date.UTC(new Date().getUTCFullYear() + 1, 0, 1),
-      ),
+      .prepare(`SELECT ${yearUsage.sql} AS contribution_cents, ${yearUsage.pledgeSql} AS pledge_cents`)
+      .bind(...yearUsage.bindings, ...yearUsage.bindings),
     db
       .prepare("SELECT channels_json, mfa_enabled, updated_at FROM demo_member_preferences WHERE user_id = ?")
       .bind(userId),
@@ -1027,8 +1107,14 @@ async function readData(request: Request) {
       WHERE v.surface IN ('public', 'member', 'resources') ORDER BY v.created_at DESC LIMIT 100`,
     ),
   ]);
+  const linkedRow = linkedMemberRows.results[0] ?? null;
   const account = accountRows.results[0] ?? null,
-    linkedMember = linkedMemberRows.results[0] ?? null,
+    // A member linked from the registry has no municipality of their own on
+    // record; it is the one of their Center, written as the organisation writes it.
+    linkedMember = linkedRow && {
+      ...linkedRow,
+      municipality: organizationUnit(String(linkedRow.assigned_center_id ?? ""))?.municipality ?? "",
+    },
     contributionSummary = contributionSummaryRows.results[0] ?? null,
     preferences = preferenceRows.results[0] ?? null;
   const pref = preferences as { channels_json?: string; mfa_enabled?: number; updated_at?: number } | null;
@@ -1079,9 +1165,12 @@ async function readData(request: Request) {
       hasActiveMembership,
       rsvps: rsvps.results,
       contributions: contributions.results,
-      annualContributionTotalCents: Number(
-        (contributionSummary as { annual_total_cents?: number } | null)?.annual_total_cents ?? 0,
-      ),
+      // What counts against the yearly ceiling: contributions, a monthly one twelve times, and the pledge of the
+      // application, which is reported on its own so the portal can say where the amount comes from.
+      annualContributionTotalCents:
+        Number((contributionSummary as { contribution_cents?: number } | null)?.contribution_cents ?? 0) +
+        Number((contributionSummary as { pledge_cents?: number } | null)?.pledge_cents ?? 0),
+      annualPledgeCents: Number((contributionSummary as { pledge_cents?: number } | null)?.pledge_cents ?? 0),
       preferences: pref
         ? {
             channels: storedChannels(pref.channels_json),
@@ -1107,6 +1196,14 @@ async function performAction(request: Request) {
   const user = await getChatGPTUser();
   if (!user)
     return NextResponse.json({ error: "Kyçu për të vazhduar." }, { status: 401, headers: responseHeaders });
+  // The administrator account is staff, never a member: an application, contribution or request it made could only
+  // be decided by itself, and would count in the figures it reviews.
+  if (user.authMethod === "hostinger-admin" && MEMBER_ACTIONS.has(body.action))
+    return fail(
+      403,
+      "Llogaria e administratës nuk vepron si anëtare: nuk aplikon, nuk kontribuon, nuk voton dhe nuk hap kërkesa privatësie. Për të provuar portalin, hyr me një llogari anëtari.",
+      { code: "staff_account" },
+    );
   const adminAccess = getAdminAccess(user);
   if (isAdminAction(body.action) && !adminAccess.roles.length) {
     return NextResponse.json(
@@ -1120,7 +1217,7 @@ async function performAction(request: Request) {
   const db = await ensureDemoTables();
   const now = Date.now();
   const userId = user.userId;
-  const scopedCenters = adminRole ? centerScope(adminRole, adminAccess.centerIds) : [];
+  const scopedCenters = adminRole ? centerScope(adminAccess.centerIds) : [];
   const recordAudit = (
     action: string,
     targetType: string,
@@ -1142,8 +1239,9 @@ async function performAction(request: Request) {
       )
       .bind(userId, userId)
       .first<{ center_id: string | null; point_id: string | null }>();
-  // Atomically takes one slot of a per-account budget; false once it is used up.
-  const reserveAttempt = async (key: string, limit: number, windowMs: number) => {
+  // Atomically takes one slot of a per-account budget. Answers null when a slot
+  // was taken, otherwise the seconds until the window frees one again.
+  const reserveAttempt = async (key: string, limit: number, windowMs: number): Promise<number | null> => {
     const [, reservation] = await db.batch([
       db
         .prepare(
@@ -1167,11 +1265,17 @@ async function performAction(request: Request) {
         )
         .bind(now - 24 * 60 * 60 * 1000),
     ]);
-    return Boolean(reservation.meta.changes);
+    if (reservation.meta.changes) return null;
+    const row = await db
+      .prepare("SELECT window_started_at FROM demo_auth_rate_limits WHERE auth_key = ?")
+      .bind(key)
+      .first<{ window_started_at: number }>();
+    return Math.max(1, Math.ceil((Number(row?.window_started_at ?? now) + windowMs - Date.now()) / 1000));
   };
-  const overBudget = (error: string, retryAfterSeconds: number) =>
+  // The sentence ends with the real wait, and Retry-After says the same.
+  const overBudget = (error: (wait: string) => string, retryAfterSeconds: number) =>
     NextResponse.json(
-      { error, code: "too_many_attempts" },
+      { error: error(waitPhrase(retryAfterSeconds)), code: "too_many_attempts", retryAfterSeconds },
       { status: 429, headers: { ...responseHeaders, "Retry-After": String(retryAfterSeconds) } },
     );
 
@@ -1280,7 +1384,8 @@ async function performAction(request: Request) {
       return fail(422, `Adresa mund të ketë më së shumti ${ADDRESS_MAX_LENGTH} shenja.`, {
         field: "address",
       });
-    if (country.length > 80) return fail(422, "Zgjidh shtetin e banimit nga lista.", { field: "country" });
+    if (!oneOf(RESIDENCE_COUNTRIES, country))
+      return fail(422, "Zgjidh shtetin e banimit nga lista.", { field: "country" });
     if (!(PREFERRED_LANGUAGES as readonly string[]).includes(preferredLanguage))
       return fail(422, "Gjuha e preferuar duhet të jetë Shqip, Srpski ose English.", { field: "language" });
     const numberError = phoneError(phone);
@@ -1529,10 +1634,12 @@ async function performAction(request: Request) {
       );
     // Guessing number and email pairs must not turn into a way to read the registry.
     // The answer names its wait like every other budget, so the page can say when to try again.
-    if (!(await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000)))
+    const activationWait = await reserveAttempt(`data-api:activation:${userId}`, 10, 60 * 60 * 1000);
+    if (activationWait !== null)
       return overBudget(
-        "Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri pas një ore.",
-        60 * 60,
+        (wait) =>
+          `Shumë përpjekje aktivizimi nga kjo llogari. Kontrollo numrin dhe emailin dhe provo përsëri ${wait}.`,
+        activationWait,
       );
     const member = await db
       .prepare("SELECT id, status, activation_email FROM demo_members WHERE membership_number = ? LIMIT 1")
@@ -1616,7 +1723,7 @@ async function performAction(request: Request) {
     if (title === null || !title) return fail(422, "Titulli është i nevojshëm.", { field: "title" });
     if (title.length < 4 || title.length > 120)
       return fail(422, "Titulli duhet të ketë ndërmjet 4 dhe 120 shenjash.", { field: "title" });
-    if (!category || category.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N} .,&/-]*$/u.test(category))
+    if (!oneOf(IDEA_CATEGORIES, category))
       return fail(422, "Zgjidh një kategori nga lista.", { field: "category" });
     if (body.description !== undefined && typeof body.description !== "string")
       return fail(422, "Përshkrimi i idesë duhet të jetë tekst.", { field: "description" });
@@ -1651,10 +1758,12 @@ async function performAction(request: Request) {
         { ok: true, demo: true, id: already.id, status: already.status, existing: true },
         { headers: responseHeaders },
       );
-    if (!(await reserveAttempt(`data-api:suggestion:${userId}`, 20, 24 * 60 * 60 * 1000)))
+    const suggestionWait = await reserveAttempt(`data-api:suggestion:${userId}`, 20, 24 * 60 * 60 * 1000);
+    if (suggestionWait !== null)
       return overBudget(
-        "Ke dërguar shumë ide sot. Idetë e dërguara janë ruajtur; të tjerat mund t'i dërgosh nesër.",
-        3600,
+        (wait) =>
+          `Ke dërguar shumë ide brenda një dite. Idetë e dërguara janë ruajtur; të tjerat mund t'i dërgosh ${wait}.`,
+        suggestionWait,
       );
     const id = safeId("idea");
     const stored = await db
@@ -1757,12 +1866,17 @@ async function performAction(request: Request) {
         { ok: true, demo: true, eventId, status: "cancelled", existing: true },
         { headers: responseHeaders },
       );
-    if (!(await reserveAttempt(`data-api:rsvp:${userId}`, 60, 60 * 60 * 1000)))
-      return overBudget("Shumë ndryshime regjistrimi brenda një ore. Provo përsëri më vonë.", 600);
+    const rsvpWait = await reserveAttempt(`data-api:rsvp:${userId}`, 60, 60 * 60 * 1000);
+    if (rsvpWait !== null)
+      return overBudget(
+        (wait) => `Shumë ndryshime regjistrimi brenda një ore. Provo përsëri ${wait}.`,
+        rsvpWait,
+      );
     const id = safeId("rsvp");
     let status: string = requestedStatus;
     if (requestedStatus === "cancelled") {
       const promotionToken = `promoted-${crypto.randomUUID()}`;
+      const stamp = Date.now();
       await db.batch([
         db
           .prepare(
@@ -1778,6 +1892,27 @@ async function performAction(request: Request) {
         ) AND (SELECT COUNT(*) FROM demo_rsvps WHERE event_id = ? AND status = 'going') < ?`,
           )
           .bind(promotionToken, now, eventId, eventId, event.capacity),
+        // Both registrations that changed are in the log: the cancellation, and
+        // after it the promotion, under the person whose registration it is.
+        db
+          .prepare(
+            `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+          VALUES (?, ?, 'event.rsvp_changed', 'event', ?, ?, ?)`,
+          )
+          .bind(safeId("audit"), userId, eventId, JSON.stringify({ status, demoOnly: true }), stamp),
+        db
+          .prepare(
+            `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+          SELECT 'audit-' || lower(hex(randomblob(16))), user_id, 'event.rsvp_changed', 'event', ?, ?, ?
+          FROM demo_rsvps WHERE event_id = ? AND status = ?`,
+          )
+          .bind(
+            eventId,
+            JSON.stringify({ status: "going", fromWaitlist: true, demoOnly: true }),
+            stamp + 1,
+            eventId,
+            promotionToken,
+          ),
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
@@ -1822,14 +1957,15 @@ async function performAction(request: Request) {
             { headers: responseHeaders },
           );
       } else status = "going";
+      await recordAudit("event.rsvp_changed", "event", eventId, { status, demoOnly: true });
     }
-    await recordAudit("event.rsvp_changed", "event", eventId, { status, demoOnly: true });
     return NextResponse.json({ ok: true, demo: true, eventId, status }, { headers: responseHeaders });
   }
 
   if (body.action === "volunteer_interest") {
     const opportunityId = textInput(body.opportunityId);
-    if (!isRecordId(opportunityId, 80)) return fail(422, "Zgjidh një mundësi.", { field: "opportunityId" });
+    if (!oneOf(VOLUNTEER_OPPORTUNITY_IDS, opportunityId))
+      return fail(422, "Zgjidh një mundësi vullnetarizmi nga lista.", { field: "opportunityId" });
     if (!(await activeMembership()))
       return fail(403, "Vetëm anëtarët aktivë mund të regjistrojnë interes vullnetar.");
     // Repeating the same choice stores nothing new and logs nothing.
@@ -1879,10 +2015,15 @@ async function performAction(request: Request) {
       return fail(422, "Shuma QA duhet të jetë ndërmjet 1 € dhe 2.000 €.", { field: "amount" });
     if (body.cadence !== undefined && body.cadence !== "monthly" && body.cadence !== "one_time")
       return fail(422, "Zgjidh nëse kontributi është një herë apo çdo muaj.", { field: "cadence" });
+    const cadence = body.cadence === "monthly" ? "monthly" : "one_time";
+    // The same rule as the pledge of the wizard: a monthly amount is paid twelve times a year.
+    if (cadence === "monthly" && amount > MONTHLY_PLEDGE_MAXIMUM_EUR * 100)
+      return fail(422, MONTHLY_LIMIT_MESSAGE, { field: "amount", code: "monthly_limit" });
     const id = safeId("contribution"),
       txRef = await uniqueReference("QA-TX", "demo_contributions");
     const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
       nextYear = Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1);
+    const usage = ceilingUsage(userId, yearStart, nextYear);
     // The ceiling is checked by the insert itself, so contributions arriving
     // together cannot add up past it. The log entry is written in the same
     // transaction: no contribution exists without it.
@@ -1892,20 +2033,19 @@ async function performAction(request: Request) {
           `INSERT INTO demo_contributions
       (id, user_id, transaction_reference, provider_reference, amount_cents, currency, payment_type, accounting_classification, status, contributor_identified, received_at, created_at, updated_at)
       SELECT ?, ?, ?, 'QA-NO-PAYMENT', ?, 'EUR', ?, 'voluntary_contribution', 'simulated', 1, NULL, ?, ?
-      WHERE ? + COALESCE((SELECT SUM(amount_cents) FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?), 0) <= ?`,
+      WHERE ? + ${usage.sql} + ${usage.pledgeSql} <= ?`,
         )
         .bind(
           id,
           userId,
           txRef,
           amount,
-          body.cadence === "monthly" ? "recurring" : "one_time",
+          cadence === "monthly" ? "recurring" : "one_time",
           now,
           now,
-          amount,
-          userId,
-          yearStart,
-          nextYear,
+          yearlyCents(amount, cadence),
+          ...usage.bindings,
+          ...usage.bindings,
           ANNUAL_CONTRIBUTION_CEILING_EUR * 100,
         ),
       db
@@ -1925,17 +2065,37 @@ async function performAction(request: Request) {
     ]);
     if (!inserted.meta.changes) {
       const used = await db
-        .prepare(
-          "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM demo_contributions WHERE user_id = ? AND created_at >= ? AND created_at < ?",
-        )
-        .bind(userId, yearStart, nextYear)
-        .first<{ cents: number }>();
-      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - Number(used?.cents ?? 0));
+        .prepare(`SELECT ${usage.sql} AS contribution_cents, ${usage.pledgeSql} AS pledge_cents`)
+        .bind(...usage.bindings, ...usage.bindings)
+        .first<{ contribution_cents: number; pledge_cents: number }>();
+      const pledgeCents = Number(used?.pledge_cents ?? 0);
+      const remainingCents = Math.max(
+        0,
+        ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - Number(used?.contribution_cents ?? 0) - pledgeCents,
+      );
+      // Whole cents a month that twelve payments keep within what is left.
+      const monthlyRemainingCents = Math.min(
+        MONTHLY_PLEDGE_MAXIMUM_EUR * 100,
+        Math.floor(remainingCents / 12),
+      );
+      const pledgeNote = pledgeCents
+        ? ` Në këtë kufi llogaritet edhe kontributi prej ${formatCents(pledgeCents)} i premtuar në aplikim.`
+        : "";
+      // Nothing below the smallest accepted amount (1 €) can still be added, so
+      // the sentence never offers less than that, for a month or for the year.
+      const monthlyAdvice =
+        monthlyRemainingCents >= 100
+          ? `, pra më së shumti ${formatCents(monthlyRemainingCents)} në muaj.`
+          : ", por vetëm si kontribut i njëhershëm.";
       return NextResponse.json(
         {
-          error: remainingCents
-            ? `Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${(remainingCents / 100).toFixed(2).replace(".", ",")} €.`
-            : "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit.",
+          error:
+            (remainingCents < 100
+              ? "Kufiri vjetor QA prej 2.000 € është arritur për këtë vit."
+              : cadence === "monthly"
+                ? `Ky kontribut mujor paguhet dymbëdhjetë herë dhe do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${formatCents(remainingCents)}${monthlyAdvice}`
+                : `Ky kontribut do ta kalonte kufirin vjetor QA prej 2.000 €. Këtë vit mund të shtosh edhe ${formatCents(remainingCents)}.`) +
+            pledgeNote,
           code: "annual_ceiling",
           field: "amount",
           remainingCents,
@@ -1984,8 +2144,12 @@ async function performAction(request: Request) {
         { ok: true, demo: true, channels, existing: true },
         { headers: responseHeaders },
       );
-    if (!(await reserveAttempt(`data-api:preferences:${userId}`, 60, 60 * 60 * 1000)))
-      return overBudget("Shumë ndryshime të preferencave brenda një ore. Provo përsëri më vonë.", 600);
+    const preferencesWait = await reserveAttempt(`data-api:preferences:${userId}`, 60, 60 * 60 * 1000);
+    if (preferencesWait !== null)
+      return overBudget(
+        (wait) => `Shumë ndryshime të preferencave brenda një ore. Provo përsëri ${wait}.`,
+        preferencesWait,
+      );
     await db
       .prepare(
         `INSERT INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at) VALUES (?, ?, 0, ?, ?)
@@ -2649,6 +2813,15 @@ async function performAction(request: Request) {
           { field: "centerId", code: "center_required" },
         );
     }
+    // Results held for an audit are released by an auditor other than the
+    // poll's author. Where nobody else holds that role, the poll could never
+    // show its results, so the rule is not accepted.
+    if (resultVisibility === "after_audit" && !anotherStaffMemberHolds(user, "auditor", centerId))
+      return fail(
+        422,
+        "Rezultatet pas auditit i liron një auditor tjetër, jo ai që e hap votimin. Në këtë mjedis nuk ka auditor tjetër për këtë audiencë, ndaj zgjidh “Pas mbylljes”.",
+        { field: "resultVisibility", code: "second_auditor_unavailable" },
+      );
     const eligibleUsersSql = `SELECT p.auth_user_id AS user_id FROM demo_application_profiles p
       JOIN demo_membership_applications a ON a.id = p.application_id
       WHERE a.status = 'approved'${centerId ? " AND a.assigned_center_id = ?" : ""}
@@ -2672,10 +2845,11 @@ async function performAction(request: Request) {
     const electorateProblem = secretBallotElectorateError(ballotType, Number(expected?.count ?? 0));
     if (electorateProblem)
       return fail(409, electorateProblem, { field: "ballotType", code: "electorate_too_small" });
-    if (!(await reserveAttempt(`data-api:poll:${userId}`, 30, 60 * 60 * 1000)))
+    const pollWait = await reserveAttempt(`data-api:poll:${userId}`, 30, 60 * 60 * 1000);
+    if (pollWait !== null)
       return overBudget(
-        "Janë hapur shumë votime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
-        600,
+        (wait) => `Janë hapur shumë votime brenda një ore nga kjo llogari. Provo përsëri ${wait}.`,
+        pollWait,
       );
     const results = await db.batch([
       db
@@ -2940,30 +3114,39 @@ async function performAction(request: Request) {
   if (body.action === "release_poll_results") {
     const pollId = textInput(body.pollId);
     if (!isRecordId(pollId)) return fail(422, "Zgjidh votimin që do të lirohet.", { field: "pollId" });
+    // An auditor limited to Centers releases the polls of those Centers only.
+    const releaseScopeSql = scopedCenters.length
+      ? ` AND json_extract(audience_rule_json, '$.centerId') IN (${scopedCenters.map(() => "?").join(",")})`
+      : "";
     const result = await db
       .prepare(
-        "UPDATE demo_polls SET results_released_at = ?, updated_at = ? WHERE id = ? AND result_visibility = 'after_audit' AND closes_at <= ? AND results_released_at IS NULL AND creator_user_id IS NOT NULL AND creator_user_id != ?",
+        `UPDATE demo_polls SET results_released_at = ?, updated_at = ? WHERE id = ? AND result_visibility = 'after_audit' AND closes_at <= ? AND results_released_at IS NULL AND creator_user_id IS NOT NULL AND creator_user_id != ?${releaseScopeSql}`,
       )
-      .bind(now, now, pollId, now, userId)
+      .bind(now, now, pollId, now, userId, ...scopedCenters)
       .run();
     if (!result.meta.changes) {
       // Nothing was released; say which of the conditions was not met.
       const poll = await db
         .prepare(
-          "SELECT result_visibility, closes_at, results_released_at, creator_user_id FROM demo_polls WHERE id = ?",
+          "SELECT result_visibility, closes_at, results_released_at, creator_user_id, audience_rule_json FROM demo_polls WHERE id = ?",
         )
         .bind(pollId)
         .first<{
+          audience_rule_json: string;
           result_visibility: string;
           closes_at: number;
           results_released_at: number | null;
           creator_user_id: string | null;
         }>();
-      if (!poll) return fail(404, "Votimi nuk u gjet.", { code: "not_found" });
+      const centerOfPoll = poll ? pollCenter(poll.audience_rule_json) : null;
+      if (!poll || (scopedCenters.length && !(centerOfPoll && scopedCenters.includes(centerOfPoll))))
+        return fail(404, "Votimi nuk u gjet.", { code: "not_found" });
       if (!poll.creator_user_id || poll.creator_user_id === userId)
         return fail(
           409,
-          "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin. Kërkoji një auditori tjetër ta bëjë lirimin.",
+          anotherStaffMemberHolds(user, "auditor", centerOfPoll)
+            ? "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin. Kërkoji një auditori tjetër ta bëjë lirimin."
+            : "Rezultatet lirohen nga një person tjetër, jo nga llogaria që e ka hapur votimin, dhe në këtë mjedis nuk ka auditor tjetër për këtë votim. Rezultatet e tij mbeten të mbyllura.",
           { code: "own_record" },
         );
       if (poll.result_visibility !== "after_audit")
@@ -3504,10 +3687,11 @@ async function performAction(request: Request) {
     const recipientIds = audience.results.map((row) => row.user_id);
     const recipientCount = recipientIds.length;
     const delivered = channel === "inapp";
-    if (!(await reserveAttempt(`data-api:campaign:${userId}`, 20, 60 * 60 * 1000)))
+    const campaignWait = await reserveAttempt(`data-api:campaign:${userId}`, 20, 60 * 60 * 1000);
+    if (campaignWait !== null)
       return overBudget(
-        "Janë dërguar shumë njoftime brenda një ore nga kjo llogari. Provo përsëri më vonë.",
-        600,
+        (wait) => `Janë dërguar shumë njoftime brenda një ore nga kjo llogari. Provo përsëri ${wait}.`,
+        campaignWait,
       );
     await db.batch([
       db
@@ -3599,27 +3783,43 @@ async function performAction(request: Request) {
   }
 
   if (body.action === "create_population_plan") {
+    // Capacity planning covers the whole country, like a national poll.
+    if (scopedCenters.length)
+      return fail(
+        403,
+        "Planet e kapacitetit kombëtar i krijon vetëm një rol kombëtar. Ky rol është i kufizuar te qendra.",
+        { code: "national_role_required" },
+      );
     const configuration = await db
       .prepare("SELECT target_population FROM demo_capacity_configuration WHERE id = 'capacity-national'")
       .first<{ target_population: number }>();
     const maximum = configuration?.target_population ?? 400000;
-    const targetRows = Math.round(Number(body.targetRows ?? maximum));
-    const batchSize = Math.round(Number(body.batchSize ?? 5000));
-    if (!Number.isFinite(targetRows) || targetRows < 1000 || targetRows > maximum)
-      return NextResponse.json(
-        { error: `Plani duhet të ketë ndërmjet 1.000 dhe ${formatNumber(maximum)} rreshta.` },
-        { status: 422, headers: responseHeaders },
+    // Numbers arrive as JSON numbers and the name as text; nothing is coerced.
+    const targetRows = body.targetRows ?? maximum;
+    const batchSize = body.batchSize ?? 5000;
+    if (
+      typeof targetRows !== "number" ||
+      !Number.isInteger(targetRows) ||
+      targetRows < 1000 ||
+      targetRows > maximum
+    )
+      return fail(
+        422,
+        `Plani duhet të ketë ndërmjet 1.000 dhe ${formatNumber(maximum)} rreshta, si numër i plotë.`,
+        {
+          field: "targetRows",
+        },
       );
-    if (![500, 1000, 2500, 5000].includes(batchSize))
-      return NextResponse.json(
-        { error: "Madhësia e pakos duhet të jetë 500, 1.000, 2.500 ose 5.000." },
-        { status: 422, headers: responseHeaders },
-      );
+    if (!oneOf(POPULATION_BATCH_SIZES, batchSize))
+      return fail(422, "Madhësia e pakos duhet të jetë 500, 1.000, 2.500 ose 5.000.", { field: "batchSize" });
+    const labelInput = textInput(body.sourceLabel);
+    if (labelInput === null) return fail(422, "Emri i planit duhet të jetë tekst.", { field: "sourceLabel" });
+    if (labelInput.length > SOURCE_LABEL_MAX_LENGTH)
+      return fail(422, `Emri i planit mund të ketë më së shumti ${SOURCE_LABEL_MAX_LENGTH} shenja.`, {
+        field: "sourceLabel",
+      });
     const id = safeId("data-plan");
-    const sourceLabel =
-      String(body.sourceLabel ?? "Plan sintetik i kapacitetit")
-        .trim()
-        .slice(0, 100) || "Plan sintetik i kapacitetit";
+    const sourceLabel = labelInput || "Plan sintetik i kapacitetit";
     await db
       .prepare(
         `INSERT INTO demo_data_operations
@@ -3727,8 +3927,12 @@ async function performAction(request: Request) {
         { error: "Zgjidh një nga eksportet: kontabiliteti, raporti ligjor ose raporti i pajtimeve." },
         { status: 422, headers: responseHeaders },
       );
+    // A finance role limited to Centers exports the contributions of those Centers only.
+    const exportScope = contributionScopeSql(scopedCenters);
+    const exportWhere = exportScope.sql ? `WHERE ${exportScope.sql}` : "";
     const summary = await db
-      .prepare("SELECT COUNT(*) AS record_count FROM demo_contributions")
+      .prepare(`SELECT COUNT(*) AS record_count FROM demo_contributions ${exportWhere}`)
+      .bind(...exportScope.bindings)
       .first<{ record_count: number }>();
     const recordCount = Number(summary?.record_count ?? 0);
     if (recordCount > 10000)
@@ -3741,8 +3945,9 @@ async function performAction(request: Request) {
       );
     const rows = await db
       .prepare(
-        "SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ORDER BY created_at DESC",
+        `SELECT transaction_reference, amount_cents, payment_type, status, created_at FROM demo_contributions ${exportWhere} ORDER BY created_at DESC`,
       )
+      .bind(...exportScope.bindings)
       .all<Record<string, unknown>>();
     // Albanian headings and words for the people who open the file; the amount keeps a decimal point and the time
     // stays ISO 8601 in UTC, so spreadsheets and accounting tools read both without guessing.
@@ -3776,6 +3981,7 @@ async function performAction(request: Request) {
       rowCount: rows.results.length,
       complete: rows.results.length === recordCount,
       role: adminRole,
+      scope: scopedCenters.length ? scopedCenters : "national",
     });
     return NextResponse.json(
       {

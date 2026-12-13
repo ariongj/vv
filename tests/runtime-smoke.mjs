@@ -392,7 +392,8 @@ assert.equal(votedPoll.has_voted, 1);
 assert.equal(votedPoll.receipt, ballot.receipt);
 assert.equal(votedPoll.results_available, 0);
 
-// Contributions are capped cumulatively per account and UTC calendar year.
+// Contributions are capped cumulatively per account and UTC calendar year. A
+// monthly amount is paid twelve times, so 12 € a month takes 144 € of it.
 const contributionA = await post(
   { action: "simulate_contribution", amount: 12, cadence: "monthly" },
   201,
@@ -400,7 +401,7 @@ const contributionA = await post(
   "first contribution",
 );
 const contributionB = await post(
-  { action: "simulate_contribution", amount: 1988, cadence: "one_time" },
+  { action: "simulate_contribution", amount: 1856, cadence: "one_time" },
   201,
   memberHeaders,
   "reach annual contribution cap",
@@ -527,7 +528,8 @@ for (const [label, value] of [
   assertEmpty(value, `finance ${label}`);
 assert.equal(finance.capacity, null);
 assert.equal(finance.population, null);
-assert.ok(finance.financeSummary && Number(finance.financeSummary.amount_cents) >= 200_000);
+// The finance register holds the amounts as recorded: 12 € and 1.856 €.
+assert.ok(finance.financeSummary && Number(finance.financeSummary.amount_cents) >= 186_800);
 assert.ok(finance.contributions.some((item) => item.id === contributionA.id));
 assert.ok(finance.contributions.some((item) => item.id === contributionB.id));
 
@@ -553,7 +555,11 @@ const auditor = await get(
   adminHeaders,
   "auditor projection",
 );
-assert.deepEqual(auditor.access, { role: "auditor", scope: "national", centerIds: [] });
+// The Centers of an assignment limit every role in it, not only the coordinator.
+assert.deepEqual(auditor.access, { role: "auditor", scope: "centers", centerIds: ["center-prishtina"] });
+assert.ok(auditor.applications.every((item) => item.assigned_center_id === "center-prishtina"));
+assert.ok(auditor.members.every((item) => item.local_center_id === "center-prishtina"));
+assertEmpty(auditor.dataOperations, "national import plans for a Center auditor");
 assert.ok(auditor.applications.some((item) => item.id === application.id));
 assert.ok(auditor.members.some((item) => item.application_id === application.id));
 assert.ok(auditor.contributions.some((item) => item.id === contributionA.id));
@@ -562,18 +568,31 @@ assert.ok(
   auditor.audits.some((item) => item.action === "application.reviewed" && item.target_id === application.id),
 );
 
-const cmsState = await get(
-  { scope: "cms", adminRole: "coordinator" },
+for (const role of ["coordinator", "auditor"]) {
+  const cmsState = await get({ scope: "cms", adminRole: role }, 200, adminHeaders, `${role} CMS read`);
+  assert.deepEqual(cmsState.access, { centerIds: ["center-prishtina"] });
+  assert.ok(
+    cmsState.contentItems.every(
+      (item) =>
+        item.target_unit_id === "center-prishtina" || item.target_unit_id.startsWith("point-prishtina-"),
+    ),
+    `${role} reads the content of its own Center only`,
+  );
+}
+// An auditor assigned without Centers covers the whole country.
+const nationalAuditorHeaders = {
+  "Content-Type": "application/json",
+  "oai-authenticated-user-id": `runtime-auditor-${runId}`,
+  "oai-authenticated-user-email": "auditor@demo.example.com",
+};
+const nationalAuditor = await get(
+  { scope: "admin", adminRole: "auditor", limit: "100" },
   200,
-  adminHeaders,
-  "coordinator CMS read",
+  nationalAuditorHeaders,
+  "national auditor projection",
 );
-assert.ok(
-  cmsState.contentItems.every(
-    (item) =>
-      item.target_unit_id === "center-prishtina" || item.target_unit_id.startsWith("point-prishtina-"),
-  ),
-);
+assert.deepEqual(nationalAuditor.access, { role: "auditor", scope: "national", centerIds: [] });
+assert.ok(Array.isArray(nationalAuditor.dataOperations));
 await get({ scope: "cms", adminRole: "finance" }, 403, adminHeaders, "finance CMS read denied");
 await get(
   { scope: "voting", view: "admin", adminRole: "coordinator" },
@@ -606,6 +625,12 @@ console.log(
   ),
 );
 // QA-08 the export is bound to the exact downloaded bytes, not just a generic audit event.
+const financeBeforeExport = await get(
+  { scope: "admin", adminRole: "finance" },
+  200,
+  adminHeaders,
+  "finance totals before export",
+);
 const auditedExport = await post(
   { action: "generate_export", adminRole: "finance", exportType: "accounting" },
   200,
@@ -613,6 +638,8 @@ const auditedExport = await post(
   "QA-08 audited export",
 );
 assert.match(auditedExport.filename, /^kontabiliteti-qa-export-[A-Za-z0-9-]+\.csv$/);
+// A finance role limited to a Center exports what it reads: that Center's contributions.
+assert.equal(auditedExport.rowCount, Number(financeBeforeExport.financeSummary.record_count));
 assert.equal(auditedExport.content.split("\n")[0], "Referenca,Shuma (EUR),Lloji,Statusi,Krijuar (UTC)");
 assert.ok(
   auditedExport.content

@@ -67,15 +67,17 @@ test("every sign-in action requires a same-origin JSON or form request", async (
   const route = await read("app/api/hostinger-auth/route.ts");
   const guard = route.indexOf("if (!sameOriginRequest(request))");
   const contentType = route.indexOf("if (!kind)");
-  const parse = route.indexOf("request.json()");
-  const parseForm = route.indexOf("await formBody(request)");
+  const bodyRead = route.indexOf("await readLimitedText(request, MAX_BODY_BYTES)");
   assert.ok(
-    guard > 0 && contentType > guard && parse > contentType && parseForm > contentType,
+    guard > 0 && contentType > guard && bodyRead > contentType,
     "guards must run before the body is read",
   );
+  // The body is read only through the counting reader: a chunked upload has no
+  // Content-Length, so checking the header alone lets any size through.
+  assert.doesNotMatch(route, /request\.(json|text|formData|arrayBuffer)\(\)/);
   // Only the two kinds a page of this site sends: JSON from script, a plain
   // form without it. Text and multipart bodies stay refused.
-  const kinds = route.slice(route.indexOf("function bodyKind"), route.indexOf("async function formBody"));
+  const kinds = route.slice(route.indexOf("function bodyKind"), route.indexOf("function formBody("));
   assert.match(kinds, /mediaType === "application\/json"\) return "json"/);
   assert.match(kinds, /mediaType === "application\/x-www-form-urlencoded"\) return "form"/);
   assert.doesNotMatch(kinds, /text\/plain|multipart/);
@@ -96,6 +98,16 @@ test("the visitor address is only believed when the Node entry vouches for it", 
   // Addresses reach the log only on request, and only for the health probe.
   assert.match(entry, /const forwardingCheck = process\.env\.VV_LOG_FORWARDING === "1"/);
   assert.match(entry, /if \(forwardingCheck && String\(incomingRequest\.url\)\.startsWith\(HEALTH_PATH\)\)/);
+});
+
+test("the Node entry refuses oversized uploads before the application reads them", async () => {
+  const entry = await read("hostinger-entry.mjs");
+  assert.match(entry, /const MAX_REQUEST_BODY_BYTES = 128 \* 1024/);
+  // Announced lengths are refused at once; chunked uploads are counted as they arrive.
+  assert.match(entry, /incomingRequest\.headers\["content-length"\][^\n]*> MAX_REQUEST_BODY_BYTES/);
+  assert.match(entry, /received \+= chunk\.length/);
+  assert.match(entry, /incomingRequest\.unpipe\(proxyRequest\)/);
+  assert.match(entry, /connection: "close"/);
 });
 
 test("the Node entry cannot fall into the identity-header runtime by omission", async () => {
@@ -131,6 +143,46 @@ test("the request proxy issues a nonce policy and refuses cross-site writes", as
   assert.match(proxy, /frame-ancestors 'none'/);
   assert.match(proxy, /!SAFE_METHODS\.has\(request\.method\) && !sameOriginStateChange\(request\)/);
   assert.match(proxy, /headers\.set\("cache-control", "no-store"\)/);
+  // Page responses, the not-found page included, are never stored; public files keep their caching.
+  assert.match(
+    proxy,
+    /if \(isDocumentPath\(request\.nextUrl\.pathname\)\)\s*response\.headers\.set\("cache-control", "no-store, must-revalidate"\)/,
+  );
+  assert.match(proxy, /return !\/\\\.\[a-z0-9\]\+\$\/i\.test\(pathname\)/);
+});
+
+test("every answer under /api is JSON, unknown addresses and refused methods included", async () => {
+  const methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+  const catchAll = await read("app/api/[...path]/route.ts");
+  for (const method of methods) assert.match(catchAll, new RegExp(`export const ${method} = apiNotFound;`));
+  const errors = await read("lib/api-errors.ts");
+  assert.match(errors, /code: "not_found"/);
+  assert.match(errors, /code: "method_not_allowed"/);
+  assert.match(errors, /allow: allowed\.join\(", "\)/);
+  // Each route answers every method: its own handlers, a JSON 405 for the rest, and an honest OPTIONS.
+  for (const [path, allowed] of [
+    ["app/api/demo/route.ts", ["GET", "POST"]],
+    ["app/api/hostinger-auth/route.ts", ["POST"]],
+    ["app/api/health/route.ts", ["GET", "HEAD"]],
+    ["app/api/contribution-receipt/route.ts", ["GET"]],
+  ]) {
+    const route = await read(path);
+    assert.match(
+      route,
+      new RegExp(
+        `export const OPTIONS = allowedMethods\\(\\[${allowed.map((m) => `"${m}"`).join(", ")}\\]\\)`,
+      ),
+      path,
+    );
+    for (const method of methods.filter((m) => m !== "OPTIONS" && m !== "HEAD")) {
+      const handled = new RegExp(`export (async )?function ${method}\\(|export const ${method} =`).test(
+        route,
+      );
+      assert.ok(handled, `${path} answers ${method}`);
+      if (!allowed.includes(method))
+        assert.match(route, new RegExp(`export const ${method} = refuseMethod;`), `${path} ${method}`);
+    }
+  }
 });
 
 test("return paths cannot collapse into another host", async () => {
@@ -172,13 +224,40 @@ test("Hostinger sessions are server-revocable and logout rejects GET", async () 
     read("app/chatgpt-auth.ts"),
     read("lib/demo-db.ts"),
   ]);
-  assert.match(route, /status: 405/);
+  // GET (a sign-out link) is refused with a JSON 405 that names POST.
+  assert.match(route, /export const GET = refuseMethod;/);
+  assert.match(route, /methodNotAllowed\(\["POST"\], "për hyrjen, regjistrimin dhe daljen"\)/);
   assert.match(route, /action === "logout"/);
   assert.match(route, /sameOriginRequest/);
   assert.match(session, /createAuthSession/);
   assert.match(session, /authSessionIsActive/);
   assert.match(session, /revokeHostingerSessionToken/);
   assert.match(runtime, /CREATE TABLE IF NOT EXISTS demo_auth_sessions/);
+});
+
+test("a changed administrator password ends earlier administrator sessions for good", async () => {
+  const [session, credential, runtime, entry] = await Promise.all([
+    read("app/chatgpt-auth.ts"),
+    read("lib/admin-credential.ts"),
+    read("lib/demo-db.ts"),
+    read("hostinger-entry.mjs"),
+  ]);
+  // The session identifier carries a keyed fingerprint of the credential it was opened under.
+  assert.match(credential, /admin-session-tag:\$\{email\}\\n\$\{password\}/);
+  assert.match(session, /user\.authMethod === "hostinger-admin" \? \(\(await adminSessionPrefix\(\)\)/);
+  // A session presented under another credential is revoked, not merely refused.
+  assert.match(
+    session,
+    /!payload\.sessionId\.startsWith\(prefix\)[\s\S]*?await revokeAuthSession\(payload\.sessionId, payload\.userId\)/,
+  );
+  // At startup every administrator session of another credential is revoked,
+  // and the Node entry opens the database as soon as the application is up.
+  assert.match(runtime, /await endAdminSessionsOfOtherCredentials\(db\)/);
+  assert.match(
+    runtime,
+    /auth_method = 'hostinger-admin' AND revoked_at IS NULL AND substr\(id, 1, \?\) != \?/,
+  );
+  assert.match(entry, /fetch\(`http:\/\/127\.0\.0\.1:\$\{vinextPort\}\$\{HEALTH_PATH\}`\)/);
 });
 
 test("application drafts and prefill are bound to the authenticated account", async () => {

@@ -20,7 +20,7 @@ The entry is the only supported way to start the Node build. It strips identity 
 Required:
 
 - `VV_SESSION_SECRET` — at least 32 random characters. Rotating it invalidates all sessions.
-- `VV_QA_ADMIN_EMAIL` and `VV_QA_ADMIN_PASSWORD` — the single server-provisioned administrator. Without them the administration sign-in stays closed.
+- `VV_QA_ADMIN_EMAIL` and `VV_QA_ADMIN_PASSWORD` — the single server-provisioned administrator. Without them the administration sign-in stays closed. Changing either ends every administrator session opened before the change when the server restarts, and setting the earlier value again does not bring those sessions back.
 - `QA_ADMIN_ROLE_ASSIGNMENTS` — server-owned role and centre map. `README.md` explains what an absent or malformed map means.
 - `PUBLIC_APP_URL` — the public HTTPS origin. It feeds canonical links, robots and the sitemap, the same-origin check on writes and the `Strict-Transport-Security` header.
 - `VV_DATA_PATH=.data/vv-platform.sqlite` (resolves to `<host-home>/.vv-platform-data/.data/vv-platform.sqlite`, outside the replaceable checkout; an absolute path overrides the base)
