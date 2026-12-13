@@ -778,7 +778,7 @@ function WhatOpens({ onNavigate }: { onNavigate: Navigate }) {
       <ul className="pt-opens-now">
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("events")}>
-            Regjistrohu në ngjarjet e hapura për publikun
+            Regjistrohu në ngjarjet që nuk kërkojnë anëtarësi
           </button>
         </li>
         <li>

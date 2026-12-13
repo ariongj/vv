@@ -1,6 +1,8 @@
 // What the member portal reads from the data API, how it talks to it, and the
 // words it uses for the states the API reports. Nothing here renders anything.
 
+import { organizationUnit } from "@/lib/organization";
+
 export type Rsvp = { event_id: string; status: string };
 export type Suggestion = {
   id: string;
@@ -280,6 +282,23 @@ const SUGGESTION_STATES: Record<string, StateWords> = {
 };
 export function suggestionState(status: string): StateWords {
   return SUGGESTION_STATES[status] ?? { label: "Në trajtim", tone: "neutral" };
+}
+
+/**
+ * Who may come to an event, by the rule the console uses for its reach: only a
+ * public event of the national level is on the public site; a public event of
+ * a Centre or a Point is open to every account of that unit, and nobody else
+ * sees it.
+ */
+export function eventAudience(event: Pick<MemberEvent, "visibility" | "target_unit_id">) {
+  const unitId = event.target_unit_id || "national";
+  if (unitId === "national")
+    return event.visibility === "public" ? "E hapur për publikun" : "Vetëm për anëtarë";
+  const type = organizationUnit(unitId)?.type;
+  const unit = type === "point" ? "Pikës" : type === "center" ? "Qendrës" : "njësisë";
+  return event.visibility === "public"
+    ? `E hapur për të gjitha llogaritë e ${unit}`
+    : `Vetëm për anëtarët e ${unit}`;
 }
 
 const PRIVACY_TYPES: Record<string, string> = {

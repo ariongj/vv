@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types -- Test doubles receive the production component's typed props. */
 // The member portal rendered with its real modules: what a person sees for an
-// answer the administration asked for and for a reply to an idea.
+// answer the administration asked for, a reply to an idea and who an event is
+// open to.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
@@ -195,4 +196,46 @@ test("an idea shows the team's reply, its date and its state", () => {
   assert.match(html, /Arsyeja e mbylljes nga ekipi, më 10 dhjetor 2026/);
   assert.match(html, /Nuk mund ta zgjasim orarin këtë vit\./);
   assert.equal(html.match(/<details open="">/g)?.length, 2, "an idea without a reply has no reply block");
+});
+
+test("an event says who may come by the console's rule: the public only for national public events", () => {
+  const { eventAudience } = loader()("app/portal/portal-data.ts");
+  assert.equal(eventAudience({ visibility: "public", target_unit_id: "national" }), "E hapur për publikun");
+  assert.equal(eventAudience({ visibility: "public", target_unit_id: null }), "E hapur për publikun");
+  assert.equal(
+    eventAudience({ visibility: "public", target_unit_id: "center-prishtina" }),
+    "E hapur për të gjitha llogaritë e Qendrës",
+  );
+  assert.equal(
+    eventAudience({ visibility: "public", target_unit_id: "point-prishtina-dardani" }),
+    "E hapur për të gjitha llogaritë e Pikës",
+  );
+  assert.equal(eventAudience({ visibility: "members", target_unit_id: "national" }), "Vetëm për anëtarë");
+  assert.equal(
+    eventAudience({ visibility: "members", target_unit_id: "center-prishtina" }),
+    "Vetëm për anëtarët e Qendrës",
+  );
+
+  const { MemberEvents } = loader()("app/portal/MemberEvents.tsx");
+  const event = (id, visibility, target) => ({
+    id,
+    title: `Takim ${id}`,
+    description: "Takim provë.",
+    location: "Salla TEST",
+    event_date: Date.now() + 7 * 86_400_000,
+    visibility,
+    capacity: 20,
+    target_unit_id: target,
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(MemberEvents, {
+      items: [event("a", "public", "national"), event("b", "public", "center-prishtina")],
+      rsvps: [],
+      onStatus: async () => "going",
+      onNavigate: noop,
+    }),
+  );
+  assert.equal(html.match(/E hapur për publikun/g)?.length, 1, "only the national event is public");
+  assert.match(html, /E hapur për të gjitha llogaritë e Qendrës/);
+  assert.match(html, /Organizon<\/dt><dd>Qendra Prishtinë/);
 });
