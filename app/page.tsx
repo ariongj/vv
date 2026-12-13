@@ -143,8 +143,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
                 <li key={title}>{title}</li>
               ))}
             </ul>
-            <Link className="button button-white" href={signedIn ? "/portal" : "/login?return_to=/portal"}>
-              {signedIn ? "Hap portalin" : "Hyr në portal"} <span aria-hidden="true">→</span>
+            {/* The portal is for members; an administrative account is sent to its console instead. */}
+            <Link
+              className="button button-white"
+              href={session?.admin ? "/admin" : signedIn ? "/portal" : "/login?return_to=/portal"}
+            >
+              {session?.admin ? "Hap administratën" : signedIn ? "Hap portalin" : "Hyr në portal"}{" "}
+              <span aria-hidden="true">→</span>
             </Link>
           </div>
           <figure className="lp-preview">
