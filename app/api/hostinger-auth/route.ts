@@ -17,7 +17,12 @@ import {
   recordLoginFailure,
   registerMemberAccount,
 } from "@/lib/account-auth";
-import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "@/app/components/accountAccess";
+import {
+  EMAIL_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  accountDisplayName,
+  displayNameError,
+} from "@/app/components/accountAccess";
 import { readLimitedText } from "@/lib/request-body";
 import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { waitPhrase } from "@/lib/wait-phrase";
@@ -27,7 +32,6 @@ import { NextRequest, NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 const QA_EMAIL = /^[a-z0-9._%+-]+@(demo\.)?example\.com$/iu;
-const DISPLAY_NAME = /^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]{1,79}$/u;
 const LEGACY_QA_MEMBER_EMAIL = "member01@demo.example.com";
 const MAX_BODY_BYTES = 8_192;
 const UNKNOWN_CLIENT = "unknown-client";
@@ -128,7 +132,7 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
   const action = body?.action === "register" ? "register" : body?.action === "logout" ? "logout" : "login";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  const displayName = typeof body?.displayName === "string" ? body.displayName.trim() : "";
+  const displayName = typeof body?.displayName === "string" ? accountDisplayName(body.displayName) : "";
   const mode = body?.mode === "admin" ? "admin" : "member";
   const returnTo = safeReturnTo(typeof body?.returnTo === "string" ? body.returnTo : "/login");
 
@@ -158,8 +162,9 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
       );
     if (isReservedHostingerAdminEmail(email))
       return NextResponse.json({ error: "Kjo adresë është e rezervuar për administratën." }, { status: 403 });
-    if (!DISPLAY_NAME.test(displayName))
-      return NextResponse.json({ error: displayNameProblem(displayName) }, { status: 422 });
+    // The rule of every person's name in the platform, so the account and the application agree.
+    const nameProblem = displayNameError(displayName);
+    if (nameProblem) return NextResponse.json({ error: nameProblem, field: "displayName" }, { status: 422 });
     if (!strongPassword(password))
       return NextResponse.json(
         {
@@ -399,13 +404,6 @@ function requestClientMarker(request: NextRequest) {
   const vouched = request.headers.get("x-vv-client-address");
   if (!token || !vouched || !vouched.startsWith(`${token}:`)) return UNKNOWN_CLIENT;
   return vouched.slice(token.length + 1).trim() || UNKNOWN_CLIENT;
-}
-
-/** Says which of the two name rules was broken: the length or the allowed characters. */
-function displayNameProblem(displayName: string) {
-  const length = [...displayName].length;
-  if (length < 2 || displayName.length > 80) return "Emri duhet të ketë nga 2 deri në 80 shenja.";
-  return "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.";
 }
 
 function strongPassword(password: string) {

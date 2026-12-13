@@ -3,13 +3,13 @@
 // answer before sending it, and one way of talking to the sign-in service that
 // never shows a visitor engine text.
 
+import { NAME_MAX_LENGTH, personNameError } from "@/app/api/demo/rules";
+
 /** Test accounts may only use reserved example addresses. Same pattern as the server. */
 export const QA_EMAIL = /^[a-z0-9._%+-]+@(demo\.)?example\.com$/iu;
-/** A letter first, then letters, spaces, full stops, apostrophes or hyphens. Same pattern as the server. */
-export const DISPLAY_NAME = /^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]{1,79}$/u;
 
 export const EMAIL_MAX_LENGTH = 254;
-export const NAME_MAX_LENGTH = 80;
+export { NAME_MAX_LENGTH };
 export const PASSWORD_MAX_LENGTH = 128;
 export const PREFILL_KEY = "vv-enrollment-prefill-v2";
 
@@ -44,25 +44,23 @@ export function emailError(value: string, qaOnly = true): string | null {
   return null;
 }
 
-/** The name of the account as the server accepts it; `label` names the field in the message. */
-export function displayNameError(value: string, label = "Emri"): string | null {
-  const name = value.trim();
-  if (!name) return `Shkruaj ${label === "Emri" ? "emrin" : label.toLowerCase()}.`;
-  if ([...name].length < 2 || name.length > NAME_MAX_LENGTH)
-    return `${label} duhet të ketë nga 2 deri në ${NAME_MAX_LENGTH} shenja.`;
-  if (!DISPLAY_NAME.test(name))
-    return `${label} mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.`;
-  return null;
+/** The name of an account, written as the server stores it: trimmed, with single spaces. */
+export function accountDisplayName(value: string) {
+  return value.trim().replace(/\s+/gu, " ");
+}
+
+/** The name of the account, checked with the rule of every person's name in the platform. */
+export function displayNameError(value: string): string | null {
+  const name = accountDisplayName(value);
+  if (!name) return "Shkruaj emrin.";
+  return personNameError(name, "Emri");
 }
 
 /** One part of a name (first or last) for the landing account card. */
 export function namePartError(value: string, label: "Emri" | "Mbiemri"): string | null {
-  const name = value.trim();
+  const name = accountDisplayName(value);
   if (!name) return label === "Emri" ? "Shkruaj emrin." : "Shkruaj mbiemrin.";
-  if ([...name].length < 2) return `${label} duhet të ketë së paku dy shkronja.`;
-  if (!DISPLAY_NAME.test(name))
-    return `${label} mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë, pa shifra.`;
-  return null;
+  return personNameError(name, label);
 }
 
 export function newPasswordError(password: string): string | null {

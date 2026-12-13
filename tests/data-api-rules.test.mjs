@@ -82,8 +82,18 @@ test("each identifier mistake has its own message", () => {
 });
 
 test("names need letters and stay within the stored length", () => {
-  for (const name of ["Arta", "Çlirim", "Anë-Marie", "O'Neil", "Tester-3F9A2C", "Lë"])
+  for (const name of ["Arta", "Çlirim", "Anë-Marie", "O'Neil", "O’Neil", "Lë", "J. R. Tolkien", "Ane\u0308"])
     assert.equal(rules.personNameError(name, "Emri"), null, name);
+  // Digits are never part of a name, and the sentence no longer offers them.
+  for (const name of ["Tester-3F9A2C", "Arta 2", "Ana_Maria"]) {
+    assert.equal(
+      rules.personNameError(name, "Emri"),
+      "Emri mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë.",
+      name,
+    );
+  }
+  assert.doesNotMatch(rules.personNameError("Arta 2", "Mbiemri"), /shifr/);
+  assert.equal(rules.personNameError("-Arta", "Mbiemri"), "Mbiemri duhet të fillojë me shkronjë.");
   assert.match(rules.personNameError("A", "Emri"), /Emri duhet të ketë së paku dy shkronja/);
   assert.match(rules.personNameError("", "Mbiemri"), /Mbiemri duhet të ketë së paku dy shkronja/);
   assert.match(rules.personNameError("12345", "Emri"), /së paku dy shkronja/);

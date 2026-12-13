@@ -151,10 +151,16 @@ test("public QA accounts require example domains and forms do not expose seeded 
   assert.match(accountAccess, /@\(demo\\\.\)\?example\\\.com/);
   assert.match(hero, /emailError\(values\.email\)/);
   const rule = (source, name) => source.match(new RegExp(`const ${name} = (.+);`))?.[1];
-  for (const name of ["QA_EMAIL", "DISPLAY_NAME"]) {
-    assert.ok(rule(authApi, name));
-    assert.equal(rule(accountAccess, name), rule(authApi, name));
-  }
+  assert.ok(rule(authApi, "QA_EMAIL"));
+  assert.equal(rule(accountAccess, "QA_EMAIL"), rule(authApi, "QA_EMAIL"));
+  // A person's name has one rule, kept in the data API's rules: the account forms and the
+  // server's registration use it rather than a copy of their own.
+  for (const source of [accountAccess, authApi]) assert.doesNotMatch(source, /const DISPLAY_NAME/);
+  assert.match(
+    accountAccess,
+    /import \{ NAME_MAX_LENGTH, personNameError \} from "@\/app\/api\/demo\/rules"/,
+  );
+  assert.match(authApi, /const nameProblem = displayNameError\(displayName\);/);
   assert.match(authApi, /const QA_EMAIL/);
   assert.match(authApi, /@example\.com/);
   assert.match(activation, /useState\(""\)/);

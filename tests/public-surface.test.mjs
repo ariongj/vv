@@ -9,11 +9,17 @@ const run = (source) => {
   const compiled = { exports: {} };
   new Function(
     "exports",
+    "require",
     ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText,
-  )(compiled.exports);
+  )(compiled.exports, requireLocal);
   return compiled.exports;
+};
+/** The modules of this application a compiled file imports through "@/", compiled the same way. */
+const requireLocal = (specifier) => {
+  assert.ok(specifier.startsWith("@/"), `${specifier} is not a module of this application`);
+  return run(read(`${specifier.slice(2)}.ts`));
 };
 /** One top-level function of a file, compiled on its own so it can be called. */
 const pick = (path, name) => {
@@ -164,8 +170,22 @@ test("the account forms apply the server's rules and never show engine text", as
   assert.equal(access.emailError("admin@gmail.com", false), null);
   assert.match(access.emailError("pa-adrese"), /nuk duket si adresë/);
   assert.equal(access.displayNameError("Arta Testuesja"), null);
-  assert.match(access.displayNameError("A"), /2 deri në 80/);
-  assert.match(access.displayNameError("Arta 2"), /pa shifra/);
+  assert.equal(
+    access.displayNameError("  Arta   Testuesja "),
+    null,
+    "spaces are folded as the server stores them",
+  );
+  assert.equal(access.accountDisplayName("  Arta \t Testuesja "), "Arta Testuesja");
+  assert.match(access.displayNameError(""), /Shkruaj emrin/);
+  assert.match(access.displayNameError("A"), /së paku dy shkronja/);
+  // The account name follows the rule of every person's name: the sentence the application wizard shows.
+  const rules = run(read("app/api/demo/rules.ts"));
+  for (const name of ["Arta 2", "Tester-3F9A2C", "<b>Ana</b>"]) {
+    assert.equal(access.displayNameError(name), rules.personNameError(name, "Emri"), name);
+    assert.doesNotMatch(access.displayNameError(name), /shifr/, name);
+  }
+  assert.equal(access.namePartError("Berisha2", "Mbiemri"), rules.personNameError("Berisha2", "Mbiemri"));
+  assert.match(access.namePartError(" ", "Mbiemri"), /Shkruaj mbiemrin/);
 
   const original = globalThis.fetch;
   try {
@@ -217,7 +237,7 @@ test("sign-in refusals keep one wording whether or not the account exists", () =
   );
   assert.match(
     route,
-    /import \{ EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH \} from "@\/app\/components\/accountAccess"/,
+    /import \{\s*EMAIL_MAX_LENGTH,\s*PASSWORD_MAX_LENGTH,[^}]*\} from "@\/app\/components\/accountAccess"/,
   );
   const { waitPhrase } = run(read("lib/wait-phrase.ts"));
   assert.equal(waitPhrase(1), "pas rreth një minute");

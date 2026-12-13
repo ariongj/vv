@@ -28,7 +28,14 @@ export function oneOf<T extends string | number>(list: readonly T[], value: unkn
   return (list as readonly unknown[]).includes(value);
 }
 
-const NAME_PATTERN = /^[\p{L}\p{M}\p{N}'’ .-]+$/u;
+/**
+ * The one rule for a person's name, wherever it is typed: the application, a
+ * correction of the profile and the name of an account. Letters with their
+ * combining marks, spaces, full stops, apostrophes and hyphens, beginning with
+ * a letter. Digits are never part of a name.
+ */
+const PERSON_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u;
+const PERSON_NAME_CHARACTERS = /^[\p{L}\p{M} .'’-]*$/u;
 const PHONE_EXAMPLE = "+383 44 123 456";
 const IDENTIFIER_EXAMPLE = "TEST-QA2026";
 
@@ -49,12 +56,14 @@ function groupThousands(whole: number) {
   return String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+/** Why a name breaks PERSON_NAME_PATTERN, in the same sentence on every form and in every answer of the server. */
 export function personNameError(value: string, label: "Emri" | "Mbiemri"): string | null {
   if ([...value].filter((character) => /\p{L}/u.test(character)).length < 2)
     return `${label} duhet të ketë së paku dy shkronja.`;
   if (value.length > NAME_MAX_LENGTH) return `${label} mund të ketë më së shumti ${NAME_MAX_LENGTH} shenja.`;
-  if (!NAME_PATTERN.test(value))
-    return `${label} mund të përmbajë vetëm shkronja, shifra, hapësira, vizë ose apostrof.`;
+  if (!PERSON_NAME_CHARACTERS.test(value))
+    return `${label} mund të përmbajë vetëm shkronja, hapësira, pikë, apostrof ose vizë.`;
+  if (!PERSON_NAME_PATTERN.test(value)) return `${label} duhet të fillojë me shkronjë.`;
   return null;
 }
 
