@@ -219,6 +219,12 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
     }
   }, [draftKey, form, hydrated, result, session.userId, step.id]);
 
+  /* The browser title names the step, so tabs and history say where the person is. */
+  useEffect(() => {
+    if (!hydrated || result) return;
+    document.title = `${step.label} — Aplikimi — Platforma e Anëtarësimit`;
+  }, [hydrated, result, step.label]);
+
   /* A step that appears starts at its top, with focus on its heading. */
   useEffect(() => {
     stepShownAt.current = performance.now();
@@ -269,6 +275,12 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
   useEffect(() => {
     if (!result) return;
     document.title = "Aplikimi u dorëzua — Platforma e Anëtarësimit";
+    // The address no longer names a step: there is none to go back to.
+    try {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    } catch {
+      /* The address is a convenience. */
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
     resultHeadingRef.current?.focus({ preventScroll: true });
   }, [result]);
@@ -324,9 +336,16 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
 
   const settled = () => performance.now() - stepShownAt.current > STEP_SETTLE_MS;
 
-  /* Opens a step. Moving forward never skips a step that still has a problem. */
-  function open(target: number, note = "") {
+  /* Opens a step. Moving forward never skips a step that still has a problem.
+     Once the review has been reached, a step opened from the list of steps leads
+     back to the review, as the review's own "Ndrysho" does. */
+  function open(target: number, note = "", fromList = false) {
     if (sendingRef.current) return;
+    if (fromList && target < REVIEW_INDEX && furthest === REVIEW_INDEX) {
+      setReturnToReview(true);
+      showStep(target);
+      return;
+    }
     for (let index = stepIndex; index < target; index += 1) {
       const found = stepProblems(STEPS[index].id, form);
       if (!found.length) continue;
@@ -525,6 +544,8 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
     );
 
   const signInHref = `/login?mode=login&return_to=${encodeURIComponent("/apliko")}&email=${encodeURIComponent(session.email)}`;
+  // Signs the other account out in a new tab and asks for this one again; this tab keeps the answers.
+  const switchBackHref = `/dil?return_to=${encodeURIComponent(signInHref)}`;
 
   return (
     <div className="apply-page" data-step={step.id}>
@@ -570,7 +591,7 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
                           {item.label}
                         </span>
                       ) : (
-                        <button type="button" onClick={() => open(index)} disabled={sending}>
+                        <button type="button" onClick={() => open(index, "", true)} disabled={sending}>
                           <i aria-hidden="true" />
                           {item.label}
                           {state === "done" ? <span className="sr-only"> (i plotësuar)</span> : null}
@@ -665,27 +686,30 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
                 <strong>{failure.title}</strong>
                 <p>{failure.message}</p>
                 <div>
-                  {failure.kind === "session" ? (
-                    <a className="button" href={signInHref}>
-                      Kyçu përsëri <span aria-hidden="true">→</span>
-                    </a>
-                  ) : failure.kind === "member" ? (
-                    <a className="button" href="/portal">
-                      Hap portalin <span aria-hidden="true">→</span>
-                    </a>
-                  ) : failure.kind === "activation" ? (
-                    <a className="button" href="/aktivizo">
-                      Shiko kërkesën <span aria-hidden="true">→</span>
-                    </a>
-                  ) : failure.kind === "account" && !isReview ? null /* Nothing was sent yet: signing back in
-                    as this account in another tab clears the warning when the person returns. */ : (
-                    <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
-                      {sending ? "Duke dërguar…" : "Provo përsëri"}
-                    </button>
-                  )}
+                  {
+                    failure.kind === "session" ? (
+                      <a className="button" href={signInHref}>
+                        Kyçu përsëri <span aria-hidden="true">→</span>
+                      </a>
+                    ) : failure.kind === "member" ? (
+                      <a className="button" href="/portal">
+                        Hap portalin <span aria-hidden="true">→</span>
+                      </a>
+                    ) : failure.kind === "activation" ? (
+                      <a className="button" href="/aktivizo">
+                        Shiko kërkesën <span aria-hidden="true">→</span>
+                      </a>
+                    ) : failure.kind === "account" ? (
+                      /* Sending again cannot work until this account is signed in again. That happens in
+                       another tab, so these answers stay here; coming back clears the warning. */
+                      <a className="button" href={switchBackHref} target="_blank" rel="noopener noreferrer">
+                        Kyçu si {session.email} në një skedë tjetër <span aria-hidden="true">↗</span>
+                      </a>
+                    ) : null /* Sending again is the review's own button, which then reads "Dërgo përsëri". */
+                  }
                   {failure.kind === "account" ? (
                     <button type="button" className="apply-back" onClick={() => window.location.reload()}>
-                      Rifresko faqen
+                      Hidh përgjigjet dhe vazhdo me llogarinë e kyçur
                     </button>
                   ) : null}
                 </div>
@@ -700,7 +724,11 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
               ) : null}
               {isReview ? (
                 <button type="button" className="button" onClick={() => void submit()} disabled={sending}>
-                  {sending ? "Duke dërguar…" : "Dorëzo aplikimin"}
+                  {sending
+                    ? "Duke dërguar…"
+                    : failure?.kind === "network" || failure?.kind === "unreadable"
+                      ? "Dërgo përsëri"
+                      : "Dorëzo aplikimin"}
                 </button>
               ) : (
                 <button type="button" className="button" onClick={next}>
@@ -719,7 +747,7 @@ function accountFailure(email: string): Failure {
   return {
     kind: "account",
     title: "Në këtë shfletues është kyçur një llogari tjetër.",
-    message: `Aplikimi po plotësohet si ${email}, por seanca i përket tani një llogarie tjetër. Asgjë nuk u dërgua. Kyçu përsëri si ${email} në një skedë tjetër dhe kthehu këtu, ose rifreskoje faqen për të vazhduar me llogarinë e kyçur tani.`,
+    message: `Aplikimi po plotësohet si ${email}, por seanca i përket tani një llogarie tjetër. Asgjë nuk u dërgua dhe përgjigjet e tua mbeten në këtë skedë, vetëm për ${email}. Kyçu përsëri si ${email} në një skedë tjetër dhe kthehu këtu: dorëzimi hapet sapo të kthehesh.`,
   };
 }
 

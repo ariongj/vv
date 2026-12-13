@@ -87,7 +87,7 @@ export function PublicMobileNavigation({ session = null }: { session?: PublicSes
           </>
         ) : (
           <>
-            <Link href="/login?mode=register&return_to=/apliko" onClick={close}>
+            <Link href="/#fillo" onClick={close}>
               Apliko / krijo llogari
             </Link>
             <Link href="/login?return_to=/portal" onClick={close}>

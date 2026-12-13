@@ -97,7 +97,8 @@ export function PublicHeader({ session = null }: { session?: PublicSession | nul
             <Link className="header-login" href="/login?return_to=/portal">
               Hyr
             </Link>
-            <Link className="button button-small" href="/login?mode=register&return_to=/apliko">
+            {/* The landing card is the one registration form that also asks for the municipality. */}
+            <Link className="button button-small" href="/#fillo">
               Apliko
             </Link>
           </>
@@ -147,7 +148,7 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
           ) : (
             <>
               <Link href="/login?return_to=/portal">Hyr në portal</Link>
-              <Link href="/login?mode=register&return_to=/apliko">Krijo llogari</Link>
+              <Link href="/#fillo">Krijo llogari</Link>
               {/* The fragment travels inside return_to, so the member lands on the section after signing in. */}
               <Link href="/login?return_to=%2Fportal%23privacy">Privatësia ime në portal</Link>
               <Link href="/login?return_to=%2Faktivizo">Aktivizo llogarinë</Link>

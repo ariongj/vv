@@ -235,7 +235,8 @@ test("public entry points open the correct enrollment, member, and admin journey
     read("app/login/page.tsx"),
     read("app/components/LogoutControl.tsx"),
   ]);
-  assert.match(compact(chrome), /href="\/login\?mode=register&return_to=\/apliko">Apliko/);
+  // "Apliko" opens the landing card, the registration form that also asks for the municipality.
+  assert.match(compact(chrome), /href="\/#fillo">Apliko/);
   assert.match(compact(chrome), /href="\/login\?return_to=\/portal">Hyr/);
   assert.match(compact(chrome), /href="\/login\?mode=admin&return_to=\/admin">Admin/);
   assert.match(mobile, /Apliko \/ krijo llogari/);
