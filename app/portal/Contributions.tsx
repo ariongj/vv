@@ -112,14 +112,16 @@ export function Contributions({
       setAmountError(`Shuma më e vogël është ${formatMoney(MINIMUM_EUR)}.`);
       return null;
     }
-    // The server's own sentences, so the form and the data API never disagree.
+    // The server's own checks in the server's order, with its sentences, so the
+    // form and the data API never answer the same amount differently. The hint
+    // already names the smaller monthly cap when the yearly ceiling is closer.
     const cents = Math.round(amount * 100);
+    if (cadence === "monthly" && cents > MONTHLY_PLEDGE_MAXIMUM_EUR * 100) {
+      setAmountError(MONTHLY_LIMIT_MESSAGE);
+      return null;
+    }
     if (cents > roomCents) {
-      setAmountError(
-        cadence === "monthly" && monthlyCents === MONTHLY_PLEDGE_MAXIMUM_EUR * 100
-          ? MONTHLY_LIMIT_MESSAGE
-          : annualCeilingMessage(cadence, remainingCents, annualPledgeCents),
-      );
+      setAmountError(annualCeilingMessage(cadence, remainingCents, annualPledgeCents));
       return null;
     }
     return Math.round(amount * 100) / 100;

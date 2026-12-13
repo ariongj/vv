@@ -409,9 +409,17 @@ test("the contribution form caps a monthly amount and words its refusals as the 
   const form = readFileSync(new URL("../app/portal/Contributions.tsx", import.meta.url), "utf8");
   assert.match(form, /const monthlyCents = monthlyRoomCents\(remainingCents\);/);
   assert.match(form, /const roomCents = cadence === "monthly" \? monthlyCents : remainingCents;/);
+  // The checks run in the server's order: the monthly maximum, then what is
+  // left of the year, so the same amount never gets two different refusals.
   assert.match(
     form,
-    /cents > roomCents\) \{\s*setAmountError\(\s*cadence === "monthly" && monthlyCents === MONTHLY_PLEDGE_MAXIMUM_EUR \* 100\s*\? MONTHLY_LIMIT_MESSAGE\s*: annualCeilingMessage\(cadence, remainingCents, annualPledgeCents\)/,
+    /if \(cadence === "monthly" && cents > MONTHLY_PLEDGE_MAXIMUM_EUR \* 100\) \{\s*setAmountError\(MONTHLY_LIMIT_MESSAGE\);\s*return null;\s*\}\s*if \(cents > roomCents\) \{\s*setAmountError\(annualCeilingMessage\(cadence, remainingCents, annualPledgeCents\)\);/,
+  );
+  const server = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const handler = server.slice(server.indexOf('body.action === "simulate_contribution"'));
+  assert.ok(
+    handler.indexOf("MONTHLY_LIMIT_MESSAGE") < handler.indexOf("annualCeilingMessage("),
+    "the server checks the monthly maximum before the yearly ceiling",
   );
   // The hint names the monthly cap, says a monthly amount counts twelve times,
   // and says when only a one-off amount still fits.
