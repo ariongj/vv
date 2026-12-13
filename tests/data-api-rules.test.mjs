@@ -399,3 +399,28 @@ test("a place freed by a cancellation is logged for the guest who takes it", () 
   // The cancellation is logged first, so the promotion is the newest word for the promoted guest.
   assert.match(batch, /stamp \+ 1/);
 });
+
+test("choices from a list are accepted only from the list the interface offers", () => {
+  const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const strings = (text) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const countries = source("app/apliko/wizard-model.ts").match(/export const COUNTRIES = \[([^\]]+)\]/)?.[1];
+  assert.deepEqual(strings(countries), [...rules.RESIDENCE_COUNTRIES], "wizard countries");
+  const categories = source("app/portal/Ideas.tsx").match(/const CATEGORIES = \[([^\]]+)\]/)?.[1];
+  assert.deepEqual(strings(categories), [...rules.IDEA_CATEGORIES], "idea categories");
+  const opportunities = [...source("app/portal/Volunteer.tsx").matchAll(/id: "(volunteer-[a-z-]+)"/g)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(opportunities, [...rules.VOLUNTEER_OPPORTUNITY_IDS], "volunteer opportunities");
+  assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "Kosovë"), true);
+  assert.equal(rules.oneOf(rules.RESIDENCE_COUNTRIES, "kosovë"), false);
+  assert.equal(rules.oneOf(rules.POPULATION_BATCH_SIZES, "5000"), false);
+  assert.equal(rules.oneOf(rules.POPULATION_BATCH_SIZES, 5000), true);
+  const route = source("app/api/demo/route.ts");
+  assert.match(route, /if \(!oneOf\(RESIDENCE_COUNTRIES, country\)\)/);
+  assert.match(route, /if \(!oneOf\(IDEA_CATEGORIES, category\)\)/);
+  assert.match(route, /if \(!oneOf\(VOLUNTEER_OPPORTUNITY_IDS, opportunityId\)\)/);
+  // The plan name is text or nothing; an object is refused instead of stored as "[object Object]".
+  assert.doesNotMatch(route, /String\(body\.sourceLabel/);
+  assert.match(route, /const labelInput = textInput\(body\.sourceLabel\)/);
+  assert.match(route, /typeof targetRows !== "number"/);
+});

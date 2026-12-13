@@ -22,19 +22,25 @@ import {
   PREFERRED_LANGUAGES,
   channelPhoneError,
   contributionCents,
+  IDEA_CATEGORIES,
   isRecordId,
   memberNumberError,
   MONTHLY_LIMIT_MESSAGE,
   MONTHLY_PLEDGE_MAXIMUM_EUR,
   normalizeMemberNumber,
+  oneOf,
   personNameError,
   phoneError,
   pledgeAmount,
   pledgeError,
+  POPULATION_BATCH_SIZES,
   READ_NOTIFICATION_RETENTION_DAYS,
   registryEmailError,
+  RESIDENCE_COUNTRIES,
   secretBallotElectorateError,
+  SOURCE_LABEL_MAX_LENGTH,
   testIdentifierError,
+  VOLUNTEER_OPPORTUNITY_IDS,
   withholdSmallSecretTallies,
   yearlyCents,
 } from "./rules";
@@ -1039,7 +1045,7 @@ async function readData(request: Request) {
       .prepare(
         `SELECT m.id, m.membership_number AS reference_number, m.status, m.local_center_id AS assigned_center_id, m.local_point_id AS assigned_point_id,
       m.joined_at AS submitted_at, m.updated_at, m.first_name, m.last_name,
-      '' AS birth_date, REPLACE(REPLACE(m.local_center_id, 'center-', ''), '-', ' ') AS municipality,
+      '' AS birth_date, '' AS municipality,
       'Kosovë' AS country, '' AS phone, 'Shqip' AS preferred_language
       FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id
       WHERE l.user_id = ? AND l.status = 'active' LIMIT 1`,
@@ -1101,8 +1107,14 @@ async function readData(request: Request) {
       WHERE v.surface IN ('public', 'member', 'resources') ORDER BY v.created_at DESC LIMIT 100`,
     ),
   ]);
+  const linkedRow = linkedMemberRows.results[0] ?? null;
   const account = accountRows.results[0] ?? null,
-    linkedMember = linkedMemberRows.results[0] ?? null,
+    // A member linked from the registry has no municipality of their own on
+    // record; it is the one of their Center, written as the organisation writes it.
+    linkedMember = linkedRow && {
+      ...linkedRow,
+      municipality: organizationUnit(String(linkedRow.assigned_center_id ?? ""))?.municipality ?? "",
+    },
     contributionSummary = contributionSummaryRows.results[0] ?? null,
     preferences = preferenceRows.results[0] ?? null;
   const pref = preferences as { channels_json?: string; mfa_enabled?: number; updated_at?: number } | null;
@@ -1372,7 +1384,8 @@ async function performAction(request: Request) {
       return fail(422, `Adresa mund të ketë më së shumti ${ADDRESS_MAX_LENGTH} shenja.`, {
         field: "address",
       });
-    if (country.length > 80) return fail(422, "Zgjidh shtetin e banimit nga lista.", { field: "country" });
+    if (!oneOf(RESIDENCE_COUNTRIES, country))
+      return fail(422, "Zgjidh shtetin e banimit nga lista.", { field: "country" });
     if (!(PREFERRED_LANGUAGES as readonly string[]).includes(preferredLanguage))
       return fail(422, "Gjuha e preferuar duhet të jetë Shqip, Srpski ose English.", { field: "language" });
     const numberError = phoneError(phone);
@@ -1710,7 +1723,7 @@ async function performAction(request: Request) {
     if (title === null || !title) return fail(422, "Titulli është i nevojshëm.", { field: "title" });
     if (title.length < 4 || title.length > 120)
       return fail(422, "Titulli duhet të ketë ndërmjet 4 dhe 120 shenjash.", { field: "title" });
-    if (!category || category.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N} .,&/-]*$/u.test(category))
+    if (!oneOf(IDEA_CATEGORIES, category))
       return fail(422, "Zgjidh një kategori nga lista.", { field: "category" });
     if (body.description !== undefined && typeof body.description !== "string")
       return fail(422, "Përshkrimi i idesë duhet të jetë tekst.", { field: "description" });
@@ -1951,7 +1964,8 @@ async function performAction(request: Request) {
 
   if (body.action === "volunteer_interest") {
     const opportunityId = textInput(body.opportunityId);
-    if (!isRecordId(opportunityId, 80)) return fail(422, "Zgjidh një mundësi.", { field: "opportunityId" });
+    if (!oneOf(VOLUNTEER_OPPORTUNITY_IDS, opportunityId))
+      return fail(422, "Zgjidh një nga mundësitë e vullnetarizmit të listës.", { field: "opportunityId" });
     if (!(await activeMembership()))
       return fail(403, "Vetëm anëtarët aktivë mund të regjistrojnë interes vullnetar.");
     // Repeating the same choice stores nothing new and logs nothing.
@@ -3744,23 +3758,32 @@ async function performAction(request: Request) {
       .prepare("SELECT target_population FROM demo_capacity_configuration WHERE id = 'capacity-national'")
       .first<{ target_population: number }>();
     const maximum = configuration?.target_population ?? 400000;
-    const targetRows = Math.round(Number(body.targetRows ?? maximum));
-    const batchSize = Math.round(Number(body.batchSize ?? 5000));
-    if (!Number.isFinite(targetRows) || targetRows < 1000 || targetRows > maximum)
-      return NextResponse.json(
-        { error: `Plani duhet të ketë ndërmjet 1.000 dhe ${formatNumber(maximum)} rreshta.` },
-        { status: 422, headers: responseHeaders },
+    // Numbers arrive as JSON numbers and the name as text; nothing is coerced.
+    const targetRows = body.targetRows ?? maximum;
+    const batchSize = body.batchSize ?? 5000;
+    if (
+      typeof targetRows !== "number" ||
+      !Number.isInteger(targetRows) ||
+      targetRows < 1000 ||
+      targetRows > maximum
+    )
+      return fail(
+        422,
+        `Plani duhet të ketë ndërmjet 1.000 dhe ${formatNumber(maximum)} rreshta, si numër i plotë.`,
+        {
+          field: "targetRows",
+        },
       );
-    if (![500, 1000, 2500, 5000].includes(batchSize))
-      return NextResponse.json(
-        { error: "Madhësia e pakos duhet të jetë 500, 1.000, 2.500 ose 5.000." },
-        { status: 422, headers: responseHeaders },
-      );
+    if (!oneOf(POPULATION_BATCH_SIZES, batchSize))
+      return fail(422, "Madhësia e pakos duhet të jetë 500, 1.000, 2.500 ose 5.000.", { field: "batchSize" });
+    const labelInput = textInput(body.sourceLabel);
+    if (labelInput === null) return fail(422, "Emri i planit duhet të jetë tekst.", { field: "sourceLabel" });
+    if (labelInput.length > SOURCE_LABEL_MAX_LENGTH)
+      return fail(422, `Emri i planit mund të ketë më së shumti ${SOURCE_LABEL_MAX_LENGTH} shenja.`, {
+        field: "sourceLabel",
+      });
     const id = safeId("data-plan");
-    const sourceLabel =
-      String(body.sourceLabel ?? "Plan sintetik i kapacitetit")
-        .trim()
-        .slice(0, 100) || "Plan sintetik i kapacitetit";
+    const sourceLabel = labelInput || "Plan sintetik i kapacitetit";
     await db
       .prepare(
         `INSERT INTO demo_data_operations

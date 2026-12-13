@@ -11,6 +11,22 @@ export const NAME_MAX_LENGTH = 80;
 export const ADDRESS_MAX_LENGTH = 160;
 export const PREFERRED_LANGUAGES = ["Shqip", "Srpski", "English"] as const;
 export const CONTACT_CHANNELS = ["email", "sms", "phone", "push"] as const;
+// The lists the interface offers to choose from. The server accepts nothing
+// outside them, so a value typed by hand cannot pass for a choice.
+export const RESIDENCE_COUNTRIES = ["Kosovë", "Shqipëri", "Gjermani", "Zvicër", "Tjetër"] as const;
+export const IDEA_CATEGORIES = ["Shërbime lokale", "Organizim", "Politika publike", "Tjetër"] as const;
+export const VOLUNTEER_OPPORTUNITY_IDS = [
+  "volunteer-welcome",
+  "volunteer-access",
+  "volunteer-digital",
+] as const;
+export const POPULATION_BATCH_SIZES = [500, 1000, 2500, 5000] as const;
+export const SOURCE_LABEL_MAX_LENGTH = 100;
+
+/** True when the value is one entry of the list, compared exactly. */
+export function oneOf<T extends string | number>(list: readonly T[], value: unknown): value is T {
+  return (list as readonly unknown[]).includes(value);
+}
 
 const NAME_PATTERN = /^[\p{L}\p{M}\p{N}'’ .-]+$/u;
 const PHONE_EXAMPLE = "+383 44 123 456";

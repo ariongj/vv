@@ -211,6 +211,9 @@ export async function runDataApiChecks(base) {
     ["municipality", "Atlantidë"],
     ["address", "x".repeat(400)],
     ["language", "Klingon"],
+    // Choices from a list accept only the list.
+    ["country", "Planeti Mars"],
+    ["country", "kosovë"],
   ])
     await expect(post(applicant, application({ [field]: value })), 422, `${field} ${JSON.stringify(value)}`, {
       field,
@@ -343,7 +346,12 @@ export async function runDataApiChecks(base) {
     "opposite decision on a decided request",
     { code: "already_decided" },
   );
-  await expect(get(winner, { scope: "member" }), 200, "claimant is linked", { hasActiveMembership: true });
+  const linkedState = await expect(get(winner, { scope: "member" }), 200, "claimant is linked", {
+    hasActiveMembership: true,
+  });
+  // The municipality of a registry member is their Center's, spelled as the organisation spells it.
+  assert.equal(linkedState.account.assigned_center_id, "center-prishtina");
+  assert.equal(linkedState.account.municipality, "Prishtinë");
   const latecomer = identity("latecomer");
   await expect(post(latecomer, activation(...registry)), 409, "number already linked", {
     code: "member_already_linked",
@@ -419,6 +427,35 @@ export async function runDataApiChecks(base) {
     201,
     "national import plan by a national coordinator",
   );
+  // The plan takes numbers as numbers and its name as text, nothing coerced.
+  for (const [field, value] of [
+    ["sourceLabel", { nested: true }],
+    ["sourceLabel", "x".repeat(101)],
+    ["targetRows", "400000"],
+    ["targetRows", 4000.5],
+    ["batchSize", "5000"],
+    ["batchSize", 3000],
+  ])
+    await expect(
+      post(
+        {
+          "Content-Type": "application/json",
+          "oai-authenticated-user-id": `data-api-national-planner-${run}`,
+          "oai-authenticated-user-email": "national@demo.example.com",
+        },
+        {
+          action: "create_population_plan",
+          actorRole: "coordinator",
+          targetRows: 400000,
+          batchSize: 5000,
+          sourceLabel: "Plan kombëtar",
+          [field]: value,
+        },
+      ),
+      422,
+      `plan ${field} ${JSON.stringify(value).slice(0, 20)}`,
+      { field },
+    );
   for (const [action, adminRole] of [
     ["generate_export", "coordinator"],
     ["update_privacy_request", "coordinator"],
@@ -1174,6 +1211,7 @@ export async function runDataApiChecks(base) {
     ["description", "x".repeat(2001)],
     ["description", 5],
     ["category", "<script>alert(1)</script>"],
+    ["category", "Kategori e shpikur 123"],
     ["isPrivate", "yes"],
   ])
     await expect(post(member.headers, { ...idea, [field]: value }), 422, `idea ${field}`, { field });
@@ -1199,11 +1237,13 @@ export async function runDataApiChecks(base) {
     "volunteer interest again",
     { existing: true },
   );
-  await expect(
-    post(member.headers, { action: "volunteer_interest", opportunityId: "x".repeat(300) }),
-    422,
-    "opportunity id",
-  );
+  for (const opportunityId of ["x".repeat(300), "made.up:opportunity-zzz", "volunteer-welcome-2"])
+    await expect(
+      post(member.headers, { action: "volunteer_interest", opportunityId }),
+      422,
+      `opportunity id ${opportunityId.slice(0, 30)}`,
+      { field: "opportunityId" },
+    );
   const memberState = await expect(get(member.headers, { scope: "member" }), 200, "member state");
   const reviewedNotifications = (await expect(get(reviewed, { scope: "member" }), 200, "other member state"))
     .notifications;

@@ -209,6 +209,16 @@ test("sign-in refusals keep one wording whether or not the account exists", () =
   assert.equal(route.match(/nuk është i saktë për administratën/g)?.length, 1);
   assert.match(route, /Provo përsëri \$\{waitPhrase\(rate\.retryAfterSeconds\)\}/);
   assert.match(route, /import \{ waitPhrase \} from "@\/lib\/wait-phrase"/);
+  // An answer that is filled in but too long is told its limit, with the field it belongs to.
+  assert.match(route, /`Emaili mund të ketë më së shumti \$\{EMAIL_MAX_LENGTH\} shenja\.`, field: "email"/);
+  assert.match(
+    route,
+    /`Fjalëkalimi mund të ketë më së shumti \$\{PASSWORD_MAX_LENGTH\} shenja\.`,\s*field: "password"/,
+  );
+  assert.match(
+    route,
+    /import \{ EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH \} from "@\/app\/components\/accountAccess"/,
+  );
   const { waitPhrase } = run(read("lib/wait-phrase.ts"));
   assert.equal(waitPhrase(1), "pas rreth një minute");
   assert.equal(waitPhrase(60), "pas rreth një minute");

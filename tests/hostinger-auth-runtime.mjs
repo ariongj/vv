@@ -147,6 +147,29 @@ assert.equal(
   "the refusal names every job of the address, not only sign-out",
 );
 
+// A filled-in answer that is too long is told its limit, beside the field it belongs to.
+for (const [body, field, message] of [
+  [
+    { email: `${"a".repeat(250)}@example.com`, password: "Fjalekalim-i-gjate-1!" },
+    "email",
+    "Emaili mund të ketë më së shumti 254 shenja.",
+  ],
+  [
+    { email: "dikush@example.com", password: `Aa1!${"x".repeat(125)}` },
+    "password",
+    "Fjalëkalimi mund të ketë më së shumti 128 shenja.",
+  ],
+  [{ email: "dikush@example.com", password: "" }, "password", "Shkruaj fjalëkalimin."],
+  [{ email: "", password: "" }, "email", "Plotëso emailin dhe fjalëkalimin."],
+]) {
+  const refused = await request(
+    "/api/hostinger-auth",
+    authBody({ action: "login", mode: "member", ...body }),
+  );
+  assert.equal(refused.response.status, 422, JSON.stringify(refused.data));
+  assert.deepEqual(refused.data, { error: message, field });
+}
+
 const reserved = await request(
   "/api/hostinger-auth",
   authBody({

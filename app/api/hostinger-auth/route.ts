@@ -17,6 +17,7 @@ import {
   recordLoginFailure,
   registerMemberAccount,
 } from "@/lib/account-auth";
+import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "@/app/components/accountAccess";
 import { readLimitedText } from "@/lib/request-body";
 import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import { waitPhrase } from "@/lib/wait-phrase";
@@ -103,6 +104,22 @@ function jsonBody(text: string): AuthBody {
   }
 }
 
+// Each refusal names what is wrong with the field it belongs to: an answer
+// that is filled in but too long is told its limit, not to fill it in.
+function credentialFieldProblem(email: string, password: string) {
+  if (!email && !password) return { error: "Plotëso emailin dhe fjalëkalimin.", field: "email" };
+  if (!email) return { error: "Shkruaj emailin.", field: "email" };
+  if (email.length > EMAIL_MAX_LENGTH)
+    return { error: `Emaili mund të ketë më së shumti ${EMAIL_MAX_LENGTH} shenja.`, field: "email" };
+  if (!password) return { error: "Shkruaj fjalëkalimin.", field: "password" };
+  if (password.length > PASSWORD_MAX_LENGTH)
+    return {
+      error: `Fjalëkalimi mund të ketë më së shumti ${PASSWORD_MAX_LENGTH} shenja.`,
+      field: "password",
+    };
+  return null;
+}
+
 async function answer(request: NextRequest, body: AuthBody): Promise<NextResponse> {
   const action = body?.action === "register" ? "register" : body?.action === "logout" ? "logout" : "login";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -121,9 +138,8 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
     return response;
   }
 
-  if (!email || email.length > 254 || !password || password.length > 128) {
-    return NextResponse.json({ error: "Plotëso emailin dhe fjalëkalimin." }, { status: 422 });
-  }
+  const fieldProblem = credentialFieldProblem(email, password);
+  if (fieldProblem) return NextResponse.json(fieldProblem, { status: 422 });
 
   if (action === "register") {
     if (mode === "admin")
