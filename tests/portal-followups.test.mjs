@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types -- Test doubles receive the production component's typed props. */
 // The member portal rendered with its real modules: what a person sees for an
-// answer the administration asked for.
+// answer the administration asked for and for a reply to an idea.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
@@ -141,4 +141,58 @@ test("the administration's request for information is answered on the home, not 
   assert.match(home, /const \{ existing \} = await onAnswer\(text\);\s*clearDraft\(ANSWER_DRAFT, owner\);/);
   assert.match(home, /caught instanceof PortalError && caught\.status === 409\) setStale\(true\)/);
   assert.match(home, /<ProblemNote\s+problem=\{problem\}\s+module="dashboard"/);
+});
+
+test("an idea shows the team's reply, its date and its state", () => {
+  const { Ideas } = loader()("app/portal/Ideas.tsx");
+  const respondedAt = Date.UTC(2026, 11, 10, 12);
+  const html = renderToStaticMarkup(
+    React.createElement(Ideas, {
+      owner: "arta@example.com",
+      onSubmit: async () => {},
+      items: [
+        {
+          id: "s-1",
+          category: "Komunitet",
+          title: "Kënd leximi në lagje",
+          description: "Një kënd i vogël leximi për fëmijët.",
+          status: "answered",
+          private_submission: 1,
+          response_text: "Faleminderit, e shqyrtojmë në takimin e muajit.",
+          responded_at: respondedAt,
+          created_at: Date.UTC(2026, 11, 1),
+          updated_at: respondedAt,
+        },
+        {
+          id: "s-2",
+          category: "Komunitet",
+          title: "Orar më i gjatë",
+          status: "closed",
+          private_submission: 1,
+          response_text: "Nuk mund ta zgjasim orarin këtë vit.",
+          responded_at: respondedAt,
+          created_at: Date.UTC(2026, 11, 1),
+          updated_at: respondedAt,
+        },
+        {
+          id: "s-3",
+          category: "Komunitet",
+          title: "Ende pa përgjigje",
+          status: "submitted",
+          private_submission: 1,
+          response_text: null,
+          responded_at: null,
+          created_at: Date.UTC(2026, 11, 1),
+          updated_at: Date.UTC(2026, 11, 1),
+        },
+      ],
+    }),
+  );
+  assert.match(html, /Me përgjigje/);
+  assert.match(html, /E mbyllur/);
+  assert.match(html, /<details open=""><summary>Përgjigjja e ekipit, më 10 dhjetor 2026<\/summary>/);
+  assert.match(html, /Faleminderit, e shqyrtojmë në takimin e muajit\./);
+  assert.match(html, /Arsyeja e mbylljes nga ekipi, më 10 dhjetor 2026/);
+  assert.match(html, /Nuk mund ta zgjasim orarin këtë vit\./);
+  assert.equal(html.match(/<details open="">/g)?.length, 2, "an idea without a reply has no reply block");
 });

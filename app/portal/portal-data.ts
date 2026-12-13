@@ -9,6 +9,9 @@ export type Suggestion = {
   description?: string | null;
   status: string;
   private_submission: number;
+  /** The coordinator's reply, written when the idea is answered or closed. */
+  response_text?: string | null;
+  responded_at?: number | null;
   created_at?: number;
   updated_at: number;
 };
@@ -272,8 +275,8 @@ const SUGGESTION_STATES: Record<string, StateWords> = {
   in_review: { label: "Në shqyrtim", tone: "warning" },
   assigned: { label: "Iu caktua ekipit", tone: "accent" },
   answered: { label: "Me përgjigje", tone: "success" },
-  completed: { label: "Mbyllur", tone: "neutral" },
-  closed: { label: "Mbyllur", tone: "neutral" },
+  completed: { label: "E mbyllur", tone: "neutral" },
+  closed: { label: "E mbyllur", tone: "neutral" },
 };
 export function suggestionState(status: string): StateWords {
   return SUGGESTION_STATES[status] ?? { label: "Në trajtim", tone: "neutral" };
