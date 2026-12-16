@@ -59,8 +59,8 @@ const BLOCKS: Record<ActivationBlock["kind"], { title: string; body: string; hre
   },
   suspended: {
     title: "Anëtarësia jote është e pezulluar.",
-    body: "Nga kjo llogari nuk mund të dërgohet kërkesë aktivizimi. Për rishqyrtim, dërgo një kërkesë te Privatësia në portal.",
-    href: "/portal#privacy",
+    body: "Nga kjo llogari nuk mund të dërgohet kërkesë aktivizimi. Për rishqyrtim, dërgo një kërkesë te «Kërkesat e mia» në portal.",
+    href: "/portal#requests",
   },
 };
 
@@ -207,7 +207,7 @@ export function ActivationDemo({
     if (data.code === "too_many_attempts")
       setResting(Math.min(REST_MAX_MS, Math.max(REST_MS, retryAfterSeconds * 1000)));
     if (data.field === "memberNumber" || data.field === "email") return fail({ [data.field]: message });
-    // These refusals end with "write to Privacy in the portal": offer the way there.
+    // These refusals end with "write to «Kërkesat e mia» in the portal": offer the way there.
     fail({}, { message, portal: PORTAL_CODES.has(data.code ?? "") });
   }
 
@@ -419,8 +419,8 @@ export function ActivationDemo({
                       Kyçu përsëri →
                     </a>
                   ) : formError?.portal ? (
-                    <a className="apply-quiet-link" href="/portal#privacy">
-                      Hap portalin →
+                    <a className="apply-quiet-link" href="/portal#requests">
+                      Hap Kërkesat e mia në portal →
                     </a>
                   ) : null}
                 </div>

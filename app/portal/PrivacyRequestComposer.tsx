@@ -2,12 +2,13 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { FormField } from "../components/FormField";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { errorText, PortalError, Problem, problemOf } from "./portal-data";
 import { ProblemNote } from "./ui";
 
 export type PrivacyRequestType = "export" | "correction" | "withdrawal" | "contact";
-export type SavedPrivacyRequest = { reference: string; existing: boolean };
+/** dueAt: the date by which the team answers, as the data API stored it; absent from an older answer. */
+export type SavedPrivacyRequest = { reference: string; existing: boolean; dueAt?: number | null };
 /** A stored request as its confirmation shows it. */
 export type SentPrivacyRequest = SavedPrivacyRequest & { withText: boolean };
 
@@ -55,6 +56,7 @@ export function PrivacyRequestComposer({
   initialDetails = "",
   template = "",
   sent = null,
+  backLabel = "Kërkesat e mia",
   onChange,
   onSent,
   onBack,
@@ -68,6 +70,8 @@ export function PrivacyRequestComposer({
   template?: string;
   /** The confirmation to show when the request was already stored, for example before switching modules. */
   sent?: SentPrivacyRequest | null;
+  /** The module the form returns to when it is left unsent; once sent, it leads to the requests. */
+  backLabel?: string;
   /** Receives every change, so the draft survives switching modules. */
   onChange?: (details: string) => void;
   /** The request is stored; coming back to the module shows its confirmation, not the form again. */
@@ -150,7 +154,7 @@ export function PrivacyRequestComposer({
           onClick={() => (saved ? onDone(saved.reference) : onBack())}
           disabled={busy}
         >
-          <span aria-hidden="true">←</span> Profili dhe privatësia
+          <span aria-hidden="true">←</span> {saved ? "Kërkesat e mia" : backLabel}
         </button>
         {saved ? (
           <div className="pt-request-done">
@@ -166,8 +170,10 @@ export function PrivacyRequestComposer({
                 : saved.withText
                   ? "Ekipi i privatësisë e ka marrë kërkesën bashkë me përshkrimin tënd."
                   : "Ekipi i privatësisë e ka marrë kërkesën."}{" "}
-              Përgjigjja pritet brenda {PRIVACY_ANSWER_DAYS} ditësh; afatin dhe statusin i ndjek te kërkesat e
-              tua.
+              {saved.dueAt
+                ? `Përgjigjja pritet deri më ${formatDate(saved.dueAt)}.`
+                : `Përgjigjja pritet brenda ${PRIVACY_ANSWER_DAYS} ditësh.`}{" "}
+              Statusin, afatin dhe përgjigjen e ekipit i ndjek te «Kërkesat e mia».
             </p>
             <dl className="pt-facts">
               <div>
@@ -241,7 +247,7 @@ export function PrivacyRequestComposer({
               {formProblem && (
                 <ProblemNote
                   problem={formProblem}
-                  module="privacy"
+                  module="requests"
                   kept="Teksti yt mbetet i ruajtur në këtë skedë dhe të pret këtu pasi të kyçesh."
                 />
               )}

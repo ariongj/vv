@@ -16,6 +16,8 @@ export type PaletteCommand = {
   badge?: string;
   /** The module the person is already in. */
   current?: boolean;
+  /** Listed only once something is typed, so a long list of items never pushes the modules and actions down. */
+  searchOnly?: boolean;
   run: () => void;
 };
 
@@ -75,11 +77,13 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
   // Read once: the roles do not change while the palette is open.
   const [roles] = useState(roleCommands);
 
-  // Groups keep their order (modules, then actions, then roles); inside a group the best match leads.
+  // Groups keep their order (modules, then the items a screen adds, then actions, then roles); inside a group the best
+  // match leads.
   const groups = useMemo(() => {
     const words = searchKey(query).split(/\s+/).filter(Boolean);
     const byGroup = new Map<string, { command: PaletteCommand; rank: number }[]>();
     for (const command of [...commands, ...roles]) {
+      if (command.searchOnly && !words.length) continue;
       const rank = words.length ? score(command, words) : 0;
       const members = byGroup.get(command.group) ?? [];
       if (rank >= 0) members.push({ command, rank });

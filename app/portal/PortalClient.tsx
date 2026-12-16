@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { ProductShell, ShellNavItem } from "../components/ProductShell";
 import { SignInAgain } from "../components/SessionExpired";
-import { useModuleNavigation } from "../components/useModuleNavigation";
+import { itemForHash, useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents } from "./MemberEvents";
 import {
   PrivacyRequestComposer,
@@ -13,7 +13,8 @@ import {
   SentPrivacyRequest,
 } from "./PrivacyRequestComposer";
 import { Home } from "./Home";
-import { Profile, ProfileFocus } from "./Profile";
+import { Profile } from "./Profile";
+import { Requests, RequestsFocus } from "./Requests";
 import {
   applicationState,
   ChannelPreferences,
@@ -31,17 +32,23 @@ import {
 import { Contributions } from "./Contributions";
 import { clearDraft, dropOtherDrafts, readDraft, writeDraft } from "./drafts";
 import { Ideas } from "./Ideas";
-import { MarkReadResult, Notifications } from "./Notifications";
+import { MarkReadResult, Notifications, NoticeTarget } from "./Notifications";
+import { portalCommands } from "./paletteCommands";
+import { readEventsSeenAt, writeEventsSeenAt } from "./seenEvents";
 import { Gate } from "./ui";
 import { Volunteer } from "./Volunteer";
 import { Voting } from "./Voting";
 
+// The phone bar shows the first four and "Tjera": voting sits in the bar with
+// its own badge, the requests are one tap away, and the bell in the phone
+// topbar covers the notifications, which are also under "Tjera".
 const baseNav: ShellNavItem[] = [
   { id: "dashboard", label: "Përmbledhja", short: "Kreu" },
   { id: "events", label: "Ngjarjet", short: "Ngjarje" },
+  { id: "voting", label: "Votime dhe konsultime", short: "Voto" },
+  { id: "requests", label: "Kërkesat e mia", short: "Kërkesat" },
   { id: "notifications", label: "Njoftimet", short: "Njoftime" },
   { id: "ideas", label: "Ide dhe propozime", short: "Ide" },
-  { id: "voting", label: "Votime dhe konsultime", short: "Voto" },
   { id: "volunteer", label: "Vullnetarizmi", short: "Vullnetar" },
   { id: "contributions", label: "Kontributet", short: "Kontribute" },
   { id: "privacy", label: "Profili dhe privatësia", short: "Privatësia" },
@@ -49,7 +56,7 @@ const baseNav: ShellNavItem[] = [
 const moduleIds = baseNav.map((item) => item.id);
 const titles: Record<string, [string, string]> = {
   dashboard: ["Portali yt", "Aplikimi yt, njoftimet dhe takimet e ardhshme."],
-  events: ["Ngjarjet", "Shiko takimet e ardhshme dhe regjistrimet e tua."],
+  events: ["Ngjarjet", "Shiko kalendarin e takimeve dhe regjistrimet e tua."],
   notifications: ["Njoftimet", "Njoftimet e ekipit dhe përgjigjet për kërkesat e tua."],
   ideas: ["Ide dhe propozime", "Paraqit një propozim dhe ndiq përgjigjen e ekipit."],
   voting: [
@@ -58,9 +65,12 @@ const titles: Record<string, [string, string]> = {
   ],
   volunteer: ["Vullnetarizmi", "Shpreh interes për një mundësi shembull; ruhet vetëm interesi yt."],
   contributions: ["Kontributet", "Histori e kontributeve vullnetare, pa ndryshim të të drejtave."],
-  privacy: ["Profili dhe privatësia", "Përditëso preferencat dhe ndiq kërkesat për të dhënat e tua."],
+  requests: ["Kërkesat e mia", "Bëj një kërkesë te ekipi dhe ndiq përgjigjen deri në fund."],
+  privacy: ["Profili dhe privatësia", "Të dhënat e tua, kanalet e kontaktit dhe hyrja."],
 };
 
+/** The module a request form was opened from; leaving it unsent goes back there. */
+type RequestOrigin = "requests" | "privacy" | "dashboard";
 /** The privacy request being written: its type, the text so far and the sentence it started from. */
 type RequestDraft = {
   type: PrivacyRequestType;
@@ -68,15 +78,25 @@ type RequestDraft = {
   template: string;
   /** Set once the request is stored: the module then shows its confirmation. */
   sent?: SentPrivacyRequest | null;
+  /** Absent from a draft kept before the requests had their own module: it came from the profile's list. */
+  from?: RequestOrigin;
 };
 const REQUEST_DRAFT = "privacy-request";
 const requestTypes: PrivacyRequestType[] = ["export", "correction", "withdrawal", "contact"];
+const requestOrigins: RequestOrigin[] = ["requests", "privacy", "dashboard"];
+/** What the form's way back names, by the module it returns to. */
+const originLabels: Record<RequestOrigin, string> = {
+  requests: "Kërkesat e mia",
+  privacy: "Profili dhe privatësia",
+  dashboard: "Përmbledhja",
+};
 const isRequestDraft = (value: unknown): value is RequestDraft => {
   const draft = value as Partial<RequestDraft> | null;
   return (
     requestTypes.includes(draft?.type as PrivacyRequestType) &&
     typeof draft?.details === "string" &&
-    typeof draft.template === "string"
+    typeof draft.template === "string" &&
+    (draft.from === undefined || requestOrigins.includes(draft.from))
   );
 };
 
@@ -85,6 +105,10 @@ const languageName = (code: string) =>
 
 /** Data older than this is read again when the person comes back to the tab. */
 const STALE_AFTER_MS = 60_000;
+/** While the member waits for a place and looks at the events or the home, a freed place shows within this time. */
+const PLACE_CHECK_MS = 120_000;
+/** How often the palette's "Sot", "Nesër" and closing times are brought up to the clock. */
+const CLOCK_MS = 30_000;
 
 export function MemberPortal({
   session,
@@ -100,12 +124,21 @@ export function MemberPortal({
   const [voting, setVoting] = useState<VotingData | null>(null);
   const [votingError, setVotingError] = useState<PortalError | null>(null);
   const [requestDraft, setRequestDraft] = useState<RequestDraft | null>(null);
-  const [profileFocus, setProfileFocus] = useState<ProfileFocus>(null);
+  const [requestsFocus, setRequestsFocus] = useState<RequestsFocus>(null);
   const [eventFocus, setEventFocus] = useState<{ id: string } | null>(null);
+  const [pollFocus, setPollFocus] = useState<{ id: string } | null>(null);
+  const [ideaFocus, setIdeaFocus] = useState<{ id: string } | null>(null);
   const [cardFocus, setCardFocus] = useState<{ card: true } | null>(null);
+  // When this account last left the events in this browser; events published later are new.
+  const [eventsSeen, setEventsSeen] = useState<{ accountId: string; at: number } | null>(null);
   const loadedAt = useRef(0);
+  // The clock the palette's items are told by: a meeting under way or a poll past its closing time drops out of it
+  // while the page stays open. Kept here, not through the modules' own clock, so the loading render needs nothing more.
+  const [now, setNow] = useState(() => Date.now());
   const [configuredTitle, configuredSubtitle] = titles[active] ?? titles.dashboard;
   const profileReady = !loading && !loadError;
+  // An account without an application whose request to link an existing membership waits for a person.
+  const activationPending = profileReady && !data.account && data.activation?.status === "human_review";
   const subtitle =
     active !== "dashboard"
       ? configuredSubtitle
@@ -115,7 +148,9 @@ export function MemberPortal({
           ? "Ajo që pret veprim nga ti, takimet e ardhshme dhe materialet e ekipit."
           : data.account
             ? "Ecuria e aplikimit tënd dhe ajo që mund të bësh ndërkohë."
-            : "Fillo me aplikimin për anëtarësim.";
+            : activationPending
+              ? "Kërkesa jote për aktivizim po verifikohet."
+              : "Fillo me aplikimin për anëtarësim.";
   // A module keeps its own name while it loads; the greeting waits for the
   // account, so no name or status flashes before it is known.
   const title =
@@ -208,6 +243,29 @@ export function MemberPortal({
     return () => document.removeEventListener("visibilitychange", refreshWhenStale);
   }, [load]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // A place on a waiting list can turn into a place at the meeting while the page is open: while the member waits
+  // for one and the events or the home are on screen, the data is read again quietly every two minutes.
+  const waitingForPlace =
+    profileReady &&
+    (active === "events" || active === "dashboard") &&
+    data.rsvps.some(
+      (item) => item.status === "waitlist" && data.events.some((event) => event.id === item.event_id),
+    );
+  useEffect(() => {
+    if (!waitingForPlace) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      loadedAt.current = Date.now();
+      void load({ quiet: true }).catch(() => undefined);
+    }, PLACE_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [waitingForPlace, load]);
+
   /**
    * Opens a module from a link inside the content. It opens at the top, as it
    * does from the menu, instead of at the scroll position of the module left.
@@ -223,6 +281,36 @@ export function MemberPortal({
   }
   // Spent once shown: the events opened later from the menu start at the top.
   const eventFocused = useCallback(() => setEventFocus(null), []);
+  /** Opens the voting on one ballot, with its heading focused. */
+  function openPoll(pollId: string) {
+    setPollFocus({ id: pollId });
+    openModule("voting");
+  }
+  // Spent once shown, like the event focus: the voting opened later from the menu starts on the poll that waits first.
+  const pollFocused = useCallback(() => setPollFocus(null), []);
+  // An address can name one event or one poll (#ngjarja-…, #votimi-…): the
+  // module opens with that item in view. The address stays, so a reload shows
+  // the item again. Read in an effect, after the first render.
+  useEffect(() => {
+    function showItem() {
+      const item = itemForHash(window.location.hash);
+      if (item?.module === "events") setEventFocus({ id: item.id });
+      if (item?.module === "voting") setPollFocus({ id: item.id });
+    }
+    const timer = window.setTimeout(showItem, 0);
+    window.addEventListener("hashchange", showItem);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("hashchange", showItem);
+    };
+  }, []);
+  // Without active membership the voting shows its gate: a poll pointed to is spent with no effect.
+  const votingGated = profileReady && !data.hasActiveMembership;
+  useEffect(() => {
+    if (!pollFocus || !votingGated) return;
+    const timer = window.setTimeout(() => setPollFocus(null), 0);
+    return () => window.clearTimeout(timer);
+  }, [pollFocus, votingGated]);
   /**
    * Opens the home with the member card brought into view and focused. On a
    * phone the card sits below the home's other cards, so the top of the home
@@ -234,6 +322,70 @@ export function MemberPortal({
   }
   // Spent once shown, like the event focus: the home opened later starts at the top.
   const cardFocused = useCallback(() => setCardFocus(null), []);
+  /** Opens the ideas with one idea brought into view and its title focused, where the team's reply shows. */
+  function openIdea(ideaId: string) {
+    setIdeaFocus({ id: ideaId });
+    openModule("ideas");
+  }
+  // Spent once shown, like the event focus.
+  const ideaFocused = useCallback(() => setIdeaFocus(null), []);
+  /** Opens «Kërkesat e mia» with one request brought into view and focused. */
+  function openRequestRow(reference: string) {
+    setRequestsFocus({ kind: "row", reference });
+    openModule("requests");
+  }
+  /** Opens «Kërkesat e mia» at the list of sent requests, which sits below the request buttons on a phone. */
+  function openRequestList() {
+    setRequestsFocus({ kind: "list" });
+    openModule("requests");
+  }
+  // Spent once shown: the requests opened later from the menu start at the top.
+  const requestsFocused = useCallback(() => setRequestsFocus(null), []);
+  /** Opens the item a notice is about: the event, the ballot, the idea with its reply or the request. */
+  function openTarget(target: NoticeTarget) {
+    if (target.type === "event") openEvent(target.id);
+    else if (target.type === "poll") openPoll(target.id);
+    else if (target.type === "idea") openIdea(target.id);
+    else if (target.type === "privacy_request") {
+      // The notice names the request; the list shows it by its reference.
+      const request = data.privacyRequests.find((item) => item.id === target.id);
+      if (request) openRequestRow(request.reference_number);
+      else openModule("requests");
+    }
+  }
+
+  // Events published since the last visit are marked "E re". The visit ends when the member leaves the events
+  // or the page, so the marks stay while they look. Storage is read in effects only, after the account is known.
+  const accountId = profileReady ? (data.account?.id ?? "") : "";
+  useEffect(() => {
+    if (!accountId) return;
+    const timer = window.setTimeout(() => {
+      const stored = readEventsSeenAt(accountId);
+      // Without storage nothing is marked; on the first visit in this browser, nothing is new yet.
+      if (stored === null) return;
+      const at = stored ?? Date.now();
+      if (stored === undefined) writeEventsSeenAt(accountId, at);
+      setEventsSeen({ accountId, at });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [accountId]);
+  const shownModule = useRef(active);
+  useEffect(() => {
+    const left = shownModule.current === "events" && active !== "events";
+    shownModule.current = active;
+    if (!left || !accountId) return;
+    const at = Date.now();
+    if (!writeEventsSeenAt(accountId, at)) return;
+    const timer = window.setTimeout(() => setEventsSeen({ accountId, at }), 0);
+    return () => window.clearTimeout(timer);
+  }, [active, accountId]);
+  useEffect(() => {
+    if (active !== "events" || !accountId) return;
+    const leave = () => void writeEventsSeenAt(accountId, Date.now());
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [active, accountId]);
+  const eventsSeenAt = eventsSeen && eventsSeen.accountId === accountId ? eventsSeen.at : null;
 
   function retryLoad() {
     setLoading(true);
@@ -262,7 +414,11 @@ export function MemberPortal({
     if (typeof result.reference !== "string")
       throw new PortalError("Mungon konfirmimi i kërkesës. Kontrollo listën para se të provosh sërish.");
     void load({ quiet: true }).catch(() => undefined);
-    return { reference: result.reference, existing: result.existing === true };
+    return {
+      reference: result.reference,
+      existing: result.existing === true,
+      dueAt: typeof result.dueAt === "number" ? result.dueAt : null,
+    };
   }
   /**
    * Sends the answer to the administration's request for information. It joins
@@ -289,13 +445,16 @@ export function MemberPortal({
     await postDemo({ action: "update_preferences", channels });
     await load({ quiet: true }).catch(() => undefined);
   }
-  /** Opens the privacy request form, from this module or from another one. */
-  function openRequest(type: PrivacyRequestType, details = "") {
-    const draft = { type, details, template: details };
-    setProfileFocus(null);
+  /**
+   * Opens the request form in «Kërkesat e mia», from that module or from another one; leaving it unsent goes
+   * back to where it was opened.
+   */
+  function openRequest(type: PrivacyRequestType, details = "", from: RequestOrigin = "requests") {
+    const draft: RequestDraft = { type, details, template: details, from };
+    setRequestsFocus(null);
     setRequestDraft(draft);
     writeDraft(REQUEST_DRAFT, session.email, draft);
-    openModule("privacy");
+    openModule("requests");
   }
   /** Keeps the text being written, so it is there after another module or a new sign-in. */
   function changeRequest(details: string) {
@@ -304,10 +463,22 @@ export function MemberPortal({
     setRequestDraft(draft);
     writeDraft(REQUEST_DRAFT, session.email, draft);
   }
-  function closeRequest(focus: ProfileFocus) {
-    setProfileFocus(focus);
+  function closeRequest(focus: RequestsFocus) {
+    setRequestsFocus(focus);
     setRequestDraft(null);
     clearDraft(REQUEST_DRAFT, session.email);
+  }
+  /**
+   * Leaves the form unsent: back to the button that opened it in «Kërkesat e mia», or back to the module it
+   * was opened from, which then opens at its top as from the menu.
+   */
+  function leaveRequest(draft: RequestDraft) {
+    const from = draft.from ?? "requests";
+    if (from === "requests") closeRequest({ kind: "action", type: draft.type });
+    else {
+      closeRequest(null);
+      openModule(from);
+    }
   }
   async function markNotificationsRead(id?: string): Promise<MarkReadResult> {
     const flipped = data.notifications
@@ -376,6 +547,12 @@ export function MemberPortal({
   }
   const unread = data.notifications.filter((item) => !item.read_at).length;
   const openPolls = (voting?.polls ?? []).filter((poll) => poll.status === "open" && !poll.has_voted).length;
+  const newEvents =
+    eventsSeenAt === null
+      ? 0
+      : data.events.filter(
+          (event) => typeof event.published_at === "number" && event.published_at > eventsSeenAt,
+        ).length;
   // Counts are shown only next to an account that was read: after a failed
   // read they would describe an account the portal could not confirm.
   const nav = baseNav.map((item) =>
@@ -385,8 +562,25 @@ export function MemberPortal({
         ? { ...item, count: unread || undefined }
         : item.id === "voting"
           ? { ...item, count: openPolls || undefined }
-          : item,
+          : item.id === "events"
+            ? { ...item, count: newEvents || undefined }
+            : item,
   );
+
+  // The palette also finds the member's own meetings, the votes waiting for them and their requests, in what the
+  // portal has read, and opens each where it lives. Built once the account is read, so loading needs none of it.
+  const paletteItems = profileReady
+    ? portalCommands(
+        {
+          events: data.events,
+          rsvps: data.rsvps,
+          polls: data.hasActiveMembership ? (voting?.polls ?? []) : [],
+          requests: data.privacyRequests,
+          now,
+        },
+        { openEvent, openPoll, openRequest: openRequestRow },
+      )
+    : undefined;
 
   const profileName = !profileReady
     ? loading
@@ -404,20 +598,28 @@ export function MemberPortal({
       ? "Anëtar testues · aktiv"
       : data.account
         ? `Aplikim · ${applicationState(data.account.status).label.toLocaleLowerCase("sq")}`
-        : "Pa aplikim";
+        : activationPending
+          ? "Aktivizim · në verifikim"
+          : "Pa aplikim";
 
   // Why the member-only modules are closed for this account, and the way out.
   const accountStatus = data.account?.status;
-  const lockReason = !data.account
-    ? "Kjo llogari nuk ka ende një aplikim për anëtarësim. Plotëso aplikimin; pasi ta aprovojë një person i administratës, kjo hapësirë hapet vetë."
-    : isPendingStatus(accountStatus)
-      ? `Aplikimi yt ${data.account.reference_number} është në shqyrtim nga një person i administratës. Sapo të aprovohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
-      : accountStatus === "suspended"
-        ? "Anëtarësia jote është e pezulluar, prandaj kjo hapësirë është e mbyllur. Arsyen e gjen te përmbledhja."
-        : accountStatus === "declined"
-          ? "Aplikimi yt nuk u aprovua, prandaj kjo hapësirë mbetet e mbyllur. Arsyen e gjen te përmbledhja."
-          : "Anëtarësia jote nuk është aktive, prandaj kjo hapësirë është e mbyllur.";
-  const lockAction = !data.account ? (
+  const lockReason = activationPending
+    ? `Kërkesa jote për aktivizim ${data.activation?.reference_number ?? ""} po verifikohet nga një person i administratës. Sapo të miratohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
+    : !data.account
+      ? "Kjo llogari nuk ka ende një aplikim për anëtarësim. Plotëso aplikimin; pasi ta aprovojë një person i administratës, kjo hapësirë hapet vetë."
+      : isPendingStatus(accountStatus)
+        ? `Aplikimi yt ${data.account.reference_number} është në shqyrtim nga një person i administratës. Sapo të aprovohet, kjo hapësirë hapet vetë dhe merr njoftim në portal.`
+        : accountStatus === "suspended"
+          ? "Anëtarësia jote është e pezulluar, prandaj kjo hapësirë është e mbyllur. Arsyen e gjen te përmbledhja."
+          : accountStatus === "declined"
+            ? "Aplikimi yt nuk u aprovua, prandaj kjo hapësirë mbetet e mbyllur. Arsyen e gjen te përmbledhja."
+            : "Anëtarësia jote nuk është aktive, prandaj kjo hapësirë është e mbyllur.";
+  const lockAction = activationPending ? (
+    <Link className="button" href="/aktivizo">
+      Shiko kërkesën për aktivizim
+    </Link>
+  ) : !data.account ? (
     <Link className="button" href="/apliko">
       Fillo aplikimin
     </Link>
@@ -437,6 +639,7 @@ export function MemberPortal({
       subtitle={subtitle}
       logoutHref={logoutHref}
       notificationCount={unread}
+      commands={paletteItems}
       profile={{ initials: profileInitials, name: profileName, role: profileRole }}
     >
       {loading ? (
@@ -479,7 +682,13 @@ export function MemberPortal({
               session={session}
               onNavigate={openModule}
               onOpenEvent={openEvent}
-              onRequest={openRequest}
+              onOpenPoll={openPoll}
+              onRsvp={changeRsvp}
+              eventsSeenAt={eventsSeenAt}
+              onRequest={(type, details) => openRequest(type, details, "dashboard")}
+              onOpenRequest={openRequestRow}
+              onOpenRequests={openRequestList}
+              onOpenIdea={openIdea}
               votingError={votingError}
               onRetryVoting={() => reloadVoting()}
               onAnswer={answerInformationRequest}
@@ -496,6 +705,9 @@ export function MemberPortal({
               onNavigate={openModule}
               focus={eventFocus}
               onFocused={eventFocused}
+              seenAt={eventsSeenAt}
+              cancelledEvents={data.cancelledEvents}
+              pastEvents={data.pastEvents}
             />
           )}
           {active === "notifications" && (
@@ -505,11 +717,19 @@ export function MemberPortal({
               onMarkRead={markNotificationsRead}
               onNavigate={openModule}
               onOpenCard={openCard}
+              onOpenTarget={openTarget}
+              activationRefused={!data.hasActiveMembership && data.activation?.status === "rejected"}
             />
           )}
           {active === "ideas" &&
             (data.hasActiveMembership ? (
-              <Ideas items={data.suggestions} owner={session.email} onSubmit={submitIdea} />
+              <Ideas
+                items={data.suggestions}
+                owner={session.email}
+                onSubmit={submitIdea}
+                focus={ideaFocus}
+                onFocused={ideaFocused}
+              />
             ) : (
               <Gate
                 title="Idetë dhe propozimet"
@@ -520,7 +740,10 @@ export function MemberPortal({
             ))}
           {active === "voting" &&
             (data.hasActiveMembership ? (
-              <Voting data={voting} error={votingError} onReload={reloadVoting} onVoted={voteStored} />
+              // The first props stay on one line, where the voting tests read them.
+              // prettier-ignore
+              <Voting data={voting} error={votingError} onReload={reloadVoting} onVoted={voteStored}
+                focus={pollFocus} onFocused={pollFocused} onNavigate={openModule} accountId={data.account?.id} />
             ) : (
               <Gate
                 title="Votimet dhe konsultimet"
@@ -553,7 +776,7 @@ export function MemberPortal({
               onSimulate={simulateContribution}
             />
           )}
-          {active === "privacy" &&
+          {active === "requests" &&
             (requestDraft ? (
               <PrivacyRequestComposer
                 key={requestDraft.type}
@@ -561,26 +784,36 @@ export function MemberPortal({
                 initialDetails={requestDraft.details}
                 template={requestDraft.template}
                 sent={requestDraft.sent}
+                backLabel={originLabels[requestDraft.from ?? "requests"]}
                 onSent={(sent) => {
                   setRequestDraft({ ...requestDraft, sent });
                   clearDraft(REQUEST_DRAFT, session.email);
                 }}
                 onChange={changeRequest}
-                onBack={() => closeRequest({ kind: "action", type: requestDraft.type })}
+                onBack={() => leaveRequest(requestDraft)}
                 onDone={(reference) => closeRequest({ kind: "requests", reference })}
                 onSave={createPrivacyRequest}
               />
             ) : (
-              <Profile
+              <Requests
                 account={data.account}
-                session={session}
-                preferences={data.preferences}
                 requests={data.privacyRequests}
-                focus={profileFocus}
-                onSavePreferences={savePreferences}
-                onRequest={openRequest}
+                notes={data.privacyNotes}
+                focus={requestsFocus}
+                onFocused={requestsFocused}
+                onRequest={(type) => openRequest(type)}
               />
             ))}
+          {active === "privacy" && (
+            <Profile
+              account={data.account}
+              session={session}
+              preferences={data.preferences}
+              onSavePreferences={savePreferences}
+              onRequest={(type, details) => openRequest(type, details, "privacy")}
+              onOpenRequests={() => openModule("requests")}
+            />
+          )}
         </div>
       )}
     </ProductShell>

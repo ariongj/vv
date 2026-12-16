@@ -1,8 +1,9 @@
 import { localizedContent } from "@/lib/content-language";
 import { NextResponse } from "next/server";
 import { birthDateError } from "@/lib/birth-date";
-import { formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
+import { activeMembershipUnit, memberEventAccess } from "@/lib/member-event-access";
 import { readLimitedText } from "@/lib/request-body";
 import { publicEvents, publicNotices } from "@/lib/public-site";
 import { waitPhrase } from "@/lib/wait-phrase";
@@ -71,6 +72,11 @@ import {
 type DemoAction = { action: string; adminRole?: AdminRole; actorRole?: AdminRole; [key: string]: unknown };
 
 const responseHeaders = { "Cache-Control": "no-store", "X-Demo-Mode": "true" };
+/**
+ * No end time is stored, so a member's events stay listed until this long after their start: someone running late
+ * can still look up the place. Registration closes at the start all the same.
+ */
+const EVENT_UNDER_WAY_MS = 4 * 3_600_000;
 // The largest legitimate request is a CMS version; nothing needs more than this.
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -1429,6 +1435,10 @@ async function readData(request: Request) {
     privacyRequests,
     events,
     content,
+    cancelledEvents,
+    pastEvents,
+    privacyNotes,
+    activationRows,
   ] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
@@ -1478,7 +1488,7 @@ async function readData(request: Request) {
       .bind(userId),
     db
       .prepare(
-        "SELECT id, notification_type, title, body, target_unit_id, created_at, read_at FROM demo_notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
+        "SELECT id, notification_type, title, body, target_unit_id, target_type, target_id, created_at, read_at FROM demo_notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
       )
       .bind(userId),
     db
@@ -1491,11 +1501,24 @@ async function readData(request: Request) {
         "SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details FROM demo_privacy_requests r LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id WHERE r.user_id = ? ORDER BY r.created_at DESC LIMIT 50",
       )
       .bind(userId),
+    // The account's own units are filtered before the limit, so events elsewhere never push its own off the list.
+    // going_count is a count only, the same the console shows; it names nobody. A published event is not edited
+    // again, so its last change is its publication.
     db
       .prepare(
-        "SELECT id, title, description, location, event_date, visibility, capacity, target_unit_id FROM demo_admin_events WHERE status = 'published' AND visibility IN ('public', 'members') AND event_date >= ? ORDER BY event_date LIMIT 50",
+        `SELECT e.id, e.title, e.description, e.location, e.event_date, e.visibility, e.capacity, e.target_unit_id,
+      e.updated_at AS published_at,
+      (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = e.id AND r.status = 'going') AS going_count
+      FROM demo_admin_events e
+      WHERE e.status = 'published' AND e.visibility IN ('public', 'members') AND e.event_date >= ?
+        AND (e.target_unit_id = 'national' OR e.target_unit_id IN (
+          SELECT a.assigned_center_id FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ?
+          UNION SELECT a.assigned_point_id FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ?
+          UNION SELECT m.local_center_id FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? AND l.status = 'active'
+          UNION SELECT m.local_point_id FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? AND l.status = 'active'))
+      ORDER BY e.event_date LIMIT 50`,
       )
-      .bind(Date.now()),
+      .bind(Date.now() - EVENT_UNDER_WAY_MS, userId, userId, userId, userId),
     db.prepare(
       `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.target_unit_id, v.version, v.created_at AS updated_at
       FROM demo_content_versions v JOIN (
@@ -1503,6 +1526,43 @@ async function readData(request: Request) {
       ) latest ON latest.content_id = v.content_id AND latest.version = v.version
       WHERE v.surface IN ('public', 'member', 'resources') ORDER BY v.created_at DESC LIMIT 100`,
     ),
+    // The member's own registrations only: a meeting they held a place or waited for that was cancelled in the
+    // last week, with the organiser's reason they were already told, and the meetings they were registered for.
+    db
+      .prepare(
+        `SELECT e.id, e.title, e.location, e.event_date, e.target_unit_id, e.visibility, e.capacity, e.cancel_reason, r.status AS rsvp_status
+      FROM demo_rsvps r JOIN demo_admin_events e ON e.id = r.event_id
+      WHERE r.user_id = ? AND r.status IN ('going', 'waitlist') AND e.status = 'cancelled' AND e.updated_at >= ?
+      ORDER BY e.event_date LIMIT 20`,
+      )
+      .bind(userId, Date.now() - 7 * 86_400_000),
+    db
+      .prepare(
+        `SELECT e.id, e.title, e.description, e.location, e.event_date, e.target_unit_id, e.visibility, e.capacity
+      FROM demo_rsvps r JOIN demo_admin_events e ON e.id = r.event_id
+      WHERE r.user_id = ? AND r.status = 'going' AND e.status = 'published' AND e.event_date < ? AND e.event_date >= ?
+      ORDER BY e.event_date DESC LIMIT 20`,
+      )
+      .bind(userId, Date.now() - EVENT_UNDER_WAY_MS, Date.now() - 60 * 86_400_000),
+    // What the team wrote to the member about their own requests: answers, the messages of a change of state and
+    // corrections, which the console says the member reads word for word. Internal notes and who wrote each line
+    // are never read here.
+    db
+      .prepare(
+        `SELECT n.request_id, n.kind, n.to_status, n.body, n.created_at
+      FROM demo_privacy_request_notes n JOIN demo_privacy_requests r ON r.id = n.request_id
+      WHERE r.user_id = ? AND n.kind IN ('answer', 'status', 'correction') AND n.body != ''
+      ORDER BY n.created_at DESC LIMIT 100`,
+      )
+      .bind(userId),
+    // The account's own latest request to link an existing membership, with the reason written for this person,
+    // as the activation page already shows it.
+    db
+      .prepare(
+        `SELECT reference_number, status, review_reason, created_at, updated_at
+      FROM demo_activation_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(userId),
   ]);
   const linkedRow = linkedMemberRows.results[0] ?? null;
   const account = accountRows.results[0] ?? null,
@@ -1579,7 +1639,11 @@ async function readData(request: Request) {
       notifications: notifications.results,
       volunteerInterests: hasActiveMembership ? volunteerInterests.results : [],
       privacyRequests: privacyRequests.results,
+      privacyNotes: privacyNotes.results,
+      activation: activationRows.results[0] ?? null,
       events: visibleEvents,
+      cancelledEvents: cancelledEvents.results,
+      pastEvents: pastEvents.results,
       content: hasActiveMembership ? localized.items : [],
     },
     { headers: responseHeaders },
@@ -1648,21 +1712,7 @@ async function performAction(request: Request) {
       ? null
       : fail(404, "Kërkesa nuk u gjet brenda fushës së autorizuar.", { code: "not_found" });
   };
-  const activeMembership = () =>
-    db
-      .prepare(
-        `SELECT center_id, point_id FROM (
-      SELECT a.assigned_center_id AS center_id, a.assigned_point_id AS point_id FROM demo_application_profiles p
-      JOIN demo_membership_applications a ON a.id = p.application_id
-      WHERE p.auth_user_id = ? AND a.status = 'approved'
-      UNION ALL
-      SELECT m.local_center_id AS center_id, m.local_point_id AS point_id FROM demo_member_account_links l
-      JOIN demo_members m ON m.id = l.member_id
-      WHERE l.user_id = ? AND l.status = 'active' AND m.status = 'active'
-    ) LIMIT 1`,
-      )
-      .bind(userId, userId)
-      .first<{ center_id: string | null; point_id: string | null }>();
+  const activeMembership = () => activeMembershipUnit(db, userId);
   // Atomically takes one slot of a per-account budget. Answers null when a slot
   // was taken, otherwise the seconds until the window frees one again.
   const reserveAttempt = async (key: string, limit: number, windowMs: number): Promise<number | null> => {
@@ -2063,7 +2113,7 @@ async function performAction(request: Request) {
     if (application?.status === "suspended")
       return fail(
         409,
-        "Anëtarësia e kësaj llogarie është e pezulluar. Për rishqyrtim, dërgo një kërkesë kontakti te Privatësia në portal.",
+        "Anëtarësia e kësaj llogarie është e pezulluar. Për rishqyrtim, dërgo një kërkesë kontakti te «Kërkesat e mia» në portal.",
         { code: "membership_suspended" },
       );
     if (application && !["declined", "withdrawn", "archived"].includes(application.status))
@@ -2114,8 +2164,8 @@ async function performAction(request: Request) {
       return fail(
         409,
         member.status === "suspended"
-          ? "Anëtarësia me këtë numër është e pezulluar dhe nuk mund të lidhet me llogari. Për rishqyrtim, dërgo një kërkesë kontakti te Privatësia në portal ose pyet Qendrën tënde."
-          : "Ky rekord anëtarësie nuk është më aktiv. Për ta rikthyer, dërgo një kërkesë kontakti te Privatësia në portal ose apliko përsëri.",
+          ? "Anëtarësia me këtë numër është e pezulluar dhe nuk mund të lidhet me llogari. Për rishqyrtim, dërgo një kërkesë kontakti te «Kërkesat e mia» në portal ose pyet Qendrën tënde."
+          : "Ky rekord anëtarësie nuk është më aktiv. Për ta rikthyer, dërgo një kërkesë kontakti te «Kërkesat e mia» në portal ose apliko përsëri.",
         { code: member.status === "suspended" ? "member_suspended" : "member_inactive" },
       );
     const [linked, claimed] = await Promise.all([
@@ -2133,13 +2183,13 @@ async function performAction(request: Request) {
     if (linked)
       return fail(
         409,
-        "Ky numër anëtari është lidhur tashmë me një llogari. Nëse nuk e ke lidhur ti, njofto ekipin me një kërkesë kontakti te Privatësia në portal.",
+        "Ky numër anëtari është lidhur tashmë me një llogari. Nëse nuk e ke lidhur ti, njofto ekipin me një kërkesë kontakti te «Kërkesat e mia» në portal.",
         { code: "member_already_linked" },
       );
     if (claimed)
       return fail(
         409,
-        "Për këtë numër anëtari ka tashmë një kërkesë në verifikim. Prit vendimin; nëse kërkesa nuk është e jotja, njofto ekipin me një kërkesë kontakti te Privatësia në portal.",
+        "Për këtë numër anëtari ka tashmë një kërkesë në verifikim. Prit vendimin; nëse kërkesa nuk është e jotja, njofto ekipin me një kërkesë kontakti te «Kërkesat e mia» në portal.",
         { code: "claim_pending" },
       );
     const id = safeId("activation"),
@@ -2271,44 +2321,10 @@ async function performAction(request: Request) {
     if (!isRecordId(eventId)) return fail(422, "Zgjidh një ngjarje.", { field: "eventId" });
     if (requestedStatus !== "going" && requestedStatus !== "cancelled")
       return fail(422, "Zgjidh nëse do të marrësh pjesë apo e anulon regjistrimin.", { field: "status" });
-    const event = await db
-      .prepare(
-        `SELECT id, title, capacity, visibility, event_date, target_unit_id FROM demo_admin_events
-      WHERE id = ? AND status = 'published' AND visibility IN ('public', 'members')`,
-      )
-      .bind(eventId)
-      .first<{
-        id: string;
-        title: string;
-        capacity: number;
-        visibility: string;
-        event_date: number;
-        target_unit_id: string | null;
-      }>();
-    if (!event) return fail(404, "Ngjarja nuk ekziston ose nuk është e publikuar për anëtarët.");
-    if (event.event_date <= now) return fail(409, "Regjistrimi për këtë ngjarje ka përfunduar.");
-    const membership = await activeMembership();
-    if (event.visibility === "members" && !membership)
-      return fail(403, "Kjo ngjarje është vetëm për anëtarë aktivë.");
-    // The same rule the portal uses to list events: a public event of a
-    // Center is open to the people whose record belongs to that Center, also
-    // while their application is still being reviewed.
-    const unit =
-      membership ??
-      (await db
-        .prepare(
-          `SELECT a.assigned_center_id AS center_id, a.assigned_point_id AS point_id FROM demo_application_profiles p
-        JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`,
-        )
-        .bind(userId)
-        .first<{ center_id: string | null; point_id: string | null }>());
-    if (
-      event.target_unit_id &&
-      event.target_unit_id !== "national" &&
-      event.target_unit_id !== unit?.center_id &&
-      event.target_unit_id !== unit?.point_id
-    )
-      return fail(403, "Kjo ngjarje nuk i përket Qendrës ose Pikës tënde.");
+    // The rule the calendar file applies too: published, open to this account, and not started yet.
+    const access = await memberEventAccess(db, userId, eventId, now);
+    if ("status" in access) return fail(access.status, access.message);
+    const { event } = access;
     const current = await db
       .prepare("SELECT id, status FROM demo_rsvps WHERE event_id = ? AND user_id = ?")
       .bind(eventId, userId)
@@ -2373,14 +2389,15 @@ async function performAction(request: Request) {
           ),
         db
           .prepare(
-            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
-          SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, ?, NULL
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, target_type, target_id, created_at, read_at)
+          SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, 'event', ?, ?, NULL
           FROM demo_rsvps WHERE event_id = ? AND status = ?`,
           )
           .bind(
             "U lirua një vend për ty",
             `Regjistrimi yt për «${event.title}» kaloi nga lista e pritjes në pjesëmarrje të konfirmuar.`,
             event.target_unit_id ?? "national",
+            eventId,
             now,
             eventId,
             promotionToken,
@@ -2598,7 +2615,7 @@ async function performAction(request: Request) {
     if (newlyEnabled.length && channelPhoneError(newlyEnabled, profile?.phone ?? ""))
       return fail(
         422,
-        "Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm në profil. Kërko korrigjimin e numrit te kërkesat e privatësisë dhe pastaj aktivizo këtë kanal.",
+        "Për SMS ose telefonata nevojitet një numër telefoni i vlefshëm në profil. Kërko korrigjimin e numrit te «Kërkesat e mia» dhe pastaj aktivizo këtë kanal.",
         { field: "channels", code: "phone_required" },
       );
     if (before && preferenceChannels.every((key) => before[key] === channels[key]))
@@ -2700,13 +2717,13 @@ async function performAction(request: Request) {
     const sameRequest = () =>
       db
         .prepare(
-          `SELECT r.id, r.reference_number, r.status FROM demo_privacy_requests r
+          `SELECT r.id, r.reference_number, r.status, r.due_at FROM demo_privacy_requests r
         JOIN demo_privacy_request_details d ON d.request_id = r.id
         WHERE r.user_id = ? AND r.request_type = ? AND d.details = ? AND r.status IN ('open', 'in_progress')
         ORDER BY r.created_at DESC LIMIT 1`,
         )
         .bind(userId, requestType, details)
-        .first<{ id: string; reference_number: string; status: string }>();
+        .first<{ id: string; reference_number: string; status: string; due_at: number | null }>();
     const already = await sameRequest();
     if (already)
       return NextResponse.json(
@@ -2717,13 +2734,15 @@ async function performAction(request: Request) {
           reference: already.reference_number,
           requestType,
           status: already.status,
+          dueAt: already.due_at,
           existing: true,
         },
         { headers: responseHeaders },
       );
     const OPEN_REQUEST_LIMIT = 5;
     const id = safeId("privacy"),
-      ref = await uniqueReference("PRIV-QA", "demo_privacy_requests");
+      ref = await uniqueReference("PRIV-QA", "demo_privacy_requests"),
+      dueAt = now + 30 * 86400000;
     // The limit is part of the insert, so parallel requests cannot pass it together.
     const [created] = await db.batch([
       db
@@ -2741,7 +2760,7 @@ async function performAction(request: Request) {
           ref,
           userId,
           requestType,
-          now + 30 * 86400000,
+          dueAt,
           now,
           now,
           userId,
@@ -2774,6 +2793,7 @@ async function performAction(request: Request) {
             reference: winner.reference_number,
             requestType,
             status: winner.status,
+            dueAt: winner.due_at,
             existing: true,
           },
           { headers: responseHeaders },
@@ -2785,7 +2805,7 @@ async function performAction(request: Request) {
       );
     }
     return NextResponse.json(
-      { ok: true, demo: true, id, reference: ref, requestType, status: "open" },
+      { ok: true, demo: true, id, reference: ref, requestType, status: "open", dueAt },
       { status: 201, headers: responseHeaders },
     );
   }
@@ -3446,6 +3466,24 @@ async function performAction(request: Request) {
         SELECT ? || '-' || eligible.user_id, ?, eligible.user_id, ? FROM (${eligibleUsersSql}) eligible`,
         )
         .bind(`eligibility-${id}`, id, now, ...eligibleBindings),
+      // Every voter on the frozen list, and nobody else, finds the new poll among their notices. The notice says
+      // when voting closes and whether the ballot is secret; it never holds a choice.
+      db
+        .prepare(
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, target_type, target_id, created_at, read_at)
+        SELECT 'notification-' || lower(hex(randomblob(16))), e.user_id, 'Votim', ?, ?, ?, 'poll', ?, ?, NULL
+        FROM demo_poll_eligibility e WHERE e.poll_id = ?`,
+        )
+        .bind(
+          `Votim i ri: ${title}`,
+          `Ke të drejtë vote. Votimi mbyllet më ${formatDateTime(closesAt)}.${
+            ballotType === "secret" ? " Vota është e fshehtë." : ""
+          }`,
+          centerId ?? "national",
+          id,
+          now,
+          id,
+        ),
       ...options.map((option, index) =>
         db
           .prepare("INSERT INTO demo_poll_options (id, poll_id, label, position) VALUES (?, ?, ?, ?)")
@@ -4245,24 +4283,26 @@ async function performAction(request: Request) {
         ),
       db
         .prepare(
-          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
-        SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, ?, NULL
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, target_type, target_id, created_at, read_at)
+        SELECT 'notification-' || lower(hex(randomblob(16))), user_id, 'Ngjarje', ?, ?, ?, 'event', ?, ?, NULL
         FROM (${registered}) WHERE ${unchanged}`,
         )
         .bind(
           `Ngjarja u anulua: ${event.title}`,
           reason,
           event.target_unit_id ?? "national",
+          eventId,
           now,
           eventId,
           eventId,
           event.status,
         ),
+      // The reason stays with the event, so the registrants find it next to the cancelled meeting too.
       db
         .prepare(
-          "UPDATE demo_admin_events SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = ?",
+          "UPDATE demo_admin_events SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?",
         )
-        .bind(now, eventId, event.status),
+        .bind(reason, now, eventId, event.status),
     ]);
     if (!cancelled.meta.changes)
       return fail(
@@ -4496,8 +4536,8 @@ async function performAction(request: Request) {
         ),
       db
         .prepare(
-          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        SELECT ?, user_id, 'Ide', ?, ?, ?, NULL FROM demo_suggestions WHERE id = ? AND status = ?`,
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_type, target_id, created_at, read_at)
+        SELECT ?, user_id, 'Ide', ?, ?, 'idea', ?, ?, NULL FROM demo_suggestions WHERE id = ? AND status = ?`,
         )
         .bind(
           safeId("notification"),
@@ -4505,6 +4545,7 @@ async function performAction(request: Request) {
             ? `Ideja jote mori përgjigje: ${idea.title}`
             : `Ideja jote u mbyll: ${idea.title}`,
           message,
+          suggestionId,
           now,
           suggestionId,
           idea.status,
@@ -4675,14 +4716,15 @@ async function performAction(request: Request) {
         ),
       db
         .prepare(
-          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        SELECT ?, ?, 'Privatësi', ?, ?, ?, NULL WHERE ${unchanged}`,
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_type, target_id, created_at, read_at)
+        SELECT ?, ?, 'Privatësi', ?, ?, 'privacy_request', ?, ?, NULL WHERE ${unchanged}`,
         )
         .bind(
           safeId("notification"),
           current.user_id,
           notice.title,
           message || notice.body,
+          requestId,
           now,
           requestId,
           current.status,
@@ -4766,14 +4808,15 @@ async function performAction(request: Request) {
       statements.push(
         db
           .prepare(
-            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-          VALUES (?, ?, 'Privatësi', ?, ?, ?, NULL)`,
+            `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_type, target_id, created_at, read_at)
+          VALUES (?, ?, 'Privatësi', ?, ?, 'privacy_request', ?, ?, NULL)`,
           )
           .bind(
             safeId("notification"),
             request.user_id,
             `Përgjigje për kërkesën ${request.reference_number}`,
             text,
+            requestId,
             now,
           ),
       );
@@ -4873,14 +4916,15 @@ async function performAction(request: Request) {
         .bind(safeId("privacy-note"), requestId, userId, `${label} u korrigjua në profil.`, now, requestId),
       db
         .prepare(
-          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        SELECT ?, ?, 'Privatësi', ?, ?, ?, NULL WHERE ${inWork}`,
+          `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_type, target_id, created_at, read_at)
+        SELECT ?, ?, 'Privatësi', ?, ?, 'privacy_request', ?, ?, NULL WHERE ${inWork}`,
         )
         .bind(
           safeId("notification"),
           request.user_id,
           `Të dhënat u korrigjuan: ${label.toLowerCase()}`,
           `Pas kërkesës ${request.reference_number}, fusha «${label}» në profilin tënd u korrigjua nga ekipi i privatësisë.`,
+          requestId,
           now,
           requestId,
         ),

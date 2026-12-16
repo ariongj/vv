@@ -6,7 +6,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { startDataLayer, temporaryDatabasePath } from "./support/data-layer.mjs";
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 14;
 
 const scalar = async (db, sql, ...bindings) => {
   const row = await db
@@ -195,6 +195,18 @@ test("a new database reaches the current schema once and later starts change not
     });
     assert.equal(await scalar(db, "PRAGMA integrity_check"), "ok");
     assert.deepEqual((await db.prepare("PRAGMA foreign_key_check").all()).results, []);
+    // A cancelled event keeps the reason its registrants were told.
+    assert.ok(
+      (await db.prepare("PRAGMA table_info(demo_admin_events)").all()).results.some(
+        (column) => column.name === "cancel_reason",
+      ),
+    );
+    // A notice names the item it is about, so it can open that item.
+    const noticeColumns = (await db.prepare("PRAGMA table_info(demo_notifications)").all()).results.map(
+      (column) => column.name,
+    );
+    for (const column of ["target_unit_id", "target_type", "target_id"])
+      assert.ok(noticeColumns.includes(column), column);
     const tables = (
       await db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'demo_%' ORDER BY name")

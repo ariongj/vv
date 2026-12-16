@@ -1,33 +1,47 @@
 "use client";
 
 import { FormEvent, type Ref, useEffect, useRef, useState } from "react";
+import { CopyReference } from "../apliko/CopyReference";
 import { FormField } from "../components/FormField";
 import { SafeLink as Link } from "../components/SafeLink";
-import { dateParts, formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { dateParts, formatDate, formatDateTime, formatNumber, formatTime, relativeDay } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
 import {
+  ActivationRequest,
   applicationState,
   errorText,
   initialsOf,
-  isOpenPrivacyRequest,
   isPendingStatus,
+  isUnfinishedPrivacyRequest,
   MemberAccount,
+  MemberEvent,
+  placesLeft,
   plural,
   PortalData,
   PortalError,
   Problem,
   problemOf,
+  privacyState,
   privacyTypeLabel,
   PublishedContent,
   rsvpState,
   suggestionState,
+  Tone,
+  UNDER_WAY_MS,
   VotingData,
 } from "./portal-data";
 import type { PrivacyRequestType } from "./PrivacyRequestComposer";
-import { Chip, Note, ProblemNote } from "./ui";
+import { useSeenPolls } from "./seenPolls";
+import { Chip, Note, ProblemNote, useNow } from "./ui";
+import { CalendarLink } from "./CalendarLink";
+import { WAITLISTED_MESSAGE } from "./EventRow";
+import { requestDeadline, teamMessages } from "./Requests";
+import { closingText } from "./Voting";
 
 type Navigate = (module: string) => void;
+/** Stores a registration and answers with the state the server keeps: going, waitlist or cancelled. */
+type Rsvp = (eventId: string, status: "going" | "cancelled") => Promise<string>;
 type OpenRequest = (type: PrivacyRequestType, details?: string) => void;
 /**
  * Sends the answer to a request for information. existing: the same text had already answered the latest request;
@@ -37,6 +51,8 @@ export type AnswerInformation = (details: string) => Promise<{ existing: boolean
 
 /** How many rows a list on the home screen shows before it points to its module. */
 const HOME_ROWS = 3;
+/** A reply to an idea stays on the home for this long after it was written. */
+const REPLY_DAYS = 30;
 /** Material longer than this opens on request, so the home screen stays short. */
 const LONG_TEXT = 220;
 /** The length the data API accepts for an answer to a request for information. */
@@ -57,7 +73,13 @@ export function Home({
   session,
   onNavigate,
   onOpenEvent,
+  onOpenPoll,
+  onRsvp,
+  eventsSeenAt = null,
   onRequest,
+  onOpenRequest,
+  onOpenRequests,
+  onOpenIdea,
   onRetryVoting,
   onAnswer,
   onReload,
@@ -72,8 +94,20 @@ export function Home({
   onNavigate: Navigate;
   /** Opens the events with this one in view. */
   onOpenEvent: (eventId: string) => void;
+  /** Opens the voting on this ballot; without it, the voting opens on the poll that waits first. */
+  onOpenPoll?: (pollId: string) => void;
+  /** Registers from the home in one tap; without it, a row's button opens the event in the events module. */
+  onRsvp?: Rsvp;
+  /** When the member last left the events; events published after it are marked "E re". Null marks none. */
+  eventsSeenAt?: number | null;
   /** Opens a request to the team, for example a question about a decision. */
   onRequest: OpenRequest;
+  /** Opens «Kërkesat e mia» with this request, by its reference, in view; without it, the module opens. */
+  onOpenRequest?: (reference: string) => void;
+  /** Opens «Kërkesat e mia» at the list of sent requests; without it, the module opens at its top. */
+  onOpenRequests?: () => void;
+  /** Opens the ideas with this one in view, where the team's reply shows; without it, the ideas open. */
+  onOpenIdea?: (ideaId: string) => void;
   onRetryVoting: () => Promise<unknown>;
   /** Sends the answer to the administration's request for information to the application's reviewer. */
   onAnswer: AnswerInformation;
@@ -118,10 +152,23 @@ export function Home({
           votingError={votingError}
           onNavigate={onNavigate}
           onOpenEvent={onOpenEvent}
+          onOpenPoll={onOpenPoll}
           onRetryVoting={onRetryVoting}
         />
-        <Upcoming data={data} onNavigate={onNavigate} onOpenEvent={onOpenEvent} />
-        {member && <InProgress data={data} onNavigate={onNavigate} />}
+        <Upcoming
+          data={data}
+          onNavigate={onNavigate}
+          onOpenEvent={onOpenEvent}
+          onRsvp={onRsvp}
+          seenAt={eventsSeenAt}
+        />
+        <MyRequests
+          data={data}
+          onNavigate={onNavigate}
+          onOpenRequest={onOpenRequest}
+          onOpenRequests={onOpenRequests}
+          onOpenIdea={onOpenIdea}
+        />
         {data.content.length > 0 && <Materials items={data.content} />}
       </div>
       <div className="pt-home-side">
@@ -159,7 +206,11 @@ function ApplicationStatus({
   useEffect(() => {
     if (answered) confirmation.current?.focus();
   }, [answered]);
-  const { account, applicationHistory: history } = data;
+  const { account, applicationHistory: history, activation } = data;
+  // A request to link an existing membership comes first while a person checks it, and once it is refused for an
+  // account with nothing else: the way forward is that request, not a new application.
+  if (activation && (activation.status === "human_review" || (!account && activation.status === "rejected")))
+    return <ActivationStatus activation={activation} email={email} />;
   if (!account)
     return (
       <section className="pt-card pt-home-status" aria-labelledby="pt-status-title">
@@ -280,6 +331,67 @@ function ApplicationStatus({
           Kontrollo të dhënat e profilit
         </button>
       </div>
+    </section>
+  );
+}
+
+/** The account's request to link an existing membership: while a person checks it, or once it was refused. */
+function ActivationStatus({ activation, email }: { activation: ActivationRequest; email: string }) {
+  const reason = activation.review_reason?.trim();
+  if (activation.status === "human_review")
+    return (
+      <section className="pt-card pt-home-status pt-activation" aria-labelledby="pt-status-title">
+        <div className="pt-chip-row">
+          <span className="pt-eyebrow">Aktivizimi i anëtarësisë</span>
+          <Chip tone="warning">Në verifikim</Chip>
+        </div>
+        <h2 id="pt-status-title">Kërkesa jote për aktivizim po verifikohet.</h2>
+        <div className="pt-activation-facts">
+          <CopyReference reference={activation.reference_number} label="Referenca" />
+          <dl className="pt-facts">
+            <div>
+              <dt>Dërguar më</dt>
+              <dd>{formatDateTime(activation.created_at, "short")}</dd>
+            </div>
+          </dl>
+        </div>
+        <p>
+          Një person i administratës krahason të dhënat me regjistrin. Vendimin e sheh këtu dhe te njoftimet.
+        </p>
+        <div className="pt-actions">
+          <Link className="pt-btn" href="/aktivizo">
+            Shiko kërkesën për aktivizim
+          </Link>
+        </div>
+        <small>Je kyçur si {email}.</small>
+      </section>
+    );
+  return (
+    <section className="pt-card pt-home-status pt-activation" aria-labelledby="pt-status-title">
+      <div className="pt-chip-row">
+        <span className="pt-eyebrow">Aktivizimi i anëtarësisë</span>
+        <Chip tone="neutral">Nuk u miratua</Chip>
+      </div>
+      <h2 id="pt-status-title">Anëtarësia nuk u lidh me këtë llogari.</h2>
+      {reason && (
+        <div className="pt-activation-reason">
+          <h3>Arsyeja e administratës</h3>
+          <p>{reason}</p>
+        </div>
+      )}
+      <p>
+        Nëse numri i anëtarit ishte i gabuar, provo përsëri me numrin e saktë. Përndryshe mund të aplikosh si
+        anëtar i ri.
+      </p>
+      <div className="pt-actions">
+        <Link className="button" href="/aktivizo">
+          Provo me një numër tjetër anëtari
+        </Link>
+        <Link className="pt-btn" href="/apliko">
+          Apliko si anëtar i ri
+        </Link>
+      </div>
+      <small>Je kyçur si {email}.</small>
     </section>
   );
 }
@@ -438,13 +550,17 @@ function InformationAnswer({
 /** subject names the thing the action concerns, for the button's accessible name. */
 type Task = { key: string; title: string; subject: string; meta: string; action: string; run: () => void };
 
-/** Things that wait for the person: open ballots and unread messages. */
+/**
+ * Things that wait for the person: a meeting today or tomorrow, open ballots, results not yet seen, unread
+ * messages and places on a waiting list. The meetings are the reminders the portal gives; it sends none itself.
+ */
 function Attention({
   data,
   voting,
   votingError,
   onNavigate,
   onOpenEvent,
+  onOpenPoll,
   onRetryVoting,
 }: {
   data: PortalData;
@@ -452,11 +568,15 @@ function Attention({
   votingError: PortalError | null;
   onNavigate: Navigate;
   onOpenEvent: (eventId: string) => void;
+  onOpenPoll?: (pollId: string) => void;
   onRetryVoting: () => Promise<unknown>;
 }) {
   const [retrying, setRetrying] = useState(false);
   const card = useRef<HTMLElement>(null);
   const member = data.hasActiveMembership;
+  const now = useNow();
+  // Results this account has opened in this browser; unknown without an account.
+  const seen = useSeenPolls(member ? data.account?.id : null);
   // Without the list the home cannot know whether a vote is open, so it says
   // that instead of reporting that nothing waits.
   const votingUnknown = member && !voting && Boolean(votingError);
@@ -464,12 +584,27 @@ function Attention({
   // The vote that closes first comes first.
   const openPolls = member
     ? (voting?.polls ?? [])
-        .filter((poll) => poll.status === "open" && !poll.has_voted)
+        .filter((poll) => poll.status === "open" && !poll.has_voted && poll.closes_at > now)
         .sort((a, b) => a.closes_at - b.closes_at)
     : [];
-  const promoted = data.events.filter(
-    (event) => data.rsvps.find((item) => item.event_id === event.id)?.status === "waitlist",
-  );
+  // Results the member has not opened since they were published; the latest to close comes first.
+  const resultsReady =
+    member && seen
+      ? (voting?.polls ?? [])
+          .filter((poll) => poll.results_available && !seen.includes(poll.id))
+          .sort((a, b) => b.closes_at - a.closes_at)
+      : [];
+  const statusOf = (eventId: string) => data.rsvps.find((item) => item.event_id === eventId)?.status;
+  // Meetings of today and tomorrow the person holds a place at, until they are over.
+  const soon = data.events
+    .filter(
+      (event) =>
+        statusOf(event.id) === "going" &&
+        event.event_date + UNDER_WAY_MS > now &&
+        ["sot", "nesër"].includes(relativeDay(event.event_date, now)),
+    )
+    .sort((a, b) => a.event_date - b.event_date);
+  const waitlisted = data.events.filter((event) => statusOf(event.id) === "waitlist");
 
   async function retryVoting() {
     setRetrying(true);
@@ -493,13 +628,21 @@ function Attention({
   }
 
   const tasks: Task[] = [
+    ...soon.map((event) => ({
+      key: `soon-${event.id}`,
+      title: `${relativeDay(event.event_date, now) === "sot" ? "Sot" : "Nesër"}: ${event.title}`,
+      subject: event.title,
+      meta: `Ora ${formatTime(event.event_date)} · ${placeOf(event)}`,
+      action: "Shiko takimin",
+      run: () => onOpenEvent(event.id),
+    })),
     ...openPolls.slice(0, HOME_ROWS).map((poll) => ({
       key: `poll-${poll.id}`,
       title: `Voto: ${poll.title}`,
       subject: poll.title,
-      meta: `Votimi mbyllet më ${formatDateTime(poll.closes_at, "short")}.`,
+      meta: `${closingText(poll.closes_at, now)}.`,
       action: "Voto",
-      run: () => onNavigate("voting"),
+      run: () => (onOpenPoll ? onOpenPoll(poll.id) : onNavigate("voting")),
     })),
     ...(openPolls.length > HOME_ROWS
       ? [
@@ -513,6 +656,14 @@ function Attention({
           },
         ]
       : []),
+    ...resultsReady.slice(0, 1).map((poll) => ({
+      key: `results-${poll.id}`,
+      title: `Rezultatet janë gati: ${poll.title}`,
+      subject: poll.title,
+      meta: `${closingText(poll.closes_at, now, true)}.`,
+      action: "Shiko rezultatet",
+      run: () => (onOpenPoll ? onOpenPoll(poll.id) : onNavigate("voting")),
+    })),
     ...(unread.length
       ? [
           {
@@ -525,7 +676,7 @@ function Attention({
           },
         ]
       : []),
-    ...promoted.slice(0, 1).map((event) => ({
+    ...waitlisted.map((event) => ({
       key: `wait-${event.id}`,
       title: `Je në listën e pritjes: ${event.title}`,
       subject: event.title,
@@ -546,8 +697,8 @@ function Attention({
           </h2>
           <p>
             {member
-              ? "Votimet e hapura dhe mesazhet që nuk i ke lexuar ende."
-              : "Mesazhet që nuk i ke lexuar ende dhe vendet në listën e pritjes."}
+              ? "Votimet e hapura, rezultatet e reja, takimet e afërta, listat e pritjes dhe mesazhet që nuk i ke lexuar ende."
+              : "Takimet e afërta, mesazhet që nuk i ke lexuar ende dhe vendet në listën e pritjes."}
           </p>
         </div>
       </div>
@@ -604,19 +755,89 @@ function Attention({
   );
 }
 
-/** The next events for this account, each with the person's own registration. */
+/** Where an event takes place, or that the place is still to be told. */
+const placeOf = (event: MemberEvent) => event.location?.trim() || "Vendi njoftohet më vonë";
+
+type RowResult = { tone: "success" | "warning"; message: string } | { tone: "error"; problem: Problem };
+
+/**
+ * The member's next meeting first, then the next events without a registration, each registered in one tap.
+ * A row registered here stays, with its state and the way to the event.
+ */
 function Upcoming({
   data,
   onNavigate,
   onOpenEvent,
+  onRsvp,
+  seenAt,
 }: {
   data: PortalData;
   onNavigate: Navigate;
   onOpenEvent: (eventId: string) => void;
+  onRsvp?: Rsvp;
+  seenAt: number | null;
 }) {
-  const events = data.events.slice(0, HOME_ROWS);
+  const now = useNow();
+  const [pending, setPending] = useState("");
+  const [results, setResults] = useState<Record<string, RowResult>>({});
+  // Registered from this card during this visit: the row stays where it is.
+  const [kept, setKept] = useState<string[]>([]);
+  const [focusRow, setFocusRow] = useState<{ id: string; target: "open" | "register" } | null>(null);
+  const sending = useRef(false);
+  const rowNodes = useRef(new Map<string, HTMLLIElement>());
+  // The pressed button gives way to the state and "Shiko takimin", or stays for a retry; focus follows.
+  useEffect(() => {
+    if (!focusRow) return;
+    rowNodes.current
+      .get(focusRow.id)
+      ?.querySelector<HTMLElement>(`[data-focus="${focusRow.target}"]`)
+      ?.focus();
+  }, [focusRow]);
+
+  const statusOf = (eventId: string) => data.rsvps.find((item) => item.event_id === eventId)?.status ?? "";
+  const registered = (eventId: string) => Boolean(rsvpState(statusOf(eventId)));
+  const live = data.events
+    .filter((event) => event.event_date + UNDER_WAY_MS > now)
+    .sort((a, b) => a.event_date - b.event_date);
+  const next = live.find((event) => statusOf(event.id) === "going" && !kept.includes(event.id));
+  const rows = live
+    .filter(
+      (event) =>
+        event.id !== next?.id &&
+        (kept.includes(event.id) || (!registered(event.id) && event.event_date > now)),
+    )
+    .slice(0, HOME_ROWS);
+
+  async function register(event: MemberEvent) {
+    if (!onRsvp || sending.current) return;
+    sending.current = true;
+    setPending(event.id);
+    setKept((current) => (current.includes(event.id) ? current : [...current, event.id]));
+    setResults((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)));
+    try {
+      const saved = await onRsvp(event.id, "going");
+      setResults((current) => ({
+        ...current,
+        [event.id]:
+          saved === "waitlist"
+            ? { tone: "warning", message: WAITLISTED_MESSAGE }
+            : { tone: "success", message: "U regjistrove. Takimin e gjen te «Regjistrimet e mia»." },
+      }));
+      setFocusRow({ id: event.id, target: "open" });
+    } catch (caught) {
+      setResults((current) => ({
+        ...current,
+        [event.id]: { tone: "error", problem: problemOf(caught, "Regjistrimi nuk u ruajt. Provo përsëri.") },
+      }));
+      setFocusRow({ id: event.id, target: "register" });
+    } finally {
+      sending.current = false;
+      setPending("");
+    }
+  }
+
   return (
-    <section className="pt-card" aria-labelledby="pt-upcoming-title">
+    <section className="pt-card pt-upcoming" aria-labelledby="pt-upcoming-title">
       <div className="pt-head">
         <div>
           <h2 id="pt-upcoming-title">Takimet e ardhshme</h2>
@@ -624,105 +845,347 @@ function Upcoming({
         </div>
         {data.events.length > 0 && (
           <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
-            Të gjitha ngjarjet
+            Hap kalendarin
           </button>
         )}
       </div>
-      {events.length ? (
+      {next && <NextMeeting event={next} now={now} onOpenEvent={onOpenEvent} />}
+      {rows.length ? (
         <ul className="pt-rows pt-agenda">
-          {events.map((event) => {
+          {rows.map((event) => {
             const parts = dateParts(event.event_date);
-            const state = rsvpState(data.rsvps.find((item) => item.event_id === event.id)?.status);
+            const state = rsvpState(statusOf(event.id));
+            const result = results[event.id];
+            const busy = pending === event.id;
+            const action = placesLeft(event) === 0 ? "Hyr në listën e pritjes" : "Regjistrohu";
+            const isNew =
+              seenAt !== null && typeof event.published_at === "number" && event.published_at > seenAt;
             return (
-              <li key={event.id}>
+              <li
+                key={event.id}
+                ref={(node) => {
+                  if (node) rowNodes.current.set(event.id, node);
+                  else rowNodes.current.delete(event.id);
+                }}
+              >
                 <time dateTime={new Date(event.event_date).toISOString()}>
                   <strong>{parts?.day ?? "—"}</strong>
                   <span>{parts?.monthShort}</span>
                 </time>
                 <div>
+                  {isNew && <Chip tone="accent">E re</Chip>}
                   <strong>{event.title}</strong>
                   <p>
                     {parts ? `${parts.weekdayName}, ora ${formatTime(event.event_date)}` : ""}
                     {event.location?.trim() ? ` · ${event.location.trim()}` : ""}
                   </p>
                 </div>
-                {state ? (
-                  <Chip tone={state.tone}>{state.label}</Chip>
-                ) : (
-                  <button
-                    className="pt-link"
-                    type="button"
-                    aria-label={`Regjistrohu: ${event.title}`}
-                    onClick={() => onOpenEvent(event.id)}
-                  >
-                    Regjistrohu
-                  </button>
+                <div className="pt-agenda-action">
+                  {state ? (
+                    <>
+                      <Chip tone={state.tone}>{state.label}</Chip>
+                      <button
+                        className="pt-link"
+                        type="button"
+                        data-focus="open"
+                        aria-label={`Shiko takimin: ${event.title}`}
+                        onClick={() => onOpenEvent(event.id)}
+                      >
+                        Shiko takimin
+                      </button>
+                    </>
+                  ) : onRsvp ? (
+                    <button
+                      className="pt-btn"
+                      type="button"
+                      data-focus="register"
+                      disabled={Boolean(pending) && !busy}
+                      aria-disabled={busy}
+                      aria-label={`${action}: ${event.title}`}
+                      onClick={() => void register(event)}
+                    >
+                      {busy ? "Duke regjistruar…" : action}
+                    </button>
+                  ) : (
+                    <button
+                      className="pt-link"
+                      type="button"
+                      aria-label={`Regjistrohu: ${event.title}`}
+                      onClick={() => onOpenEvent(event.id)}
+                    >
+                      Regjistrohu
+                    </button>
+                  )}
+                </div>
+                {result && (
+                  <div className="pt-agenda-note">
+                    {result.tone === "error" ? (
+                      <ProblemNote problem={result.problem} module="dashboard" />
+                    ) : (
+                      <Note tone={result.tone}>{result.message}</Note>
+                    )}
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
+      ) : next ? null : live.length ? (
+        <p className="pt-upcoming-quiet">
+          Takimet ku je regjistruar ose në listën e pritjes i gjen te kalendari.
+        </p>
       ) : (
         <div className="empty-state">
           <strong>Nuk ka takime të publikuara për ty.</strong>
-          <p>Sapo Qendra jote ose niveli kombëtar të publikojë një ngjarje, e gjen këtu dhe merr njoftim.</p>
+          <p>Sapo Qendra jote ose niveli kombëtar të publikojë një ngjarje, e gjen këtu të shënuar «E re».</p>
         </div>
       )}
     </section>
   );
 }
 
-/** What the person has sent and the team is still handling. */
-function InProgress({ data, onNavigate }: { data: PortalData; onNavigate: Navigate }) {
-  const requests = data.privacyRequests.filter((item) => isOpenPrivacyRequest(item.status));
-  const ideas = data.suggestions.filter((item) => !["completed", "closed"].includes(item.status));
-  if (!requests.length && !ideas.length) return null;
+/** The next meeting the member holds a place at: when, where, and the way to it. */
+function NextMeeting({
+  event,
+  now,
+  onOpenEvent,
+}: {
+  event: MemberEvent;
+  now: number;
+  onOpenEvent: (eventId: string) => void;
+}) {
+  const parts = dateParts(event.event_date);
+  const time = formatTime(event.event_date);
+  const day = relativeDay(event.event_date, now);
+  const when =
+    event.event_date <= now
+      ? "Po zhvillohet tani"
+      : day === "sot"
+        ? `Sot, ora ${time}`
+        : day === "nesër"
+          ? `Nesër, ora ${time}`
+          : parts
+            ? `${parts.weekdayName}, ${parts.day} ${parts.monthName}, ora ${time}`
+            : `Ora ${time}`;
   return (
-    <section className="pt-card" aria-labelledby="pt-progress-title">
+    <div className="pt-next">
+      <div className="pt-next-tile">
+        <time dateTime={new Date(event.event_date).toISOString()}>
+          <strong>{parts?.day ?? "—"}</strong>
+          <span>{parts?.monthShort}</span>
+        </time>
+        {(day === "sot" || day === "nesër") && <Chip tone="warning">{day === "sot" ? "Sot" : "Nesër"}</Chip>}
+      </div>
+      <div className="pt-next-text">
+        <p className="pt-eyebrow">Takimi yt i radhës</p>
+        <p className="pt-next-when">{when}</p>
+        <h3>{event.title}</h3>
+        <p>{placeOf(event)}</p>
+      </div>
+      <div className="pt-actions pt-next-actions">
+        <button
+          className="button"
+          type="button"
+          aria-label={`Shiko takimin: ${event.title}`}
+          onClick={() => onOpenEvent(event.id)}
+        >
+          Shiko takimin
+        </button>
+        {/* Once the meeting is under way, a reminder in the calendar no longer helps. */}
+        {event.event_date > now && <CalendarLink event={event} />}
+      </div>
+    </div>
+  );
+}
+
+/** One row of «Kërkesat e mia» on the home. at: when it last moved, so the newest comes first. */
+type RequestRow = {
+  key: string;
+  at: number;
+  title: string;
+  meta?: string;
+  /** The administration's latest words, in two lines at most. */
+  quote?: string;
+  /** The team's latest message, in one line. */
+  excerpt?: string;
+  chip?: { tone: Tone; label: string };
+  action?: { label: string; name: string; run: () => void };
+};
+
+/**
+ * What the person has sent and where it stands, for every account: the administration waiting for an answer,
+ * requests to the team with their deadline and latest message, ideas with a new reply or still being handled,
+ * and a request to link a membership. Newest first; what waits for the person comes before the rest.
+ */
+function MyRequests({
+  data,
+  onNavigate,
+  onOpenRequest,
+  onOpenRequests,
+  onOpenIdea,
+}: {
+  data: PortalData;
+  onNavigate: Navigate;
+  onOpenRequest?: (reference: string) => void;
+  onOpenRequests?: () => void;
+  onOpenIdea?: (ideaId: string) => void;
+}) {
+  const now = useNow();
+  const { account } = data;
+  const waiting: RequestRow[] = [];
+  if (account?.status === "additional_information_requested") {
+    const asked = data.applicationHistory.find(
+      (entry) => entry.to_status === "additional_information_requested",
+    );
+    const reason = asked?.public_reason?.trim();
+    waiting.push({
+      key: "information",
+      at: asked?.created_at ?? account.updated_at,
+      title: "Administrata pret përgjigjen tënde",
+      quote: reason ? `«${reason}»` : undefined,
+      meta: reason ? undefined : "Lexo shënimin e administratës te ecuria e aplikimit.",
+      action: {
+        label: "Përgjigju",
+        name: "Përgjigju administratës",
+        run: () => {
+          // The answer form sits in the application card on this same page.
+          const field = document.getElementById("pt-answer-details");
+          field?.scrollIntoView({ block: "center" });
+          field?.focus({ preventScroll: true });
+        },
+      },
+    });
+  }
+  const rest: RequestRow[] = [];
+  for (const request of data.privacyRequests.filter((item) => isUnfinishedPrivacyRequest(item.status))) {
+    const type = privacyTypeLabel(request.request_type);
+    const deadline = requestDeadline(request, now);
+    const [latest] = teamMessages(data.privacyNotes, request.id);
+    rest.push({
+      key: `request-${request.id}`,
+      at: Math.max(latest?.created_at ?? 0, request.updated_at ?? 0, request.created_at),
+      title: type,
+      meta:
+        deadline === "due" && request.due_at
+          ? `Përgjigjja pritet deri më ${formatDate(request.due_at)}.`
+          : deadline === "overdue" && request.due_at
+            ? `Afati kaloi më ${formatDate(request.due_at)}.`
+            : request.status === "restricted"
+              ? `${privacyState(request.status).label}.`
+              : `Dërguar më ${formatDate(request.created_at)}.`,
+      excerpt: latest ? `Ekipi: ${latest.body.trim()}` : undefined,
+      action: {
+        label: "Shiko kërkesën",
+        name: `${type}, ${request.reference_number}`,
+        run: () => (onOpenRequest ? onOpenRequest(request.reference_number) : onNavigate("requests")),
+      },
+    });
+  }
+  let ideas = false;
+  for (const idea of data.suggestions) {
+    const reply = idea.response_text?.trim();
+    if (reply && idea.responded_at && now - idea.responded_at <= REPLY_DAYS * 86_400_000) {
+      ideas = true;
+      rest.push({
+        key: `idea-${idea.id}`,
+        at: idea.responded_at,
+        title: `Ideja jote mori përgjigje: ${idea.title}`,
+        meta: `Përgjigjja erdhi më ${formatDate(idea.responded_at)}.`,
+        action: {
+          label: "Lexo përgjigjen",
+          name: idea.title,
+          run: () => (onOpenIdea ? onOpenIdea(idea.id) : onNavigate("ideas")),
+        },
+      });
+    } else if (["submitted", "in_review", "assigned"].includes(idea.status)) {
+      ideas = true;
+      const state = suggestionState(idea.status);
+      rest.push({
+        key: `idea-${idea.id}`,
+        at: idea.updated_at,
+        title: idea.title,
+        meta: `Ide e dërguar më ${formatDate(idea.created_at ?? idea.updated_at)}.`,
+        chip: { tone: state.tone, label: state.label },
+      });
+    }
+  }
+  const activation: ActivationRequest | null = data.activation;
+  if (activation?.status === "human_review")
+    rest.push({
+      key: "activation",
+      at: activation.updated_at ?? activation.created_at,
+      title: "Kërkesa për aktivizim të anëtarësisë",
+      meta: `${activation.reference_number} · dërguar më ${formatDate(activation.created_at)}.`,
+      chip: { tone: "warning", label: "Në verifikim" },
+    });
+  const rows = [...waiting, ...rest.sort((a, b) => b.at - a.at).slice(0, HOME_ROWS)];
+  const member = data.hasActiveMembership;
+  // An account with nothing sent has no card, except a member, who is told where a question goes.
+  if (!rows.length && !member) return null;
+  return (
+    <section className="pt-card pt-my-requests" aria-labelledby="pt-progress-title">
       <div className="pt-head">
         <div>
-          <h2 id="pt-progress-title">Në trajtim nga ekipi</h2>
-          <p>Ajo që ke dërguar dhe ku ndodhet tani.</p>
+          <h2 id="pt-progress-title">Kërkesat e mia</h2>
+          <p>Ajo që ke dërguar te ekipi dhe ku ndodhet tani.</p>
         </div>
       </div>
-      <ul className="pt-rows pt-progress">
-        {requests.slice(0, HOME_ROWS).map((request) => (
-          <li key={request.id}>
-            <div>
-              <strong>{privacyTypeLabel(request.request_type)}</strong>
-              <p>
-                {request.due_at
-                  ? `Përgjigjja pritet deri më ${formatDate(request.due_at)}.`
-                  : `Dërguar më ${formatDate(request.created_at)}.`}
-              </p>
-            </div>
+      {rows.length ? (
+        <>
+          <ul className="pt-rows pt-progress">
+            {rows.map((row) => (
+              <li key={row.key}>
+                <div>
+                  <strong>{row.title}</strong>
+                  {row.meta && <p>{row.meta}</p>}
+                  {row.quote && <p className="pt-progress-quote">{row.quote}</p>}
+                  {row.excerpt && <p className="pt-progress-excerpt">{row.excerpt}</p>}
+                </div>
+                {row.action ? (
+                  <button
+                    className="pt-link"
+                    type="button"
+                    aria-label={`${row.action.label}: ${row.action.name}`}
+                    onClick={row.action.run}
+                  >
+                    {row.action.label}
+                  </button>
+                ) : row.chip ? (
+                  <Chip tone={row.chip.tone}>{row.chip.label}</Chip>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <div className="pt-actions pt-progress-actions">
+            <button className="pt-btn" type="button" onClick={() => onNavigate("requests")}>
+              Bëj një kërkesë
+            </button>
             <button
               className="pt-link"
               type="button"
-              aria-label={`Shiko kërkesën: ${privacyTypeLabel(request.request_type)}`}
-              onClick={() => onNavigate("privacy")}
+              onClick={() => (onOpenRequests ? onOpenRequests() : onNavigate("requests"))}
             >
-              Shiko kërkesën
+              Të gjitha kërkesat
+            </button>
+            {ideas && (
+              <button className="pt-link" type="button" onClick={() => onNavigate("ideas")}>
+                Shiko idetë e tua
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <ul className="pt-rows pt-progress">
+          <li>
+            <div>
+              <strong>Ke një pyetje për të dhënat e tua?</strong>
+              <p>Ekipi i privatësisë të përgjigjet brenda afatit dhe përgjigjen e gjen këtu.</p>
+            </div>
+            <button className="pt-btn" type="button" onClick={() => onNavigate("requests")}>
+              Bëj një kërkesë
             </button>
           </li>
-        ))}
-        {ideas.slice(0, HOME_ROWS).map((idea) => {
-          const state = suggestionState(idea.status);
-          return (
-            <li key={idea.id}>
-              <div>
-                <strong>{idea.title}</strong>
-                <p>Ide e dërguar më {formatDate(idea.created_at ?? idea.updated_at)}.</p>
-              </div>
-              <Chip tone={state.tone}>{state.label}</Chip>
-            </li>
-          );
-        })}
-      </ul>
-      {ideas.length > 0 && (
-        <button className="pt-link" type="button" onClick={() => onNavigate("ideas")}>
-          Shiko idetë e tua
-        </button>
+        </ul>
       )}
     </section>
   );
@@ -784,7 +1247,7 @@ function Shortcuts({ onNavigate }: { onNavigate: Navigate }) {
     ["ideas", "Dërgo një ide", "Propozo një përmirësim për Qendrën ose lagjen."],
     ["volunteer", "Shpreh interes vullnetar", "Shiko ku mund të ndihmosh."],
     ["contributions", "Kontributet", "Historia dhe dokumentet e tua."],
-    ["privacy", "Profili dhe privatësia", "Të dhënat, preferencat dhe kërkesat e tua."],
+    ["privacy", "Profili dhe privatësia", "Të dhënat e tua dhe kanalet e kontaktit."],
   ];
   return (
     <nav className="pt-card pt-shortcuts" aria-labelledby="pt-shortcuts-title">
@@ -820,8 +1283,13 @@ function WhatOpens({ onNavigate }: { onNavigate: Navigate }) {
           </button>
         </li>
         <li>
+          <button className="pt-link" type="button" onClick={() => onNavigate("requests")}>
+            Bëj një kërkesë te ekipi dhe ndiq përgjigjen
+          </button>
+        </li>
+        <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
-            Menaxho preferencat dhe kërkesat e privatësisë
+            Menaxho profilin dhe kanalet e kontaktit
           </button>
         </li>
       </ul>

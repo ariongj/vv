@@ -189,6 +189,29 @@ export async function runAdminConsoleChecks(base) {
     "completed with an answer",
   );
   const member = await expect(get(requester, { scope: "member" }), 200, "member view");
+  // The member reads the team's words under the request itself, newest first: the status messages, the
+  // correction made and the answer. The internal note, an empty status message and who wrote each are not read.
+  const teamWords = member.privacyNotes.filter((note) => note.request_id === correction.id);
+  assert.deepEqual(
+    teamWords.map((note) => note.kind).sort(),
+    ["answer", "correction", "status"],
+    JSON.stringify(teamWords),
+  );
+  assert.ok(teamWords.some((note) => note.body === "Numri u korrigjua; mund të aktivizosh SMS."));
+  assert.ok(teamWords.some((note) => note.body === "Kërkesa u përfundua: numri është i saktë."));
+  assert.ok(
+    teamWords.every((note) => note.body !== "Verifikuar me thirrje prove."),
+    "internal notes stay internal",
+  );
+  assert.ok(member.privacyNotes.every((note) => !("author_user_id" in note) && !("by_me" in note)));
+  assert.deepEqual(
+    teamWords.map((note) => note.created_at),
+    teamWords.map((note) => note.created_at).sort((a, b) => b - a),
+  );
+  const bystanderNotes = (
+    await expect(get(identity("notes-bystander"), { scope: "member" }), 200, "another account's view")
+  ).privacyNotes;
+  assert.ok(!bystanderNotes.some((note) => note.request_id === correction.id));
   const privacyNotices = member.notifications.filter((item) => item.notification_type === "Privatësi");
   assert.ok(
     privacyNotices.some((item) => /në trajtim/.test(item.title)),
@@ -201,6 +224,13 @@ export async function runAdminConsoleChecks(base) {
   assert.ok(
     privacyNotices.every((item) => item.body !== "Verifikuar me thirrje prove."),
     "internal notes stay internal",
+  );
+  // Every notice about the request names it, so the portal opens that request.
+  assert.ok(
+    privacyNotices.every(
+      (item) => item.target_type === "privacy_request" && item.target_id === correction.id,
+    ),
+    JSON.stringify(privacyNotices.map((item) => [item.title, item.target_type, item.target_id])),
   );
   const notes = (await expect(get(admin, { scope: "admin", adminRole: "privacy" }), 200, "privacy notes"))
     .privacyNotes;
@@ -596,6 +626,17 @@ export async function runAdminConsoleChecks(base) {
     "the registrant reads why",
   );
   assert.ok(!told.events.some((item) => item.id === eventDraft.id), "a cancelled event leaves the portal");
+  // The registrant still finds the meeting among their own registrations for a week, with the reason.
+  const stillListed = told.cancelledEvents.find((item) => item.id === eventDraft.id);
+  assert.ok(stillListed, "the cancelled meeting stays with the registrant");
+  assert.equal(stillListed.cancel_reason, "Salla nuk është e lirë atë ditë.");
+  assert.equal(stillListed.rsvp_status, "going");
+  // Someone who was not registered has nothing there.
+  const bystander = await expect(get(joining, { scope: "member" }), 200, "non-registrant view");
+  assert.ok(
+    !bystander.cancelledEvents.some((item) => item.id === eventDraft.id),
+    "a non-registrant is not shown the cancellation",
+  );
   await expect(
     post(requester, { action: "rsvp", eventId: eventDraft.id, status: "going" }),
     404,
@@ -802,9 +843,11 @@ export async function runAdminConsoleChecks(base) {
       (item) =>
         item.notification_type === "Ide" &&
         item.title === `Ideja jote mori përgjigje: ${ideaTitle}` &&
-        item.body === ideaReply,
+        item.body === ideaReply &&
+        item.target_type === "idea" &&
+        item.target_id === idea.id,
     ),
-    "the author reads the answer",
+    "the author reads the answer, and the notice opens the idea",
   );
   assert.equal(author.suggestions.find((row) => row.id === idea.id)?.response_text, ideaReply);
   const closing = await expect(

@@ -144,6 +144,52 @@ export function formatDateTime(value: DateInput, style: DateStyle = "long") {
   return parts ? `${dateText(parts, style)}, ${two(parts.hour)}:${two(parts.minute)}` : MISSING;
 }
 
+/** The calendar day of a moment in Kosovo time, as "2026-12-13"; "" when the value is not a date. */
+export function dayKey(value: DateInput) {
+  const parts = dateParts(value);
+  return parts ? `${parts.year}-${two(parts.month)}-${two(parts.day)}` : "";
+}
+
+/** Calendar days from the day of now to the day of the target, in Kosovo time; null when either is not a date. */
+function daysApart(target: DateParts | null, today: DateParts | null) {
+  if (!target || !today) return null;
+  return Math.round(
+    (Date.UTC(target.year, target.month - 1, target.day) - Date.UTC(today.year, today.month - 1, today.day)) /
+      86_400_000,
+  );
+}
+
+/** "sot", "nesër", "pas 9 ditësh", "para 3 ditësh": how far a day is from today, in Kosovo time. */
+export function relativeDay(value: number, now: number) {
+  const days = daysApart(dateParts(value), dateParts(now));
+  if (days === null) return "";
+  if (days === 0) return "sot";
+  if (days === 1) return "nesër";
+  if (days === -1) return "dje";
+  return days > 0 ? `pas ${days} ditësh` : `para ${-days} ditësh`;
+}
+
+/**
+ * A day as a heading under its month: "Sot · e mërkurë, 16 dhjetor", "Nesër · e enjte, 17 dhjetor"
+ * or "e premte, 19 dhjetor". The year belongs to the month heading above it.
+ */
+export function dayHeading(value: DateInput, now: number) {
+  const parts = dateParts(value);
+  if (!parts) return MISSING;
+  const day = `${parts.weekdayName}, ${parts.day} ${parts.monthName}`;
+  const days = daysApart(parts, dateParts(now));
+  if (days === 0) return `Sot · ${day}`;
+  if (days === 1) return `Nesër · ${day}`;
+  return day;
+}
+
+/** A month as a heading: "Dhjetor 2026". */
+export function monthHeading(value: DateInput) {
+  const parts = dateParts(value);
+  if (!parts) return MISSING;
+  return `${parts.monthName.charAt(0).toUpperCase()}${parts.monthName.slice(1)} ${parts.year}`;
+}
+
 function groupThousands(digits: string) {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
 }

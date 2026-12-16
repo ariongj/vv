@@ -337,6 +337,17 @@ export async function runDataApiChecks(base) {
     "second number for one account",
     { code: "activation_pending" },
   );
+  // While a person checks the claim, the claimant's own portal reads it: there is nothing else to apply for.
+  const claimed = await expect(get(winner, { scope: "member" }), 200, "claimant reads the claim");
+  assert.equal(claimed.account, null);
+  assert.equal(claimed.activation?.status, "human_review");
+  assert.equal(claimed.activation?.reference_number, claim.reference);
+  assert.equal(claimed.activation?.review_reason, null);
+  assert.equal(
+    (await expect(get(identity("no-claim"), { scope: "member" }), 200, "an account without a claim"))
+      .activation,
+    null,
+  );
   // Contact details reach the coordinator, who acts on claims and applications, and never the auditor.
   const contacts = async (adminRole) => {
     const view = await expect(get(admin, { scope: "admin", adminRole }), 200, `${adminRole} admin read`);
@@ -388,6 +399,30 @@ export async function runDataApiChecks(base) {
   await expect(post(latecomer, activation(...registry)), 409, "number already linked", {
     code: "member_already_linked",
   });
+  // A refused claim shows on the claimant's portal with the reason written for them.
+  const refusedClaimant = identity("refused-claimant");
+  const refusedClaim = await expect(
+    post(refusedClaimant, activation("VV-QA-01730", "besnik.rexha@demo.example.com")),
+    201,
+    "claim to refuse",
+  );
+  const refusal = "Të dhënat nuk përputhen me regjistrin e testimit.";
+  await expect(
+    post(admin, {
+      action: "review_activation",
+      actorRole: "coordinator",
+      requestId: refusedClaim.id,
+      status: "rejected",
+      reason: refusal,
+    }),
+    200,
+    "claim refused",
+  );
+  const refusedState = await expect(get(refusedClaimant, { scope: "member" }), 200, "refused claimant read");
+  assert.equal(refusedState.hasActiveMembership, false);
+  assert.equal(refusedState.activation?.status, "rejected");
+  assert.equal(refusedState.activation?.reference_number, refusedClaim.reference);
+  assert.equal(refusedState.activation?.review_reason, refusal);
   // Guessing is limited per account.
   const guesser = identity("guesser");
   const guesses = [];
@@ -610,6 +645,30 @@ export async function runDataApiChecks(base) {
     201,
     "poll to close early",
   );
+  // Each voter on a poll's frozen list is told in the portal, and the notice names the poll it opens. Nobody else
+  // is told: not a member of another Centre, nor one approved after the poll opened.
+  const noticesOf = async (headers, label) =>
+    (await expect(get(headers, { scope: "member" }), 200, label)).notifications;
+  const pollNotices = (notices, pollId) =>
+    notices.filter((item) => item.target_type === "poll" && item.target_id === pollId);
+  const voterNotices = await noticesOf(member.headers, "a voter's notices after a new poll");
+  assert.deepEqual(
+    pollNotices(voterNotices, early.id).map((item) => [item.notification_type, item.title, item.read_at]),
+    [["Votim", `Votim i ri: Mbyllje e hershme ${run}`, null]],
+  );
+  assert.match(
+    pollNotices(voterNotices, early.id)[0].body,
+    /^Ke të drejtë vote\. Votimi mbyllet më \d{1,2} \S+ \d{4}, \d{2}:\d{2}\.$/,
+    "a named ballot is not called secret, and the notice holds no choice",
+  );
+  assert.equal(pollNotices(voterNotices, namedCenter.id).length, 0, "a poll of another Centre");
+  const prizrenNotices = await noticesOf(prizrenApplicant, "a member of another Centre");
+  assert.equal(pollNotices(prizrenNotices, early.id).length, 0, "a member of another Centre is not told");
+  assert.equal(
+    pollNotices(prizrenNotices, namedCenter.id).length,
+    0,
+    "a member approved after the poll opened is not told",
+  );
   const closeEarly = (headers, reason = "Pyetja u zëvendësua nga një konsultim i ri.") =>
     post(headers, { action: "close_poll", actorRole: "coordinator", pollId: early.id, reason });
   await expect(closeEarly(admin, "shkurt"), 422, "early close without a real reason", { field: "reason" });
@@ -672,6 +731,11 @@ export async function runDataApiChecks(base) {
   );
   assert.equal(decisions.filter((result) => result.status === 200 && !result.data.existing).length, 1);
   const reviewedState = await expect(get(reviewed, { scope: "member" }), 200, "reviewed member state");
+  assert.equal(
+    pollNotices(reviewedState.notifications, early.id).length,
+    0,
+    "a member approved after the poll opened is not told about it",
+  );
   assert.equal(
     reviewedState.applicationHistory.filter((entry) => entry.to_status === "approved").length,
     1,
@@ -770,6 +834,24 @@ export async function runDataApiChecks(base) {
   const rsvp = (headers, status = "going") =>
     post(headers, { action: "rsvp", eventId: capacityEvent.id, status });
   await expect(rsvp(member.headers), 404, "draft event is not open for registration");
+  // The calendar file of an event follows the rule of the registration: never for a draft, and never a sign that
+  // an event the account may not see exists.
+  const calendarFile = async (headers, eventId) => {
+    const response = await fetch(`${base}/api/event-calendar?${new URLSearchParams({ id: eventId })}`, {
+      headers,
+    });
+    return { status: response.status, headers: response.headers, text: await response.text() };
+  };
+  const calendarRefused = async (headers, eventId, label) => {
+    const answer = await calendarFile(headers, eventId);
+    assert.equal(answer.status, 404, `${label}: ${answer.text}`);
+    assert.deepEqual(
+      JSON.parse(answer.text),
+      { error: "Ngjarja nuk u gjet ose nuk është e hapur për ty." },
+      label,
+    );
+  };
+  await calendarRefused(member.headers, capacityEvent.id, "calendar file of a draft");
   await expect(
     post(admin, {
       action: "publish_event",
@@ -849,6 +931,118 @@ export async function runDataApiChecks(base) {
   assert.ok(
     promotedState.rsvps.some((item) => item.event_id === capacityEvent.id && item.status === "going"),
   );
+  // The notice of the freed place names the event, so it opens that event.
+  assert.deepEqual(
+    promotedState.notifications
+      .filter(
+        (item) =>
+          item.title === "U lirua një vend për ty" && item.body.includes(`Ngjarje me dy vende ${run}`),
+      )
+      .map((item) => [item.target_type, item.target_id]),
+    [["event", capacityEvent.id]],
+  );
+  // A member's read says how many places are held before registering: a count, never who holds them.
+  const placesRead = await expect(get(member.headers, { scope: "member" }), 200, "member events with places");
+  const counted = placesRead.events.find((event) => event.id === capacityEvent.id);
+  assert.equal(counted.going_count, 2, "both places are held after the promotion");
+  assert.equal(typeof counted.published_at, "number", "the time of publication marks new events");
+  assert.deepEqual(
+    Object.keys(counted).sort(),
+    [
+      "capacity",
+      "description",
+      "event_date",
+      "going_count",
+      "id",
+      "location",
+      "published_at",
+      "target_unit_id",
+      "title",
+      "visibility",
+    ],
+    "an event carries no account, only the count",
+  );
+  for (const headers of guests)
+    assert.doesNotMatch(JSON.stringify(placesRead.events), new RegExp(headers["oai-authenticated-user-id"]));
+  // The member adds their Centre's published event to their own calendar: the event only, never a person.
+  const added = await calendarFile(member.headers, capacityEvent.id);
+  assert.equal(added.status, 200, added.text);
+  assert.match(added.headers.get("content-type") || "", /^text\/calendar/);
+  // The route says private, no-store; the proxy owns the header of every API answer and keeps it no-store.
+  assert.match(added.headers.get("cache-control") || "", /\bno-store\b/);
+  assert.match(
+    added.headers.get("content-disposition") || "",
+    /^attachment; filename="ngjarja-[\w-]+\.ics"$/,
+  );
+  assert.match(added.text, /\r\nBEGIN:VEVENT\r\n/);
+  assert.ok(added.text.replace(/\r\n /g, "").includes(`\r\nSUMMARY:Ngjarje me dy vende ${run}\r\n`));
+  assert.match(added.text, /\r\nTRIGGER:-P1D\r\n/);
+  assert.doesNotMatch(added.text, /ATTENDEE|ORGANIZER|MAILTO/i);
+  assert.doesNotMatch(added.text, /@(?!anetari\.invalid)/, "no e-mail address");
+  for (const headers of guests) assert.ok(!added.text.includes(headers["oai-authenticated-user-email"]));
+  const signedOut = await calendarFile({}, capacityEvent.id);
+  assert.equal(signedOut.status, 401, signedOut.text);
+  assert.equal(JSON.parse(signedOut.text).error, "Kyçu për të shtuar ngjarjen në kalendar.");
+  await calendarRefused(
+    identity("stranger"),
+    capacityEvent.id,
+    "calendar file for an account outside the Centre",
+  );
+  await calendarRefused(member.headers, `event-unknown-${run}`, "calendar file of an unknown event");
+  // Events of another Centre are left out before the limit of fifty: fifty sooner ones there neither show nor
+  // push this Centre's event off the member's list. They are written in the throwaway database when it can be.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const { DatabaseSync } = await import("node:sqlite");
+    const elsewhere = Array.from({ length: 50 }, (_, position) => `elsewhere-${position}-${run}`);
+    const writer = new DatabaseSync(process.env.VV_DATA_PATH);
+    try {
+      writer.exec("PRAGMA busy_timeout = 5000");
+      const insert = writer.prepare(
+        `INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'public', 10, '', 'Prizren', 'center-prizren', 'published', ?, ?)`,
+      );
+      for (const id of elsewhere)
+        insert.run(id, `Ngjarje e një Qendre tjetër ${run}`, Date.now() + 3_600_000, Date.now(), Date.now());
+      writer
+        .prepare(
+          `INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at)
+           VALUES (?, ?, ?, 'members', 10, '', 'Prizren', 'center-prizren', 'published', ?, ?)`,
+        )
+        .run(
+          `elsewhere-members-${run}`,
+          `Takim anëtarësh i një Qendre tjetër ${run}`,
+          Date.now() + 3_600_000,
+          Date.now(),
+          Date.now(),
+        );
+    } finally {
+      writer.close();
+    }
+    try {
+      const listed = await expect(get(member.headers, { scope: "member" }), 200, "member events past others");
+      assert.ok(
+        listed.events.some((event) => event.id === capacityEvent.id),
+        "the member's own Centre event stays on the list",
+      );
+      assert.ok(
+        !listed.events.some((event) => elsewhere.includes(event.id)),
+        "another Centre's events are not listed",
+      );
+      await calendarRefused(
+        member.headers,
+        `elsewhere-members-${run}`,
+        "calendar file of another Centre's members-only event",
+      );
+    } finally {
+      const cleaner = new DatabaseSync(process.env.VV_DATA_PATH);
+      try {
+        cleaner.exec("PRAGMA busy_timeout = 5000");
+        cleaner.prepare("DELETE FROM demo_admin_events WHERE id LIKE ?").run(`elsewhere-%-${run}`);
+      } finally {
+        cleaner.close();
+      }
+    }
+  }
   await expect(rsvp(identity("stranger")), 403, "stranger to the Center");
   await expect(
     post(member.headers, { action: "rsvp", eventId: { $ne: "" }, status: "going" }),
@@ -856,6 +1050,136 @@ export async function runDataApiChecks(base) {
     "event id",
   );
   await expect(rsvp(member.headers, "maybe"), 422, "unknown RSVP status", { field: "status" });
+
+  // A cancelled meeting stays with the people registered or waiting for it, with the organiser's reason; their
+  // calendar file now marks it cancelled. Nobody else learns of it.
+  const cancelReason = `Salla e Qendrës është e zënë atë ditë ${run}.`;
+  await expect(
+    post(admin, {
+      action: "cancel_event",
+      adminRole: "coordinator",
+      eventId: capacityEvent.id,
+      reason: cancelReason,
+    }),
+    200,
+    "cancel the event with two places",
+    { status: "cancelled" },
+  );
+  for (const [headers, status] of [
+    [going[1], "going"],
+    [promoted[0], "going"],
+    ...waiting.filter((headers) => headers !== promoted[0]).map((headers) => [headers, "waitlist"]),
+  ]) {
+    const state = await expect(get(headers, { scope: "member" }), 200, "registrant after the cancellation");
+    assert.ok(
+      !state.events.some((event) => event.id === capacityEvent.id),
+      "the cancelled event leaves the list",
+    );
+    const kept = state.cancelledEvents.find((event) => event.id === capacityEvent.id);
+    assert.ok(kept, "the registrant still finds the cancelled meeting");
+    assert.deepEqual(
+      state.notifications
+        .filter((item) => item.body === cancelReason)
+        .map((item) => [item.target_type, item.target_id]),
+      [["event", capacityEvent.id]],
+      "the notice of the cancellation opens the cancelled meeting",
+    );
+    assert.equal(kept.cancel_reason, cancelReason);
+    assert.equal(kept.rsvp_status, status);
+    const cancelledFile = await calendarFile(headers, capacityEvent.id);
+    assert.equal(cancelledFile.status, 200, cancelledFile.text);
+    assert.match(cancelledFile.text, /\r\nSTATUS:CANCELLED\r\n/);
+    assert.match(cancelledFile.text, /\r\nSEQUENCE:1\r\n/);
+    assert.doesNotMatch(cancelledFile.text, /VALARM/);
+  }
+  // The guest who cancelled their own place, and an account that never registered, are told nothing.
+  const formerGuest = await expect(
+    get(going[0], { scope: "member" }),
+    200,
+    "former guest after the cancellation",
+  );
+  assert.ok(!formerGuest.cancelledEvents.some((event) => event.id === capacityEvent.id));
+  await calendarRefused(going[0], capacityEvent.id, "calendar file after the own registration was cancelled");
+  await calendarRefused(
+    identity("guest"),
+    capacityEvent.id,
+    "calendar file of a cancelled event for a non-registrant",
+  );
+
+  // An event that started an hour ago is still listed, so a member running late finds the place, but nobody can
+  // register any more. Sixty days back, the member's own past meetings are listed apart. The dates are moved in the
+  // throwaway database when it can be written.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const startedEvent = await expect(
+      post(admin, {
+        action: "create_event",
+        actorRole: "coordinator",
+        title: `Takim që ka nisur ${run}`,
+        visibility: "public",
+        capacity: 10,
+        eventDate: future,
+        targetUnitId: "center-prishtina",
+      }),
+      201,
+      "event that will have started",
+    );
+    await expect(
+      post(admin, { action: "publish_event", actorRole: "coordinator", eventId: startedEvent.id }),
+      200,
+      "publish the event that will have started",
+    );
+    await expect(
+      post(member.headers, { action: "rsvp", eventId: startedEvent.id, status: "going" }),
+      200,
+      "register before the start",
+    );
+    const moveTo = async (eventDate) => {
+      const { DatabaseSync } = await import("node:sqlite");
+      const writer = new DatabaseSync(process.env.VV_DATA_PATH);
+      try {
+        writer.exec("PRAGMA busy_timeout = 5000");
+        writer
+          .prepare("UPDATE demo_admin_events SET event_date = ? WHERE id = ?")
+          .run(eventDate, startedEvent.id);
+      } finally {
+        writer.close();
+      }
+    };
+    await moveTo(Date.now() - 3_600_000);
+    const underWay = await expect(
+      get(member.headers, { scope: "member" }),
+      200,
+      "member read while under way",
+    );
+    assert.ok(
+      underWay.events.some((event) => event.id === startedEvent.id),
+      "an event under way stays listed",
+    );
+    assert.ok(!underWay.pastEvents.some((event) => event.id === startedEvent.id));
+    for (const status of ["going", "cancelled"])
+      await expect(
+        post(member.headers, { action: "rsvp", eventId: startedEvent.id, status }),
+        409,
+        `rsvp ${status} after the start`,
+      );
+    assert.equal(
+      (await calendarFile(member.headers, startedEvent.id)).status,
+      200,
+      "its file is still given",
+    );
+    await moveTo(Date.now() - 2 * 86_400_000);
+    const later = await expect(get(member.headers, { scope: "member" }), 200, "member read two days later");
+    assert.ok(!later.events.some((event) => event.id === startedEvent.id), "a past meeting leaves the list");
+    const attended = later.pastEvents.find((event) => event.id === startedEvent.id);
+    assert.ok(attended, "the member's past meeting is listed apart");
+    assert.deepEqual(
+      Object.keys(attended).sort(),
+      ["capacity", "description", "event_date", "id", "location", "target_unit_id", "title", "visibility"],
+      "a past meeting carries the event only",
+    );
+    const stranger = await expect(get(identity("guest"), { scope: "member" }), 200, "another account's read");
+    assert.ok(!stranger.pastEvents.some((event) => event.id === startedEvent.id), "only the member's own");
+  }
 
   // The yearly ceiling holds when contributions arrive together.
   const contributor = await activeMember("contributor");
@@ -978,6 +1302,14 @@ export async function runDataApiChecks(base) {
     field: "ballotType",
   });
   const poll = await expect(post(admin, pollRequest), 201, "poll", { centerId: "center-prishtina" });
+  const secretNotices = pollNotices(await noticesOf(member.headers, "notice of a secret poll"), poll.id);
+  assert.equal(secretNotices.length, 1, "one notice per voter");
+  assert.match(secretNotices[0].body, / Vota është e fshehtë\.$/);
+  assert.equal(
+    pollNotices(await noticesOf(applicant, "an applicant's notices"), poll.id).length,
+    0,
+    "an applicant is not a voter and is not told",
+  );
   const ballotPaper = await expect(get(member.headers, { scope: "voting" }), 200, "ballot paper");
   const options = ballotPaper.pollOptions.filter((option) => option.poll_id === poll.id);
   assert.equal(options.length, 2);
@@ -1232,11 +1564,16 @@ export async function runDataApiChecks(base) {
     "export request",
   );
   assert.match(exportRequest.reference, new RegExp(`^PRIV-QA-${REFERENCE_CODE}$`));
+  // The confirmation names the day the answer is due: thirty days on, as stored.
+  assert.ok(
+    Math.abs(exportRequest.dueAt - (Date.now() + 30 * 86_400_000)) < 10 * 60_000,
+    `dueAt ${exportRequest.dueAt}`,
+  );
   await expect(
     post(member.headers, { action: "create_privacy_request", requestType: "export" }),
     200,
     "same request again",
-    { existing: true, id: exportRequest.id },
+    { existing: true, id: exportRequest.id, dueAt: exportRequest.dueAt },
   );
   const flood = await Promise.all(
     Array.from({ length: 9 }, (_, index) =>
@@ -1259,6 +1596,20 @@ export async function runDataApiChecks(base) {
       message: "Përgjigje prove për anëtarin.",
     });
   await expect(move(exportRequest.id, "completed"), 200, "complete");
+  // The member reads the team's message under the request itself, without who wrote it; nobody else reads it.
+  const answeredRead = await expect(get(member.headers, { scope: "member" }), 200, "member reads the answer");
+  assert.deepEqual(
+    answeredRead.privacyNotes
+      .filter((note) => note.request_id === exportRequest.id)
+      .map((note) => [note.kind, note.to_status, note.body]),
+    [["status", "completed", "Përgjigje prove për anëtarin."]],
+  );
+  assert.ok(
+    answeredRead.privacyNotes.every((note) => !("author_user_id" in note)),
+    "no author is read",
+  );
+  const otherRead = await expect(get(applicant, { scope: "member" }), 200, "another account's notes");
+  assert.ok(!otherRead.privacyNotes.some((note) => note.request_id === exportRequest.id));
   const reopened = await expect(move(exportRequest.id, "in_progress"), 409, "completed stays completed", {
     code: "invalid_transition",
   });

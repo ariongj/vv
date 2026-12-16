@@ -21,6 +21,8 @@ type ProductShellProps = {
   profile: { initials: string; name: string; role: string };
   logoutHref: string;
   notificationCount?: number;
+  /** Items of the screen's own data the palette also finds, listed after the modules. The console passes none. */
+  commands?: PaletteCommand[];
   children: ReactNode;
 };
 
@@ -57,6 +59,7 @@ export function ProductShell({
   profile,
   logoutHref,
   notificationCount = 0,
+  commands = [],
   children,
 }: ProductShellProps) {
   const [overlay, setOverlay] = useState<"none" | "palette" | "more">("none");
@@ -184,7 +187,15 @@ export function ProductShell({
         run: leaveAccount,
       },
     ];
-    return [...modules, ...actions];
+    // An item opens its own screen; the palette closes first, as it does for a module.
+    const items = commands.map((command) => ({
+      ...command,
+      run: () => {
+        setOverlay("none");
+        command.run();
+      },
+    }));
+    return [...modules, ...items, ...actions];
   }
 
   return (

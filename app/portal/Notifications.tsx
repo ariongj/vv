@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { SafeLink as Link } from "../components/SafeLink";
 import { formatDateTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
 import { plural, PortalNotification, Problem } from "./portal-data";
@@ -8,14 +9,27 @@ import { Chip, ProblemNote } from "./ui";
 
 export type MarkReadResult = { ok: true; updated: number } | ({ ok: false } & Problem);
 
-/** Where a follow-up leads; card: the home with the member card brought into view. */
-type FollowUp = { module: string; label: string; card?: boolean };
+/** The one item a notice is about: an event, a poll, an idea or a privacy request. */
+export type NoticeTarget = { type: string; id: string };
 
 /**
- * Where a notification of this kind leads, when it leads anywhere. A decision
- * on the application leads to the home screen: the status and its history
- * while the application is open, the member card once it is approved. A reply
- * to an idea leads to the ideas, where it shows under the idea.
+ * Where a follow-up leads; card: the home with the member card brought into
+ * view; target: the item itself, opened in its module; href: a page outside
+ * the portal.
+ */
+type FollowUp = { module: string; label: string; card?: boolean; target?: NoticeTarget; href?: string };
+
+/** The privacy requests and their answers are listed in this module. */
+const REQUESTS_MODULE = "requests";
+/** The notice sent when a request to link an existing membership is refused. */
+const NOT_LINKED = "nuk u lidh";
+
+/**
+ * Where a notification of this kind leads, when it names no item or the item
+ * cannot be opened. A decision on the application leads to the home screen:
+ * the status and its history while the application is open, the member card
+ * once it is approved. A reply to an idea leads to the ideas, where it shows
+ * under the idea.
  */
 const followUps = (member: boolean): Record<string, FollowUp> => ({
   Anëtarësim: member
@@ -23,12 +37,48 @@ const followUps = (member: boolean): Record<string, FollowUp> => ({
     : { module: "dashboard", label: "Shiko statusin e aplikimit" },
   Ngjarje: { module: "events", label: "Hap ngjarjet" },
   ...(member ? { Ide: { module: "ideas", label: "Shiko idetë e tua" } } : {}),
+  ...(member ? { Votim: { module: "voting", label: "Hap votimin" } } : {}),
+  Privatësi: { module: REQUESTS_MODULE, label: "Shiko kërkesat e tua" },
 });
 
 /** The notice that an application was received predates any decision, so it never promises the member card. */
 const SUBMITTED_TITLE = "Aplikimi u dorëzua";
+/** The start of the notice sent when an event the member registered for is cancelled. */
+const CANCELLED_TITLE = "Ngjarja u anulua";
 
-function followUpFor(item: PortalNotification, member: boolean) {
+/**
+ * The follow-up of a notice that names its item. Polls and ideas belong to
+ * active members, so without membership those notices lead nowhere, as before.
+ */
+function targetFollowUp(item: PortalNotification, member: boolean): FollowUp | undefined {
+  if (!item.target_type || !item.target_id) return undefined;
+  const target = { type: item.target_type, id: item.target_id };
+  if (target.type === "event")
+    return {
+      module: "events",
+      label: item.title.startsWith(CANCELLED_TITLE) ? "Shiko anulimin" : "Shiko ngjarjen",
+      target,
+    };
+  if (target.type === "poll" && member) return { module: "voting", label: "Hap votimin", target };
+  if (target.type === "idea" && member) return { module: "ideas", label: "Lexo përgjigjen", target };
+  if (target.type === "privacy_request") return { module: REQUESTS_MODULE, label: "Shiko kërkesën", target };
+  return undefined;
+}
+
+/**
+ * Where a notice leads: its own item when the portal can open it, otherwise the module of its kind. A refused
+ * request to link a membership leads to the activation page, where another number can be tried.
+ */
+function followUpFor(
+  item: PortalNotification,
+  member: boolean,
+  openItems: boolean,
+  activationRefused: boolean,
+): FollowUp | undefined {
+  const toItem = openItems ? targetFollowUp(item, member) : undefined;
+  if (toItem) return toItem;
+  if (activationRefused && item.notification_type === "Anëtarësim" && item.title.includes(NOT_LINKED))
+    return { module: "dashboard", label: "Shiko kërkesën për aktivizim", href: "/aktivizo" };
   const followUp = followUps(member)[item.notification_type];
   if (followUp && member && item.title === SUBMITTED_TITLE)
     return { module: followUp.module, label: "Shiko statusin e anëtarësimit" };
@@ -41,15 +91,21 @@ export function Notifications({
   onMarkRead,
   onNavigate,
   onOpenCard,
+  onOpenTarget,
+  activationRefused = false,
 }: {
   items: PortalNotification[];
   /** Active membership changes where a decision leads. */
   member: boolean;
+  /** The account's latest request to link a membership was refused: its notice leads back to the request. */
+  activationRefused?: boolean;
   /** Marks one notification, or all of them when no id is given. */
   onMarkRead: (id?: string) => Promise<MarkReadResult>;
   onNavigate: (module: string) => void;
   /** Opens the home with the member card in view and focused. */
   onOpenCard: () => void;
+  /** Opens the one item a notice is about. Without it, a notice leads to the module of its kind. */
+  onOpenTarget?: (target: NoticeTarget) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [pending, setPending] = useState("");
@@ -69,6 +125,16 @@ export function Notifications({
     setFilter(next);
     setKeep([]);
     setAnnouncement("");
+  }
+
+  /**
+   * Follows a notice to what it is about. Opening it is reading it: an unread
+   * notice is marked read on the way, and the badge drops at once.
+   */
+  function follow(item: PortalNotification, followUp: FollowUp) {
+    if (!item.read_at) void onMarkRead(item.id);
+    if (followUp.target && onOpenTarget) return onOpenTarget(followUp.target);
+    return followUp.card ? onOpenCard() : onNavigate(followUp.module);
   }
 
   async function mark(id?: string) {
@@ -140,7 +206,7 @@ export function Notifications({
               item.target_unit_id && item.target_unit_id !== "national"
                 ? organizationUnit(item.target_unit_id)?.name
                 : null;
-            const followUp = followUpFor(item, member);
+            const followUp = followUpFor(item, member, Boolean(onOpenTarget), activationRefused);
             return (
               <li
                 className={`pt-notice ${isUnread ? "is-unread" : "is-read"}`}
@@ -176,15 +242,27 @@ export function Notifications({
                           Shëno si të lexuar
                         </button>
                       )}
-                      {followUp && (
+                      {followUp?.href ? (
+                        <Link
+                          className="pt-link"
+                          href={followUp.href}
+                          aria-label={`${followUp.label}: ${item.title}`}
+                          onClick={() => {
+                            if (!item.read_at) void onMarkRead(item.id);
+                          }}
+                        >
+                          {followUp.label}
+                        </Link>
+                      ) : followUp ? (
                         <button
                           className="pt-link"
                           type="button"
-                          onClick={() => (followUp.card ? onOpenCard() : onNavigate(followUp.module))}
+                          aria-label={`${followUp.label}: ${item.title}`}
+                          onClick={() => follow(item, followUp)}
                         >
                           {followUp.label}
                         </button>
-                      )}
+                      ) : null}
                     </div>
                   )}
                 </div>
@@ -204,8 +282,8 @@ export function Notifications({
         <div className="empty-state">
           <strong>Nuk ke ende asnjë njoftim.</strong>
           <p>
-            Këtu mbërrijnë njoftimet e Qendrës tënde, ndryshimet e statusit të aplikimit dhe lajmet për
-            ngjarjet ku je regjistruar.
+            Këtu mbërrijnë njoftimet e Qendrës tënde, ndryshimet e statusit të aplikimit, votimet e reja ku ke
+            të drejtë vote dhe lajmet për ngjarjet ku je regjistruar.
           </p>
           <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
             Shiko ngjarjet e ardhshme

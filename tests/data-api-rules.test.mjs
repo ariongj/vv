@@ -229,7 +229,7 @@ test("a log entry depends on the record as it was read, never on the clock", () 
       "cancel_event",
       "'event.cancelled'",
       'const unchanged = "EXISTS (SELECT 1 FROM demo_admin_events WHERE id = ? AND status = ?)"',
-      "UPDATE demo_admin_events SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = ?",
+      "UPDATE demo_admin_events SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?",
     ],
     [
       "respond_suggestion",
@@ -523,6 +523,61 @@ test("a place freed by a cancellation is logged for the guest who takes it", () 
   assert.match(batch, /status: "going", fromWaitlist: true/);
   // The cancellation is logged first, so the promotion is the newest word for the promoted guest.
   assert.match(batch, /stamp \+ 1/);
+});
+
+test("a notice names the item it is about, and a new poll tells only the voters on its frozen list", () => {
+  const route = readFileSync(new URL("../app/api/demo/route.ts", import.meta.url), "utf8");
+  const db = readFileSync(new URL("../lib/demo-db.ts", import.meta.url), "utf8");
+  assert.match(
+    db,
+    /addMissingColumns\("demo_notifications", \{\s*target_unit_id: "TEXT",\s*target_type: "TEXT",\s*target_id: "TEXT",?\s*\}\)/,
+  );
+  // The member reads what each notice is about.
+  assert.match(
+    route,
+    /SELECT id, notification_type, title, body, target_unit_id, target_type, target_id, created_at, read_at FROM demo_notifications WHERE user_id = \?/,
+  );
+  const action = (name) => {
+    const start = route.indexOf(`body.action === "${name}"`);
+    return route.slice(start, route.indexOf("\n  if (body.action === ", start + 1));
+  };
+  // Each notice is written by an action that already records itself in the audit log.
+  for (const [name, type, id] of [
+    ["rsvp", "event", "eventId"],
+    ["cancel_event", "event", "eventId"],
+    ["respond_suggestion", "idea", "suggestionId"],
+    ["update_privacy_request", "privacy_request", "requestId"],
+    ["answer_privacy_request", "privacy_request", "requestId"],
+    ["correct_privacy_profile", "privacy_request", "requestId"],
+  ]) {
+    const source = action(name);
+    const insert = source.slice(source.indexOf("INSERT INTO demo_notifications"));
+    assert.match(insert, /target_type, target_id, created_at, read_at\)/, name);
+    assert.match(insert, new RegExp(`'${type}', \\?, \\?, NULL`), name);
+    const binds = insert.match(/\.bind\(([\s\S]*?)\n\s*\)/)?.[1] ?? "";
+    assert.match(binds, new RegExp(`\\b${id},\\s*now,`), `${name}: the item, then the time`);
+  }
+  // The new poll's notice reads the list frozen just before it, in the same batch, and holds no choice.
+  const createPoll = route.slice(
+    route.indexOf('body.action === "create_poll"'),
+    route.indexOf('body.action === "vote"'),
+  );
+  const eligibility = createPoll.indexOf("INSERT OR IGNORE INTO demo_poll_eligibility");
+  const notice = createPoll.indexOf("INSERT INTO demo_notifications");
+  const optionsInsert = createPoll.indexOf("INSERT INTO demo_poll_options");
+  assert.ok(eligibility > 0 && notice > eligibility && optionsInsert > notice, "right after the frozen list");
+  assert.match(createPoll, /FROM demo_poll_eligibility e WHERE e\.poll_id = \?`/);
+  assert.match(createPoll, /`Votim i ri: \$\{title\}`/);
+  assert.match(createPoll, /`Ke të drejtë vote\. Votimi mbyllet më \$\{formatDateTime\(closesAt\)\}\.\$\{/);
+  assert.match(createPoll, /ballotType === "secret" \? " Vota është e fshehtë\." : ""/);
+  assert.match(createPoll, /centerId \?\? "national",\s*id,\s*now,\s*id,\s*\)/);
+  assert.doesNotMatch(
+    createPoll.slice(notice, createPoll.indexOf("...options.map", notice)),
+    /option/i,
+    "the notice names no option",
+  );
+  // The size of the frozen list is still read from the eligibility statement.
+  assert.match(createPoll, /const eligibilityCount = Number\(results\[1\]\.meta\.changes \?\? 0\);/);
 });
 
 test("choices from a list are accepted only from the list the interface offers", () => {

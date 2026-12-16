@@ -3,14 +3,20 @@ import { inNativeShell, shareFile, ShareCancelled } from "./native-shell";
 /** How a file left the page: a browser download, the share sheet of the iOS app, or nothing because it was closed. */
 export type DownloadOutcome = "downloaded" | "shared" | "cancelled";
 
+/** The kind of file a name says: a spreadsheet, a calendar or plain text. */
+function mimeType(filename: string) {
+  const name = filename.toLowerCase();
+  if (name.endsWith(".csv")) return "text/csv;charset=utf-8";
+  if (name.endsWith(".ics")) return "text/calendar;charset=utf-8";
+  return "text/plain;charset=utf-8";
+}
+
 // Keep the link in the document and the Blob alive long enough for Chrome,
 // Edge and mobile browsers to start the download before releasing it.
-function browserDownload(filename: string, content: string, csv: boolean) {
-  const url = URL.createObjectURL(
-    new Blob([csv ? "\uFEFF" : "", content], {
-      type: csv ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8",
-    }),
-  );
+function browserDownload(filename: string, content: string) {
+  const type = mimeType(filename);
+  // The byte order mark lets spreadsheet apps read the Albanian letters of a CSV as UTF-8.
+  const url = URL.createObjectURL(new Blob([type.startsWith("text/csv") ? "\uFEFF" : "", content], { type }));
   const anchor = document.createElement("a");
   try {
     anchor.href = url;
@@ -32,7 +38,7 @@ export async function downloadText(filename: string, content: string): Promise<D
   if (!content || !filename) throw new Error("Skedari nuk u përgatit. Provo përsëri.");
   const csv = filename.toLowerCase().endsWith(".csv");
   if (!inNativeShell()) {
-    browserDownload(filename, content, csv);
+    browserDownload(filename, content);
     return "downloaded";
   }
   try {

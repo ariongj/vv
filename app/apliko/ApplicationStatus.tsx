@@ -87,22 +87,22 @@ const VIEWS: Record<
   suspended: {
     kicker: "Llogaria jote",
     title: "Anëtarësia jote është e pezulluar.",
-    body: "Nga kjo llogari nuk mund të dërgohet aplikim i ri. Për rishqyrtim, dërgo një kërkesë te Privatësia në portal.",
-    primary: { href: "/portal#privacy", label: "Hap Privatësinë në portal" },
+    body: "Nga kjo llogari nuk mund të dërgohet aplikim i ri. Për rishqyrtim, dërgo një kërkesë te «Kërkesat e mia» në portal.",
+    primary: { href: "/portal#requests", label: "Hap Kërkesat e mia në portal" },
     tone: "warning",
   },
   declined: {
     kicker: "Llogaria jote",
     title: "Aplikimi yt nuk u miratua.",
-    body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për rishqyrtim nga një person tjetër, dërgo një kërkesë te Privatësia në portal.",
-    primary: { href: "/portal#privacy", label: "Hap Privatësinë në portal" },
+    body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për rishqyrtim nga një person tjetër, dërgo një kërkesë te «Kërkesat e mia» në portal.",
+    primary: { href: "/portal#requests", label: "Hap Kërkesat e mia në portal" },
     tone: "warning",
   },
   closed: {
     kicker: "Llogaria jote",
     title: "Aplikimi yt është mbyllur.",
-    body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për pyetje, dërgo një kërkesë te Privatësia në portal.",
-    primary: { href: "/portal#privacy", label: "Hap Privatësinë në portal" },
+    body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për pyetje, dërgo një kërkesë te «Kërkesat e mia» në portal.",
+    primary: { href: "/portal#requests", label: "Hap Kërkesat e mia në portal" },
     tone: "info",
   },
   linked: {
