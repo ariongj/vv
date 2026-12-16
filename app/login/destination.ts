@@ -8,8 +8,18 @@ const PORTAL_SECTIONS: Record<string, string> = {
   voting: "Votimet",
   volunteer: "Vullnetarizmi",
   contributions: "Kontributet",
+  requests: "Kërkesat e mia",
   privacy: "Profili dhe privatësia",
 };
+/** An address of one item, such as #votimi-poll-1, names the section that shows it. */
+const PORTAL_ITEMS: Record<string, string> = { "ngjarja-": "events", "votimi-": "voting" };
+
+function portalSection(fragment: string) {
+  const prefix = Object.keys(PORTAL_ITEMS).find(
+    (item) => fragment.startsWith(item) && fragment.length > item.length,
+  );
+  return PORTAL_SECTIONS[prefix ? PORTAL_ITEMS[prefix] : fragment];
+}
 
 export function isAdministrationPath(path: string) {
   return /^\/admin(?:[/?#]|$)/u.test(path);
@@ -54,7 +64,7 @@ export function destinationName(returnTo: string): string | null {
   if (pathname === "/aktivizo") return "Aktivizimi i llogarisë";
   if (isAdministrationPath(pathname)) return "Administrata";
   if (pathname === "/portal" || pathname.startsWith("/portal/")) {
-    const section = PORTAL_SECTIONS[fragment];
+    const section = portalSection(fragment);
     return section ? `Portali i anëtarit · ${section}` : "Portali i anëtarit";
   }
   return null;

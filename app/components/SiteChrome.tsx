@@ -146,7 +146,7 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
           {session ? (
             <>
               <Link href={homeOf(session).href}>{homeOf(session).label}</Link>
-              {!session.admin && <Link href="/portal#privacy">Privatësia ime në portal</Link>}
+              {!session.admin && <Link href="/portal#requests">Kërkesat e mia në portal</Link>}
               {!session.admin && <Link href="/aktivizo">Aktivizo llogarinë</Link>}
               <LogoutControl href={session.signOutHref}>Dil</LogoutControl>
             </>
@@ -155,7 +155,7 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
               <Link href="/login?return_to=/portal">Hyr në portal</Link>
               <Link href="/#fillo">Krijo llogari</Link>
               {/* The fragment travels inside return_to, so the member lands on the section after signing in. */}
-              <Link href="/login?return_to=%2Fportal%23privacy">Privatësia ime në portal</Link>
+              <Link href="/login?return_to=%2Fportal%23requests">Kërkesat e mia në portal</Link>
               <Link href="/login?return_to=%2Faktivizo">Aktivizo llogarinë</Link>
               <Link href="/login?mode=admin&return_to=/admin">Administrata</Link>
             </>

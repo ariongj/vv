@@ -182,20 +182,8 @@ export function kosovoTimestamp(date: string, time: string): number | null {
   return Number.isFinite(moment) ? moment : null;
 }
 
-/** "sot", "nesër", "pas 9 ditësh", "para 3 ditësh": how far a day is from today. */
-export function relativeDay(value: number, now: number) {
-  const target = dateParts(value);
-  const today = dateParts(now);
-  if (!target || !today) return "";
-  const days = Math.round(
-    (Date.UTC(target.year, target.month - 1, target.day) - Date.UTC(today.year, today.month - 1, today.day)) /
-      86_400_000,
-  );
-  if (days === 0) return "sot";
-  if (days === 1) return "nesër";
-  if (days === -1) return "dje";
-  return days > 0 ? `pas ${days} ditësh` : `para ${-days} ditësh`;
-}
+/** How far a day is from today; the portal uses the same words, so the helper lives with the formats. */
+export { relativeDay } from "@/lib/format";
 
 /* The audit log stores a short code for every action; the console shows what happened in words. */
 const AUDIT_ACTIONS: Record<string, string> = {

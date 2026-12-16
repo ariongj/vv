@@ -417,7 +417,7 @@ test("an in-page hash keeps the open module, and in-content links open modules a
   const { outputText } = ts.transpileModule(navigation.replace(/^"use client";/, ""), {
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
   });
-  const { moduleForHash } = await import(
+  const { moduleForHash, itemForHash } = await import(
     `data:text/javascript,${encodeURIComponent(outputText.replace(/^import .*$/m, ""))}`
   );
   const modules = ["dashboard", "ideas", "privacy"];
@@ -426,6 +426,21 @@ test("an in-page hash keeps the open module, and in-content links open modules a
   assert.equal(moduleForHash("#module-content", modules, "privacy"), "privacy");
   assert.equal(moduleForHash("", modules, "ideas"), "dashboard");
   assert.equal(moduleForHash("#unknown", modules, "gone"), "dashboard");
+  // An address can name one event or one poll; it opens the module that shows it.
+  assert.equal(moduleForHash("#ngjarja-event-1", ["dashboard", "events"], "dashboard"), "events");
+  assert.equal(moduleForHash("#votimi-poll-1", ["dashboard", "voting"], "events"), "voting");
+  assert.equal(
+    moduleForHash("#votimi-", ["dashboard", "voting"], "voting"),
+    "voting",
+    "an empty id names no item, so the open module stays",
+  );
+  assert.deepEqual(itemForHash("#ngjarja-qa-activity-v27-event-1"), {
+    module: "events",
+    id: "qa-activity-v27-event-1",
+  });
+  assert.deepEqual(itemForHash("#votimi-poll-1"), { module: "voting", id: "poll-1" });
+  assert.equal(itemForHash("#idea-title"), null);
+  assert.equal(itemForHash("#votimi-"), null);
 
   const portal = await read("app/portal/PortalClient.tsx");
   assert.match(
@@ -438,6 +453,36 @@ test("an in-page hash keeps the open module, and in-content links open modules a
   assert.match(portal, /onFocused=\{eventFocused\}/);
   assert.match(portal, /const eventFocused = useCallback\(\(\) => setEventFocus\(null\), \[\]\);/);
   assert.match(events, /const card = cards\.current\.get\(focus\.id\);\s*onFocused\?\.\(\);/);
+  // A poll the home or a link pointed to is shown once in the same way.
+  assert.match(portal, /onFocused=\{pollFocused\}/);
+  assert.match(portal, /const pollFocused = useCallback\(\(\) => setPollFocus\(null\), \[\]\);/);
+  // An item address is read in an effect, never while the loading portal renders.
+  assert.match(portal, /const item = itemForHash\(window\.location\.hash\);/);
+  assert.match(portal, /window\.addEventListener\("hashchange", showItem\);/);
+});
+
+test("a vote from the home opens that exact ballot, and voting sits in the phone bar", async () => {
+  const [portal, home] = await Promise.all([
+    read("app/portal/PortalClient.tsx"),
+    read("app/portal/Home.tsx"),
+  ]);
+  // Each open poll on the home opens its own ballot; only the "more" row opens the voting as a whole.
+  assert.match(home, /run: \(\) => \(onOpenPoll \? onOpenPoll\(poll\.id\) : onNavigate\("voting"\)\)/);
+  assert.doesNotMatch(home, /action: "Voto",\s*run: \(\) => onNavigate\("voting"\)/);
+  assert.match(portal, /onOpenPoll=\{openPoll\}/);
+  assert.match(
+    portal,
+    /function openPoll\(pollId: string\) \{\s*setPollFocus\(\{ id: pollId \}\);\s*openModule\("voting"\);/,
+  );
+  // The phone bar holds the first four modules: voting comes before the notifications and the ideas.
+  const nav = portal.slice(
+    portal.indexOf("const baseNav"),
+    portal.indexOf("];", portal.indexOf("const baseNav")),
+  );
+  const order = [...nav.matchAll(/id: "([a-z]+)"/g)].map((match) => match[1]);
+  assert.ok(order.indexOf("voting") >= 0 && order.indexOf("voting") < 4, order.join(", "));
+  assert.ok(order.indexOf("voting") < order.indexOf("notifications"), order.join(", "));
+  assert.ok(order.indexOf("voting") < order.indexOf("ideas"), order.join(", "));
 });
 
 test("a failed vote or voting list never replaces the portal or claims there is nothing to vote on", async () => {

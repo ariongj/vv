@@ -178,8 +178,8 @@ export default async function LegalPage() {
                 Shqyrtuesi nuk vendos për aplikimin e vet ose të një personi me të cilin ka konflikt interesi.
               </li>
               <li>
-                Për një vendim me të cilin nuk pajtohesh, dërgon një kërkesë nga portali te Privatësia; e
-                shqyrton një person tjetër, jo ai që vendosi herën e parë.
+                Për një vendim me të cilin nuk pajtohesh, dërgon një kërkesë nga portali te «Kërkesat e mia»;
+                e shqyrton një person tjetër, jo ai që vendosi herën e parë.
               </li>
               <li>Çdo vendim dhe çdo ndryshim statusi regjistrohet në ditarin e auditimit.</li>
             </ul>

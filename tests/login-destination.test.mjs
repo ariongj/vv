@@ -20,6 +20,7 @@ const destination = load("app/login/destination.ts");
 test("the sign-in card names the page it continues to, with the portal section", () => {
   assert.equal(destination.destinationName("/portal"), "Portali i anëtarit");
   assert.equal(destination.destinationName("/portal#privacy"), "Portali i anëtarit · Profili dhe privatësia");
+  assert.equal(destination.destinationName("/portal#requests"), "Portali i anëtarit · Kërkesat e mia");
   assert.equal(destination.destinationName("/admin#audit"), "Administrata");
   assert.equal(destination.destinationName("/aktivizo"), "Aktivizimi i llogarisë");
   assert.equal(destination.destinationName("/legal"), null);
@@ -27,6 +28,15 @@ test("the sign-in card names the page it continues to, with the portal section",
   assert.equal(destination.isAdministrationPath("/administrata-e-rreme"), false);
   // Each tab has its own title.
   assert.equal(new Set(Object.values(destination.LOGIN_TITLES)).size, 3);
+});
+
+test("an address of one poll or one event names the portal section that shows it", () => {
+  assert.equal(destination.destinationName("/portal#votimi-poll-1"), "Portali i anëtarit · Votimet");
+  assert.equal(destination.destinationName("/portal#ngjarja-event-1"), "Portali i anëtarit · Ngjarjet");
+  assert.equal(destination.destinationName("/portal#votimi-"), "Portali i anëtarit");
+  // The item address travels through sign-in like any section.
+  assert.equal(destination.sectionHash("#ngjarja-event-0f3c"), "#ngjarja-event-0f3c");
+  assert.equal(destination.withSection("/portal", "#votimi-poll-1"), "/portal#votimi-poll-1");
 });
 
 test("sign-in keeps the #section of the page that asked for it and names the place per tab", () => {

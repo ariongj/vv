@@ -25,8 +25,9 @@ const member: Record<string, ModuleMeta> = {
   },
   events: {
     icon: "calendar",
-    hint: "Takimet e ardhshme dhe regjistrimet e tua",
-    keywords: "takim takime kalendar regjistrim aktivitet",
+    hint: "Kalendari i takimeve dhe regjistrimet e tua",
+    keywords: "takim takime kalendar regjistrim regjistrimet e mia aktivitet",
+    badge: "të reja",
   },
   notifications: {
     icon: "bell",
@@ -55,10 +56,15 @@ const member: Record<string, ModuleMeta> = {
     hint: "Historia e kontributeve vullnetare",
     keywords: "donacion donacione pagesë dëftesë faturë kontribut",
   },
+  requests: {
+    icon: "clipboard",
+    hint: "Bëj një kërkesë dhe ndiq përgjigjen e ekipit",
+    keywords: "kërkesë kërkesa pyetje kopje eksport korrigjim tërheqje përgjigje afat",
+  },
   privacy: {
     icon: "user",
-    hint: "Preferencat dhe kërkesat për të dhënat e tua",
-    keywords: "profil llogari të dhëna eksport fshirje korrigjim preferenca cilësime kanale",
+    hint: "Të dhënat e tua dhe preferencat e kontaktit",
+    keywords: "profil llogari të dhëna privatësi preferenca cilësime kanale hyrja",
   },
 };
 

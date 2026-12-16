@@ -1,8 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { SignInAgain } from "../components/SessionExpired";
 import type { Problem, Tone } from "./portal-data";
+
+/**
+ * The time now, read again every half minute, so a deadline passes on screen
+ * while the page stays open. The server stays the authority.
+ */
+export function useNow(interval = 30_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(timer);
+  }, [interval]);
+  return now;
+}
 
 /** A state in one or two words. The colour repeats what the words already say. */
 export function Chip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {

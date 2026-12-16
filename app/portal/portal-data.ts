@@ -31,6 +31,9 @@ export type PortalNotification = {
   title: string;
   body: string;
   target_unit_id?: string | null;
+  /** What the notice is about ("event", "poll", "idea" or "privacy_request") and its id, when it names one item. */
+  target_type?: string | null;
+  target_id?: string | null;
   created_at: number;
   read_at?: number | null;
 };
@@ -45,6 +48,25 @@ export type PrivacyRequest = {
   created_at: number;
   updated_at?: number | null;
 };
+/**
+ * What the team wrote to the member about a request: an answer, the message of a change of state, or a
+ * correction made. Never the team's internal notes, and never who wrote it.
+ */
+export type PrivacyNote = {
+  request_id: string;
+  kind: string;
+  to_status?: string | null;
+  body: string;
+  created_at: number;
+};
+/** The account's latest request to link an existing membership, with the reason written for this person. */
+export type ActivationRequest = {
+  reference_number: string;
+  status: string;
+  review_reason?: string | null;
+  created_at: number;
+  updated_at?: number | null;
+};
 export type ChannelPreferences = { email: boolean; sms: boolean; phone: boolean; push: boolean };
 export type MemberEvent = {
   id: string;
@@ -55,7 +77,13 @@ export type MemberEvent = {
   visibility: string;
   capacity: number;
   target_unit_id?: string | null;
+  /** How many hold a place: a count only, never who. Absent when the server did not say. */
+  going_count?: number;
+  /** When the event was published; "E re" marks events published since the last visit. */
+  published_at?: number;
 };
+/** A meeting the member was registered or waiting for that the organiser cancelled, with the reason they gave. */
+export type CancelledEvent = MemberEvent & { cancel_reason: string | null; rsvp_status: string };
 export type PublishedContent = {
   language?: string;
   id: string;
@@ -103,8 +131,16 @@ export type PortalData = {
   notifications: PortalNotification[];
   volunteerInterests: VolunteerInterest[];
   privacyRequests: PrivacyRequest[];
+  /** The team's messages about the member's own requests, newest first. */
+  privacyNotes: PrivacyNote[];
+  /** The latest request to link an existing membership to this account, if any. */
+  activation: ActivationRequest | null;
   preferences: { channels: ChannelPreferences; mfaEnabled: boolean; updatedAt?: number } | null;
   events: MemberEvent[];
+  /** The member's own registrations for meetings cancelled in the last week. */
+  cancelledEvents: CancelledEvent[];
+  /** Meetings of the last sixty days the member was registered for, newest first. */
+  pastEvents: MemberEvent[];
   content: PublishedContent[];
 };
 export type PollRecord = {
@@ -142,8 +178,12 @@ export const emptyPortalData: PortalData = {
   notifications: [],
   volunteerInterests: [],
   privacyRequests: [],
+  privacyNotes: [],
+  activation: null,
   preferences: null,
   events: [],
+  cancelledEvents: [],
+  pastEvents: [],
   content: [],
 };
 export const noChannels: ChannelPreferences = { email: false, sms: false, phone: false, push: false };
@@ -265,6 +305,17 @@ export const isPendingStatus = (status: string | null | undefined) =>
     status ?? "",
   );
 
+/**
+ * An event counts as under way until this long after its start, since no end
+ * time is stored. The data API lists it for as long, so someone running late
+ * can still look up the place; registration closes at the start.
+ */
+export const UNDER_WAY_MS = 4 * 3_600_000;
+
+/** Places still free at an event, or null when the server did not count them. */
+export const placesLeft = (event: Pick<MemberEvent, "capacity" | "going_count">) =>
+  typeof event.going_count === "number" ? Math.max(0, event.capacity - event.going_count) : null;
+
 /** The member's own registration for an event; nothing to say when there is none. */
 export function rsvpState(status: string | null | undefined): StateWords | null {
   if (status === "going") return { label: "Je regjistruar", tone: "success" };
@@ -313,12 +364,16 @@ const PRIVACY_STATES: Record<string, StateWords> = {
   open: { label: "E hapur", tone: "warning" },
   in_progress: { label: "Në trajtim", tone: "accent" },
   completed: { label: "E përfunduar", tone: "success" },
-  restricted: { label: "E kufizuar", tone: "neutral" },
+  restricted: { label: "Përpunim i kufizuar", tone: "neutral" },
 };
 export function privacyState(status: string): StateWords {
   return PRIVACY_STATES[status] ?? { label: "Në trajtim", tone: "neutral" };
 }
+/** Counts against the limit of open requests, as the data API counts them. */
 export const isOpenPrivacyRequest = (status: string) => status === "open" || status === "in_progress";
+/** Still with the team: a request with restricted processing can go back to work, so it stays in view. */
+export const isUnfinishedPrivacyRequest = (status: string) =>
+  isOpenPrivacyRequest(status) || status === "restricted";
 
 const CONTRIBUTION_STATES: Record<string, string> = {
   simulated: "Simulim, pa pagesë",

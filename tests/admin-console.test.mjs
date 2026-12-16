@@ -240,10 +240,11 @@ test("an idea is answered or closed with words its author reads, through the ide
   assert.match(route, /respond_suggestion: \["coordinator"\]/);
   assert.match(handler, /message\.length < 10 \|\| message\.length > 1000/);
   assert.match(handler, /field: "reason"/);
-  // The author is reached by the idea's own row; the console's answer never carries a user id.
+  // The author is reached by the idea's own row; the console's answer never carries a user id. The notice names
+  // the idea, so it opens that idea.
   assert.match(
     handler,
-    /SELECT \?, user_id, 'Ide', \?, \?, \?, NULL FROM demo_suggestions WHERE id = \? AND status = \?/,
+    /SELECT \?, user_id, 'Ide', \?, \?, 'idea', \?, \?, NULL FROM demo_suggestions WHERE id = \? AND status = \?/,
   );
   assert.doesNotMatch(handler, /user_id:/);
   assert.match(handler, /scopedCenters/);

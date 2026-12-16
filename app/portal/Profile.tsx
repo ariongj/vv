@@ -10,81 +10,34 @@ import {
   CHANNEL_LABELS,
   ChannelPreferences,
   errorText,
-  isOpenPrivacyRequest,
   MemberAccount,
   noChannels,
   PortalError,
-  PrivacyRequest,
-  privacyState,
-  privacyTypeLabel,
 } from "./portal-data";
-import { PRIVACY_ANSWER_DAYS, PrivacyRequestType } from "./PrivacyRequestComposer";
-import { Chip, Note } from "./ui";
+import type { PrivacyRequestType } from "./PrivacyRequestComposer";
+import { Note } from "./ui";
 
 const CHANNELS = ["email", "sms", "phone", "push"] as const;
-/** The data API keeps at most this many open privacy requests per account. */
-const OPEN_REQUEST_LIMIT = 5;
 const PHONE_CORRECTION = "Numri i telefonit në profil mungon ose është i pasaktë. Numri i saktë është: ";
-
-/** Where focus goes when the module opens again after the request form. */
-export type ProfileFocus =
-  { kind: "action"; type: PrivacyRequestType } | { kind: "requests"; reference: string } | null;
-
-const REQUEST_ACTIONS: { type: PrivacyRequestType; title: string; hint: string }[] = [
-  {
-    type: "export",
-    title: "Kërko një kopje të të dhënave",
-    hint: "Ekipi përgatit kopjen dhe të njofton kur është gati.",
-  },
-  {
-    type: "correction",
-    title: "Kërko korrigjim",
-    hint: "Për një të dhënë të pasaktë ose që mungon.",
-  },
-  {
-    type: "contact",
-    title: "Bëj një pyetje për privatësinë",
-    hint: "E lexon vetëm ekipi i autorizuar i privatësisë.",
-  },
-  {
-    type: "withdrawal",
-    title: "Tërhiqu nga anëtarësimi",
-    hint: "Kërkesë që e shqyrton një person; asgjë nuk fshihet menjëherë.",
-  },
-];
 
 export function Profile({
   account,
   session,
   preferences,
-  requests,
-  focus,
   onSavePreferences,
   onRequest,
+  onOpenRequests,
 }: {
   account: MemberAccount | null;
   session: { displayName: string; email: string };
   preferences: { channels: ChannelPreferences; updatedAt?: number } | null;
-  requests: PrivacyRequest[];
-  focus: ProfileFocus;
   /** Stores the channels; rejects with a PortalError. */
   onSavePreferences: (channels: ChannelPreferences) => Promise<void>;
   /** Opens the request form, optionally with text to start from. */
   onRequest: (type: PrivacyRequestType, initialDetails?: string) => void;
+  /** Opens «Kërkesat e mia», where every request is made and followed. */
+  onOpenRequests: () => void;
 }) {
-  const actions = useRef(new Map<PrivacyRequestType, HTMLButtonElement>());
-  const requestsHeading = useRef<HTMLHeadingElement>(null);
-  const highlighted = focus?.kind === "requests" ? focus.reference : "";
-  const openCount = requests.filter((item) => isOpenPrivacyRequest(item.status)).length;
-  const atLimit = openCount >= OPEN_REQUEST_LIMIT;
-
-  // Coming back from the request form, focus returns to where the person was:
-  // the button that opened it, or the list that now holds the new request.
-  useEffect(() => {
-    if (focus?.kind === "action") actions.current.get(focus.type)?.focus();
-    else if (focus?.kind === "requests") requestsHeading.current?.focus();
-  }, [focus]);
-
   return (
     <div className="pt-profile">
       <div className="pt-profile-main">
@@ -95,101 +48,21 @@ export function Profile({
           onSave={onSavePreferences}
           onRequest={onRequest}
         />
-        <section className="pt-card" aria-labelledby="pt-requests-title">
+        {/* The requests moved to their own module; this card says where, for anyone who looks for them here. */}
+        <section className="pt-card pt-requests-pointer" aria-labelledby="pt-requests-pointer-title">
           <div className="pt-head">
             <div>
-              <h2 id="pt-requests-title">Kërkesat për të dhënat e tua</h2>
+              <h2 id="pt-requests-pointer-title">Kërkesat e mia</h2>
               <p>
-                Çdo kërkesë e shqyrton një person i ekipit të privatësisë dhe përgjigjet brenda{" "}
-                {PRIVACY_ANSWER_DAYS} ditësh.
+                Kërkesat për të dhënat e tua (kopje, korrigjim, pyetje, tërheqje) janë te «Kërkesat e mia».
               </p>
             </div>
           </div>
-          {atLimit && (
-            <Note tone="warning" quiet>
-              Ke {OPEN_REQUEST_LIMIT} kërkesa në shqyrtim, sa lejohen njëkohësisht. Një kërkesë e re hapet
-              sapo ekipi t’i përgjigjet njërës prej tyre.
-            </Note>
-          )}
-          <ul className="pt-request-actions">
-            {/* Correcting or withdrawing needs an application to act on. */}
-            {REQUEST_ACTIONS.filter(
-              (action) => account || (action.type !== "correction" && action.type !== "withdrawal"),
-            ).map((action) => (
-              <li key={action.type}>
-                <button
-                  type="button"
-                  disabled={atLimit}
-                  ref={(node) => {
-                    if (node) actions.current.set(action.type, node);
-                    else actions.current.delete(action.type);
-                  }}
-                  onClick={() => onRequest(action.type)}
-                >
-                  <strong>{action.title}</strong>
-                  <span>{action.hint}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <h3 className="pt-requests-title" ref={requestsHeading} tabIndex={-1}>
-            Kërkesat e dërguara
-          </h3>
-          {requests.length ? (
-            <ul className="pt-rows pt-requests">
-              {requests.map((request) => {
-                const state = privacyState(request.status);
-                const open = isOpenPrivacyRequest(request.status);
-                const details = request.details?.trim();
-                return (
-                  <li
-                    key={request.id}
-                    className={request.reference_number === highlighted ? "is-new" : undefined}
-                  >
-                    <div className="pt-chip-row">
-                      <strong>{privacyTypeLabel(request.request_type)}</strong>
-                      <Chip tone={state.tone}>{state.label}</Chip>
-                      {request.reference_number === highlighted && <Chip tone="success">E re</Chip>}
-                    </div>
-                    <dl>
-                      <div>
-                        <dt>Referenca</dt>
-                        <dd className="pt-reference">{request.reference_number}</dd>
-                      </div>
-                      <div>
-                        <dt>Dërguar më</dt>
-                        <dd>{formatDate(request.created_at)}</dd>
-                      </div>
-                      {open && request.due_at ? (
-                        <div>
-                          <dt>Përgjigjja pritet deri më</dt>
-                          <dd>{formatDate(request.due_at)}</dd>
-                        </div>
-                      ) : request.updated_at && request.updated_at !== request.created_at ? (
-                        <div>
-                          <dt>Ndryshimi i fundit</dt>
-                          <dd>{formatDate(request.updated_at)}</dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    {details && (
-                      <details>
-                        <summary>Shiko përshkrimin</summary>
-                        <p>{details}</p>
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="empty-state">
-              <strong>Nuk ke dërguar ende asnjë kërkesë.</strong>
-              <p>
-                Kur dërgon një kërkesë, këtu shfaqen referenca, statusi dhe afati deri kur pritet përgjigjja.
-              </p>
-            </div>
-          )}
+          <div className="pt-actions">
+            <button className="pt-btn" type="button" onClick={onOpenRequests}>
+              Hap kërkesat e mia
+            </button>
+          </div>
         </section>
       </div>
       <div className="pt-profile-side">

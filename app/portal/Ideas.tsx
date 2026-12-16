@@ -51,12 +51,18 @@ export function Ideas({
   items,
   owner,
   onSubmit,
+  focus = null,
+  onFocused,
 }: {
   items: Suggestion[];
   /** The account the draft belongs to. */
   owner: string;
   /** Stores the idea and refreshes the list; rejects with a PortalError. */
   onSubmit: (body: Record<string, unknown>) => Promise<void>;
+  /** An idea another screen pointed to, such as a notice of the team's reply: it is brought into view. */
+  focus?: { id: string } | null;
+  /** Called once that idea has been shown, so it is shown only once. */
+  onFocused?: () => void;
 }) {
   // A draft written before switching modules or signing in again opens as it was left.
   const [restored] = useState(() => readDraft(DRAFT, owner, isIdeaDraft));
@@ -74,6 +80,14 @@ export function Ideas({
   const confirmation = useRef<HTMLDivElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const [focusSummary, setFocusSummary] = useState(0);
+  const titles = useRef(new Map<string, HTMLHeadingElement>());
+  // The idea pointed to stays marked while the module is open, after the pointer itself is spent.
+  const [arrived, setArrived] = useState(focus);
+  const [pointed, setPointed] = useState(focus?.id ?? "");
+  if (focus !== arrived) {
+    setArrived(focus);
+    if (focus) setPointed(focus.id);
+  }
 
   useEffect(() => {
     if (focusSummary) summary.current?.focus();
@@ -84,6 +98,19 @@ export function Ideas({
   useEffect(() => {
     if (composing) titleInput.current?.focus();
   }, [composing]);
+  // Coming from a notice: the idea is brought into view and its title takes focus, after the shell has focused
+  // the heading. The reply under it starts open.
+  useEffect(() => {
+    if (!focus) return;
+    const timer = window.setTimeout(() => {
+      const title = titles.current.get(focus.id);
+      onFocused?.();
+      if (!title) return;
+      title.scrollIntoView({ block: "center" });
+      title.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focus, onFocused]);
   useEffect(() => {
     if (!composing) return;
     if (title || description) writeDraft(DRAFT, owner, { title, category, description, visibility });
@@ -284,8 +311,16 @@ export function Ideas({
                 const text = item.description && item.description !== NO_DESCRIPTION ? item.description : "";
                 const reply = item.response_text?.trim() ?? "";
                 return (
-                  <li className="pt-idea" key={item.id}>
-                    <h3>{item.title}</h3>
+                  <li className={item.id === pointed ? "pt-idea is-focused" : "pt-idea"} key={item.id}>
+                    <h3
+                      tabIndex={-1}
+                      ref={(node) => {
+                        if (node) titles.current.set(item.id, node);
+                        else titles.current.delete(item.id);
+                      }}
+                    >
+                      {item.title}
+                    </h3>
                     <div className="pt-idea-meta">
                       <Chip tone={state.tone}>{state.label}</Chip>
                       <span>{item.category}</span>

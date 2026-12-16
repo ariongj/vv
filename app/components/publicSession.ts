@@ -73,10 +73,10 @@ export async function getAccountNextStep(): Promise<AccountNextStep | null> {
     };
   if (status === "suspended")
     return {
-      href: "/portal#privacy",
-      label: "Hap Privatësinë në portal",
+      href: "/portal#requests",
+      label: "Hap Kërkesat e mia në portal",
       title: "Anëtarësia jote është e pezulluar.",
-      body: "Për rishqyrtim, dërgo një kërkesë te Privatësia në portal.",
+      body: "Për rishqyrtim, dërgo një kërkesë te «Kërkesat e mia» në portal.",
       secondary: { href: "/apliko", label: "Shiko statusin" },
     };
   if (status)

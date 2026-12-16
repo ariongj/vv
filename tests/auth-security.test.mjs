@@ -192,6 +192,7 @@ test("every answer under /api is JSON, unknown addresses and refused methods inc
     ["app/api/hostinger-auth/route.ts", ["POST"]],
     ["app/api/health/route.ts", ["GET", "HEAD"]],
     ["app/api/contribution-receipt/route.ts", ["GET"]],
+    ["app/api/event-calendar/route.ts", ["GET"]],
   ]) {
     const route = await read(path);
     assert.match(

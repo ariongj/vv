@@ -1,17 +1,42 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { dateParts, formatDate, formatNumber, formatTime } from "@/lib/format";
-import { organizationUnit } from "@/lib/organization";
-import { eventAudience, MemberEvent, problemOf, Rsvp, rsvpState } from "./portal-data";
-import { Chip, Note, ProblemNote } from "./ui";
+import { downloadText } from "@/lib/download-text";
+import { eventsCalendar } from "@/lib/event-calendar";
+import { dayHeading, dayKey, formatDate } from "@/lib/format";
+import {
+  addMonths,
+  groupByDay,
+  kosovoOffsetMinutes,
+  monthGrid,
+  monthKeyHeading,
+  monthOf,
+  monthParts,
+  WEEKDAYS,
+} from "./calendar-model";
+import {
+  CancelledEventRow,
+  CONFIRMED_OUTCOME,
+  EventRow,
+  organizerOf,
+  type Outcome,
+  PastEventRow,
+  WAITLISTED_MESSAGE,
+} from "./EventRow";
+import { CancelledEvent, MemberEvent, problemOf, Rsvp } from "./portal-data";
+import { Note, useNow } from "./ui";
 
-type Outcome = { tone: "success" | "warning" | "error"; message: string; signedOut?: boolean };
-type View = "upcoming" | "mine";
+type View = "upcoming" | "calendar" | "mine";
+/** The ways to look at the events: all coming ones by day, the month, and the member's own registrations. */
+const VIEWS: [View, string][] = [
+  ["upcoming", "Të ardhshmet"],
+  ["calendar", "Kalendari"],
+  ["mine", "Regjistrimet e mia"],
+];
 
 const fold = (text: string) => text.toLocaleLowerCase("sq");
-/** A description longer than this opens on request, so the action stays near the title on a phone. */
-const LONG_DESCRIPTION = 180;
+/** Said under the row when a place freed while the page was open went to the member. */
+export const PROMOTED_MESSAGE = "U lirua një vend: regjistrimi yt u konfirmua.";
 
 export function MemberEvents({
   items,
@@ -20,6 +45,10 @@ export function MemberEvents({
   onNavigate,
   focus = null,
   onFocused,
+  seenAt = null,
+  initialView = "upcoming",
+  cancelledEvents = [],
+  pastEvents = [],
 }: {
   items: MemberEvent[];
   rsvps: Rsvp[];
@@ -30,23 +59,80 @@ export function MemberEvents({
   focus?: { id: string } | null;
   /** The pointed event was shown; the request is spent, so a later visit opens at the top. */
   onFocused?: () => void;
+  /** When the member last left the events; events published after it are marked "E re". Null marks none. */
+  seenAt?: number | null;
+  /** The view the events open on; an event pointed to always opens the list that holds it. */
+  initialView?: View;
+  /** The member's registrations for meetings cancelled in the last week; they stay under "Regjistrimet e mia". */
+  cancelledEvents?: CancelledEvent[];
+  /** Meetings of the last sixty days the member was registered for, newest first. */
+  pastEvents?: MemberEvent[];
 }) {
-  const [view, setView] = useState<View>("upcoming");
+  // A cancelled or past meeting is only under the member's own registrations; any other opens the full list.
+  const viewOf = (id: string): View =>
+    !items.some((item) => item.id === id) &&
+    [...cancelledEvents, ...pastEvents].some((item) => item.id === id)
+      ? "mine"
+      : "upcoming";
+  const [view, setView] = useState<View>(focus ? viewOf(focus.id) : initialView);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState("");
   const [confirming, setConfirming] = useState("");
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [focusRequest, setFocusRequest] = useState<{ id: string; target: "action" | "keep" } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const [expanded, setExpanded] = useState<string[]>([]);
+  // Events whose details are open; an event pointed to from another screen opens with them.
+  const [openDetails, setOpenDetails] = useState<string[]>(() => (focus ? [focus.id] : []));
+  const [arrived, setArrived] = useState(focus);
+  // The month the calendar shows; empty for the month of today.
+  const [month, setMonth] = useState("");
+  const [selectedDay, setSelectedDay] = useState("");
+  // Said once the month changes, so a screen reader hears where the grid moved.
+  const [announced, setAnnounced] = useState("");
+  const [dayFocus, setDayFocus] = useState<{ key: string } | null>(null);
+  const [otherZone, setOtherZone] = useState(false);
+  // Rows whose registration changed during this view: they stay in "Regjistrimet e mia" with their outcome.
+  const [kept, setKept] = useState<string[]>([]);
+  // The registrations as last shown, to notice a place on the waiting list that turned into a place at the meeting.
+  const [shownRsvps, setShownRsvps] = useState(rsvps);
+  const [segmentFocus, setSegmentFocus] = useState<{ view: View } | null>(null);
+  const [allOutcome, setAllOutcome] = useState<"ready" | "failed" | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
+  const now = useNow();
   const sending = useRef(false);
   const cards = useRef(new Map<string, HTMLLIElement>());
+  const grid = useRef<HTMLTableElement>(null);
+  const segments = useRef<HTMLDivElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
 
-  // Registration closes when the event starts, also while the page stays open.
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  // Another event pointed to while the events are open: it is shown in the
+  // list that holds it, unfiltered, with its details open, before the timer below runs.
+  if (focus !== arrived) {
+    setArrived(focus);
+    if (focus) {
+      setView(viewOf(focus.id));
+      setKept([]);
+      setQuery("");
+      setOpenDetails((current) => (current.includes(focus.id) ? current : [...current, focus.id]));
+    }
+  }
+
+  // A place freed while the page is open: the read that brought it says so under the row, and focus stays where it
+  // is. The member's own changes never turn a place on the waiting list into one at the meeting.
+  if (rsvps !== shownRsvps) {
+    const before = new Map(shownRsvps.map((item) => [item.event_id, item.status]));
+    const promoted = rsvps
+      .filter((item) => item.status === "going" && before.get(item.event_id) === "waitlist")
+      .map((item) => item.event_id);
+    setShownRsvps(rsvps);
+    if (promoted.length)
+      setOutcomes((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          promoted.map((id): [string, Outcome] => [id, { tone: "success", message: PROMOTED_MESSAGE }]),
+        ),
+      }));
+  }
+
   // The control that was pressed is replaced by another one; focus follows it
   // instead of falling back to the top of the page.
   useEffect(() => {
@@ -56,6 +142,18 @@ export function MemberEvents({
       ?.querySelector<HTMLElement>(`[data-focus="${focusRequest.target}"]`)
       ?.focus();
   }, [focusRequest]);
+  // A button that switched the view gave way: focus goes to the view now shown.
+  useEffect(() => {
+    if (!segmentFocus) return;
+    segments.current?.querySelector<HTMLElement>('button[aria-pressed="true"]')?.focus();
+  }, [segmentFocus]);
+  // A control under the grid gave way: focus goes to a day of the month shown.
+  useEffect(() => {
+    if (!dayFocus) return;
+    const days = grid.current?.querySelectorAll<HTMLElement>("button[data-day]") ?? [];
+    const target = [...days].find((day) => day.dataset.day === dayFocus.key) ?? days[0];
+    target?.focus();
+  }, [dayFocus]);
 
   // Coming from the home screen for one event: that event is brought into
   // view and its action takes focus, after the shell has focused the heading.
@@ -71,13 +169,38 @@ export function MemberEvents({
     return () => window.clearTimeout(timer);
   }, [focus, onFocused]);
 
+  // Times are written in Kosovo time; a browser set to another zone is told so. Read on the client only.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const moments = [Date.now(), ...items.map((item) => item.event_date)];
+      setOtherZone(moments.some((at) => -new Date(at).getTimezoneOffset() !== kosovoOffsetMinutes(at)));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [items]);
+
   const statusOf = (id: string) => rsvps.find((item) => item.event_id === id)?.status ?? "";
   const isMine = (id: string) => ["going", "waitlist"].includes(statusOf(id));
   const mine = items.filter((item) => isMine(item.id));
   const needle = fold(query.trim());
-  const visible = (view === "mine" ? mine : items).filter(
-    (item) => !needle || fold(`${item.title} ${item.location}`).includes(needle),
+  const matches = (item: MemberEvent) =>
+    !needle || fold(`${item.title} ${item.location} ${organizerOf(item)}`).includes(needle);
+  // A cancelled meeting stays among the member's own registrations, at its date, for a week.
+  const cancelled = new Map(
+    cancelledEvents
+      .filter((item) => !items.some((event) => event.id === item.id))
+      .map((item) => [item.id, item]),
   );
+  const visible = (
+    view === "mine"
+      ? [...items.filter((item) => isMine(item.id) || kept.includes(item.id)), ...cancelled.values()]
+      : items
+  ).filter(matches);
+  const past =
+    view === "mine" ? [...pastEvents].sort((a, b) => b.event_date - a.event_date).filter(matches) : [];
+  // The meetings ahead with a place held, for one calendar file with all of them.
+  const ahead = mine.filter((item) => statusOf(item.id) === "going" && item.event_date > now);
+  const isNew = (item: MemberEvent) =>
+    seenAt !== null && typeof item.published_at === "number" && item.published_at > seenAt;
 
   /** Escape in the cancel confirmation keeps the registration, as its first button does. */
   function keepOnEscape(keyEvent: KeyboardEvent, eventId: string) {
@@ -90,6 +213,37 @@ export function MemberEvents({
   function show(next: View) {
     setView(next);
     setConfirming("");
+    setKept([]);
+    setAllOutcome(null);
+  }
+
+  /** Opens another view from a button inside the list, which then gives way; focus goes to the view's button. */
+  function showFromList(next: View) {
+    show(next);
+    setQuery("");
+    setSegmentFocus({ view: next });
+  }
+
+  /** One calendar file with every meeting ahead the member holds a place at. */
+  async function saveAll() {
+    if (savingAll) return;
+    setSavingAll(true);
+    setAllOutcome(null);
+    try {
+      const file = eventsCalendar(ahead, { origin: window.location.origin, now: Date.now() });
+      const result = await downloadText("takimet-e-mia.ics", file);
+      setAllOutcome(result === "cancelled" ? null : "ready");
+    } catch {
+      setAllOutcome("failed");
+    } finally {
+      setSavingAll(false);
+    }
+  }
+
+  function showMonth(key: string) {
+    setMonth(key);
+    setSelectedDay("");
+    setAnnounced(monthKeyHeading(key));
   }
 
   async function change(event: MemberEvent, status: "going" | "cancelled") {
@@ -97,16 +251,14 @@ export function MemberEvents({
     sending.current = true;
     const before = statusOf(event.id);
     setPending(event.id);
+    // The row stays in "Regjistrimet e mia" with its outcome, also once it no longer holds a place.
+    setKept((current) => (current.includes(event.id) ? current : [...current, event.id]));
     setOutcomes((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)));
     try {
       const saved = await onStatus(event.id, status);
       const outcome: Outcome =
         saved === "waitlist"
-          ? {
-              tone: "warning",
-              message:
-                "Vendet janë plotësuar, prandaj je në listën e pritjes. Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim në portal.",
-            }
+          ? { tone: "warning", message: WAITLISTED_MESSAGE }
           : saved === "cancelled"
             ? {
                 tone: "success",
@@ -115,7 +267,7 @@ export function MemberEvents({
                     ? "U hoqe nga lista e pritjes."
                     : "Regjistrimi u anulua dhe vendi yt u lirua.",
               }
-            : { tone: "success", message: "Pjesëmarrja jote u konfirmua. Të presim në takim." };
+            : CONFIRMED_OUTCOME;
       setOutcomes((current) => ({ ...current, [event.id]: outcome }));
       setConfirming("");
     } catch (caught) {
@@ -138,229 +290,356 @@ export function MemberEvents({
     }
   }
 
-  if (!items.length)
+  /** Keeps every row reachable by its event, so focus can come to it from another screen or an address. */
+  const refOf = (id: string) => (node: HTMLLIElement | null) => {
+    if (node) cards.current.set(id, node);
+    else cards.current.delete(id);
+  };
+  const toggleDetails = (id: string) => (open: boolean) =>
+    setOpenDetails((current) =>
+      open === current.includes(id)
+        ? current
+        : open
+          ? [...current, id]
+          : current.filter((item) => item !== id),
+    );
+
+  const row = (event: MemberEvent) => {
+    const gone = cancelled.get(event.id);
+    if (gone)
+      return (
+        <CancelledEventRow
+          key={event.id}
+          event={gone}
+          rowRef={refOf(event.id)}
+          onShowOthers={() => showFromList("upcoming")}
+        />
+      );
+    return (
+      <EventRow
+        key={event.id}
+        event={event}
+        status={statusOf(event.id)}
+        now={now}
+        isNew={isNew(event)}
+        busy={pending === event.id}
+        locked={Boolean(pending) && pending !== event.id}
+        confirming={confirming === event.id}
+        outcome={outcomes[event.id]}
+        detailsOpen={openDetails.includes(event.id)}
+        rowRef={refOf(event.id)}
+        onRegister={() => void change(event, "going")}
+        onAskCancel={() => {
+          setOutcomes((current) =>
+            Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)),
+          );
+          setConfirming(event.id);
+          setFocusRequest({ id: event.id, target: "keep" });
+        }}
+        onKeep={() => {
+          setConfirming("");
+          setFocusRequest({ id: event.id, target: "action" });
+        }}
+        onCancel={() => void change(event, "cancelled")}
+        onEscape={(keyEvent) => keepOnEscape(keyEvent, event.id)}
+        onToggleDetails={toggleDetails(event.id)}
+      />
+    );
+  };
+
+  /** Days under a heading each, with their events in the order they start. */
+  const days = (groups: { dayKey: string; heading: string; items: MemberEvent[] }[]) =>
+    groups.map((day) => (
+      <div className="pt-event-day" key={day.dayKey}>
+        <h3>{day.heading}</h3>
+        <ul className="pt-events">{day.items.map(row)}</ul>
+      </div>
+    ));
+
+  if (!items.length && !cancelledEvents.length && !pastEvents.length)
     return (
       <div className="empty-state">
         <strong>Nuk ka asnjë ngjarje të ardhshme për ty.</strong>
         <p>
           Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe
-          mundësinë për t’u regjistruar. Për çdo ngjarje të re merr edhe njoftim.
+          mundësinë për t’u regjistruar.
         </p>
-        <button className="pt-btn" type="button" onClick={() => onNavigate("notifications")}>
-          Shiko njoftimet
+        <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
+          Kthehu te përmbledhja
         </button>
       </div>
     );
 
+  /** The month view: a grid of the days with a marker for each kind of event, and the events below it. */
+  function calendar() {
+    const currentMonth = monthOf(now);
+    const lastMonth = monthOf(Math.max(...items.map((item) => item.event_date)));
+    // Only the member's own past events are loaded, so the calendar starts at this month.
+    const shown = month && month > currentMonth ? month : currentMonth;
+    const { year, month: monthNumber } = monthParts(shown);
+    const previous = addMonths(shown, -1);
+    const following = addMonths(shown, 1);
+    const canGoBack = shown > currentMonth;
+    const canGoOn = shown < lastMonth;
+    const heading = monthKeyHeading(shown);
+    const inMonth = items.filter((item) => monthOf(item.event_date) === shown);
+    const byDay = new Map<string, MemberEvent[]>();
+    for (const item of inMonth) {
+      const key = dayKey(item.event_date);
+      byDay.set(key, [...(byDay.get(key) ?? []), item]);
+    }
+    const today = dayKey(now);
+    const nextMonth =
+      items
+        .map((item) => monthOf(item.event_date))
+        .filter((key) => key > shown)
+        .sort()[0] ?? "";
+    const chosen = selectedDay && byDay.has(selectedDay) ? selectedDay : "";
+    return (
+      <div className="pt-calendar">
+        <div className="pt-calendar-head">
+          <h2 id="pt-calendar-title">{heading}</h2>
+          <div className="pt-actions">
+            <button
+              className="pt-btn pt-icon-btn"
+              type="button"
+              aria-label={`Muaji i kaluar: ${monthKeyHeading(previous)}`}
+              aria-disabled={!canGoBack}
+              onClick={() => {
+                if (canGoBack) showMonth(previous);
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
+            <button
+              className="pt-btn pt-icon-btn"
+              type="button"
+              aria-label={`Muaji tjetër: ${monthKeyHeading(following)}`}
+              aria-disabled={!canGoOn}
+              onClick={() => {
+                if (canGoOn) showMonth(following);
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
+          </div>
+          <p className="sr-only" role="status">
+            {announced}
+          </p>
+        </div>
+        <div className="pt-calendar-body">
+          <table className="pt-month" ref={grid}>
+            <caption className="sr-only">{heading}</caption>
+            <thead>
+              <tr>
+                {WEEKDAYS.map(([short, full]) => (
+                  <th scope="col" key={short}>
+                    <abbr title={full}>{short}</abbr>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {monthGrid(year, monthNumber).map((week) => (
+                <tr key={week.find(Boolean)?.key}>
+                  {week.map((cell, position) => {
+                    if (!cell) return <td key={`blank-${position}`} />;
+                    const events = byDay.get(cell.key) ?? [];
+                    const current = cell.key === today ? "date" : undefined;
+                    if (!events.length)
+                      return (
+                        <td key={cell.key}>
+                          <span className="pt-month-day" aria-current={current}>
+                            {cell.day}
+                          </span>
+                        </td>
+                      );
+                    const states = events.map((item) => statusOf(item.id));
+                    const marks = [
+                      states.some((state) => state === "going") && "going",
+                      states.some((state) => state === "waitlist") && "waitlist",
+                      states.some((state) => state !== "going" && state !== "waitlist") && "open",
+                    ].filter((mark): mark is string => Boolean(mark));
+                    const label = `${formatDate(cell.key, "weekday")}: ${events
+                      .map((item) => {
+                        const state = statusOf(item.id);
+                        return `${item.title}${state === "going" ? ", je regjistruar" : state === "waitlist" ? ", je në listën e pritjes" : ""}`;
+                      })
+                      .join("; ")}`;
+                    return (
+                      <td key={cell.key}>
+                        <button
+                          className="pt-month-day"
+                          type="button"
+                          data-day={cell.key}
+                          aria-pressed={chosen === cell.key}
+                          aria-current={current}
+                          aria-label={label}
+                          onClick={() => setSelectedDay(chosen === cell.key ? "" : cell.key)}
+                        >
+                          {cell.day}
+                          <span className="pt-month-marks" aria-hidden="true">
+                            {marks.map((mark) => (
+                              <span className={`pt-month-mark is-${mark}`} key={mark} />
+                            ))}
+                          </span>
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="pt-calendar-list">
+            {chosen ? (
+              <div className="pt-event-day">
+                <div className="pt-calendar-day-head">
+                  <h3>{dayHeading(chosen, now)}</h3>
+                  <button
+                    className="pt-link"
+                    type="button"
+                    onClick={() => {
+                      setSelectedDay("");
+                      setDayFocus({ key: chosen });
+                    }}
+                  >
+                    Shfaq gjithë muajin
+                  </button>
+                </div>
+                <ul className="pt-events">{(byDay.get(chosen) ?? []).map(row)}</ul>
+              </div>
+            ) : inMonth.length ? (
+              days(groupByDay(inMonth, now).flatMap((group) => group.days))
+            ) : (
+              <div className="empty-state">
+                <strong>Asnjë takim në këtë muaj.</strong>
+                {nextMonth && (
+                  <button
+                    className="pt-btn"
+                    type="button"
+                    onClick={() => {
+                      showMonth(nextMonth);
+                      setDayFocus({ key: "" });
+                    }}
+                  >
+                    Shko te muaji me takimin e radhës
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pt-stack">
       <div className="pt-toolbar pt-events-toolbar">
-        <div className="pt-segments" role="group" aria-label="Filtro ngjarjet">
-          <button type="button" aria-pressed={view === "upcoming"} onClick={() => show("upcoming")}>
-            Të ardhshmet
-          </button>
-          <button type="button" aria-pressed={view === "mine"} onClick={() => show("mine")}>
-            Regjistrimet e mia
-            {mine.length > 0 && <span className="pt-count">{mine.length}</span>}
-          </button>
+        <div className="pt-segments" role="group" aria-label="Shfaq ngjarjet" ref={segments}>
+          {VIEWS.map(([key, label]) => (
+            <button type="button" key={key} aria-pressed={view === key} onClick={() => show(key)}>
+              {label}
+              {key === "mine" && mine.length > 0 && <span className="pt-count">{mine.length}</span>}
+            </button>
+          ))}
         </div>
-        <label className="pt-search">
-          <span className="sr-only">Kërko ngjarje sipas titullit ose vendit</span>
-          <input
-            type="search"
-            value={query}
-            maxLength={80}
-            autoComplete="off"
-            placeholder="Kërko sipas titullit ose vendit"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        {view !== "calendar" && (
+          <label className="pt-search">
+            <span className="sr-only">Kërko ngjarje sipas titullit, vendit ose organizatorit</span>
+            <input
+              type="search"
+              value={query}
+              ref={searchField}
+              maxLength={80}
+              autoComplete="off"
+              placeholder="Kërko sipas titullit, vendit ose organizatorit"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        )}
       </div>
-      {visible.length ? (
-        <ul className="pt-events">
-          {visible.map((event) => {
-            const parts = dateParts(event.event_date);
-            const status = statusOf(event.id);
-            const going = status === "going";
-            const waiting = status === "waitlist";
-            const closed = event.event_date <= now;
-            const busy = pending === event.id;
-            const outcome = outcomes[event.id];
-            const state = rsvpState(status);
-            const organizer = organizationUnit(event.target_unit_id || "national")?.name;
-            return (
-              <li
-                className={`pt-card pt-event ${going ? "is-going" : ""}`}
-                key={event.id}
-                ref={(node) => {
-                  if (node) cards.current.set(event.id, node);
-                  else cards.current.delete(event.id);
-                }}
-              >
-                <time className="pt-event-date" dateTime={new Date(event.event_date).toISOString()}>
-                  <strong>{parts?.day ?? "—"}</strong>
-                  <span>
-                    {parts?.monthShort} {parts?.year}
-                  </span>
-                </time>
-                <div className="pt-event-body">
-                  <div className="pt-chip-row">
-                    {state && <Chip tone={state.tone}>{state.label}</Chip>}
-                    <Chip>{eventAudience(event)}</Chip>
-                    {closed && <Chip>Regjistrimet janë mbyllur</Chip>}
-                  </div>
-                  <h2>{event.title}</h2>
-                  {event.description?.trim() &&
-                    (event.description.trim().length > LONG_DESCRIPTION ? (
-                      <div className="pt-event-more">
-                        <p
-                          className={`pt-event-text ${expanded.includes(event.id) ? "" : "is-clamped"}`}
-                          id={`pt-event-text-${event.id}`}
-                        >
-                          {event.description.trim()}
-                        </p>
-                        <button
-                          className="pt-link"
-                          type="button"
-                          aria-expanded={expanded.includes(event.id)}
-                          aria-controls={`pt-event-text-${event.id}`}
-                          onClick={() =>
-                            setExpanded((current) =>
-                              current.includes(event.id)
-                                ? current.filter((id) => id !== event.id)
-                                : [...current, event.id],
-                            )
-                          }
-                        >
-                          {expanded.includes(event.id) ? "Shfaq më pak" : "Lexo më shumë"}
-                        </button>
-                      </div>
-                    ) : (
-                      <p className="pt-event-text">{event.description.trim()}</p>
-                    ))}
-                  <dl>
-                    <div>
-                      <dt>Kur</dt>
-                      <dd>
-                        {formatDate(event.event_date, "weekday")}, ora {formatTime(event.event_date)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Ku</dt>
-                      <dd>{event.location?.trim() || "Vendi njoftohet më vonë"}</dd>
-                    </div>
-                    {organizer && (
-                      <div>
-                        <dt>Organizon</dt>
-                        <dd>{organizer}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>Vende gjithsej</dt>
-                      <dd>{formatNumber(event.capacity)}</dd>
-                    </div>
-                  </dl>
-                </div>
-                <div className="pt-event-action">
-                  {outcome &&
-                    (outcome.tone === "error" ? (
-                      <ProblemNote
-                        problem={{ message: outcome.message, signedOut: Boolean(outcome.signedOut) }}
-                        module="events"
-                      />
-                    ) : (
-                      <Note tone={outcome.tone}>{outcome.message}</Note>
-                    ))}
-                  {confirming === event.id ? (
-                    <div className="pt-confirm" role="group" aria-label="Konfirmo anulimin">
-                      <p>
-                        {waiting
-                          ? "Të të heqim nga lista e pritjes? Nëse regjistrohesh sërish, hyn në fund të listës."
-                          : "Ta anulojmë regjistrimin tënd? Vendi i kalon personit të radhës në listën e pritjes."}
-                      </p>
-                      <div className="pt-actions">
-                        <button
-                          className="pt-btn"
-                          type="button"
-                          data-focus="keep"
-                          disabled={busy}
-                          onKeyDown={(keyEvent) => keepOnEscape(keyEvent, event.id)}
-                          onClick={() => {
-                            setConfirming("");
-                            setFocusRequest({ id: event.id, target: "action" });
-                          }}
-                        >
-                          {waiting ? "Qëndro në listë" : "Mbaje regjistrimin"}
-                        </button>
-                        <button
-                          className="pt-btn pt-btn-danger"
-                          type="button"
-                          data-focus="action"
-                          aria-disabled={busy}
-                          onKeyDown={(keyEvent) => keepOnEscape(keyEvent, event.id)}
-                          onClick={() => void change(event, "cancelled")}
-                        >
-                          {busy ? "Duke anuluar…" : waiting ? "Po, më hiq" : "Po, anuloje"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : going || waiting ? (
-                    <button
-                      className="pt-btn"
-                      type="button"
-                      data-focus="action"
-                      disabled={closed || (Boolean(pending) && !busy)}
-                      aria-label={`${waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}: ${event.title}`}
-                      onClick={() => {
-                        setOutcomes((current) =>
-                          Object.fromEntries(Object.entries(current).filter(([key]) => key !== event.id)),
-                        );
-                        setConfirming(event.id);
-                        setFocusRequest({ id: event.id, target: "keep" });
-                      }}
-                    >
-                      {waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}
-                    </button>
-                  ) : (
-                    <button
-                      className="button"
-                      type="button"
-                      data-focus="action"
-                      disabled={closed || (Boolean(pending) && !busy)}
-                      aria-disabled={busy}
-                      aria-label={`Regjistrohu: ${event.title}`}
-                      onClick={() => void change(event, "going")}
-                    >
-                      {busy ? "Duke regjistruar…" : closed ? "Regjistrimet janë mbyllur" : "Regjistrohu"}
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {otherZone && <p className="pt-zone-note">Oraret janë sipas orës së Kosovës.</p>}
+      {view === "mine" && ahead.length > 1 && (
+        <div className="pt-events-all">
+          <button className="pt-btn" type="button" aria-disabled={savingAll} onClick={() => void saveAll()}>
+            Shto të gjitha në kalendar
+          </button>
+          {allOutcome === "ready" && <Note tone="success">Skedari i kalendarit u përgatit.</Note>}
+          {allOutcome === "failed" && (
+            <Note tone="error">Skedari i kalendarit nuk u përgatit. Provo përsëri.</Note>
+          )}
+        </div>
+      )}
+      {view === "calendar" ? (
+        calendar()
+      ) : visible.length ? (
+        <div className="pt-agenda-list">
+          {groupByDay(visible, now).map((group) => (
+            <div className="pt-event-month" key={group.monthKey}>
+              <h2>{group.heading}</h2>
+              {days(group.days)}
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="empty-state" role="status">
           <strong>
             {needle
               ? "Asnjë ngjarje nuk përputhet me kërkimin."
-              : "Nuk je regjistruar ende në asnjë ngjarje të ardhshme."}
+              : view === "mine"
+                ? "Nuk je regjistruar ende në asnjë ngjarje të ardhshme."
+                : "Nuk ka asnjë ngjarje të ardhshme për ty."}
           </strong>
           <p>
             {needle
-              ? "Provo një fjalë tjetër nga titulli ose emri i vendit."
-              : "Regjistrimet e tua dhe vendet në listën e pritjes mblidhen këtu."}
+              ? "Provo një fjalë tjetër nga titulli, vendi ose organizatori."
+              : view === "mine"
+                ? "Regjistrimet e tua dhe vendet në listën e pritjes mblidhen këtu."
+                : "Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe mundësinë për t’u regjistruar."}
           </p>
-          <button
-            className="pt-btn"
-            type="button"
-            onClick={() => {
-              setQuery("");
-              setView("upcoming");
-            }}
-          >
-            {needle ? "Pastro kërkimin" : "Shiko ngjarjet e ardhshme"}
-          </button>
+          {needle || view === "mine" ? (
+            <button
+              className="pt-btn"
+              type="button"
+              onClick={() => {
+                setQuery("");
+                if (view === "mine" && !needle) showFromList("upcoming");
+                else {
+                  setView("upcoming");
+                  // The button gives way to the events found again; focus waits in the emptied search field.
+                  searchField.current?.focus();
+                }
+              }}
+            >
+              {needle ? "Pastro kërkimin" : "Shiko ngjarjet e ardhshme"}
+            </button>
+          ) : (
+            <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
+              Kthehu te përmbledhja
+            </button>
+          )}
+        </div>
+      )}
+      {past.length > 0 && (
+        <div className="pt-event-month pt-event-past">
+          <h2>Të kaluarat</h2>
+          <ul className="pt-events">
+            {past.map((event) => (
+              <PastEventRow
+                key={event.id}
+                event={event}
+                detailsOpen={openDetails.includes(event.id)}
+                rowRef={refOf(event.id)}
+                onToggleDetails={toggleDetails(event.id)}
+              />
+            ))}
+          </ul>
         </div>
       )}
       <Note quiet>

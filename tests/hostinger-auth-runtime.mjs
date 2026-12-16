@@ -327,6 +327,7 @@ for (const [method, path, allow] of [
   ["POST", "/api/health", "GET, HEAD"],
   ["PUT", "/api/health", "GET, HEAD"],
   ["POST", "/api/contribution-receipt", "GET"],
+  ["POST", "/api/event-calendar", "GET"],
   ["PATCH", "/api/demo", "GET, POST"],
 ]) {
   const { response, text } = await apiAnswer(method, path);
@@ -341,6 +342,7 @@ for (const [path, allow] of [
   ["/api/hostinger-auth", "POST"],
   ["/api/health", "GET, HEAD"],
   ["/api/contribution-receipt", "GET"],
+  ["/api/event-calendar", "GET"],
 ]) {
   const { response } = await apiAnswer("OPTIONS", path);
   assert.equal(response.status, 204, `OPTIONS ${path}`);
