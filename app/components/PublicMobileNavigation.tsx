@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { publicContent } from "@/lib/content";
+import { publicContent, type PublicPagePath } from "@/lib/content";
 import { SafeLink as Link } from "./SafeLink";
 import { LogoutControl } from "./LogoutControl";
 import type { PublicSession } from "./SiteChrome";
 
 const noSubscription = () => () => {};
 
-export function PublicMobileNavigation({ session = null }: { session?: PublicSession | null }) {
+export function PublicMobileNavigation({
+  session = null,
+  current,
+}: {
+  session?: PublicSession | null;
+  /** The page being read; its link in the menu is marked as the current page. */
+  current?: PublicPagePath;
+}) {
   // False in the server HTML and during hydration, true once the menu button can respond.
   const interactive = useSyncExternalStore(
     noSubscription,
@@ -79,7 +86,12 @@ export function PublicMobileNavigation({ session = null }: { session?: PublicSes
         hidden={!open}
       >
         {publicContent.sq.nav.map((item) => (
-          <a href={item.href} key={item.href} onClick={close}>
+          <a
+            href={item.href}
+            key={item.href}
+            onClick={close}
+            aria-current={item.href === current ? "page" : undefined}
+          >
             {item.label}
           </a>
         ))}

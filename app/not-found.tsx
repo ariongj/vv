@@ -34,7 +34,7 @@ export default async function NotFound() {
         </div>
         <nav className="status-links" aria-label="Faqe të tjera">
           <a href="/#si-funksionon">Si funksionon</a>
-          <a href="/#qendrat">Qendrat</a>
+          <a href="/qendrat">Qendrat</a>
           <a href="/donacione">Donacione</a>
           <a href="/legal">Privatësia dhe rregullat</a>
         </nav>

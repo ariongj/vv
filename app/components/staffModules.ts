@@ -4,11 +4,12 @@
 
 import type { AdminRole } from "@/app/chatgpt-auth";
 
-export type StaffModule = "events" | "finance";
+export type StaffModule = "events" | "finance" | "cms";
 
 const MODULE_ROLES: Record<StaffModule, readonly AdminRole[]> = {
   events: ["coordinator", "auditor"],
   finance: ["finance", "auditor"],
+  cms: ["coordinator", "auditor"],
 };
 
 /** The modules of this list that at least one of the roles holds. */

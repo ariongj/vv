@@ -4,7 +4,13 @@ A responsive membership, CRM, CMS, civic participation, and leadership voting we
 
 ## Product areas
 
-- `/` — public information and onboarding
+- `/` — public home page: onboarding with the account card, centres finder, public events and notices, contributions and FAQ
+- `/levizja` — how the movement is organised according to the published statute (2021 revision, to be confirmed by the movement before official use), how membership works on this platform, and links to the official site
+- `/qendrat` — the test list of Centres and their Points, with the way to apply in each; not the official register
+- `/ngjarjet` — upcoming public national events, rendered on the server, with sign-in, portal or console actions per account, and `/ngjarjet/kalendari.ics` to add them to a calendar
+- `/njoftime` and `/njoftime/[id]` — published public national notices from the CMS, newest first, each on a page of its own
+- `/perfshihu` — every way to take part in one place: applying, activation, volunteering, events, ideas and consultations, voluntary contributions, privacy, and the console for Centre teams
+- `/donacione` — voluntary contribution preview, as a guest or with an account, without real payments
 - `/login` — one test entry hub for application, member portal, and authorized administration
 - `/apliko` — stepped membership application with granular consent
 - `/aktivizo` — fictional membership activation and human-review demo
@@ -33,6 +39,7 @@ The admin CRM is dimensioned around a 400,000-record engineering target without 
 ## Guardrails
 
 - The landing page uses a local copy of the VV icon verified against the official website, while every public surface remains labelled as a private, non-official concept.
+- The public pages link to the official site for the movement's own content (statute, organigram, governance, programme, news, financial reports) through `lib/official-links.ts`, and invent none of it: no positions, news, statistics or people.
 - The public build is a QA environment. Use fictional names, addresses and telephone numbers. An optional identifier must start with `TEST-` or `VV-QA-`; it is masked. QA profiles persist in D1 on Sites or SQLite on Hostinger.
 - The €5, €12, and €20 choices are voluntary contributions. Contribution level never changes membership or voting rights.
 - The demo enforces a €2,000 annual individual QA ceiling and rejects anonymous contributions. This test rule is not a statement of current law; real contribution rules require approval.

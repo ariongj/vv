@@ -1,0 +1,610 @@
+/* ==========================================================================
+   Public site: the building blocks every page of the public site shares
+   (the page hero, section bands and headings, cards, chips, notes, date
+   blocks, the closing band), and the header and footer additions for the
+   pages. Every class starts with vs- so it never meets a rule of the portal
+   or the console. Left and right edges come from --lp-gutter and the vertical
+   rhythm from --lp-rhythm, both set on .public-page. Colours come only from
+   the theme tokens, so the phone dark theme keeps every band legible.
+   Each page adds its own rules in its own app/site-<page>.css.
+   ========================================================================== */
+
+/* ---------- Header and phone menu: the page being read ---------- */
+.site-header .desktop-public-nav a[aria-current="page"] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--concept-red);
+}
+.site-header .desktop-public-nav a[aria-current="page"]:hover {
+  color: var(--accent-ink);
+}
+.site-header .public-mobile-navigation > a[aria-current="page"] {
+  padding-left: 12px;
+  box-shadow: inset 4px 0 0 var(--concept-red);
+}
+/* The open phone menu dims the page under it, so its last row never reads as a line of the page. The
+   second shadow starts at the menu's top edge (pushed down by the height of the screen and spread by
+   as much), so the header and its close button stay clear. */
+@media (max-width: 980px) {
+  .site-header .public-mobile-navigation {
+    box-shadow:
+      var(--shadow-overlay),
+      0 100vh 0 100vh rgba(8, 11, 20, 0.5);
+  }
+}
+/* In the phone dark theme the page itself is the darkest tone, so the open menu is raised onto the card
+   tone above the dimmed page. */
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  .site-header .public-mobile-navigation {
+    background: var(--surface);
+  }
+}
+
+/* ---------- Footer: brand and four link columns ---------- */
+.footer-top {
+  grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .footer-top {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  .footer-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* In the phone dark theme the footer has the page's own tone; a rule marks where the page ends on pages
+   that close without a band (Donacione, the rules). */
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  .public-footer {
+    border-top: 1px solid var(--inverse-line);
+  }
+}
+/* The mark that says a link leaves for the official site. */
+.vs-ext {
+  margin-left: 0.25em;
+  font-weight: 700;
+}
+
+/* ---------- Sections and bands ---------- */
+/* --vs-card is the fill of a card, note or empty state on the band: the other light tone, so a card
+   never disappears into the band it sits on. */
+.vs-section {
+  --vs-card: var(--paper);
+  padding-block: var(--lp-rhythm);
+  background: var(--surface);
+}
+.vs-inner {
+  padding-inline: var(--lp-gutter);
+}
+.vs-band-paper {
+  --vs-card: var(--surface);
+  background: var(--paper);
+}
+/* At most one dark band on a page. On phones in the dark theme --inverse is the page colour itself,
+   so the band keeps an edge there. */
+.vs-band-dark {
+  --focus: var(--focus-ring-inverse);
+  --vs-card: var(--inverse-raised);
+  background: var(--inverse);
+  color: var(--inverse-ink);
+}
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  .vs-band-dark {
+    border-block: 1px solid var(--inverse-line);
+  }
+}
+.vs-band-red {
+  --focus: var(--on-accent);
+  background: var(--concept-red);
+  color: var(--on-accent);
+}
+:is(.vs-band-dark, .vs-band-red) .text-link {
+  border-bottom-color: currentColor;
+}
+
+/* ---------- Section heading: kicker, h2, intro ---------- */
+.vs-head {
+  max-width: 780px;
+  margin-bottom: clamp(28px, 4vw, 48px);
+}
+.vs-head::before {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 6px;
+  margin-bottom: 20px;
+  background: var(--concept-red);
+}
+.vs-head h2 {
+  max-width: 22ch;
+  margin: 0;
+  font-size: clamp(30px, 3.6vw, 48px);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.vs-intro {
+  max-width: 60ch;
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.vs-band-dark .section-kicker {
+  color: var(--accent-on-inverse);
+}
+.vs-band-dark .vs-intro {
+  color: var(--inverse-muted);
+}
+.vs-band-red .section-kicker,
+.vs-band-red .vs-intro {
+  color: var(--on-accent);
+}
+.vs-band-red .vs-head::before {
+  background: var(--on-accent);
+}
+
+/* ---------- Page hero: the one h1 of a page, its lead, actions and the geometric art ---------- */
+.vs-hero {
+  --vs-card: var(--surface);
+  padding-block: clamp(36px, 6vw, 88px);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.vs-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 320px);
+  gap: 40px clamp(32px, 6vw, 96px);
+  align-items: center;
+}
+.vs-hero-copy {
+  min-width: 0;
+}
+.vs-hero h1 {
+  max-width: 16ch;
+  margin: 0;
+  font-size: clamp(36px, 6vw, 80px);
+  font-weight: 850;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.vs-lead {
+  max-width: 56ch;
+  margin: 20px 0 0;
+  font-size: clamp(17px, 1.6vw, 21px);
+  line-height: 1.55;
+}
+/* Red square, dot grid and stripes, in the spirit of the social image. Decoration only. */
+.vs-hero-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  justify-self: end;
+}
+.vs-hero-art > span {
+  position: absolute;
+}
+.vs-art-square {
+  left: 0;
+  bottom: 0;
+  width: 58%;
+  height: 58%;
+  background: var(--concept-red);
+}
+.vs-art-dots {
+  top: 0;
+  right: 0;
+  width: 58%;
+  height: 58%;
+  background-image: radial-gradient(circle, var(--ink) 2px, transparent 2.6px);
+  background-size: 18px 18px;
+}
+.vs-art-stripes {
+  right: 0;
+  bottom: 0;
+  width: 36%;
+  height: 36%;
+  background: repeating-linear-gradient(to bottom, var(--ink) 0 4px, transparent 4px 11px);
+}
+/* On a phone the art shrinks to a strip above the kicker, so the title, the lead and the actions
+   stay in the first screen. */
+@media (max-width: 760px) {
+  .vs-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .vs-hero-art {
+    order: -1;
+    justify-self: start;
+    width: 120px;
+    height: 22px;
+    aspect-ratio: auto;
+  }
+  .vs-art-square {
+    top: 0;
+    width: 22px;
+    height: 22px;
+  }
+  .vs-art-dots {
+    left: 34px;
+    right: auto;
+    width: 42px;
+    height: 22px;
+    background-image: radial-gradient(circle, var(--ink) 1.4px, transparent 1.9px);
+    background-size: 9px 9px;
+  }
+  .vs-art-stripes {
+    top: 0;
+    width: 32px;
+    height: 22px;
+    background: repeating-linear-gradient(to bottom, var(--ink) 0 2px, transparent 2px 5px);
+  }
+}
+
+/* ---------- Actions: buttons and links in a row ---------- */
+.vs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-top: 28px;
+}
+@media (max-width: 620px) {
+  .vs-actions .button {
+    width: 100%;
+  }
+}
+/* On phones the shared .text-link becomes a grid; on the public site an arrow inside it stays on the
+   line of its text. */
+:is(.vs-hero, .vs-section) .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 48px;
+}
+/* An inline link inside running text or a card. */
+.vs-link {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.vs-link:hover {
+  color: var(--accent-ink);
+}
+.vs-band-dark .vs-link:hover {
+  color: var(--accent-on-inverse);
+}
+.vs-band-red .vs-link:hover {
+  color: inherit;
+  text-decoration-thickness: 2px;
+}
+/* A link in the middle of a sentence gets a tap area of 44px on phones. Vertical padding on an inline
+   box widens the area that answers a tap without moving a line of text; the focus ring keeps to the
+   words. Only links that stay inline are listed here: a padded inline-flex link would grow its line. */
+@media (max-width: 760px) {
+  :is(
+      .lp-concept-note p,
+      .lp-source,
+      .vs-qendrat-note > p,
+      .vs-njoftime-note > p,
+      .donation-account-note,
+      .legal-source
+    )
+    > a {
+    padding-block: 14px;
+  }
+  :is(
+      .lp-concept-note p,
+      .lp-source,
+      .vs-qendrat-note > p,
+      .vs-njoftime-note > p,
+      .donation-account-note,
+      .legal-source
+    )
+    > a:focus-visible {
+    padding-block: 0;
+  }
+}
+
+/* Plain text written in the console (a notice, an event description): its line breaks are kept. */
+.vs-pre-line {
+  max-width: 68ch;
+  font-size: 17px;
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+/* ---------- Grid and cards ---------- */
+.vs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vs-grid > li {
+  display: flex;
+  min-width: 0;
+}
+.vs-grid > li > .vs-card {
+  flex: 1;
+}
+.vs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(20px, 2.4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--vs-card, var(--surface));
+  color: var(--ink);
+}
+.vs-card h3 {
+  margin: 0;
+  font-size: clamp(19px, 1.7vw, 22px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
+}
+.vs-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-base);
+  line-height: 1.6;
+}
+.vs-band-dark .vs-card {
+  border-color: var(--inverse-line);
+  color: var(--inverse-ink);
+}
+.vs-band-dark .vs-card p {
+  color: var(--inverse-muted);
+}
+/* A card that is one link as a whole: the arrow sits at its foot and the card lifts under the pointer. */
+.vs-card-link {
+  min-height: 48px;
+  text-decoration: none;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.vs-card-link:hover {
+  border-color: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateY(-3px);
+}
+.vs-band-dark .vs-card-link:hover {
+  border-color: var(--inverse-ink);
+}
+.vs-card-arrow {
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--accent-ink);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+}
+.vs-band-dark .vs-card-arrow {
+  color: var(--accent-on-inverse);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-card-link:hover {
+    transform: none;
+  }
+}
+
+/* ---------- Chip: a short label on a card or a row ---------- */
+.vs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.vs-chip-red {
+  border-color: var(--concept-red);
+  background: var(--soft-red);
+  color: var(--accent-ink);
+}
+.vs-band-dark .vs-chip {
+  border-color: var(--inverse-line);
+  background: transparent;
+  color: var(--inverse-ink);
+}
+
+/* ---------- Note: a caveat or the concept label beside content ---------- */
+.vs-note {
+  max-width: 72ch;
+  margin: 0;
+  padding: 16px 18px;
+  border-left: 3px solid var(--concept-red);
+  background: var(--vs-card, var(--paper));
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+.vs-note strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.vs-note p {
+  margin: 0;
+  color: var(--muted);
+}
+.vs-note p + p {
+  margin-top: 8px;
+}
+.vs-band-dark .vs-note {
+  color: var(--inverse-ink);
+}
+.vs-band-dark .vs-note p {
+  color: var(--inverse-muted);
+}
+
+/* ---------- Date block: day, month and year of an event ---------- */
+.vs-date {
+  display: grid;
+  flex-shrink: 0;
+  align-content: center;
+  justify-items: center;
+  width: 76px;
+  min-height: 84px;
+  padding: 10px 6px;
+  border-top: 4px solid var(--concept-red);
+  border-radius: var(--radius-md);
+  background: var(--inverse);
+  color: var(--inverse-ink);
+  line-height: 1;
+  text-align: center;
+}
+.vs-date strong {
+  font-family: var(--font-heading), Manrope, sans-serif;
+  font-size: 32px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+}
+.vs-date span {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.vs-date small {
+  margin-top: 4px;
+  color: var(--inverse-muted);
+  font-size: var(--text-2xs);
+}
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  .vs-date {
+    border: 1px solid var(--inverse-line);
+    border-top: 4px solid var(--concept-red);
+  }
+}
+
+/* ---------- Empty state: nothing to show yet, and what to do instead ---------- */
+.vs-empty {
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px dashed var(--field);
+  border-radius: var(--radius-lg);
+  background: var(--vs-card, var(--surface));
+  color: var(--ink);
+}
+.vs-empty h3,
+.vs-empty p {
+  margin: 0;
+}
+.vs-empty p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* ---------- Closing band: the way forward, at the foot of every page ---------- */
+.vs-join-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px clamp(32px, 6vw, 88px);
+  align-items: end;
+}
+.vs-join h2 {
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(30px, 3.6vw, 48px);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.vs-join p {
+  max-width: 56ch;
+  margin: 14px 0 0;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.vs-join .vs-actions {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .vs-join-inner {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* ---------- Print: the content and the QA label, without navigation ---------- */
+@media print {
+  .site-header {
+    position: static;
+    backdrop-filter: none;
+  }
+  .site-header :is(.desktop-public-nav, .header-donations, .header-actions),
+  .skip-to-content,
+  .footer-top,
+  .vs-hero-art,
+  .vs-join,
+  .vs-actions {
+    display: none !important;
+  }
+  .vs-section,
+  .vs-hero {
+    padding-block: 16px;
+    border: 0;
+  }
+  /* Printers leave backgrounds out, so a dark band and the date block print as dark text on the paper. */
+  .vs-band-dark,
+  .vs-date {
+    --inverse-ink: var(--ink);
+    --inverse-muted: var(--muted);
+    --inverse-line: var(--line);
+    --accent-on-inverse: var(--accent-ink);
+    background: none;
+    color: var(--ink);
+  }
+  .vs-band-dark .vs-card {
+    background: none;
+  }
+  .vs-date {
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--concept-red);
+  }
+  /* The QA ribbon and the footer's QA line stay on paper, in ink with a rule instead of a dark fill. */
+  .concept-ribbon,
+  .public-footer {
+    --inverse-ink: var(--ink);
+    --inverse-muted: var(--muted);
+    --inverse-line: var(--line);
+    background: none;
+    color: var(--ink);
+  }
+  .concept-ribbon {
+    border-block: 1px solid var(--line);
+  }
+  .public-footer {
+    padding-block: 8px 0;
+  }
+  .public-footer .footer-bottom {
+    margin-top: 0;
+  }
+}

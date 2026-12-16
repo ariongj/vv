@@ -68,7 +68,9 @@ test("CMS content is targeted and checked against coordinator geography", async 
   assert.match(runtime, /target_unit_id TEXT NOT NULL DEFAULT 'national'/);
   assert.match(api, /unitsForScope/);
   assert.match(api, /unitAllowedForScope\(current\.target_unit_id, scopedCenters\)/);
-  assert.match(api, /v\.target_unit_id = 'national'/);
+  // The public scope answers with the readers of the public pages, which keep to national content.
+  assert.match(api, /publicNotices\(url\.searchParams\.get\("language"\)\)/);
+  assert.match(await read("lib/public-site.ts"), /v\.target_unit_id = 'national'/);
   assert.match(cms, /Njësia organizative/);
 });
 

@@ -117,6 +117,52 @@ const signedOutPortal = await fetch(`${base}/portal`, { redirect: "manual" });
 await signedOutPortal.arrayBuffer();
 assert.ok([302, 303, 307].includes(signedOutPortal.status), "a signed-out visitor is sent to sign in");
 assert.match(signedOutPortal.headers.get("location") || "", /return_to=%2Fportal/);
+
+// The pages of the public site render on the server for anyone, carry the QA ribbon like every page
+// and are never stored. A notice that is not published publicly has no page.
+const QA_RIBBON = "MJEDIS PUBLIK QA · MOS PËRDOR TË DHËNA PERSONALE REALE";
+for (const path of ["/levizja", "/qendrat", "/ngjarjet", "/njoftime", "/perfshihu"]) {
+  const page = await fetch(`${base}${path}`, { redirect: "manual" });
+  const html = await page.text();
+  assert.equal(page.status, 200, `${path} answers`);
+  assert.match(page.headers.get("cache-control") || "", /no-store/, `${path} must not be stored`);
+  assert.ok(html.includes(QA_RIBBON), `${path} carries the QA ribbon`);
+  assert.equal(html.match(/<h1[\s>]/g)?.length, 1, `${path} has one main heading`);
+}
+const publicNow = await get({ scope: "public" }, 200, {}, "public scope for the site pages");
+assert.ok(publicNow.content.length > 0, "the public site has at least one published notice");
+const noticePage = await fetch(`${base}/njoftime/${encodeURIComponent(publicNow.content[0].id)}`);
+const noticeHtml = await noticePage.text();
+assert.equal(noticePage.status, 200, "a published public notice has its own page");
+assert.ok(noticeHtml.includes(QA_RIBBON), "the notice page carries the QA ribbon");
+assert.match(noticePage.headers.get("cache-control") || "", /no-store/);
+for (const id of [`nope-${runId}`, "a%2Fb"]) {
+  const missingNotice = await fetch(`${base}/njoftime/${id}`);
+  const missingHtml = await missingNotice.text();
+  assert.equal(missingNotice.status, 404, `/njoftime/${id} is not a public notice`);
+  assert.match(
+    missingNotice.headers.get("cache-control") || "",
+    /no-store/,
+    `/njoftime/${id} is never stored`,
+  );
+  assert.ok(missingHtml.includes(QA_RIBBON), `/njoftime/${id} still carries the QA ribbon`);
+}
+// The calendar file holds the upcoming public events, and nothing for an event it does not list.
+const calendar = await fetch(`${base}/ngjarjet/kalendari.ics`);
+const calendarText = await calendar.text();
+assert.equal(calendar.status, 200, "the public calendar file answers");
+assert.match(calendar.headers.get("content-type") || "", /^text\/calendar/);
+assert.match(calendar.headers.get("cache-control") || "", /no-store/);
+assert.match(calendarText, /^BEGIN:VCALENDAR\r\n/);
+assert.equal(
+  (calendarText.match(/\r\nBEGIN:VEVENT\r\n/g) || []).length,
+  publicNow.events.length,
+  "one calendar entry per upcoming public event",
+);
+const missingEvent = await fetch(`${base}/ngjarjet/kalendari.ics?ngjarja=nope-${runId}`);
+await missingEvent.arrayBuffer();
+assert.equal(missingEvent.status, 404, "an event outside the public calendar has no calendar file");
+
 await post(
   {
     action: "create_event",

@@ -28,14 +28,53 @@ const pick = (path, name) => {
   return run(`export ${source.trim()}`)[name];
 };
 
+/** The pages of the public site: the home page and one page for each entry of the navigation. */
+const PUBLIC_PAGES = [
+  "app/page.tsx",
+  "app/levizja/page.tsx",
+  "app/qendrat/page.tsx",
+  "app/ngjarjet/page.tsx",
+  "app/njoftime/page.tsx",
+  "app/njoftime/[id]/page.tsx",
+  "app/njoftime/[id]/not-found.tsx",
+  "app/perfshihu/page.tsx",
+  "app/not-found.tsx",
+];
+/** The building blocks those pages share. */
+const SITE_BLOCKS = [
+  "app/components/SiteChrome.tsx",
+  "app/components/PublicMobileNavigation.tsx",
+  "app/components/site/PageHero.tsx",
+  "app/components/site/SectionHead.tsx",
+  "app/components/site/OfficialLink.tsx",
+  "app/components/site/JoinBand.tsx",
+  "app/components/site/metadata.ts",
+];
+/** What single pages keep beside them: list rows, the calendar file and the reader's access. */
+const PAGE_HELPERS = [
+  "app/njoftime/NoticeList.tsx",
+  "app/ngjarjet/calendar.ts",
+  "app/ngjarjet/kalendari.ics/route.ts",
+  "app/perfshihu/access.ts",
+];
+const SITE_STYLES = [
+  "app/site.css",
+  "app/site-home.css",
+  "app/site-levizja.css",
+  "app/site-qendrat.css",
+  "app/site-ngjarjet.css",
+  "app/site-njoftime.css",
+  "app/site-perfshihu.css",
+];
+
 test("public pages share one frame with a skip link and landmarks beside the main content", () => {
   const chrome = compact(read("app/components/SiteChrome.tsx"));
   // Skip link, ribbon, header, main and footer are siblings, in that order.
   assert.match(
     chrome,
-    /<aclassName="skip-to-content"href="#main-content">Kalotepërmbajtja<\/a><ConceptBar\/><PublicHeadersession=\{session\}\/><mainid="main-content"tabIndex=\{-1\}className=\{mainClassName\}><SignedOutNoticeclassName="signed-out-region"\/>\{children\}<\/main><PublicFootersession=\{session\}\/>/,
+    /<aclassName="skip-to-content"href="#main-content">Kalotepërmbajtja<\/a><ConceptBar\/><PublicHeadersession=\{session\}current=\{current\}\/><mainid="main-content"tabIndex=\{-1\}className=\{mainClassName\}><SignedOutNoticeclassName="signed-out-region"\/>\{children\}<\/main><PublicFootersession=\{session\}\/>/,
   );
-  for (const page of ["app/page.tsx", "app/legal/page.tsx", "app/donacione/page.tsx", "app/not-found.tsx"]) {
+  for (const page of [...PUBLIC_PAGES, "app/legal/page.tsx", "app/donacione/page.tsx", "app/dil/page.tsx"]) {
     const source = read(page);
     assert.match(source, /<PublicFrame\b/, page);
     assert.match(source, /getPublicSession\(/, page);
@@ -53,6 +92,9 @@ test("the header and the phone menu show who is signed in and where their accoun
   assert.match(chrome, /\{ href: "\/admin", label: "Administrata" \}/);
   assert.match(chrome, /\{ href: "\/portal", label: "Portali im" \}/);
   assert.match(chrome, /<LogoutControl className="header-login" href=\{session\.signOutHref\}>/);
+  // The link of the page being read says so, in the header and in the phone menu.
+  for (const source of [chrome, mobile])
+    assert.match(source, /aria-current=\{item\.href === current \? "page" : undefined\}/);
   assert.match(mobile, /session/);
   assert.match(mobile, /LogoutControl/);
   // The menu closes on Escape and on a press outside it, and gives the page its scroll back.
@@ -62,16 +104,20 @@ test("the header and the phone menu show who is signed in and where their accoun
   assert.match(mobile, /root\.style\.overflow = previousOverflow/);
 });
 
-test("the landing page shows no counting labels and tells the structure once", () => {
+test("the public pages show no counting labels and the landing page tells the structure once", () => {
   const sources = [
-    "app/page.tsx",
+    ...PUBLIC_PAGES,
+    ...SITE_BLOCKS,
+    ...PAGE_HELPERS,
     "app/components/HeroEnrollmentForm.tsx",
     "app/components/PublicInteractiveSections.tsx",
-    "app/components/SiteChrome.tsx",
     "app/donacione/page.tsx",
     "app/donacione/GuestDonationPreview.tsx",
     "app/hostinger-login/HostingerLoginForm.tsx",
     "lib/content.ts",
+    "lib/public-site.ts",
+    "lib/official-links.ts",
+    ...SITE_STYLES,
   ].map((path) => [path, read(path)]);
   for (const [path, source] of sources) {
     assert.doesNotMatch(source, /padStart|index \+ 1|counter-increment/, path);
@@ -84,6 +130,58 @@ test("the landing page shows no counting labels and tells the structure once", (
   // What the site is and that its data is fictional is said in the first screen.
   assert.match(home, /KONCEPT DEMONSTRUES · TË DHËNA FIKTIVE/);
   assert.match(home, /nuk të bën anëtar/);
+});
+
+test("every page of the public site is in the sitemap, and robots keeps none of them out", () => {
+  /** A route file of app/ compiled on its own, with the module it imports beside it. */
+  const route = (path) => {
+    const compiled = { exports: {} };
+    new Function(
+      "exports",
+      "require",
+      ts.transpileModule(read(path), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      }).outputText,
+    )(compiled.exports, (specifier) => {
+      assert.equal(specifier, "./site-url", `${path} imports only the site address`);
+      return run(read("app/site-url.ts"));
+    });
+    return compiled.exports.default();
+  };
+  const { publicContent } = run(read("lib/content.ts"));
+  const { siteOrigin } = run(read("app/site-url.ts"));
+  const pages = publicContent.sq.nav.map((item) => item.href);
+  assert.deepEqual(pages, ["/levizja", "/qendrat", "/ngjarjet", "/njoftime", "/perfshihu"]);
+  const listed = route("app/sitemap.ts").map((entry) => entry.url);
+  for (const page of ["/", ...pages, "/legal"]) assert.ok(listed.includes(`${siteOrigin()}${page}`), page);
+  const { disallow } = route("app/robots.ts").rules;
+  for (const page of pages)
+    for (const rule of disallow) assert.ok(!page.startsWith(rule), `${rule} keeps ${page} out`);
+  // Every page of the navigation exists, and a notice has a page of its own.
+  for (const page of [...pages, "/njoftime/[id]"])
+    assert.ok(existsSync(new URL(`../app${page}/page.tsx`, import.meta.url)), page);
+});
+
+test("links to the movement's own site come from one module and say that they leave", () => {
+  const links = read("lib/official-links.ts");
+  const addresses = links.match(/https?:\/\/[^"'`\s]+/g) ?? [];
+  assert.ok(addresses.length > 0);
+  const statute = "https://kqz-ks.org/wp-content/uploads/2023/10/32.-Levizja-VETEEENDOSJE_Statuti.pdf";
+  for (const address of addresses)
+    assert.ok(address.startsWith("https://vetevendosje.org/") || address === statute, address);
+  // The module holds the statute filed with the KQZ that the home page cites, by its address or from here.
+  assert.ok(links.includes(`"${statute}"`));
+  const home = read("app/page.tsx");
+  assert.ok(home.includes(statute) || /\bPUBLISHED_STATUTE_PDF\b/.test(home));
+  // The shared chrome and blocks, the pages and what they keep beside them take their addresses from that module.
+  for (const path of [...SITE_BLOCKS, ...PUBLIC_PAGES, ...PAGE_HELPERS])
+    assert.doesNotMatch(read(path), /vetevendosje\.org|kqz-ks\.org/, path);
+  assert.match(read("app/components/SiteChrome.tsx"), /from "@\/lib\/official-links"/);
+  // The link opens a new tab, shows the arrow and says both to a screen reader.
+  const official = compact(read("app/components/site/OfficialLink.tsx"));
+  assert.match(official, /<aclassName=\{className\}href=\{href\}target="_blank"rel="noreferrer">/);
+  assert.match(official, /<spanclassName="vs-ext"aria-hidden="true">↗<\/span>/);
+  assert.match(official, /<spanclassName="sr-only">\(\{note\}\)<\/span>/);
 });
 
 test("the root has no loading page, so the landing page arrives complete", () => {
@@ -564,11 +662,11 @@ test("a public page links a staff account only to a console module one of its ro
   assert.deepEqual(Object.keys(consoleModules).sort(), ["auditor", "coordinator", "finance", "privacy"]);
   for (const role of Object.keys(consoleModules)) {
     const linked = staffModules([role]);
-    for (const name of ["events", "finance"])
+    for (const name of ["events", "finance", "cms"])
       assert.equal(linked.includes(name), consoleModules[role].includes(name), `${role} ${name}`);
   }
   // Several roles open what any of them opens; no role opens nothing linked.
   assert.deepEqual(staffModules(["privacy", "finance"]), ["finance"]);
-  assert.deepEqual(staffModules(["coordinator", "finance"]), ["events", "finance"]);
+  assert.deepEqual(staffModules(["coordinator", "finance"]), ["events", "finance", "cms"]);
   assert.deepEqual(staffModules([]), []);
 });

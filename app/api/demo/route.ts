@@ -4,6 +4,7 @@ import { birthDateError } from "@/lib/birth-date";
 import { formatNumber } from "@/lib/format";
 import { audit, ensureDemoTables, reference, safeId, uniqueReference } from "@/lib/demo-db";
 import { readLimitedText } from "@/lib/request-body";
+import { publicEvents, publicNotices } from "@/lib/public-site";
 import { waitPhrase } from "@/lib/wait-phrase";
 import { allowedMethods, methodNotAllowed } from "@/lib/api-errors";
 import {
@@ -575,23 +576,13 @@ async function readData(request: Request) {
   const db = await ensureDemoTables();
 
   if (scope === "public") {
-    const [content, events] = await db.batch<Record<string, unknown>>([
-      db.prepare(
-        `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.version, v.created_at AS updated_at
-        FROM demo_content_versions v JOIN (
-          SELECT content_id, MAX(version) AS version FROM demo_content_versions WHERE status = 'published' GROUP BY content_id
-        ) latest ON latest.content_id = v.content_id AND latest.version = v.version
-        WHERE v.surface = 'public' AND v.target_unit_id = 'national' ORDER BY v.created_at DESC LIMIT 100`,
-      ),
-      db
-        .prepare(
-          "SELECT id, title, description, location, event_date, capacity, target_unit_id FROM demo_admin_events WHERE status = 'published' AND visibility = 'public' AND target_unit_id = 'national' AND event_date >= ? ORDER BY event_date LIMIT 20",
-        )
-        .bind(Date.now()),
+    // The same readers the public pages use, so the API and the pages show the same items.
+    const [notices, events] = await Promise.all([
+      publicNotices(url.searchParams.get("language")),
+      publicEvents(),
     ]);
-    const localized = localizedContent(content.results, url.searchParams.get("language"));
     return NextResponse.json(
-      { demo: true, content: localized.items, contentLanguage: localized.language, events: events.results },
+      { demo: true, content: notices.items, contentLanguage: notices.language, events },
       { headers: responseHeaders },
     );
   }

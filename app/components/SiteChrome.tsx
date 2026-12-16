@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { SafeLink as Link } from "./SafeLink";
-import { publicContent } from "@/lib/content";
+import { publicContent, type PublicPagePath } from "@/lib/content";
+import { OFFICIAL_LINKS } from "@/lib/official-links";
 import { PublicMobileNavigation } from "./PublicMobileNavigation";
+import { OfficialLink } from "./site/OfficialLink";
 import { LogoutControl, SignedOutNotice } from "./LogoutControl";
 import type { StaffModule } from "./staffModules";
 
@@ -65,13 +67,20 @@ function homeOf(session: PublicSession) {
   return session.admin ? { href: "/admin", label: "Administrata" } : { href: "/portal", label: "Portali im" };
 }
 
-export function PublicHeader({ session = null }: { session?: PublicSession | null }) {
+export function PublicHeader({
+  session = null,
+  current,
+}: {
+  session?: PublicSession | null;
+  /** The page being read; its link in the navigation is marked as the current page. */
+  current?: PublicPagePath;
+}) {
   return (
     <header className="site-header">
       <ProvisionalMark />
       <nav className="desktop-public-nav" aria-label="Navigimi kryesor">
         {publicContent.sq.nav.map((item) => (
-          <a href={item.href} key={item.href}>
+          <a href={item.href} key={item.href} aria-current={item.href === current ? "page" : undefined}>
             {item.label}
           </a>
         ))}
@@ -81,7 +90,7 @@ export function PublicHeader({ session = null }: { session?: PublicSession | nul
         <small>Kontribuo edhe ti</small>
       </a>
       <div className="header-actions">
-        <PublicMobileNavigation session={session} />
+        <PublicMobileNavigation session={session} current={current} />
         {session ? (
           <>
             <span className="header-account">
@@ -121,16 +130,24 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
             Llogaria, aplikimi dhe lidhja me organizimin lokal, në një hapësirë. Koncept demonstrues me të
             dhëna fiktive, që kërkon miratim para përdorimit zyrtar.
           </p>
-          <a href="https://www.vetevendosje.org/" target="_blank" rel="noreferrer">
-            Faqja zyrtare e Lëvizjes ↗
-          </a>
+          <OfficialLink href={OFFICIAL_LINKS.home}>Faqja zyrtare e Lëvizjes</OfficialLink>
         </div>
         <nav aria-label="Platforma">
           <h2>Platforma</h2>
-          <a href="/#si-funksionon">Si funksionon</a>
-          <a href="/#qendrat">Qendrat</a>
-          <a href="/#ngjarjet">Ngjarjet</a>
+          {publicContent.sq.nav.map((item) => (
+            <a href={item.href} key={item.href}>
+              {item.label}
+            </a>
+          ))}
           <a href="/donacione">Donacione</a>
+        </nav>
+        {/* The movement's own content stays on its own site; this concept only links to it. */}
+        <nav aria-label="Faqja zyrtare e Lëvizjes">
+          <h2>Faqja zyrtare</h2>
+          <OfficialLink href={OFFICIAL_LINKS.statute}>Statuti</OfficialLink>
+          <OfficialLink href={OFFICIAL_LINKS.news}>Lajme</OfficialLink>
+          <OfficialLink href={OFFICIAL_LINKS.programme}>Alternativa</OfficialLink>
+          <OfficialLink href={OFFICIAL_LINKS.financialReports}>Raportet financiare</OfficialLink>
         </nav>
         <nav aria-label="Rregullat dhe privatësia">
           <h2>Rregullat</h2>
@@ -176,11 +193,14 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
  */
 export function PublicFrame({
   session = null,
+  current,
   className,
   mainClassName,
   children,
 }: {
   session?: PublicSession | null;
+  /** The page of the navigation being read, such as "/levizja"; the home page and others pass none. */
+  current?: PublicPagePath;
   className?: string;
   mainClassName?: string;
   children: ReactNode;
@@ -191,7 +211,7 @@ export function PublicFrame({
         Kalo te përmbajtja
       </a>
       <ConceptBar />
-      <PublicHeader session={session} />
+      <PublicHeader session={session} current={current} />
       <main id="main-content" tabIndex={-1} className={mainClassName}>
         <SignedOutNotice className="signed-out-region" />
         {children}

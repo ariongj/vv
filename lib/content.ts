@@ -1,12 +1,13 @@
 export const publicContent = {
   sq: {
+    // The pages of the public site, in the header, the phone menu and the footer.
     nav: [
-      { label: "Si funksionon", href: "/#si-funksionon" },
-      { label: "Qendrat", href: "/#qendrat" },
-      { label: "Ngjarjet", href: "/#ngjarjet" },
-      { label: "Kontributet", href: "/#kontributet" },
-      { label: "Pyetje", href: "/#pyetje" },
-    ],
+      { label: "Lëvizja", href: "/levizja" },
+      { label: "Qendrat", href: "/qendrat" },
+      { label: "Ngjarjet", href: "/ngjarjet" },
+      { label: "Njoftime", href: "/njoftime" },
+      { label: "Përfshihu", href: "/perfshihu" },
+    ] as const,
     steps: [
       [
         "Hap llogarinë",
@@ -47,7 +48,7 @@ export const publicContent = {
       ],
       [
         "A duhet të jap kontribut për të vazhduar?",
-        "Në testim mund të vazhdosh pa kontribut. 5 €, 12 € dhe 20 € janë zgjedhje vullnetare, jo klasa anëtarësimi. Statuti i publikuar parashikon veçmas kuotën e anëtarësimit. Këtu nuk vendoset shuma e saj dhe nuk kryhet pagesë reale.",
+        "Në testim mund të vazhdosh pa kontribut. 5 €, 12 € dhe 20 € janë zgjedhje vullnetare, jo klasa anëtarësimi. Statuti i publikuar, me ndryshimet e 26 dhjetorit 2021, parashikon veçmas kuotën e anëtarësimit; Lëvizja duhet ta konfirmojë tekstin para çdo përdorimi zyrtar. Këtu nuk vendoset shuma e saj dhe nuk kryhet pagesë reale.",
       ],
       [
         "Çfarë të dhënash mund të përdor në testim?",
@@ -231,3 +232,6 @@ export const adminData = {
     },
   ],
 };
+
+/** The address of a page of the public site, as the navigation names it. */
+export type PublicPagePath = (typeof publicContent.sq.nav)[number]["href"];

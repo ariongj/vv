@@ -14,6 +14,14 @@ import "./audit-polish.css";
 import "./regression-v28.css";
 import "./header-donations.css";
 import "./donations.css";
+// The public site: its shared building blocks, then one stylesheet per page.
+import "./site.css";
+import "./site-home.css";
+import "./site-levizja.css";
+import "./site-qendrat.css";
+import "./site-ngjarjet.css";
+import "./site-njoftime.css";
+import "./site-perfshihu.css";
 import "./theme.css";
 import { siteOrigin } from "./site-url";
 

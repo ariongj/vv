@@ -57,6 +57,8 @@
 .donation-rules {
   display: inline-flex;
   align-items: center;
+  /* A flex row drops the space before the arrow; the gap puts it back. */
+  gap: 0.35em;
   min-height: 44px;
   font-size: var(--text-sm);
   text-decoration: underline;

@@ -5,8 +5,11 @@ import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
 import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { isHostingerRuntime } from "./chatgpt-auth";
 import { CARD_FIELDS, addressValue, addressedProblem } from "./login/addressed-problem";
+import { OfficialLink } from "./components/site/OfficialLink";
+import { SectionHead } from "./components/site/SectionHead";
 import { publicContent } from "@/lib/content";
 import { formatMoney } from "@/lib/format";
+import { OFFICIAL_LINKS, PUBLISHED_STATUTE_PDF } from "@/lib/official-links";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +21,40 @@ export const metadata: Metadata = {
 };
 
 const SUGGESTED_AMOUNTS = [5, 12, 20];
+
+/** The ways to take part, each leading to its part of the Përfshihu page or to a page of its own. */
+const WAYS = [
+  {
+    href: "/perfshihu#anetaresohu",
+    title: "Anëtarësohu",
+    text: "Krijo llogarinë dhe plotëso aplikimin. E shqyrton Qendra e komunës tënde; vendimin, me arsyen e shkruar, e gjen në portal.",
+  },
+  {
+    href: "/perfshihu#aktivizo",
+    title: "Aktivizo anëtarësinë",
+    text: "Je anëtar që nga regjistri i mëparshëm? Lidhe anëtarësinë me llogarinë tënde, pa aplikuar nga e para.",
+  },
+  {
+    href: "/perfshihu#vullnetar",
+    title: "Bëhu vullnetar",
+    text: "Shiko mundësitë e publikuara në portal dhe trego interesin kur ke të drejtë pjesëmarrjeje.",
+  },
+  {
+    href: "/ngjarjet",
+    title: "Merr pjesë në ngjarje",
+    text: "Takimet publike me datë, orë dhe vend. Regjistrimi bëhet nga portali, me llogarinë tënde.",
+  },
+  {
+    href: "/perfshihu#ide",
+    title: "Ide dhe konsultime",
+    text: "Pas aktivizimit, paraqit propozime, ndiq shqyrtimin e tyre dhe voto në konsultimet ku ke të drejtë.",
+  },
+  {
+    href: "/perfshihu#kontribuo",
+    title: "Kontribut vullnetar",
+    text: "Nëse dëshiron, mbështet me një shumë që e zgjedh vetë. Kontributi nuk ndryshon të drejtat e tua dhe këtu nuk kryhet pagesë.",
+  },
+] as const;
 
 type HomeSearch = {
   q?: string | string[];
@@ -73,11 +110,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
                 Një koncept i platformës së anëtarësimit për Lëvizjen VETËVENDOSJE!, i hapur për testim
                 publik. Çdo emër, numër dhe regjistër këtu është fiktiv, dhe një llogari ose një aplikim këtu
                 nuk të bën anëtar.{" "}
-                <a href="https://www.vetevendosje.org/" target="_blank" rel="noreferrer">
-                  Faqja zyrtare e Lëvizjes ↗
-                </a>
+                <OfficialLink href={OFFICIAL_LINKS.home} note="hapet në skedë të re">
+                  Faqja zyrtare e Lëvizjes
+                </OfficialLink>
               </p>
             </aside>
+            {/* Red square, stripes and dots, as in the social image. Shown on wide screens only. */}
+            <div className="vs-home-art" aria-hidden="true">
+              <span className="vs-home-art-square" />
+              <span className="vs-home-art-stripes" />
+              <span className="vs-home-art-dots" />
+            </div>
           </div>
           <HeroEnrollmentForm
             session={session}
@@ -85,6 +128,39 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
             passwordAccounts={passwordAccounts}
             initialProblem={cardProblem}
           />
+        </div>
+      </section>
+
+      <section className="vs-section vs-home-ways" id="menyrat" aria-labelledby="ways-title">
+        <div className="vs-inner">
+          <SectionHead id="ways-title" kicker="PËRFSHIHU" title="Mënyrat për t'u përfshirë.">
+            Përveç aplikimit, mund të bëhesh vullnetar, të vish në takime ose të sjellësh ide. Secila mënyrë
+            të çon te pjesa e duhur e platformës.
+          </SectionHead>
+          <ul className="vs-home-ways-list">
+            {WAYS.map((way) => (
+              <li key={way.href}>
+                <Link className="vs-card vs-card-link vs-home-way" href={way.href}>
+                  <h3>{way.title}</h3>
+                  <p>{way.text}</p>
+                  <span className="vs-card-arrow" aria-hidden="true">
+                    →
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="vs-actions">
+            <Link className="vs-home-link" href="/perfshihu">
+              Hap faqen Përfshihu <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="vs-home-link" href="/perfshihu#privatesia">
+              Të dhënat e tua dhe privatësia <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="vs-home-link" href="/perfshihu#ekipi">
+              Konsola për ekipet e Qendrave <span aria-hidden="true">→</span>
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -115,10 +191,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
         <div className="lp-inner lp-split">
           <div className="lp-structure-copy">
             <span className="section-kicker light">ORGANIZIMI</span>
-            <h2 id="centers-title">Pika, Qendra dhe niveli qendror.</h2>
+            <h2 id="centers-title">Pika, Qendra dhe niveli kombëtar.</h2>
             <p>
               Statuti i publikuar i Lëvizjes VETËVENDOSJE! parashikon organizim në Pika, në Qendra dhe në
-              nivel qendror, si dhe organizim në mërgatë. Në aplikim zgjedh Qendrën e komunës dhe Pikën e
+              nivel kombëtar, si dhe organizim në mërgatë. Në aplikim zgjedh Qendrën e komunës dhe Pikën e
               lagjes: ato përcaktojnë ekipin që e shqyrton kërkesën dhe njoftimet që sheh në portal.
             </p>
             <dl className="lp-levels">
@@ -131,27 +207,32 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
                 <dd>Komuna ku jeton</dd>
               </div>
               <div>
-                <dt>Niveli qendror</dt>
+                <dt>Niveli kombëtar</dt>
                 <dd>Organet qendrore të Lëvizjes</dd>
               </div>
             </dl>
             <p className="lp-source">
               Burimi:{" "}
-              <a
-                href="https://kqz-ks.org/wp-content/uploads/2023/10/32.-Levizja-VETEEENDOSJE_Statuti.pdf"
-                target="_blank"
-                rel="noreferrer"
+              <OfficialLink
+                href={PUBLISHED_STATUTE_PDF}
+                note="dokument PDF në faqen e KQZ-së, hapet në skedë të re"
               >
-                Statuti i publikuar nga KQZ-ja, nenet 5 dhe 65 ↗
-              </a>
-              . Qendrat e vërteta i gjen në{" "}
-              <a href="https://www.vetevendosje.org/" target="_blank" rel="noreferrer">
-                faqen zyrtare të Lëvizjes ↗
-              </a>
+                Statuti i publikuar nga KQZ-ja, nenet 5 dhe 65
+              </OfficialLink>
+              , me ndryshimet e 26 dhjetorit 2021. Lëvizja duhet ta konfirmojë tekstin para çdo përdorimi
+              zyrtar. Qendrat e vërteta i gjen në{" "}
+              <OfficialLink href={OFFICIAL_LINKS.centres} note="hapet në skedë të re">
+                faqen zyrtare të Qendrave
+              </OfficialLink>
               .
             </p>
           </div>
-          <CenterFinder signedIn={signedIn} next={forward} initialQuery={centerQuery} />
+          <div className="vs-home-finder">
+            <CenterFinder signedIn={signedIn} next={forward} initialQuery={centerQuery} />
+            <Link className="vs-home-link" href="/qendrat">
+              Të gjitha Qendrat dhe Pikat <span aria-hidden="true">→</span>
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -216,6 +297,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
         staff={Boolean(session?.admin)}
         staffEvents={Boolean(session?.adminModules.includes("events"))}
       />
+      {/* The whole calendar and every notice have pages of their own, read on the server, script or not. */}
+      <div className="vs-home-more">
+        <div className="lp-inner vs-home-more-inner">
+          <Link className="vs-home-link" href="/ngjarjet">
+            Të gjitha ngjarjet <span aria-hidden="true">→</span>
+          </Link>
+          <Link className="vs-home-link" href="/njoftime">
+            Të gjitha njoftimet <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      </div>
 
       <section
         className="lp-section lp-dark contribution-section"

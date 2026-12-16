@@ -1,0 +1,136 @@
+// Who is reading the Përfshihu page, and where each way of taking part leads them. A visitor goes
+// through sign-in and comes back to the part of the portal they asked for; a member opens it directly;
+// an account without an active membership is told what opens later; a staff account never enters the
+// member portal and is led to the console modules its roles open.
+
+import type { AccountNextStep, PublicSession } from "../components/SiteChrome";
+import type { StaffModule } from "../components/staffModules";
+import { signInPath } from "../login/destination";
+
+/**
+ * - visitor: nobody is signed in.
+ * - account: signed in without an active membership (no application yet, in review, awaiting
+ *   activation, suspended or declined).
+ * - member: an active member.
+ * - staff: an administrative account.
+ */
+export type Reader = "visitor" | "account" | "member" | "staff";
+
+/** The parts of the member portal a public page may link to (its hash modules). */
+export type PortalSection =
+  "events" | "notifications" | "ideas" | "voting" | "volunteer" | "contributions" | "privacy";
+
+/**
+ * getAccountNextStep() leads an active member, and only a member, to the portal's front page; every
+ * other account is led to what stands in its way (the application, the activation or a privacy request).
+ */
+export function readerOf(session: PublicSession | null, next: AccountNextStep | null): Reader {
+  if (!session) return "visitor";
+  if (session.admin) return "staff";
+  return next?.href === "/portal" ? "member" : "account";
+}
+
+/** A part of the portal: opened directly when signed in, through sign-in and back to it for a visitor. */
+export function portalHref(reader: Reader, section: PortalSection) {
+  const path = `/portal#${section}`;
+  return reader === "visitor" ? signInPath(path) : path;
+}
+
+/** A console module when one of the roles opens it; the console's front page otherwise. */
+export function consoleHref(session: PublicSession, module: StaffModule) {
+  return session.adminModules.includes(module) ? `/admin#${module}` : "/admin";
+}
+
+/** How a way of taking part stands for the reader: open to them, or what it still needs. */
+export type Standing = { label: string; open: boolean };
+
+/** The standing of a part of the portal that only active members use: votes, ideas, volunteering. */
+export function memberStanding(reader: Reader): Standing {
+  if (reader === "member") return { label: "E hapur për ty", open: true };
+  if (reader === "visitor") return { label: "Për anëtarët · me hyrje", open: false };
+  return { label: "Për anëtarët aktivë", open: false };
+}
+
+/** The standing of a part of the portal that every account uses: events, answers, privacy. */
+export function accountStanding(reader: Reader): Standing {
+  if (reader === "visitor") return { label: "Me llogari", open: false };
+  if (reader === "staff") return { label: "Për llogaritë e anëtarëve", open: false };
+  return { label: "E hapur për ty", open: true };
+}
+
+/** A tile of the shortcuts at the top of the page. */
+export type Shortcut = { href: string; title: string; text: string; standing: Standing };
+
+const IN_ROLE: Standing = { label: "Sipas rolit tënd", open: true };
+
+/**
+ * What people come for most often, each leading straight to its place: the votes, the calendar, event
+ * registration and the answers to what they sent. A staff account gets the console's modules instead.
+ */
+export function shortcuts(reader: Reader, session: PublicSession | null): Shortcut[] {
+  // The calendar is public: a visitor reads it without signing in, an account can add it to its own.
+  const calendar: Shortcut =
+    reader === "visitor"
+      ? {
+          href: "/ngjarjet",
+          title: "Kalendari i ngjarjeve",
+          text: "Takimet publike sipas datës, me orë dhe vend. Shihen pa hyrë në llogari.",
+          standing: { label: "Pa hyrje", open: true },
+        }
+      : {
+          href: "/ngjarjet",
+          title: "Kalendari i ngjarjeve",
+          text: "Takimet publike sipas datës, me orë dhe vend. Mund t’i shtosh në kalendarin tënd.",
+          standing: { label: "Publik", open: true },
+        };
+  if (reader === "staff" && session) {
+    const staff: Shortcut[] = [];
+    if (session.adminModules.includes("events"))
+      staff.push({
+        href: "/admin#events",
+        title: "Ngjarjet në administratë",
+        text: "Draftet, ngjarjet e publikuara dhe regjistrimet e tyre, sipas rolit tënd.",
+        standing: IN_ROLE,
+      });
+    staff.push({
+      ...calendar,
+      title: "Kalendari publik",
+      text: "Ngjarjet kombëtare ashtu siç i sheh publiku.",
+    });
+    if (session.adminModules.includes("finance"))
+      staff.push({
+        href: "/admin#finance",
+        title: "Financat",
+        text: "Regjistri i kontributeve dhe eksportet financiare.",
+        standing: IN_ROLE,
+      });
+    staff.push({
+      href: "/admin",
+      title: "Administrata",
+      text: "Paneli kryesor, me modulet që hapin rolet e tua.",
+      standing: IN_ROLE,
+    });
+    return staff;
+  }
+  return [
+    {
+      href: portalHref(reader, "voting"),
+      title: "Voto në konsultime",
+      text: "Votimet ku ke të drejtë pjesëmarrjeje, rregullat e secilit dhe rezultatet kur publikohen.",
+      standing: memberStanding(reader),
+    },
+    calendar,
+    {
+      href: portalHref(reader, "events"),
+      title: "Regjistrohu në një ngjarje",
+      text: "Konfirmo pjesëmarrjen ose hyr në listën e pritjes. Regjistrimin e anulon po aty.",
+      standing: accountStanding(reader),
+    },
+    {
+      href: portalHref(reader, "notifications"),
+      title: "Ndiq përgjigjet",
+      text: "Përgjigjet për aplikimin, për idetë dhe për ngjarjet e tua mbërrijnë te Njoftimet.",
+      standing: accountStanding(reader),
+    },
+  ];
+}

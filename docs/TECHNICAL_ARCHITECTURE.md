@@ -13,8 +13,11 @@ This repository is a private, fictional-data concept. It is not an authorized pr
 
 ## Surfaces
 
-- `/`: public membership information, centers, public events, equal-rights contribution explanation and FAQ.
-- `/apliko`: six-step, mobile-first application simulator with separate, versioned consent evidence. Fictional QA profile fields are stored in the isolated demo database so the CRM path can be exercised.
+- `/`: public home page with the account card, centers, public events and notices, equal-rights contribution explanation and FAQ.
+- `/levizja`, `/qendrat`, `/ngjarjet`, `/njoftime`, `/njoftime/[id]` and `/perfshihu`: the public site. Server-rendered pages that work without JavaScript: the statute-based structure with links to the official site, the test list of Centres and Points, upcoming public national events, published public national notices, and every way to take part. Events and notices are read on the server through `lib/public-site.ts`, the same readers `/api/demo?scope=public` answers with.
+- `/ngjarjet/kalendari.ics`: the upcoming public national events as an iCalendar file (`?ngjarja=<id>` for one of them), built by `app/ngjarjet/calendar.ts` from the same `publicEvents()` reader. Read-only, needs no session and is sent with `Cache-Control: no-store`; an event outside the public calendar answers 404.
+- `/donacione`: voluntary contribution preview, as a guest or with an account, without real payments.
+- `/apliko`: stepped, mobile-first application simulator with separate, versioned consent evidence. Fictional QA profile fields are stored in the isolated demo database so the CRM path can be exercised.
 - `/aktivizo`: existing-member activation simulator with a mandatory human-review outcome.
 - `/portal`: fictional member dashboard, short-lived-token card concept, events, inbox, suggestions, volunteering, contributions, privacy controls, and an eligibility-gated consultation ballot.
 - `/admin`: role-scoped operational dashboard and CRM for applications, members, events, finance, communications, moderation, privacy, CMS, security, and leadership-created consultations.

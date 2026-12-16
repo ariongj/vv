@@ -27,6 +27,7 @@ export function ensureDemoTables() {
     demoInitialization = initializeDemoTables()
       .then(async (db) => {
         await seedQaActivity(db, DEMO_CENTERS);
+        await seedPublicSite(db);
         await endAdminSessionsOfOtherCredentials(db);
         return db;
       })
@@ -36,6 +37,169 @@ export function ensureDemoTables() {
       });
   }
   return demoInitialization;
+}
+
+/** Marks, in the audit log, that the fictional items of the public site were added to this database. */
+export const PUBLIC_SITE_PACK = "public-site-v31";
+const SAMPLE_TEXT = "Tekst shembull me të dhëna fiktive.";
+const NOT_A_REAL_EVENT = "Aktivitet fiktiv për testim; nuk është ftesë për ngjarje reale.";
+
+/** Fictional public notices of the national level: organisational, about this platform, plainly sample text. */
+const PUBLIC_SITE_NOTICES = [
+  {
+    id: "public-notice-shqyrtimi",
+    daysAgo: 3,
+    title: "Si e shqyrton Qendra aplikimin",
+    body: `Pasi e dorëzon aplikimin, ekipi i Qendrës së komunës tënde e lexon dhe, kur duhet, të kërkon sqarime në portal.
+
+Vendimin e merr një person i autorizuar dhe e shoqëron me arsyen e shkruar. Statusin dhe përgjigjen i gjen te aplikimi dhe në portal.
+
+${SAMPLE_TEXT}`,
+  },
+  {
+    id: "public-notice-takimet-informuese",
+    daysAgo: 10,
+    title: "Takime informuese për anëtarët e rinj",
+    body: `Qendrat mbajnë takime të shkurtra për ata që sapo kanë aplikuar ose janë pranuar.
+
+Në takim shpjegohet si përdoret portali, si regjistrohesh në një ngjarje dhe si paraqet një ide. Datat dhe vendet i gjen te Ngjarjet.
+
+${SAMPLE_TEXT}`,
+  },
+  {
+    id: "public-notice-vullnetarizmi",
+    daysAgo: 21,
+    title: "Interesi për vullnetarizëm shënohet në portal",
+    body: `Anëtarët e shënojnë interesin për vullnetarizëm te portali, në pjesën Vullnetarizmi.
+
+Ekipi i Qendrës i shkruan brenda portalit kur ka nevojë për ndihmë në organizimin e ngjarjeve.
+
+${SAMPLE_TEXT}`,
+  },
+  {
+    id: "public-notice-privatesia",
+    daysAgo: 34,
+    title: "Të dhënat e tua në portal",
+    body: `Te Profili dhe privatësia sheh pëlqimet, seancat dhe historinë e ndryshimeve.
+
+Aty mund të kërkosh një kopje ose korrigjim të të dhënave; kërkesën e trajton ekipi i privatësisë.
+
+${SAMPLE_TEXT}`,
+  },
+] as const;
+
+/** Fictional upcoming public events of the national level, each at a Centre in a Kosovo municipality. */
+const PUBLIC_SITE_EVENTS = [
+  {
+    id: "public-event-takim-informues",
+    inDays: 6,
+    hourUtc: 16,
+    title: "Takim informues për anëtarët e rinj",
+    location: "Prishtinë · Salla e Qendrës",
+    capacity: 60,
+    description: `Prezantim i shkurtër i portalit: si ndiqet aplikimi, si regjistrohesh në ngjarje dhe si paraqet një ide. ${NOT_A_REAL_EVENT}`,
+  },
+  {
+    id: "public-event-dita-e-vullnetareve",
+    inDays: 13,
+    hourUtc: 9,
+    title: "Dita e vullnetarëve",
+    location: "Prizren · Salla e Qendrës",
+    capacity: 40,
+    description: `Për ata që kanë shënuar interes për vullnetarizëm: ndarja e detyrave për ngjarjet e ardhshme dhe udhëzime për punën në ekip. ${NOT_A_REAL_EVENT}`,
+  },
+  {
+    id: "public-event-takim-i-hapur",
+    inDays: 22,
+    hourUtc: 16,
+    title: "Takim i hapur në Qendrën Gjilan",
+    location: "Gjilan · Salla e Qendrës",
+    capacity: 80,
+    description: `Qendra pret anëtarët dhe të interesuarit për të treguar si organizohet puna lokale, si shqyrtohen aplikimet dhe si paraqiten idetë. ${NOT_A_REAL_EVENT}`,
+  },
+  {
+    id: "public-event-takim-informues-ferizaj",
+    inDays: 40,
+    hourUtc: 16,
+    title: "Takim informues për anëtarët e rinj",
+    location: "Ferizaj · Salla e Qendrës",
+    capacity: 50,
+    description: `Prezantim i shkurtër i portalit dhe i mënyrës si punon Qendra me anëtarët e rinj. ${NOT_A_REAL_EVENT}`,
+  },
+] as const;
+
+/**
+ * Adds the fictional public notices and events the public site shows, once per database: on a new one
+ * and on one filled before the public site existed. Dates count from the moment they are added. The
+ * rows have fixed ids and are only ever inserted, so a coordinator's later edit, unpublishing or
+ * cancellation stays as it is.
+ */
+export async function seedPublicSite(db: typeof env.DB) {
+  if (await db.prepare("SELECT id FROM demo_audit_logs WHERE id = ?").bind(PUBLIC_SITE_PACK).first()) return;
+  const now = Date.now();
+  const day = 86_400_000;
+  const statements: ReturnType<typeof db.prepare>[] = [];
+  for (const notice of PUBLIC_SITE_NOTICES) {
+    const written = now - notice.daysAgo * day;
+    statements.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO demo_content_items
+        (id, title, language, status, surface, body, target_unit_id, version, created_at, updated_at)
+        VALUES (?, ?, 'sq', 'published', 'public', ?, 'national', 1, ?, ?)`,
+        )
+        .bind(notice.id, notice.title, notice.body, written, written),
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO demo_content_versions
+        (id, content_id, version, title, language, surface, body, target_unit_id, status, created_at)
+        VALUES (?, ?, 1, ?, 'sq', 'public', ?, 'national', 'published', ?)`,
+        )
+        .bind(`${notice.id}-v1`, notice.id, notice.title, notice.body, written),
+    );
+  }
+  for (const event of PUBLIC_SITE_EVENTS) {
+    // A whole hour of the day, so the page shows a time someone would set rather than the moment of the seed.
+    const start = Math.floor((now + event.inDays * day) / day) * day + event.hourUtc * 3_600_000;
+    statements.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO demo_admin_events
+        (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at)
+        VALUES (?, ?, ?, 'public', ?, ?, ?, 'national', 'published', ?, ?)`,
+        )
+        .bind(event.id, event.title, start, event.capacity, event.description, event.location, now, now),
+    );
+  }
+  // The earlier seeded forum is public too, and had no description to show on the events page.
+  statements.push(
+    db
+      .prepare(
+        "UPDATE demo_admin_events SET description = ? WHERE id = 'event-admin-forum' AND description = ''",
+      )
+      .bind(`Takim i hapur për pyetje rreth platformës dhe aplikimit. ${NOT_A_REAL_EVENT}`),
+  );
+  statements.push(
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
+      VALUES (?, ?, 'qa.fixture_pack_installed', 'qa_fixture_pack', ?, ?, ?)`,
+      )
+      .bind(
+        PUBLIC_SITE_PACK,
+        PUBLIC_SITE_PACK,
+        PUBLIC_SITE_PACK,
+        JSON.stringify({
+          demoOnly: true,
+          synthetic: true,
+          notices: PUBLIC_SITE_NOTICES.length,
+          events: PUBLIC_SITE_EVENTS.length,
+        }),
+        now,
+      ),
+  );
+  // One batch, so the marker is written only together with the items it stands for.
+  await db.batch(statements);
 }
 
 /**

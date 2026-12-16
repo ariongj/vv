@@ -39,5 +39,22 @@ export async function startDataLayer(databasePath) {
   process.env.VV_DATA_PATH = databasePath;
   const { env } = await import(adapterUrl);
   const layer = await import(pathToFileURL(file).href);
-  return { ...layer, db: env.DB };
+  return { ...layer, db: env.DB, moduleFile: file };
+}
+
+/**
+ * The data layer as `startDataLayer` gives it, with the readers of the public pages
+ * (lib/public-site.ts) bound to the same instance as `site`.
+ */
+export async function startPublicSite(databasePath) {
+  const layer = await startDataLayer(databasePath);
+  const code = ts
+    .transpileModule(readFileSync(new URL("public-site.ts", lib), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    })
+    .outputText.replace('"./demo-db"', JSON.stringify(pathToFileURL(layer.moduleFile).href))
+    .replace('"./content-language"', JSON.stringify(new URL("content-language.ts", lib).href));
+  const file = path.join(path.dirname(layer.moduleFile), "public-site.mjs");
+  await writeFile(file, code);
+  return { ...layer, site: await import(pathToFileURL(file).href) };
 }

@@ -5,6 +5,7 @@ import { SafeLink as Link } from "./SafeLink";
 import { DEMO_CENTERS } from "@/lib/organization";
 import { dateParts, formatDateTime, formatNumber } from "@/lib/format";
 import { readJson } from "./accountAccess";
+import { noticeExcerpt, noticePath } from "../njoftime/NoticeList";
 import type { AccountNextStep } from "./SiteChrome";
 
 type PublishedEvent = {
@@ -260,11 +261,17 @@ export function PublicInteractiveSections({
               <span className="section-kicker">NJOFTIME</span>
               <h2 id="announcements-title">Njoftime nga ekipi administrues.</h2>
             </div>
+            {/* The opening of each notice; its title leads to the whole text on the notice's own page. */}
             <div className="lp-announcement-list">
               {content.map((item) => (
                 <article key={item.id}>
-                  <h3>{item.title}</h3>
-                  <p>{item.body}</p>
+                  <h3>
+                    <Link href={noticePath(item.id)}>{item.title}</Link>
+                  </h3>
+                  <p>{noticeExcerpt(item.body, 160)}</p>
+                  <span className="vs-home-notice-arrow" aria-hidden="true">
+                    →
+                  </span>
                 </article>
               ))}
             </div>
@@ -308,6 +315,9 @@ export function PublicInteractiveSections({
                         : "Pa të, takimet nuk shfaqen këtu. Rolet e tua në administratë nuk e përfshijnë modulin Ngjarjet."
                       : "Pa të, takimet i gjen në portal pas hyrjes, te Ngjarjet."}
                   </p>
+                  <Link className="text-link" href="/ngjarjet">
+                    Shiko ngjarjet publike <span aria-hidden="true">→</span>
+                  </Link>
                 </noscript>
               </div>
             ) : status === "error" ? (
