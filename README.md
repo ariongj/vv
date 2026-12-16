@@ -8,7 +8,7 @@ A responsive membership, CRM, CMS, civic participation, and leadership voting we
 - `/levizja` — how the movement is organised according to the published statute (2021 revision, to be confirmed by the movement before official use), how membership works on this platform, and links to the official site
 - `/qendrat` — the test list of Centres and their Points, with the way to apply in each; not the official register
 - `/ngjarjet` — upcoming public national events, rendered on the server, with sign-in, portal or console actions per account, and `/ngjarjet/kalendari.ics` to add them to a calendar
-- `/njoftime` and `/njoftime/[id]` — published public national notices from the CMS, newest first, each on a page of its own
+- `/njoftime` and `/njoftime/[id]` — published public national notices from the CMS, newest first and in the language each was written in, each on a page of its own
 - `/perfshihu` — every way to take part in one place: applying, activation, volunteering, events, ideas and consultations, voluntary contributions, privacy, and the console for Centre teams
 - `/donacione` — voluntary contribution preview, as a guest or with an account, without real payments
 - `/login` — one test entry hub for application, member portal, and authorized administration

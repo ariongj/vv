@@ -123,7 +123,7 @@ const HOW_IT_WORKS = [
   },
   {
     title: "Regjistrohu te Ngjarjet",
-    text: "Në portal, te Ngjarjet, zgjidh takimin dhe shtyp “Regjistrohu”. Konfirmimi shfaqet menjëherë, dhe regjistrimin tënd e sheh vetëm ekipi që organizon takimin.",
+    text: "Në portal, te Ngjarjet, zgjidh takimin dhe shtyp “Regjistrohu”. Konfirmimi shfaqet menjëherë. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin; regjistrimi yt shënohet në regjistrin e auditimit.",
   },
   {
     title: "Ruaje në kalendar",

@@ -56,7 +56,7 @@ const titles: Record<string, [string, string]> = {
     "Votime dhe konsultime",
     "Shiko konsultimet ku ke të drejtë pjesëmarrjeje dhe statusin e votës tënde.",
   ],
-  volunteer: ["Vullnetarizmi", "Shpreh interes për një aktivitet; orarin e cakton koordinatori me ty."],
+  volunteer: ["Vullnetarizmi", "Shpreh interes për një mundësi shembull; ruhet vetëm interesi yt."],
   contributions: ["Kontributet", "Histori e kontributeve vullnetare, pa ndryshim të të drejtave."],
   privacy: ["Profili dhe privatësia", "Përditëso preferencat dhe ndiq kërkesat për të dhënat e tua."],
 };
@@ -540,7 +540,7 @@ export function MemberPortal({
             ) : (
               <Gate
                 title="Vullnetarizmi"
-                purpose="Këtu anëtarët shprehin interes për aktivitetet vullnetare të Qendrës së tyre."
+                purpose="Këtu anëtarët shprehin interes për mundësitë shembull të vullnetarizmit."
                 reason={lockReason}
                 action={lockAction}
               />

@@ -85,8 +85,13 @@ test("the calendar file escapes, folds and lists each upcoming public event once
   assert.ok(lines.includes("DTSTAMP:20261222T155900Z"));
   assert.ok(lines.includes("DTSTART:20261222T160000Z"));
   assert.ok(lines.includes("DTSTART:20261223T160000Z"));
-  // Separators and backslashes are escaped, so a title never splits a field.
-  assert.ok(lines.includes("SUMMARY:Takim\\; me\\, presje\\\\ dhe vijë"));
+  // Separators and backslashes are escaped, so a title never splits a field. The file leaves the site,
+  // so the calendar's name and every title, which are what a calendar shows, say that it is the concept.
+  assert.ok(lines.includes("SUMMARY:Takim\\; me\\, presje\\\\ dhe vijë (koncept QA)"));
+  assert.ok(lines.includes("X-WR-CALNAME:Ngjarjet publike · koncept QA · Platforma e Anëtarësimit"));
+  const summaries = lines.filter((line) => line.startsWith("SUMMARY:"));
+  assert.equal(summaries.length, events.length);
+  for (const summary of summaries) assert.ok(summary.endsWith(" (koncept QA)"), summary);
   assert.ok(lines.includes(`URL:${SITE}/ngjarjet#ngjarja-public-event-a`));
   // Line breaks travel as \n and control characters are dropped.
   const described = lines.find((line) => line.startsWith("DESCRIPTION:Rreshti"));
@@ -130,11 +135,86 @@ test("a notice links to its own page and shows the opening of its text, on its l
     /<h3><Linkhref=\{noticePath\(item\.id\)\}>\{item\.title\}<\/Link><\/h3><p>\{noticeExcerpt\(item\.body,160\)\}<\/p>/,
   );
   assert.doesNotMatch(sections, /<p>\{item\.body\}<\/p>/, "never the whole text collapsed on one line");
-  // Without JavaScript the home page's meetings point to the page that lists them from the server.
+  // Without JavaScript the home page's meetings point to the page that lists them from the server, and the
+  // sentence above the link says the same instead of asking the visitor to sign in first.
   assert.match(
     compact(sections),
     /<noscript>[\s\S]*?<LinkclassName="text-link"href="\/ngjarjet">[\s\S]*?<\/noscript>/,
   );
+  assert.match(sections, /"Pa të, takimet publike i gjen te faqja Ngjarjet; regjistrimi bëhet në portal\."/);
+  assert.doesNotMatch(sections, /takimet i gjen në portal pas hyrjes/);
+});
+
+test("the notices pages list every language, keep working when a read fails and label their search text", () => {
+  const list = read("app/njoftime/page.tsx");
+  const notice = read("app/njoftime/[id]/page.tsx");
+  const missing = read("app/njoftime/[id]/not-found.tsx");
+  // Both read the list that keeps every language; the language-matched reader is the API's.
+  for (const source of [list, notice]) {
+    assert.match(source, /\bpublicNoticeList\(/);
+    assert.doesNotMatch(source, /\bpublicNotices\(/);
+  }
+  // A failed read of the list leaves the page standing and says so.
+  assert.match(
+    list,
+    /async function readNotices\(\) \{\s*try \{\s*return await publicNoticeList\(\);\s*\} catch \{\s*return null;/,
+  );
+  assert.match(list, /Njoftimet nuk u lexuan tani\./);
+  // The other notices are only a suggestion: when they cannot be read, the notice is shown without them.
+  assert.match(
+    compact(notice),
+    /publicNoticeList\(OTHERS_IN_VIEW\+1\)\.then\(\(list\)=>list\.items,\(\)=>\[\]/,
+  );
+  // Search results show the description alone, so it says what the notice is.
+  assert.match(
+    notice,
+    /description: `\$\{noticeExcerpt\(notice\.body, \d+\)\} Tekst shembull me të dhëna fiktive\.`/,
+  );
+  // In the portal a public notice reaches active members only, and no page promises the list holds every notice.
+  assert.match(compact(notice), /Nëportal,te«Materialepëranëtarët»,përanëtarëtaktivë\./);
+  for (const source of [list, notice, missing])
+    assert.doesNotMatch(source, /të gjitha në listë|Të gjitha njoftimet/);
+});
+
+test("volunteering is described as the portal does it: sample opportunities and a stored interest", () => {
+  const sources = [
+    "app/page.tsx",
+    "app/perfshihu/page.tsx",
+    "app/portal/Volunteer.tsx",
+    "app/portal/PortalClient.tsx",
+    "lib/content.ts",
+    "lib/demo-db.ts",
+  ].map((path) => [path, read(path).replace(/\s+/g, " ")]);
+  for (const [path, source] of sources) {
+    // No console module lists the interests, so nobody agrees a schedule or writes to volunteers in particular.
+    assert.doesNotMatch(
+      source,
+      /cakton koordinatori|caktoni bashkë|Caktohet me koordinatorin|të kontakton për orarin/,
+      path,
+    );
+    assert.doesNotMatch(
+      source,
+      /Aktivitetet e publikuara|aktivitetet vullnetare të Qendrës|i shkruan brenda portalit/,
+      path,
+    );
+  }
+  const perfshihu = read("app/perfshihu/page.tsx");
+  assert.match(
+    perfshihu,
+    /Mundësitë shembull të konceptit janë te Vullnetarizmi në portal, të njëjtat për të gjithë\./,
+  );
+  // The way to ideas and votes is an active membership, whether it came from an application or an activation.
+  for (const path of ["app/page.tsx", "lib/content.ts"])
+    assert.doesNotMatch(read(path), /Pas aktivizimit/, path);
+});
+
+test("the jump links of Përfshihu bring the focused link into view on the sideways row of a phone", () => {
+  const page = read("app/perfshihu/page.tsx");
+  const links = read("app/perfshihu/JumpLinks.tsx");
+  assert.match(page, /<JumpLinks parts=\{PARTS\} \/>/);
+  assert.match(links, /^"use client";/);
+  assert.match(links, /<a href=\{`#\$\{part\.id\}`\} onFocus=\{reveal\}>/);
+  assert.match(links, /event\.currentTarget\.scrollIntoView\(\{ block: "nearest", inline: "nearest" \}\)/);
 });
 
 test("the Përfshihu page leads each reader to what their account opens", () => {
@@ -213,4 +293,21 @@ test("every public text that cites the published statute names its revision and 
   const levizja = read("app/levizja/page.tsx");
   assert.match(levizja, /\bSTATUTORY_STRUCTURE\b/);
   assert.match(levizja, /\bPUBLISHED_STATUTE_PDF\b/);
+});
+
+test("the public wording on events, Centres and the diaspora follows what the platform does", () => {
+  const text = (path) => read(path).replace(/\s+/g, " ");
+  // The console shows the organisers how many registered and how many wait, never who.
+  for (const path of ["app/ngjarjet/page.tsx", "app/portal/MemberEvents.tsx"]) {
+    assert.doesNotMatch(text(path), /e sheh vetëm ekipi/i, path);
+    assert.match(text(path), /sheh vetëm sa veta janë regjistruar dhe sa presin/, path);
+  }
+  // A Centre's public events reach people who applied there too, not its members alone.
+  assert.doesNotMatch(text("app/levizja/page.tsx"), /i sheh vetëm anëtari i saj/);
+  // Someone living abroad finds the diaspora part of /qendrat from its first screen and from the home page.
+  assert.match(
+    compact(read("app/qendrat/page.tsx")),
+    /<aclassName="text-link"href="#mergata">JetonjashtëKosovës\?/u,
+  );
+  assert.match(read("app/page.tsx"), /href="\/qendrat#mergata"/);
 });

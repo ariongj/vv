@@ -366,8 +366,9 @@ export function MemberEvents({
       <Note quiet>
         <strong>Regjistrimi yt nuk shfaqet publikisht.</strong>
         <p>
-          E sheh vetëm ekipi që organizon takimin. Kur vendet plotësohen, kërkesat e reja kalojnë në listën e
-          pritjes dhe një anulim ia liron vendin personit të radhës.
+          Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin; regjistrimi shënohet
+          në regjistrin e auditimit. Kur vendet plotësohen, kërkesat e reja kalojnë në listën e pritjes dhe
+          një anulim ia liron vendin personit të radhës.
         </p>
       </Note>
     </div>

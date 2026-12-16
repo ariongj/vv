@@ -40,7 +40,7 @@ const CENTRE_WORK = [
   {
     href: "/ngjarjet",
     title: "Mban takime",
-    text: "Takimet e Qendrës i sheh anëtari i saj në portal dhe regjistrohet prej andej. Ngjarjet kombëtare janë publike te faqja Ngjarjet.",
+    text: "Takimet e Qendrës janë në portal, për anëtarët e saj dhe, kur janë publike, edhe për ata që kanë aplikuar aty. Ngjarjet kombëtare janë publike te faqja Ngjarjet.",
   },
   {
     href: "/perfshihu#ide",
@@ -78,6 +78,9 @@ export default async function CentersPage() {
         )}
         <a className="text-link" href="#lista">
           Shiko Qendrat <span aria-hidden="true">↓</span>
+        </a>
+        <a className="text-link" href="#mergata">
+          Jeton jashtë Kosovës? <span aria-hidden="true">↓</span>
         </a>
         <OfficialLink className="text-link" href={OFFICIAL_LINKS.centres}>
           Qendrat në faqen zyrtare

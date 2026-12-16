@@ -37,7 +37,7 @@ const WAYS = [
   {
     href: "/perfshihu#vullnetar",
     title: "Bëhu vullnetar",
-    text: "Shiko mundësitë e publikuara në portal dhe trego interesin kur ke të drejtë pjesëmarrjeje.",
+    text: "Si anëtar aktiv, shiko mundësitë shembull në portal dhe shëno interesin tënd. Ruhet vetëm interesi, dhe mund ta tërheqësh.",
   },
   {
     href: "/ngjarjet",
@@ -47,7 +47,7 @@ const WAYS = [
   {
     href: "/perfshihu#ide",
     title: "Ide dhe konsultime",
-    text: "Pas aktivizimit, paraqit propozime, ndiq shqyrtimin e tyre dhe voto në konsultimet ku ke të drejtë.",
+    text: "Me anëtarësi aktive, paraqit propozime, ndiq shqyrtimin e tyre dhe voto në konsultimet ku ke të drejtë.",
   },
   {
     href: "/perfshihu#kontribuo",
@@ -194,8 +194,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
             <h2 id="centers-title">Pika, Qendra dhe niveli kombëtar.</h2>
             <p>
               Statuti i publikuar i Lëvizjes VETËVENDOSJE! parashikon organizim në Pika, në Qendra dhe në
-              nivel kombëtar, si dhe organizim në mërgatë. Në aplikim zgjedh Qendrën e komunës dhe Pikën e
-              lagjes: ato përcaktojnë ekipin që e shqyrton kërkesën dhe njoftimet që sheh në portal.
+              nivel kombëtar, si dhe{" "}
+              <Link className="vs-home-diaspora" href="/qendrat#mergata">
+                organizim në mërgatë
+              </Link>
+              . Në aplikim zgjedh Qendrën e komunës dhe Pikën e lagjes: ato përcaktojnë ekipin që e shqyrton
+              kërkesën dhe njoftimet që sheh në portal.
             </p>
             <dl className="lp-levels">
               <div>
@@ -242,8 +246,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
             <span className="section-kicker light">PORTALI I ANËTARIT</span>
             <h2 id="portal-title">Llogaria jote vazhdon edhe pas aplikimit.</h2>
             <p>
-              Shiko përgjigjen për aplikimin dhe regjistrimet në takime. Pas aktivizimit të anëtarësisë, ndiq
-              mundësitë e angazhimit dhe konsultimet për të cilat ke të drejtë pjesëmarrjeje.
+              Shiko përgjigjen për aplikimin dhe regjistrimet në takime. Me anëtarësi aktive, ndiq mundësitë e
+              angazhimit dhe konsultimet për të cilat ke të drejtë pjesëmarrjeje.
             </p>
             <ul className="lp-capabilities">
               {publicContent.sq.capabilities.slice(0, 4).map(([title]) => (

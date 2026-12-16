@@ -39,8 +39,11 @@ export function ensureDemoTables() {
   return demoInitialization;
 }
 
-/** Marks, in the audit log, that the fictional items of the public site were added to this database. */
-export const PUBLIC_SITE_PACK = "public-site-v31";
+/**
+ * Marks, in the audit log, that the fictional items of the public site are in this database in their
+ * current wording. A new mark gives the current wording to the items nobody has changed since.
+ */
+export const PUBLIC_SITE_PACK = "public-site-v31.1";
 const SAMPLE_TEXT = "Tekst shembull me të dhëna fiktive.";
 const NOT_A_REAL_EVENT = "Aktivitet fiktiv për testim; nuk është ftesë për ngjarje reale.";
 
@@ -60,7 +63,7 @@ ${SAMPLE_TEXT}`,
     id: "public-notice-takimet-informuese",
     daysAgo: 10,
     title: "Takime informuese për anëtarët e rinj",
-    body: `Qendrat mbajnë takime të shkurtra për ata që sapo kanë aplikuar ose janë pranuar.
+    body: `Niveli kombëtar mban takime të shkurtra për ata që sapo kanë aplikuar ose janë pranuar, në sallat e Qendrave.
 
 Në takim shpjegohet si përdoret portali, si regjistrohesh në një ngjarje dhe si paraqet një ide. Datat dhe vendet i gjen te Ngjarjet.
 
@@ -70,9 +73,9 @@ ${SAMPLE_TEXT}`,
     id: "public-notice-vullnetarizmi",
     daysAgo: 21,
     title: "Interesi për vullnetarizëm shënohet në portal",
-    body: `Anëtarët e shënojnë interesin për vullnetarizëm te portali, në pjesën Vullnetarizmi.
+    body: `Anëtarët e shënojnë interesin për vullnetarizëm te portali, në pjesën Vullnetarizmi. Mundësitë atje janë shembuj të konceptit, të njëjtat për të gjithë; ruhet vetëm interesi, dhe anëtari mund ta tërheqë në çdo kohë.
 
-Ekipi i Qendrës i shkruan brenda portalit kur ka nevojë për ndihmë në organizimin e ngjarjeve.
+Ekipi i Qendrës mund t'u dërgojë anëtarëve një njoftim në portal kur ka nevojë për ndihmë në organizimin e ngjarjeve.
 
 ${SAMPLE_TEXT}`,
   },
@@ -80,7 +83,7 @@ ${SAMPLE_TEXT}`,
     id: "public-notice-privatesia",
     daysAgo: 34,
     title: "Të dhënat e tua në portal",
-    body: `Te Profili dhe privatësia sheh pëlqimet, seancat dhe historinë e ndryshimeve.
+    body: `Te Profili dhe privatësia sheh të dhënat që ruhen për ty, zgjedh kanalet ku pranon njoftime dhe ndjek kërkesat e tua për të dhënat.
 
 Aty mund të kërkosh një kopje ose korrigjim të të dhënave; kërkesën e trajton ekipi i privatësisë.
 
@@ -88,7 +91,10 @@ ${SAMPLE_TEXT}`,
   },
 ] as const;
 
-/** Fictional upcoming public events of the national level, each at a Centre in a Kosovo municipality. */
+/**
+ * Fictional upcoming public events of the national level, each held in the hall of a Centre in a Kosovo
+ * municipality. The national level organises them; a Centre's own meetings are only in the portal.
+ */
 const PUBLIC_SITE_EVENTS = [
   {
     id: "public-event-takim-informues",
@@ -106,16 +112,16 @@ const PUBLIC_SITE_EVENTS = [
     title: "Dita e vullnetarëve",
     location: "Prizren · Salla e Qendrës",
     capacity: 40,
-    description: `Për ata që kanë shënuar interes për vullnetarizëm: ndarja e detyrave për ngjarjet e ardhshme dhe udhëzime për punën në ekip. ${NOT_A_REAL_EVENT}`,
+    description: `Takim i hapur për ata që duan të ndihmojnë në organizimin e ngjarjeve: si punohet në ekip dhe si shënohet interesi për vullnetarizëm në portal. ${NOT_A_REAL_EVENT}`,
   },
   {
     id: "public-event-takim-i-hapur",
     inDays: 22,
     hourUtc: 16,
-    title: "Takim i hapur në Qendrën Gjilan",
+    title: "Takim i hapur kombëtar në Gjilan",
     location: "Gjilan · Salla e Qendrës",
     capacity: 80,
-    description: `Qendra pret anëtarët dhe të interesuarit për të treguar si organizohet puna lokale, si shqyrtohen aplikimet dhe si paraqiten idetë. ${NOT_A_REAL_EVENT}`,
+    description: `Niveli kombëtar fton anëtarët dhe të interesuarit në sallën e Qendrës Gjilan për të treguar si shqyrtohen aplikimet dhe si paraqiten idetë. ${NOT_A_REAL_EVENT}`,
   },
   {
     id: "public-event-takim-informues-ferizaj",
@@ -131,8 +137,9 @@ const PUBLIC_SITE_EVENTS = [
 /**
  * Adds the fictional public notices and events the public site shows, once per database: on a new one
  * and on one filled before the public site existed. Dates count from the moment they are added. The
- * rows have fixed ids and are only ever inserted, so a coordinator's later edit, unpublishing or
- * cancellation stays as it is.
+ * rows have fixed ids and are inserted only when missing. A database that has them from an earlier pack
+ * gets the current wording on the items nobody has touched since, so a coordinator's later edit,
+ * unpublishing or cancellation stays as it is.
  */
 export async function seedPublicSite(db: typeof env.DB) {
   if (await db.prepare("SELECT id FROM demo_audit_logs WHERE id = ?").bind(PUBLIC_SITE_PACK).first()) return;
@@ -171,6 +178,30 @@ export async function seedPublicSite(db: typeof env.DB) {
         .bind(event.id, event.title, start, event.capacity, event.description, event.location, now, now),
     );
   }
+  // A coordinator's edit, new draft, publication, withdrawal or cancellation moves updated_at away from
+  // created_at, which the seed writes equal; only items still as seeded take the current wording.
+  for (const notice of PUBLIC_SITE_NOTICES)
+    statements.push(
+      db
+        .prepare(
+          `UPDATE demo_content_versions SET title = ?, body = ? WHERE id = ? AND content_id = ? AND EXISTS (
+          SELECT 1 FROM demo_content_items i WHERE i.id = ? AND i.version = 1 AND i.updated_at = i.created_at)`,
+        )
+        .bind(notice.title, notice.body, `${notice.id}-v1`, notice.id, notice.id),
+      db
+        .prepare(
+          "UPDATE demo_content_items SET title = ?, body = ? WHERE id = ? AND version = 1 AND updated_at = created_at",
+        )
+        .bind(notice.title, notice.body, notice.id),
+    );
+  for (const event of PUBLIC_SITE_EVENTS)
+    statements.push(
+      db
+        .prepare(
+          "UPDATE demo_admin_events SET title = ?, description = ? WHERE id = ? AND updated_at = created_at",
+        )
+        .bind(event.title, event.description, event.id),
+    );
   // The earlier seeded forum is public too, and had no description to show on the events page.
   statements.push(
     db

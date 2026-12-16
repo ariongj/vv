@@ -11,6 +11,7 @@ import { sitePageMetadata } from "../components/site/metadata";
 import { isHostingerRuntime } from "../chatgpt-auth";
 import { signInPath } from "../login/destination";
 import { calendarHref, eventAnchor } from "../ngjarjet/calendar";
+import { JumpLinks } from "./JumpLinks";
 import {
   accountStanding,
   consoleHref,
@@ -87,19 +88,22 @@ const ACTIVATION_NEEDS = [
   },
 ] as const;
 
-/** How volunteering works in the portal. */
+/**
+ * How volunteering works in the portal, as app/portal/Volunteer.tsx does it: the same sample opportunities
+ * for everyone, and only the member's interest is stored. No console module lists the interests yet.
+ */
 const VOLUNTEERING = [
   {
-    title: "Zgjidh një aktivitet",
-    text: "Aktivitetet e publikuara të Qendrës janë te Vullnetarizmi në portal.",
+    title: "Zgjidh një mundësi",
+    text: "Mundësitë shembull të konceptit janë te Vullnetarizmi në portal, të njëjtat për të gjithë.",
   },
   {
     title: "Shpreh interes",
     text: "Regjistrohet vetëm interesi yt. Mund ta tërheqësh po aty, në portal.",
   },
   {
-    title: "Orari caktohet bashkë",
-    text: "Orarin dhe detajet i cakton koordinatori me ty.",
+    title: "Ende pa orar",
+    text: "Në këtë version ekipi i Qendrës nuk merr listë interesash dhe orari nuk caktohet. Interesi shënohet në regjistrin e auditimit.",
   },
 ] as const;
 
@@ -176,13 +180,7 @@ export default async function GetInvolvedPage() {
           <span className="vs-perfshihu-jump-label" aria-hidden="true">
             Në këtë faqe
           </span>
-          <ul>
-            {PARTS.map((part) => (
-              <li key={part.id}>
-                <a href={`#${part.id}`}>{part.label}</a>
-              </li>
-            ))}
-          </ul>
+          <JumpLinks parts={PARTS} />
         </div>
       </nav>
 
@@ -273,9 +271,9 @@ export default async function GetInvolvedPage() {
 
       <section id="vullnetar" className="vs-section vs-band-paper" aria-labelledby="vullnetar-title">
         <div className="vs-inner">
-          <SectionHead id="vullnetar-title" kicker="VULLNETARIZMI" title="Ndihmo në aktivitetet e Qendrës.">
-            Vullnetarizmi është për anëtarët aktivë dhe bëhet në portal. Ti shpreh interes; orarin e caktoni
-            bashkë me koordinatorin.
+          <SectionHead id="vullnetar-title" kicker="VULLNETARIZMI" title="Shpreh interes për të ndihmuar.">
+            Vullnetarizmi është për anëtarët aktivë dhe bëhet në portal. Në këtë koncept ruhet vetëm interesi
+            yt për një mundësi shembull; orari nuk caktohet ende.
           </SectionHead>
           <div className="vs-perfshihu-pair">
             <ul className="vs-perfshihu-checks">
@@ -307,8 +305,8 @@ export default async function GetInvolvedPage() {
       <section id="ide" className="vs-section vs-band-paper" aria-labelledby="ide-title">
         <div className="vs-inner">
           <SectionHead id="ide-title" kicker="IDE DHE VOTIME" title="Sill ide dhe voto në konsultime.">
-            Të dyja janë për anëtarët aktivë dhe bëhen në portal. Përgjigjen për idenë dhe rezultatin e
-            votimit i gjen po aty.
+            Idetë dhe votimet janë për anëtarët aktivë dhe bëhen në portal. Përgjigjen për idenë dhe
+            rezultatin e votimit i gjen po aty.
           </SectionHead>
           <ul className="vs-grid vs-perfshihu-duo">
             <li>
@@ -662,7 +660,7 @@ function VolunteerPanel({ reader, forward }: { reader: Reader; forward: AccountN
   if (reader === "member")
     return (
       <Panel
-        title="Zgjidh një aktivitet."
+        title="Zgjidh një mundësi."
         standing={standing}
         actions={
           <Link className="button" href="/portal#volunteer">
@@ -670,7 +668,7 @@ function VolunteerPanel({ reader, forward }: { reader: Reader; forward: AccountN
           </Link>
         }
       >
-        <p>Aktivitetet e publikuara dhe interesat e tua janë te Vullnetarizmi në portal.</p>
+        <p>Mundësitë shembull dhe interesat e tua janë te Vullnetarizmi në portal.</p>
       </Panel>
     );
   if (reader === "account")
@@ -689,7 +687,7 @@ function VolunteerPanel({ reader, forward }: { reader: Reader; forward: AccountN
     );
   return (
     <Panel
-      title="Shiko aktivitetet në portal."
+      title="Shiko mundësitë në portal."
       standing={standing}
       actions={
         <Link className="button" href={portalHref(reader, "volunteer")}>
@@ -785,7 +783,7 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
       >
         <p>
           {events
-            ? "Draftet, publikimi dhe regjistrimet janë te moduli Ngjarjet i konsolës."
+            ? "Draftet, publikimi dhe numri i të regjistruarve janë te moduli Ngjarjet i konsolës."
             : "Ngjarjet i menaxhon koordinimi dhe i lexon auditimi; rolet e tua nuk e hapin këtë modul."}
         </p>
       </Panel>

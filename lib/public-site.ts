@@ -1,6 +1,6 @@
 // What anyone may read without signing in: the published public notices and the upcoming public
 // events of the national level. The public pages read them on the server, and /api/demo?scope=public
-// answers with the same readers, so there is one rule for what the public sees.
+// answers from the same queries, so there is one rule for what the public sees.
 // Server only: it opens the database.
 
 import { localizedContent } from "./content-language";
@@ -54,16 +54,35 @@ export async function publicEvents(): Promise<PublicEvent[]> {
   return results;
 }
 
-/**
- * Published public notices of the national level, newest first, in the language asked for (sq when
- * none is). A language without notices falls back to sq, and `language.fallback` says so.
- */
-export async function publicNotices(language?: unknown) {
+/** The most notices the public pages list, newest first. */
+export const NOTICE_LIST_LIMIT = 100;
+
+/** Published public notices of the national level, newest first, at most `limit` of them. */
+async function readPublicNotices(limit: number) {
   const db = await ensureDemoTables();
   const { results } = await db
-    .prepare(`SELECT ${NOTICE_COLUMNS} ${PUBLIC_NOTICES} ORDER BY v.created_at DESC LIMIT 100`)
+    .prepare(`SELECT ${NOTICE_COLUMNS} ${PUBLIC_NOTICES} ORDER BY v.created_at DESC, v.content_id LIMIT ?`)
+    .bind(limit)
     .all<PublicNotice>();
-  return localizedContent(results, language);
+  return results;
+}
+
+/**
+ * The published public notices of the national level as /njoftime lists them: newest first, in every
+ * language they were written in, at most `limit`. `more` says that older ones exist beyond the list.
+ */
+export async function publicNoticeList(limit = NOTICE_LIST_LIMIT) {
+  const rows = await readPublicNotices(limit + 1);
+  return { items: rows.slice(0, limit), more: rows.length > limit };
+}
+
+/**
+ * Published public notices of the national level, newest first, in the language asked for (sq when
+ * none is), for /api/demo?scope=public. A language without notices falls back to sq, and
+ * `language.fallback` says so.
+ */
+export async function publicNotices(language?: unknown) {
+  return localizedContent(await readPublicNotices(NOTICE_LIST_LIMIT), language);
 }
 
 /** One published public notice of the national level, in its live version, or null. */

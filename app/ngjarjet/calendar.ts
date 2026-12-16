@@ -58,10 +58,14 @@ function utc(ms: number) {
     .replace(/[-:]/g, "");
 }
 
+/** Beside the calendar's name and each event's title, which is all most calendar views show. */
+const CONCEPT_MARK = "koncept QA";
+
 /**
  * The events as one calendar. Times are written in UTC, so every calendar shows them in its own time
- * zone. No end time is written, because none is recorded; the description says where registration
- * happens and that the data is fictional.
+ * zone. No end time is written, because none is recorded. The file leaves the site, so the calendar's
+ * name and every title carry the concept mark, and the description says where registration happens and
+ * that the data is fictional.
  */
 export function eventsCalendar(
   events: readonly PublicEvent[],
@@ -74,7 +78,7 @@ export function eventsCalendar(
     "PRODID:-//Platforma e Anetaresimit//Ngjarjet publike//SQ",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    `X-WR-CALNAME:${text("Ngjarjet publike · Platforma e Anëtarësimit")}`,
+    `X-WR-CALNAME:${text(`Ngjarjet publike · ${CONCEPT_MARK} · Platforma e Anëtarësimit`)}`,
   ];
   for (const event of events) {
     const description = [
@@ -88,7 +92,7 @@ export function eventsCalendar(
       `UID:${event.id}@${host}`,
       `DTSTAMP:${utc(now)}`,
       `DTSTART:${utc(event.event_date)}`,
-      `SUMMARY:${text(event.title)}`,
+      `SUMMARY:${text(`${event.title} (${CONCEPT_MARK})`)}`,
       ...(event.location.trim() ? [`LOCATION:${text(event.location.trim())}`] : []),
       `DESCRIPTION:${text(description)}`,
       `URL:${origin}/ngjarjet#${eventAnchor(event.id)}`,

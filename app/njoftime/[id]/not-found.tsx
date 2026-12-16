@@ -18,7 +18,7 @@ export default async function NoticeNotFound() {
         <h1 id="status-title">Ky njoftim nuk është publik.</h1>
         <p>
           Mund të jetë tërhequr, të jetë ende draft ose të jetë vetëm për anëtarët në portal; ndoshta edhe
-          adresa është shkruar gabim. Njoftimet e publikuara i gjen të gjitha në listë.
+          adresa është shkruar gabim. Njoftimet e publikuara janë në listë, më të rejat në krye.
         </p>
         <div className="status-actions">
           <Link className="button" href="/njoftime">

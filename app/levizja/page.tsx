@@ -48,7 +48,7 @@ const LEVEL_IN_PLATFORM: Record<
     scale: "national",
     place: "Organet qendrore",
     platform:
-      "Njoftimet dhe ngjarjet kombëtare janë publike në këtë faqe. Ato të një Qendre i sheh vetëm anëtari i saj, në portal.",
+      "Njoftimet dhe ngjarjet kombëtare janë publike në këtë faqe. Ato të një Qendre shfaqen vetëm në portal: njoftimet për anëtarët e saj, takimet publike edhe për ata që kanë aplikuar aty.",
   },
 };
 

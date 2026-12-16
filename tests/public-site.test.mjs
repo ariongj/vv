@@ -13,21 +13,24 @@ const scalar = async (db, sql, ...bindings) => {
 };
 
 /** A content item with one version, written the way the console writes it. */
-async function addContent(db, id, { status = "published", surface = "public", target = "national" } = {}) {
-  const now = Date.now();
+async function addContent(
+  db,
+  id,
+  { status = "published", surface = "public", target = "national", language = "sq", at = Date.now() } = {},
+) {
   await db.batch([
     db
       .prepare(
         `INSERT INTO demo_content_items (id, title, language, status, surface, body, target_unit_id, version, created_at, updated_at)
-        VALUES (?, ?, 'sq', ?, ?, 'Përmbajtje provuese e mjaftueshme.', ?, 1, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, 'Përmbajtje provuese e mjaftueshme.', ?, 1, ?, ?)`,
       )
-      .bind(id, `Titull ${id}`, status, surface, target, now, now),
+      .bind(id, `Titull ${id}`, language, status, surface, target, at, at),
     db
       .prepare(
         `INSERT INTO demo_content_versions (id, content_id, version, title, language, surface, body, target_unit_id, status, created_at)
-        VALUES (?, ?, 1, ?, 'sq', ?, 'Përmbajtje provuese e mjaftueshme.', ?, ?, ?)`,
+        VALUES (?, ?, 1, ?, ?, ?, 'Përmbajtje provuese e mjaftueshme.', ?, ?, ?)`,
       )
-      .bind(`${id}-v1`, id, `Titull ${id}`, surface, target, status, now),
+      .bind(`${id}-v1`, id, `Titull ${id}`, language, surface, target, status, at),
   ]);
 }
 
@@ -45,6 +48,9 @@ test("the public pages find fictional notices and future events on a new databas
       assert.ok(event.capacity > 0 && event.location && event.description, event.id);
       assert.match(event.description, /fiktiv/, `${event.id} says it is not a real event`);
     }
+    // The public page lists only national events, so none of them reads as a Centre's own meeting.
+    for (const event of seeded)
+      assert.doesNotMatch(`${event.title} ${event.description}`, /^Qendra |në Qendrën /);
     assert.deepEqual(
       events.map((event) => event.event_date),
       events.map((event) => event.event_date).sort((a, b) => a - b),
@@ -59,6 +65,9 @@ test("the public pages find fictional notices and future events on a new databas
       assert.equal(notice.language, "sq");
       assert.equal(notice.surface, "public");
       assert.ok(notice.body.endsWith(SAMPLE_TEXT), `${notice.id} says it is sample text`);
+      // Only what the portal does: it shows no sessions or history of changes, and no team writes to
+      // volunteers in particular.
+      assert.doesNotMatch(notice.body, /seanc|historinë e ndryshimeve|i shkruan brenda portalit/, notice.id);
     }
     assert.deepEqual(
       notices.items.map((notice) => notice.updated_at),
@@ -172,5 +181,110 @@ test("a database filled before the public site gets its items once, on its next 
     );
   } finally {
     third.db.close();
+  }
+});
+
+test("the notices page lists every published public notice, in any language, beyond the API's page", async () => {
+  const file = await temporaryDatabasePath("public-site-notices");
+  const layer = await startPublicSite(file);
+  try {
+    const { site, db } = layer;
+    await layer.ensureDemoTables();
+    const start = Date.now() - 60 * 60_000;
+    // A notice in English and more Albanian ones than the language-matched API answers with at once.
+    await addContent(db, "content-english", { language: "en", at: start });
+    for (let minute = 1; minute <= 24; minute++)
+      await addContent(db, `content-sq-${minute}`, { at: start + minute * 60_000 });
+    const all = await site.publicNoticeList();
+    assert.equal(all.more, false);
+    const ids = all.items.map((notice) => notice.id);
+    for (const id of ["content-english", "public-notice-privatesia"]) assert.ok(ids.includes(id), id);
+    for (let minute = 1; minute <= 24; minute++) assert.ok(ids.includes(`content-sq-${minute}`), minute);
+    assert.equal(all.items.find((notice) => notice.id === "content-english").language, "en");
+    assert.deepEqual(
+      all.items.map((notice) => notice.updated_at),
+      all.items.map((notice) => notice.updated_at).sort((a, b) => b - a),
+      "newest first",
+    );
+    // The API still answers in one language, a page at a time.
+    const api = await site.publicNotices();
+    assert.ok(api.items.length < all.items.length);
+    assert.ok(api.items.every((notice) => notice.language === "sq"));
+    // A shorter list says that older notices exist beyond it.
+    const short = await site.publicNoticeList(3);
+    assert.deepEqual(
+      short.items.map((notice) => notice.id),
+      ids.slice(0, 3),
+    );
+    assert.equal(short.more, true);
+  } finally {
+    layer.db.close();
+  }
+});
+
+test("a database seeded by an earlier pack takes the current wording where nobody changed it", async () => {
+  const file = await temporaryDatabasePath("public-site-wording");
+  const first = await startPublicSite(file);
+  const pack = first.PUBLIC_SITE_PACK;
+  const eventTitle = (db, id) => scalar(db, "SELECT title FROM demo_admin_events WHERE id = ?", id);
+  let current;
+  try {
+    await first.ensureDemoTables();
+    current = {
+      notice: await first.site.publicNotice("public-notice-vullnetarizmi"),
+      event: await eventTitle(first.db, "public-event-takim-i-hapur"),
+    };
+    const db = first.db;
+    await db.batch([
+      // The wording of an earlier pack, on items nobody has touched since.
+      db.prepare(
+        "UPDATE demo_content_items SET body = 'Tekst i vjetër.' WHERE id = 'public-notice-vullnetarizmi'",
+      ),
+      db.prepare(
+        "UPDATE demo_content_versions SET body = 'Tekst i vjetër.' WHERE content_id = 'public-notice-vullnetarizmi'",
+      ),
+      db.prepare(
+        "UPDATE demo_admin_events SET title = 'Titull i vjetër' WHERE id = 'public-event-takim-i-hapur'",
+      ),
+      // Items a coordinator changed since: every change moves updated_at.
+      db.prepare(
+        "UPDATE demo_content_items SET body = 'Teksti i koordinatorit.', updated_at = updated_at + 1 WHERE id = 'public-notice-privatesia'",
+      ),
+      db.prepare(
+        "UPDATE demo_content_versions SET body = 'Teksti i koordinatorit.' WHERE content_id = 'public-notice-privatesia'",
+      ),
+      db.prepare(
+        "UPDATE demo_admin_events SET title = 'Titulli i koordinatorit', updated_at = updated_at + 1 WHERE id = 'public-event-dita-e-vullnetareve'",
+      ),
+      // The marker of the current pack is not there yet.
+      db.prepare("DELETE FROM demo_audit_logs WHERE id = ?").bind(pack),
+    ]);
+  } finally {
+    first.db.close();
+  }
+
+  const second = await startPublicSite(file);
+  try {
+    const { site, db } = second;
+    await second.ensureDemoTables();
+    assert.deepEqual(await site.publicNotice("public-notice-vullnetarizmi"), current.notice);
+    assert.equal(
+      await scalar(db, "SELECT body FROM demo_content_items WHERE id = 'public-notice-vullnetarizmi'"),
+      current.notice.body,
+    );
+    assert.equal(await eventTitle(db, "public-event-takim-i-hapur"), current.event);
+    assert.equal((await site.publicNotice("public-notice-privatesia")).body, "Teksti i koordinatorit.");
+    assert.equal(await eventTitle(db, "public-event-dita-e-vullnetareve"), "Titulli i koordinatorit");
+    assert.equal(await scalar(db, "SELECT COUNT(*) FROM demo_audit_logs WHERE id = ?", pack), 1);
+    assert.equal(
+      await scalar(
+        db,
+        "SELECT COUNT(*) FROM demo_content_versions WHERE content_id = 'public-notice-vullnetarizmi'",
+      ),
+      1,
+      "no item is added twice",
+    );
+  } finally {
+    second.db.close();
   }
 });

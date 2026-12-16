@@ -234,6 +234,17 @@
 }
 
 /* ---------- Centres: the page of all centres under the test list ---------- */
+/* The link inside the structure text, to the diaspora part of /qendrat, legible on the dark band. */
+.vs-home-diaspora {
+  color: var(--inverse-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.vs-home-diaspora:hover {
+  color: var(--accent-on-inverse);
+}
 .vs-home-finder {
   display: grid;
   gap: 24px;

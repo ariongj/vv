@@ -10,7 +10,7 @@ import { sitePageMetadata } from "../components/site/metadata";
 import { signInPath } from "../login/destination";
 import { NoticeList } from "./NoticeList";
 import { OFFICIAL_LINKS } from "@/lib/official-links";
-import { publicNotices } from "@/lib/public-site";
+import { publicNoticeList } from "@/lib/public-site";
 
 export const dynamic = "force-dynamic";
 
@@ -56,13 +56,22 @@ function ownNotices(session: PublicSession | null) {
   return { href: signInPath("/portal#notifications"), label: "Hyr për njoftimet e portalit" };
 }
 
+/** The notices to list, or null when they could not be read; the page then says so instead of failing. */
+async function readNotices() {
+  try {
+    return await publicNoticeList();
+  } catch {
+    return null;
+  }
+}
+
 export default async function NoticesPage() {
   const [session, next, notices] = await Promise.all([
     getPublicSession("/njoftime"),
     getAccountNextStep(),
-    publicNotices(),
+    readNotices(),
   ]);
-  const items = notices.items;
+  const items = notices?.items ?? [];
   const own = ownNotices(session);
 
   return (
@@ -90,14 +99,32 @@ export default async function NoticesPage() {
           </SectionHead>
 
           {items.length > 0 ? (
-            <NoticeList notices={items} />
-          ) : (
+            <>
+              <NoticeList notices={items} />
+              {notices?.more && (
+                <p className="vs-njoftime-more">
+                  Lista tregon vetëm njoftimet më të reja. Një njoftim më i vjetër, nëse nuk është tërhequr,
+                  hapet ende nga adresa e vet.
+                </p>
+              )}
+            </>
+          ) : notices ? (
             <div className="vs-empty">
               <h3>Ende nuk ka njoftime publike.</h3>
               <p>
                 Kur një koordinator publikon një njoftim për të gjithë, ai shfaqet këtu. Ndërkohë, lajmet e
                 Lëvizjes i gjen në faqen e saj zyrtare.
               </p>
+            </div>
+          ) : (
+            <div className="vs-empty">
+              <h3>Njoftimet nuk u lexuan tani.</h3>
+              <p>Pjesa tjetër e faqes funksionon. Rifreskoje faqen pas pak.</p>
+              <div className="vs-actions">
+                <a className="button button-outline" href="/njoftime">
+                  Rifresko faqen
+                </a>
+              </div>
             </div>
           )}
 

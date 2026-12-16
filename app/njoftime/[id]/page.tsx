@@ -11,11 +11,14 @@ import { sitePageMetadata } from "../../components/site/metadata";
 import { NoticeList, noticeDateTime, noticeExcerpt, noticeLanguageName, noticePath } from "../NoticeList";
 import { formatDate } from "@/lib/format";
 import { OFFICIAL_LINKS } from "@/lib/official-links";
-import { publicNotice, publicNotices } from "@/lib/public-site";
+import { publicNotice, publicNoticeList } from "@/lib/public-site";
 
 export const dynamic = "force-dynamic";
 
 type NoticeAddress = { params: Promise<{ id: string }> };
+
+/** How many other notices the foot of a notice suggests; the rest are on /njoftime. */
+const OTHERS_IN_VIEW = 3;
 
 export async function generateMetadata({ params }: NoticeAddress): Promise<Metadata> {
   const notice = await publicNotice((await params).id);
@@ -27,7 +30,8 @@ export async function generateMetadata({ params }: NoticeAddress): Promise<Metad
   return sitePageMetadata({
     path: noticePath(notice.id),
     title: `${notice.title} — Platforma e Anëtarësimit`,
-    description: noticeExcerpt(notice.body, 160),
+    // The opening of the text, and what it is: the seeded notices say so only in their last paragraph.
+    description: `${noticeExcerpt(notice.body, 120)} Tekst shembull me të dhëna fiktive.`,
   });
 }
 
@@ -37,11 +41,15 @@ export default async function NoticePage({ params }: NoticeAddress) {
     publicNotice(id),
     getPublicSession("/njoftime"),
     getAccountNextStep(),
-    publicNotices(),
+    // Only a suggestion: when it cannot be read, the notice is shown without it.
+    publicNoticeList(OTHERS_IN_VIEW + 1).then(
+      (list) => list.items,
+      () => [],
+    ),
   ]);
   // An unknown id, a draft, a withdrawn notice or a Centre's own notice is not a public page.
   if (!notice) notFound();
-  const others = notices.items.filter((item) => item.id !== notice.id).slice(0, 3);
+  const others = notices.filter((item) => item.id !== notice.id).slice(0, OTHERS_IN_VIEW);
   const language = noticeLanguageName(notice.language);
   const written = <time dateTime={noticeDateTime(notice.updated_at)}>{formatDate(notice.updated_at)}</time>;
 
@@ -59,7 +67,7 @@ export default async function NoticePage({ params }: NoticeAddress) {
           }
         >
           <Link className="text-link" href="/njoftime">
-            <span aria-hidden="true">←</span> Të gjitha njoftimet
+            <span aria-hidden="true">←</span> Lista e njoftimeve
           </Link>
         </PageHero>
 
@@ -75,7 +83,7 @@ export default async function NoticePage({ params }: NoticeAddress) {
               </div>
               <p className="vs-njoftim-back">
                 <Link className="text-link" href="/njoftime">
-                  <span aria-hidden="true">←</span> Të gjitha njoftimet
+                  <span aria-hidden="true">←</span> Lista e njoftimeve
                 </Link>
               </p>
             </div>
@@ -89,7 +97,10 @@ export default async function NoticePage({ params }: NoticeAddress) {
                 </div>
                 <div>
                   <dt>Shfaqet</dt>
-                  <dd>Në faqen publike dhe në portal, për të gjithë.</dd>
+                  <dd>
+                    Në faqen publike, për të gjithë. Në portal, te «Materiale për anëtarët», për anëtarët
+                    aktivë.
+                  </dd>
                 </div>
                 <div>
                   <dt>Publikohet</dt>
@@ -126,7 +137,7 @@ export default async function NoticePage({ params }: NoticeAddress) {
             <NoticeList notices={others} />
             <div className="vs-actions">
               <Link className="text-link" href="/njoftime">
-                Të gjitha njoftimet <span aria-hidden="true">→</span>
+                Lista e njoftimeve <span aria-hidden="true">→</span>
               </Link>
             </div>
           </div>

@@ -313,7 +313,7 @@ export function PublicInteractiveSections({
                       ? staffEvents
                         ? "Pa të, takimet i gjen në administratë, te Ngjarjet."
                         : "Pa të, takimet nuk shfaqen këtu. Rolet e tua në administratë nuk e përfshijnë modulin Ngjarjet."
-                      : "Pa të, takimet i gjen në portal pas hyrjes, te Ngjarjet."}
+                      : "Pa të, takimet publike i gjen te faqja Ngjarjet; regjistrimi bëhet në portal."}
                   </p>
                   <Link className="text-link" href="/ngjarjet">
                     Shiko ngjarjet publike <span aria-hidden="true">→</span>

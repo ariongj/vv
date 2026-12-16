@@ -7,9 +7,10 @@ import { Chip, Note, ProblemNote } from "./ui";
 
 type OpportunityId = (typeof VOLUNTEER_OPPORTUNITY_IDS)[number];
 type Opportunity = { title: string; summary: string; place: string; duration: string; kind: string };
-// The opportunities of the concept, one for each id the data API accepts. The
-// API stores only the interest; place and duration are part of the
-// description, the time is agreed later.
+// The sample opportunities of the concept, one for each id the data API
+// accepts, the same for every member and every Centre. The API stores only the
+// interest: no console module lists it yet and no time is set, so the cards
+// promise neither.
 const details: Record<OpportunityId, Opportunity> = {
   "volunteer-welcome": {
     title: "Mirëpritje në forum lokal",
@@ -140,18 +141,16 @@ export function Volunteer({
                   <dt>Kohëzgjatja</dt>
                   <dd>{item.duration}</dd>
                 </div>
-                <div>
-                  <dt>Orari</dt>
-                  <dd>Caktohet me koordinatorin</dd>
-                </div>
               </dl>
               {problem && <ProblemNote problem={problem} module="volunteer" />}
               {done ? (
                 <div className="pt-opportunity-next">
                   <p>
-                    Koordinatori i Qendrës të kontakton për orarin përmes kanaleve që ke lejuar te{" "}
-                    <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
-                      preferencat e komunikimit
+                    Në këtë version ruhet vetëm interesi yt, i shënuar në regjistrin e auditimit. Ekipi i
+                    Qendrës nuk merr ende listë interesash dhe orari nuk caktohet. Kur ekipi u dërgon një
+                    njoftim anëtarëve, e gjen te{" "}
+                    <button className="pt-link" type="button" onClick={() => onNavigate("notifications")}>
+                      Njoftimet
                     </button>
                     . Nëse ndryshon mendje, mund ta tërheqësh interesin këtu në çdo kohë.
                   </p>
@@ -190,7 +189,7 @@ export function Volunteer({
         })}
       </ul>
       <Note quiet>
-        <strong>Regjistrohet vetëm interesi yt për një aktivitet.</strong>
+        <strong>Regjistrohet vetëm interesi yt për një mundësi shembull.</strong>
         <p>
           Portali nuk mban pikë, renditje ose vlerësime për anëtarët dhe angazhimi vullnetar nuk ndryshon të
           drejtat e anëtarësimit.

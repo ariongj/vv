@@ -29,12 +29,15 @@ export const publicContent = {
     capabilities: [
       ["Njoftime", "Lexo njoftimet e ekipit dhe përgjigjet që lidhen me llogarinë tënde."],
       ["Ngjarje", "Gjej aktivitete lokale e kombëtare, regjistrohu ose hyr në listë pritjeje."],
-      ["Ide dhe propozime", "Pas aktivizimit, paraqit një propozim dhe ndiq statusin e shqyrtimit."],
+      ["Ide dhe propozime", "Me anëtarësi aktive, paraqit një propozim dhe ndiq statusin e shqyrtimit."],
       [
         "Vullnetarizëm",
-        "Shiko mundësitë e publikuara dhe regjistro interesin kur ke të drejtë pjesëmarrjeje.",
+        "Shiko mundësitë shembull dhe shëno interesin si anëtar aktiv; ruhet vetëm interesi yt.",
       ],
-      ["Privatësi", "Shiko seancat, pëlqimet, kërkesat dhe historinë e ndryshimeve."],
+      [
+        "Privatësi",
+        "Shiko të dhënat që ruhen për ty, zgjidh kanalet ku pranon njoftime dhe ndiq kërkesat për të dhënat.",
+      ],
       ["Kontribute", "Shiko regjistrimet provuese të kontributeve vullnetare. Ky version nuk kryen pagesa."],
     ],
     faqs: [

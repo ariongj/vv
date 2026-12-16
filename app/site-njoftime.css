@@ -149,6 +149,13 @@
 .vs-page-njoftime .vs-empty + .vs-njoftime-note {
   margin-top: 16px;
 }
+/* Said under the list only when older notices exist beyond it. */
+.vs-njoftime-more {
+  max-width: 68ch;
+  margin: 16px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
 
 /* ---------- One notice: the title, the text and what to know about it ---------- */
 /* A notice title may be long, so it is set smaller than the title of a page and given more width. */

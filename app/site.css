@@ -293,6 +293,7 @@
   :is(
       .lp-concept-note p,
       .lp-source,
+      .lp-structure-copy > p,
       .vs-qendrat-note > p,
       .vs-njoftime-note > p,
       .donation-account-note,
@@ -304,6 +305,7 @@
   :is(
       .lp-concept-note p,
       .lp-source,
+      .lp-structure-copy > p,
       .vs-qendrat-note > p,
       .vs-njoftime-note > p,
       .donation-account-note,

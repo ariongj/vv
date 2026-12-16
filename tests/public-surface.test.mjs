@@ -56,6 +56,7 @@ const PAGE_HELPERS = [
   "app/ngjarjet/calendar.ts",
   "app/ngjarjet/kalendari.ics/route.ts",
   "app/perfshihu/access.ts",
+  "app/perfshihu/JumpLinks.tsx",
 ];
 const SITE_STYLES = [
   "app/site.css",
