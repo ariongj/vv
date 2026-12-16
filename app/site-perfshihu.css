@@ -50,18 +50,36 @@
 .vs-perfshihu-jump a:hover {
   border-color: var(--ink);
 }
-/* On a phone the links keep to one row that scrolls sideways, so the shortcuts stay near the top. */
+/*
+ * On a phone the page is long, so the links keep to one row that scrolls sideways and stays under the site's
+ * sticky header while the page scrolls past its parts. It is plain CSS: the links are ordinary anchors and
+ * work without JavaScript; JumpLinks only brings a link that takes the keyboard focus fully into view. The
+ * row is kept to the height of its links, and its words "Në këtë faqe" give way to them: the row is still a
+ * navigation named "Në këtë faqe" for a screen reader, and sits right under the hero where it starts.
+ */
 @media (max-width: 620px) {
+  .vs-perfshihu-jump,
+  .vs-perfshihu-jump ~ [id] {
+    /* The site header at this width (landing-unique.css), and this row: its links and their padding. */
+    --vs-header-height: 64px;
+    --vs-jump-height: calc(44px + 2 * 8px + 1px);
+  }
   .vs-perfshihu-jump {
-    padding-block: 10px 6px;
+    position: sticky;
+    top: var(--vs-header-height);
+    z-index: calc(var(--layer-topbar) - 1);
+    padding-block: 0;
   }
   .vs-perfshihu-jump .vs-inner {
     display: block;
   }
+  .vs-perfshihu-jump-label {
+    display: none;
+  }
   .vs-perfshihu-jump ul {
     flex-wrap: nowrap;
     margin-inline: calc(-1 * var(--lp-gutter));
-    padding: 6px var(--lp-gutter);
+    padding: 8px var(--lp-gutter);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-padding-inline: var(--lp-gutter);
@@ -72,6 +90,10 @@
   }
   .vs-perfshihu-jump li {
     flex: none;
+  }
+  /* A part the links lead to comes to rest with its heading below the header and the row. */
+  .public-page .vs-perfshihu-jump ~ [id] {
+    scroll-margin-top: calc(var(--vs-header-height) + var(--vs-jump-height) + 8px);
   }
 }
 
@@ -298,6 +320,15 @@
 .vs-perfshihu-event-link:focus-visible::after {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+/* The registration link opens the event in the portal; it sits above the title's cover so it keeps its own
+   target, and stays a full touch target without the padding of a standalone link. */
+.vs-section .vs-perfshihu-event-register {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  margin-top: 4px;
+  padding-block: 0;
 }
 
 /* The calendar file of the public events, under the list. */

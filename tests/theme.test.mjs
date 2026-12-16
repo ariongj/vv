@@ -75,6 +75,16 @@ test("no stylesheet sets text below the floor of the type scale", () => {
     }
   }
 });
+test("the QA ribbon is set at the size of the portal's badges on every screen", () => {
+  // At 12px the ribbon still keeps to one line from 320px wide: the short wording on phones, the full one above.
+  for (const file of ["globals.css", "mobile.css"]) {
+    const source = readFileSync(new URL(`../app/${file}`, import.meta.url), "utf8");
+    const blocks = [...source.matchAll(/\.concept-ribbon \{([^}]*)\}/g)].map((match) => match[1]);
+    assert.ok(blocks.length > 0, file);
+    for (const block of blocks.filter((body) => /font-size/.test(body)))
+      assert.match(block, /font-size: var\(--text-xs\);/, file);
+  }
+});
 test("focus ring and empty states are defined once and follow their surface", () => {
   const globals = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(compact(globals), /:focus-visible\{outline:3pxsolidvar\(--focus\);outline-offset:2px;?\}/);

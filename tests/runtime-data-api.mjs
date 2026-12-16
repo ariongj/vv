@@ -975,7 +975,10 @@ export async function runDataApiChecks(base) {
     /^attachment; filename="ngjarja-[\w-]+\.ics"$/,
   );
   assert.match(added.text, /\r\nBEGIN:VEVENT\r\n/);
-  assert.ok(added.text.replace(/\r\n /g, "").includes(`\r\nSUMMARY:Ngjarje me dy vende ${run}\r\n`));
+  // The title carries the concept mark, as in the public calendar file.
+  assert.ok(
+    added.text.replace(/\r\n /g, "").includes(`\r\nSUMMARY:Ngjarje me dy vende ${run} (koncept QA)\r\n`),
+  );
   assert.match(added.text, /\r\nTRIGGER:-P1D\r\n/);
   assert.doesNotMatch(added.text, /ATTENDEE|ORGANIZER|MAILTO/i);
   assert.doesNotMatch(added.text, /@(?!anetari\.invalid)/, "no e-mail address");

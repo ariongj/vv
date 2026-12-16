@@ -321,6 +321,17 @@
 .landing-page .lp-events .lp-heading p .lp-link:hover {
   color: var(--accent-ink);
 }
+/* An opened meeting's own registration link leads to that meeting in the portal, as a full touch target. */
+.landing-page .lp-event-detail .lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 44px;
+  color: var(--ink);
+}
+.landing-page .lp-event-detail .lp-link:hover {
+  color: var(--accent-ink);
+}
 /* An empty, loading or failed list of meetings looks like the empty state of the other public pages: a
    dashed card read from the left, on the list's rule instead of in a box of its own. */
 .landing-page .lp-event-list .empty-state {

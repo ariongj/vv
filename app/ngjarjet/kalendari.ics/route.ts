@@ -1,8 +1,9 @@
-// The upcoming public events as a calendar file, for the "Shto në kalendar" links of /ngjarjet. It
-// serves exactly what the page shows (publicEvents), and ?ngjarja=<id> narrows it to one of them.
+// The upcoming public events as a calendar file, for the "Shto në kalendar" links of the public pages. It
+// serves exactly what /ngjarjet shows (publicEvents: public events of the national level), and ?ngjarja=<id>
+// narrows it to one of them. The file is written by the same builder as the member's file of the portal.
 import { siteOrigin } from "@/app/site-url";
+import { publicEventsCalendar } from "@/lib/event-calendar";
 import { publicEvents } from "@/lib/public-site";
-import { eventsCalendar } from "../calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     const events = requested === null ? upcoming : upcoming.filter((event) => event.id === requested);
     if (requested !== null && !events.length) return plain(404, missing);
     const filename = requested === null ? "ngjarjet-publike" : `ngjarja-${requested.replace(/[^\w-]/g, "_")}`;
-    return new Response(eventsCalendar(events, { origin: siteOrigin(), now: Date.now() }), {
+    return new Response(publicEventsCalendar(events, { origin: siteOrigin(), now: Date.now() }), {
       headers: {
         ...headers,
         "Content-Type": "text/calendar; charset=utf-8",

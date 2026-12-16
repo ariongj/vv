@@ -43,7 +43,7 @@ export function ensureDemoTables() {
  * Marks, in the audit log, that the fictional items of the public site are in this database in their
  * current wording. A new mark gives the current wording to the items nobody has changed since.
  */
-export const PUBLIC_SITE_PACK = "public-site-v31.1";
+export const PUBLIC_SITE_PACK = "public-site-v32";
 const SAMPLE_TEXT = "Tekst shembull me të dhëna fiktive.";
 const NOT_A_REAL_EVENT = "Aktivitet fiktiv për testim; nuk është ftesë për ngjarje reale.";
 
@@ -83,9 +83,9 @@ ${SAMPLE_TEXT}`,
     id: "public-notice-privatesia",
     daysAgo: 34,
     title: "Të dhënat e tua në portal",
-    body: `Te Profili dhe privatësia sheh të dhënat që ruhen për ty, zgjedh kanalet ku pranon njoftime dhe ndjek kërkesat e tua për të dhënat.
+    body: `Te Profili dhe privatësia sheh të dhënat që ruhen për ty dhe zgjedh kanalet ku pranon njoftime.
 
-Aty mund të kërkosh një kopje ose korrigjim të të dhënave; kërkesën e trajton ekipi i privatësisë.
+Te Kërkesat e mia mund të kërkosh një kopje ose korrigjim të të dhënave; kërkesën e trajton ekipi i privatësisë. Aty e ndjek secilën kërkesë: statusin, afatin e përgjigjes dhe përgjigjen e ekipit.
 
 ${SAMPLE_TEXT}`,
   },

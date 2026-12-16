@@ -27,8 +27,14 @@ export const publicContent = {
       ],
     ],
     capabilities: [
-      ["Njoftime", "Lexo njoftimet e ekipit dhe përgjigjet që lidhen me llogarinë tënde."],
-      ["Ngjarje", "Gjej aktivitete lokale e kombëtare, regjistrohu ose hyr në listë pritjeje."],
+      [
+        "Njoftime",
+        "Lexo njoftimet e ekipit; një njoftim për një takim, një votim ose një kërkesë të çon drejt te ajo.",
+      ],
+      [
+        "Ngjarje",
+        "Gjej takimet lokale e kombëtare në listë ose në pamjen Kalendari, shiko sa vende kanë mbetur dhe regjistrohu ose hyr në listën e pritjes.",
+      ],
       ["Ide dhe propozime", "Me anëtarësi aktive, paraqit një propozim dhe ndiq statusin e shqyrtimit."],
       [
         "Vullnetarizëm",
@@ -36,7 +42,7 @@ export const publicContent = {
       ],
       [
         "Privatësi",
-        "Shiko të dhënat që ruhen për ty, zgjidh kanalet ku pranon njoftime dhe ndiq kërkesat për të dhënat.",
+        "Shiko të dhënat që ruhen për ty dhe zgjidh kanalet ku pranon njoftime. Kërkesat për të dhënat i bën dhe i ndjek te Kërkesat e mia.",
       ],
       ["Kontribute", "Shiko regjistrimet provuese të kontributeve vullnetare. Ky version nuk kryen pagesa."],
     ],
@@ -59,7 +65,7 @@ export const publicContent = {
       ],
       [
         "Si tërhiqet pëlqimi?",
-        "Te Profili dhe privatësia ndryshon secilën preferencë veçmas dhe mund të paraqesësh kërkesë për të dhënat e tua. Kanalet jashtë portalit nuk dërgojnë mesazhe reale në këtë version.",
+        "Te Profili dhe privatësia ndryshon secilën preferencë veçmas. Një kërkesë për të dhënat e tua e paraqet te Kërkesat e mia, ku sheh edhe afatin dhe përgjigjen e ekipit. Kanalet jashtë portalit nuk dërgojnë mesazhe reale në këtë version.",
       ],
       [
         "Si anulohet një kontribut?",

@@ -6,6 +6,7 @@ import { DEMO_CENTERS } from "@/lib/organization";
 import { dateParts, formatDateTime, formatNumber } from "@/lib/format";
 import { readJson } from "./accountAccess";
 import { noticeExcerpt, noticePath } from "../njoftime/NoticeList";
+import { portalEventHref } from "../perfshihu/access";
 import type { AccountNextStep } from "./SiteChrome";
 
 type PublishedEvent = {
@@ -251,6 +252,9 @@ export function PublicInteractiveSections({
     : signedIn
       ? "/portal#events"
       : "/login?return_to=%2Fportal%23events";
+  // The registration link of one meeting opens that meeting in the portal, through sign-in for a visitor.
+  // A staff account never registers and gets none.
+  const reader = staff ? "staff" : signedIn ? "account" : "visitor";
 
   return (
     <>
@@ -340,6 +344,7 @@ export function PublicInteractiveSections({
               events.map((event) => {
                 const parts = dateParts(event.event_date);
                 const open = selectedEvent === event.id;
+                const register = portalEventHref(reader, event.id);
                 return (
                   <article key={event.id}>
                     <div className="lp-event-date" aria-hidden="true">
@@ -357,6 +362,12 @@ export function PublicInteractiveSections({
                       <div id={`${event.id}-detail`} className="lp-event-detail" hidden={!open}>
                         <p>{event.description || "Organizatori nuk ka shtuar ende përshkrim."}</p>
                         <p>Vende gjithsej: {formatNumber(event.capacity)}.</p>
+                        {register && (
+                          <Link className="lp-link" href={register}>
+                            {signedIn ? "Regjistrohu në portal" : "Hyr për t’u regjistruar"}
+                            <span className="sr-only">: {event.title}</span> <span aria-hidden="true">→</span>
+                          </Link>
+                        )}
                       </div>
                     </div>
                     <button

@@ -606,3 +606,147 @@ test("an older database's numbered fictional people are renamed once, without du
     restarted.db.close();
   }
 });
+
+test("a database left by schema version 12 gains the new columns and the public site's items once, and keeps every row", async () => {
+  const file = await temporaryDatabasePath("schema-12-upgrade");
+  const version12 = path.join(path.dirname(file), "version-12.sqlite");
+  const seeded = await startDataLayer(file);
+  const pack = seeded.PUBLIC_SITE_PACK;
+  await seeded.ensureDemoTables();
+  seeded.db.close();
+
+  // Put the file back into the shape schema version 12 leaves, the version the live QA deployment runs: the same
+  // tables and indexes, no reason kept on a cancelled event, no item named by a notice, and none of the public
+  // site's items or its marker. Rows are added the way that version writes them: a meeting cancelled with its
+  // registrant still on it, and the notice they were sent.
+  const old = new DatabaseSync(file);
+  let pages;
+  try {
+    const removed = (sql) => old.prepare(sql).run().changes;
+    pages = {
+      demo_content_versions: removed(
+        "DELETE FROM demo_content_versions WHERE content_id LIKE 'public-notice-%'",
+      ),
+      demo_content_items: removed("DELETE FROM demo_content_items WHERE id LIKE 'public-notice-%'"),
+      demo_admin_events: removed("DELETE FROM demo_admin_events WHERE id LIKE 'public-event-%'"),
+      demo_audit_logs: removed("DELETE FROM demo_audit_logs WHERE id LIKE 'public-site-%'"),
+    };
+    assert.ok(pages.demo_content_items > 0 && pages.demo_admin_events > 0);
+    assert.equal(pages.demo_audit_logs, 1);
+    old.exec(`
+      UPDATE demo_admin_events SET description = '' WHERE id = 'event-admin-forum';
+      ALTER TABLE demo_admin_events DROP COLUMN cancel_reason;
+      ALTER TABLE demo_notifications DROP COLUMN target_type;
+      ALTER TABLE demo_notifications DROP COLUMN target_id;
+      INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at)
+      VALUES ('event-v12-cancelled', 'Takim i anuluar QA', 9000, 'members', 20, '', 'Prishtinë', 'center-prishtina', 'cancelled', 1000, 2000);
+      INSERT INTO demo_rsvps (id, event_id, user_id, status, created_at, updated_at)
+      VALUES ('rsvp-v12-cancelled', 'event-v12-cancelled', 'v12-member', 'going', 1500, 1500);
+      INSERT INTO demo_notifications (id, user_id, notification_type, title, body, target_unit_id, created_at, read_at)
+      VALUES ('notification-v12-cancelled', 'v12-member', 'Ngjarje', 'Ngjarja u anulua: Takim i anuluar QA',
+        'Salla nuk është e lirë atë ditë.', 'center-prishtina', 2000, NULL);
+      UPDATE demo_schema_state SET version = 12;
+    `);
+    old.prepare("VACUUM INTO ?").run(version12);
+  } finally {
+    old.close();
+  }
+
+  // Every row of the version-12 file, found again by its primary key: what was added, and which of its old
+  // columns now hold something else.
+  const sinceVersion12 = () => {
+    const check = new DatabaseSync(file, { readOnly: true });
+    try {
+      check.prepare("ATTACH DATABASE ? AS v12").run(version12);
+      const tables = check
+        .prepare(
+          "SELECT name FROM v12.sqlite_master WHERE type = 'table' AND name LIKE 'demo_%' ORDER BY name",
+        )
+        .all()
+        .map((row) => row.name);
+      const added = {};
+      const changed = [];
+      for (const table of tables) {
+        const columns = check.prepare(`PRAGMA v12.table_info(${table})`).all();
+        const keys = columns.filter((column) => column.pk > 0).map((column) => `"${column.name}"`);
+        assert.ok(keys.length, `${table} has a primary key`);
+        const same = keys.map((key) => `n.${key} = o.${key}`).join(" AND ");
+        const rows = (schema) => check.prepare(`SELECT COUNT(*) AS n FROM ${schema}.${table}`).get().n;
+        assert.equal(
+          check
+            .prepare(
+              `SELECT COUNT(*) AS n FROM v12.${table} o WHERE NOT EXISTS (SELECT 1 FROM main.${table} n WHERE ${same})`,
+            )
+            .get().n,
+          0,
+          `${table} keeps every row`,
+        );
+        if (rows("main") !== rows("v12")) added[table] = rows("main") - rows("v12");
+        for (const { name } of columns)
+          for (const row of check
+            .prepare(
+              `SELECT ${keys.map((key) => `o.${key}`).join(" || '/' || ")} AS id FROM v12.${table} o
+               JOIN main.${table} n ON ${same} WHERE n."${name}" IS NOT o."${name}"`,
+            )
+            .all())
+            changed.push(`${table}.${name} ${row.id}`);
+      }
+      return { added, changed: changed.sort() };
+    } finally {
+      check.close();
+    }
+  };
+  // The upgrade adds the public site's items and nothing else, and changes only what it is for.
+  const expected = {
+    added: pages,
+    changed: [
+      // The earlier seeded forum is public and gets the description the events page shows.
+      "demo_admin_events.description event-admin-forum",
+      // The counters are counted again on every upgrade.
+      "demo_population_counters.updated_at population-national",
+      "demo_schema_state.updated_at demo-schema",
+      "demo_schema_state.version demo-schema",
+    ],
+  };
+
+  const upgraded = await startDataLayer(file);
+  try {
+    const db = await upgraded.ensureDemoTables();
+    assert.equal(await scalar(db, "SELECT version FROM demo_schema_state"), SCHEMA_VERSION);
+    const columnsOf = async (table) =>
+      (await db.prepare(`PRAGMA table_info(${table})`).all()).results.map((column) => column.name);
+    assert.ok((await columnsOf("demo_admin_events")).includes("cancel_reason"));
+    for (const column of ["target_unit_id", "target_type", "target_id"])
+      assert.ok((await columnsOf("demo_notifications")).includes(column), column);
+    // What version 12 never stored stays unknown rather than invented: no reason, no item to open.
+    assert.deepEqual(
+      await db
+        .prepare("SELECT status, cancel_reason FROM demo_admin_events WHERE id = 'event-v12-cancelled'")
+        .first(),
+      { status: "cancelled", cancel_reason: null },
+    );
+    assert.deepEqual(
+      await db
+        .prepare(
+          "SELECT target_type, target_id FROM demo_notifications WHERE id = 'notification-v12-cancelled'",
+        )
+        .first(),
+      { target_type: null, target_id: null },
+    );
+    assert.equal(await scalar(db, "SELECT COUNT(*) FROM demo_audit_logs WHERE id = ?", pack), 1);
+    assert.equal(await scalar(db, "PRAGMA integrity_check"), "ok");
+  } finally {
+    upgraded.db.close();
+  }
+  assert.deepEqual(sinceVersion12(), expected);
+
+  // Later starts add nothing: the public site's items are there once.
+  const restarted = await startDataLayer(file);
+  try {
+    await restarted.ensureDemoTables();
+    await restarted.ensureDemoTables();
+  } finally {
+    restarted.db.close();
+  }
+  assert.deepEqual(sinceVersion12(), expected);
+});

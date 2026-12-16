@@ -1,11 +1,12 @@
-// Who is reading the Përfshihu page, and where each way of taking part leads them. A visitor goes
-// through sign-in and comes back to the part of the portal they asked for; a member opens it directly;
-// an account without an active membership is told what opens later; a staff account never enters the
-// member portal and is led to the console modules its roles open.
+// Who is reading a public page, and where each way of taking part leads them. A visitor goes through
+// sign-in and comes back to the part of the portal, or the very event, they asked for; a member opens it
+// directly; an account without an active membership is told what opens later; a staff account never
+// enters the member portal and is led to the console modules its roles open.
 
 import type { AccountNextStep, PublicSession } from "../components/SiteChrome";
 import type { StaffModule } from "../components/staffModules";
 import { signInPath } from "../login/destination";
+import { portalEventPath } from "@/lib/event-address";
 
 /**
  * - visitor: nobody is signed in.
@@ -18,7 +19,7 @@ export type Reader = "visitor" | "account" | "member" | "staff";
 
 /** The parts of the member portal a public page may link to (its hash modules). */
 export type PortalSection =
-  "events" | "notifications" | "ideas" | "voting" | "volunteer" | "contributions" | "privacy";
+  "events" | "notifications" | "ideas" | "voting" | "volunteer" | "contributions" | "requests" | "privacy";
 
 /**
  * getAccountNextStep() leads an active member, and only a member, to the portal's front page; every
@@ -30,10 +31,23 @@ export function readerOf(session: PublicSession | null, next: AccountNextStep | 
   return next?.href === "/portal" ? "member" : "account";
 }
 
+/** An address in the portal: opened directly when signed in, through sign-in and back to it for a visitor. */
+function throughSignIn(reader: Reader, path: string) {
+  return reader === "visitor" ? signInPath(path) : path;
+}
+
 /** A part of the portal: opened directly when signed in, through sign-in and back to it for a visitor. */
 export function portalHref(reader: Reader, section: PortalSection) {
-  const path = `/portal#${section}`;
-  return reader === "visitor" ? signInPath(path) : path;
+  return throughSignIn(reader, `/portal#${section}`);
+}
+
+/**
+ * The registration link of one public event: that event's row in the portal's Ngjarjet, where its
+ * "Regjistrohu" is. Opened directly when signed in; a visitor signs in and lands on the same row. A staff
+ * account never registers and never gets a portal link, so it gets none.
+ */
+export function portalEventHref(reader: Reader, eventId: string): string | null {
+  return reader === "staff" ? null : throughSignIn(reader, portalEventPath(eventId));
 }
 
 /** A console module when one of the roles opens it; the console's front page otherwise. */
@@ -123,13 +137,13 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
     {
       href: portalHref(reader, "events"),
       title: "Regjistrohu në një ngjarje",
-      text: "Konfirmo pjesëmarrjen ose hyr në listën e pritjes. Regjistrimin e anulon po aty.",
+      text: "Shiko sa vende kanë mbetur, konfirmo pjesëmarrjen ose hyr në listën e pritjes. Regjistrimin e anulon po aty.",
       standing: accountStanding(reader),
     },
     {
       href: portalHref(reader, "notifications"),
       title: "Ndiq përgjigjet",
-      text: "Përgjigjet për aplikimin, për idetë dhe për ngjarjet e tua mbërrijnë te Njoftimet.",
+      text: "Përgjigjet për aplikimin, për idetë dhe për ngjarjet e tua mbërrijnë te Njoftimet, dhe secili njoftim të çon te ajo për të cilën flet.",
       standing: accountStanding(reader),
     },
   ];

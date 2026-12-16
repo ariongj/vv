@@ -159,6 +159,14 @@ assert.equal(
   publicNow.events.length,
   "one calendar entry per upcoming public event",
 );
+// The file leaves the site: its name and every title carry the concept mark, and registration leads to the
+// event's own row in the portal. It is written by the same builder as the member's file.
+const calendarLines = calendarText.replace(/\r\n /g, "").split("\r\n");
+assert.ok(calendarLines.some((line) => /^X-WR-CALNAME:.*koncept QA/.test(line)));
+for (const line of calendarLines.filter((item) => item.startsWith("SUMMARY:")))
+  assert.ok(line.endsWith(" (koncept QA)"), line);
+for (const event of publicNow.events)
+  assert.ok(calendarLines.includes(`UID:${event.id}@anetari.invalid`), event.id);
 const missingEvent = await fetch(`${base}/ngjarjet/kalendari.ics?ngjarja=nope-${runId}`);
 await missingEvent.arrayBuffer();
 assert.equal(missingEvent.status, 404, "an event outside the public calendar has no calendar file");

@@ -7,9 +7,10 @@ import { PageHero } from "../components/site/PageHero";
 import { SectionHead } from "../components/site/SectionHead";
 import { sitePageMetadata } from "../components/site/metadata";
 import { signInPath } from "../login/destination";
+import { portalEventHref, readerOf, type Reader } from "../perfshihu/access";
+import { calendarHref, eventAnchor } from "@/lib/event-address";
 import { dateParts, formatDate, formatNumber, formatTime, type DateParts } from "@/lib/format";
 import { publicEvents, type PublicEvent } from "@/lib/public-site";
-import { calendarHref, eventAnchor } from "./calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -22,27 +23,35 @@ export function generateMetadata(): Metadata {
   });
 }
 
-/** Where the events lead the person reading, with the words for registering and for opening the list. */
-type EventsAction = { href: string; register: string; open: string };
+/**
+ * Where the events lead the person reading, with the words for registering and for opening the list. `href`
+ * is the list; `eventHref` is the link of one event.
+ */
+type EventsAction = { href: string; register: string; open: string; eventHref: (id: string) => string };
 
 /**
- * Registration happens in the portal, and any account may register for a public event; a visitor signs
- * in first and comes back to the portal's events. Staff never registers: its accounts go to the console's
- * events module when one of their roles opens it, and to the console's front page when none does. The
- * portal does not open a single event yet, so an event travels in the name of its link, not its address.
+ * Registration happens in the portal, and any account may register for a public event. The link of each
+ * event opens that event's row in the portal's Ngjarjet, where its "Regjistrohu" is; a visitor signs in
+ * first and comes back to that row. Staff never registers and never gets a portal link: its accounts go to
+ * the console's events module when one of their roles opens it, and to the console's front page when none
+ * does.
  */
-function eventsAction(session: PublicSession | null): EventsAction {
-  if (!session)
-    return { href: signInPath("/portal#events"), register: "Hyr për t’u regjistruar", open: "Hyr në portal" };
-  if (session.admin)
-    return session.adminModules.includes("events")
+function eventsAction(session: PublicSession | null, reader: Reader): EventsAction {
+  if (session?.admin) {
+    const console = session.adminModules.includes("events")
       ? {
           href: "/admin#events",
           register: "Hap ngjarjet në administratë",
           open: "Hap ngjarjet në administratë",
         }
       : { href: "/admin", register: "Hap administratën", open: "Hap administratën" };
-  return { href: "/portal#events", register: "Regjistrohu në portal", open: "Hap ngjarjet në portal" };
+    return { ...console, eventHref: () => console.href };
+  }
+  const list = session ? "/portal#events" : signInPath("/portal#events");
+  const eventHref = (id: string) => portalEventHref(reader, id) ?? list;
+  return session
+    ? { href: list, eventHref, register: "Regjistrohu në portal", open: "Hap ngjarjet në portal" }
+    : { href: list, eventHref, register: "Hyr për t’u regjistruar", open: "Hyr në portal" };
 }
 
 /** The upcoming events, or null when they could not be read; the page then says so instead of failing. */
@@ -123,19 +132,19 @@ const HOW_IT_WORKS = [
   },
   {
     title: "Regjistrohu te Ngjarjet",
-    text: "Në portal, te Ngjarjet, zgjidh takimin dhe shtyp “Regjistrohu”. Konfirmimi shfaqet menjëherë. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin; regjistrimi yt shënohet në regjistrin e auditimit.",
+    text: "Lidhja e takimit këtu e hap atë takim në portal, te Ngjarjet; aty shtyp “Regjistrohu”. Konfirmimi shfaqet menjëherë. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin; regjistrimi yt shënohet në regjistrin e auditimit.",
   },
   {
     title: "Ruaje në kalendar",
-    text: "“Shto në kalendar” e ruan takimin në kalendarin e telefonit ose të kompjuterit. Skedari nuk përditësohet vetë; ndryshimet i gjen këtu dhe në portal.",
+    text: "“Shto në kalendar” e ruan takimin në kalendarin e telefonit ose të kompjuterit. Pasi regjistrohesh, skedari që merr në portal ka edhe një kujtesë një ditë para takimit. Skedari nuk përditësohet vetë; ndryshimet i gjen këtu dhe në portal.",
   },
   {
-    title: "Lista e pritjes",
-    text: "Kur vendet plotësohen, kalon në listën e pritjes. Nëse lirohet një vend, regjistrimi yt konfirmohet vetë.",
+    title: "Vendet e lira dhe lista e pritjes",
+    text: "Portali tregon sa vende kanë mbetur para se të regjistrohesh. Kur janë plotësuar, butoni të fut në listën e pritjes; nëse lirohet një vend, regjistrimi yt konfirmohet vetë.",
   },
   {
     title: "Njoftimet",
-    text: "Kur konfirmohesh nga lista e pritjes ose kur takimi anulohet, njoftimi të vjen në portal.",
+    text: "Kur konfirmohesh nga lista e pritjes ose kur takimi anulohet, njoftimi të vjen në portal dhe të çon drejt te takimi.",
   },
   {
     title: "Anulimi",
@@ -149,7 +158,7 @@ export default async function EventsPage() {
     getAccountNextStep(),
     readEvents(),
   ]);
-  const action = eventsAction(session);
+  const action = eventsAction(session, readerOf(session, next));
   const months = byMonth(events ?? []);
   const near = nearDays();
   const inView = months.slice(0, MONTHS_IN_VIEW);
@@ -251,7 +260,7 @@ export default async function EventsPage() {
                                 {description || "Organizatori nuk ka shtuar ende përshkrim."}
                               </p>
                               <div className="vs-actions vs-ngjarjet-actions">
-                                <Link className="button" href={action.href}>
+                                <Link className="button" href={action.eventHref(event.id)}>
                                   {action.register}
                                   <span className="sr-only">: {event.title}</span>
                                 </Link>
@@ -372,7 +381,8 @@ export default async function EventsPage() {
       <section id="regjistrimi" className="vs-section vs-band-paper" aria-labelledby="regjistrimi-title">
         <div className="vs-inner">
           <SectionHead id="regjistrimi-title" kicker="REGJISTRIMI" title="Si regjistrohesh në një takim.">
-            Regjistrimi bëhet në portal, te Ngjarjet, dhe aty e ndjek deri në ditën e takimit.
+            Regjistrimi bëhet në portal, te Ngjarjet, dhe aty e ndjek deri në ditën e takimit. Pamja Kalendari
+            atje i tregon sipas muajit takimet që sheh llogaria jote.
           </SectionHead>
           {session?.admin && (
             <div className="vs-note vs-ngjarjet-staff">

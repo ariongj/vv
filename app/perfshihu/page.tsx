@@ -10,18 +10,19 @@ import { SectionHead } from "../components/site/SectionHead";
 import { sitePageMetadata } from "../components/site/metadata";
 import { isHostingerRuntime } from "../chatgpt-auth";
 import { signInPath } from "../login/destination";
-import { calendarHref, eventAnchor } from "../ngjarjet/calendar";
 import { JumpLinks } from "./JumpLinks";
 import {
   accountStanding,
   consoleHref,
   memberStanding,
+  portalEventHref,
   portalHref,
   readerOf,
   shortcuts,
   type Reader,
   type Standing,
 } from "./access";
+import { calendarHref, eventPagePath } from "@/lib/event-address";
 import { dateParts, formatTime } from "@/lib/format";
 import { OFFICIAL_LINKS, PUBLISHED_STATUTE_PDF } from "@/lib/official-links";
 import { publicEvents, type PublicEvent } from "@/lib/public-site";
@@ -107,7 +108,7 @@ const VOLUNTEERING = [
   },
 ] as const;
 
-/** The requests a person sends from Profile and privacy in the portal. The facts follow the portal. */
+/** The requests a person sends from Kërkesat e mia in the portal. The facts follow app/portal/Requests.tsx. */
 const PRIVACY_REQUESTS = [
   {
     title: "Kërko një kopje",
@@ -296,7 +297,7 @@ export default async function GetInvolvedPage() {
             portal dhe për to mjafton llogaria. Anëtarët shohin aty edhe takimet e Qendrës së tyre.
           </SectionHead>
           <div className="vs-perfshihu-pair">
-            <UpcomingEvents events={events} />
+            <UpcomingEvents events={events} reader={reader} />
             <EventsPanel reader={reader} session={session} />
           </div>
         </div>
@@ -331,8 +332,9 @@ export default async function GetInvolvedPage() {
               <Feature
                 title="Votime dhe konsultime"
                 standing={memberStanding(reader)}
-                text="Voto në konsultimet ku ke të drejtë pjesëmarrjeje. Para se të votosh, shihet nëse vota është e fshehtë apo me emër."
+                text="Voto në konsultimet ku ke të drejtë pjesëmarrjeje; në telefon i gjen te “Voto”, në shiritin e poshtëm të portalit. Para se të votosh, shihet nëse vota është e fshehtë apo me emër."
                 points={[
+                  "Kur hapet një votim për ty, njoftimi në portal të çon drejt te fleta e tij.",
                   "Pas dorëzimit vota nuk ndryshohet dhe nuk tërhiqet.",
                   "Një kod vërteton pjesëmarrjen tënde.",
                   "Rezultatet publikohen vetëm si numra të përbashkët, pasi të mbyllet votimi.",
@@ -376,8 +378,9 @@ export default async function GetInvolvedPage() {
             kicker="TË DHËNAT E TUA"
             title="Të dhënat e tua dhe kërkesat për to."
           >
-            Te Profili dhe privatësia në portal zgjedh kanalet e njoftimeve dhe dërgon kërkesa për të dhënat e
-            tua. Çdo kërkesë e shqyrton një person, dhe statusin e saj e ndjek në portal.
+            Kërkesat për të dhënat e tua i dërgon dhe i ndjek te Kërkesat e mia në portal. Çdo kërkesë e
+            shqyrton një person; aty sheh statusin, afatin e përgjigjes dhe përgjigjen e ekipit. Kanalet e
+            njoftimeve i zgjedh te Profili dhe privatësia.
           </SectionHead>
           <ul className="vs-grid">
             {PRIVACY_REQUESTS.map((request) => (
@@ -700,8 +703,11 @@ function VolunteerPanel({ reader, forward }: { reader: Reader; forward: AccountN
   );
 }
 
-/** The soonest public events, each leading to its place in the calendar on /ngjarjet. */
-function UpcomingEvents({ events }: { events: PublicEvent[] | null }) {
+/**
+ * The soonest public events, each leading to its place in the calendar on /ngjarjet and, for anyone who may
+ * register, to its own row in the portal.
+ */
+function UpcomingEvents({ events, reader }: { events: PublicEvent[] | null; reader: Reader }) {
   if (!events)
     return (
       <div className="vs-empty">
@@ -724,6 +730,7 @@ function UpcomingEvents({ events }: { events: PublicEvent[] | null }) {
       <ul className="vs-perfshihu-events" aria-label="Ngjarjet më të afërta">
         {events.map((event) => {
           const parts = dateParts(event.event_date);
+          const register = portalEventHref(reader, event.id);
           return (
             <li key={event.id} className="vs-perfshihu-event">
               {parts && (
@@ -735,7 +742,7 @@ function UpcomingEvents({ events }: { events: PublicEvent[] | null }) {
               )}
               <div>
                 <h3>
-                  <Link className="vs-perfshihu-event-link" href={`/ngjarjet#${eventAnchor(event.id)}`}>
+                  <Link className="vs-perfshihu-event-link" href={eventPagePath(event.id)}>
                     {event.title}
                   </Link>
                 </h3>
@@ -746,6 +753,12 @@ function UpcomingEvents({ events }: { events: PublicEvent[] | null }) {
                   {" · "}
                   {event.location || "Vendi njoftohet më vonë"}
                 </p>
+                {register && (
+                  <Link className="text-link vs-perfshihu-event-register" href={register}>
+                    {reader === "visitor" ? "Hyr për t’u regjistruar" : "Regjistrohu në portal"}
+                    <span className="sr-only">: {event.title}</span>
+                  </Link>
+                )}
               </div>
             </li>
           );
@@ -804,8 +817,8 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
         }
       >
         <p>
-          Për takimet publike mjafton llogaria; anëtarësia nuk kërkohet. Regjistrimi yt nuk shfaqet
-          publikisht.
+          Për takimet publike mjafton llogaria; anëtarësia nuk kërkohet. Lidhja e secilit takim të çon, pas
+          hyrjes, te ai takim në portal. Regjistrimi yt nuk shfaqet publikisht.
         </p>
       </Panel>
     );
@@ -817,13 +830,15 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
         <>
           {calendar}
           <Link className="text-link" href="/portal#events">
-            Regjistrimet e mia
+            Hap Ngjarjet në portal
           </Link>
         </>
       }
     >
       <p>
-        Konfirmo pjesëmarrjen ose hyr në listën e pritjes kur vendet plotësohen. Nëse nuk vjen dot, anuloje
+        Lidhja e secilit takim të çon te ai takim në portal. Aty sheh sa vende kanë mbetur dhe konfirmon
+        pjesëmarrjen, ose hyn në listën e pritjes kur vendet plotësohen. Pamja Kalendari i tregon takimet
+        sipas muajit, dhe Regjistrimet e mia ato ku je regjistruar ose në pritje. Nëse nuk vjen dot, anuloje
         regjistrimin dhe vendi i kalon personit të radhës.
       </p>
     </Panel>
@@ -968,8 +983,8 @@ function PrivacyActions({ reader }: { reader: Reader }) {
     );
   return (
     <div className="vs-actions">
-      <Link className="button" href={portalHref(reader, "privacy")}>
-        {reader === "visitor" ? "Hyr te Privatësia" : "Hap Privatësinë në portal"}{" "}
+      <Link className="button" href={portalHref(reader, "requests")}>
+        {reader === "visitor" ? "Hyr te Kërkesat e mia" : "Hap Kërkesat e mia në portal"}{" "}
         <span aria-hidden="true">→</span>
       </Link>
       {rules}

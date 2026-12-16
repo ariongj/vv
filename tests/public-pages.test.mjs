@@ -36,80 +36,26 @@ function exported(path, ...names) {
   );
 }
 
-const SITE = "https://anetari.example";
-
-test("the calendar file escapes, folds and lists each upcoming public event once", () => {
-  const calendar = compile(read("app/ngjarjet/calendar.ts"));
-  assert.equal(calendar.eventAnchor("public-event-takim-i-hapur"), "ngjarja-public-event-takim-i-hapur");
-  assert.equal(calendar.calendarHref(), "/ngjarjet/kalendari.ics");
-  assert.equal(calendar.calendarHref("a b&c"), "/ngjarjet/kalendari.ics?ngjarja=a%20b%26c");
-
-  const start = Date.UTC(2026, 11, 22, 16, 0, 0);
-  const events = [
-    {
-      id: "public-event-a",
-      title: "Takim; me, presje\\ dhe vijë",
-      description: `Rreshti sipër\r\nRreshti poshtë\u0007${" Ë".repeat(60)}`,
-      location: "Prishtinë",
-      event_date: start,
-      capacity: 60,
-      target_unit_id: "national",
-    },
-    {
-      id: "public-event-b",
-      title: "Dita e vullnetarëve",
-      description: "  ",
-      location: "  ",
-      event_date: start + 86_400_000,
-      capacity: 20,
-      target_unit_id: "national",
-    },
-  ];
-  const file = calendar.eventsCalendar(events, { origin: SITE, now: start - 60_000 });
-
-  // Every line ends in CRLF and none is longer than 75 octets; a continuation starts with a space.
-  assert.ok(file.endsWith("\r\n"));
-  assert.doesNotMatch(file.replace(/\r\n/g, ""), /[\r\n]/, "no bare line break");
-  const physical = file.split("\r\n").slice(0, -1);
-  for (const line of physical) assert.ok(Buffer.byteLength(line, "utf8") <= 75, line);
-  assert.ok(
-    physical.some((line) => line.startsWith(" ")),
-    "the long description is folded",
+// The public calendar file itself is built by lib/event-calendar.ts and tested in tests/event-calendar.test.mjs.
+test("an event has one name in every address: on /ngjarjet, in the portal and in the calendar file", () => {
+  const address = compile(read("lib/event-address.ts"));
+  assert.equal(address.eventAnchor("public-event-takim-i-hapur"), "ngjarja-public-event-takim-i-hapur");
+  assert.equal(address.eventPagePath("public-event-a"), "/ngjarjet#ngjarja-public-event-a");
+  assert.equal(address.portalEventPath("public-event-a"), "/portal#ngjarja-public-event-a");
+  assert.equal(address.calendarHref(), "/ngjarjet/kalendari.ics");
+  assert.equal(address.calendarHref("a b&c"), "/ngjarjet/kalendari.ics?ngjarja=a%20b%26c");
+  // The portal opens the same name as the event's row, and sign-in names the part of the portal it leads to.
+  const navigation = read("app/components/useModuleNavigation.ts");
+  assert.match(navigation, /ITEM_HASHES: Record<string, string> = \{ "ngjarja-": "events"/);
+  const destination = compile(read("app/login/destination.ts"));
+  const portalPath = address.portalEventPath("public-event-a");
+  assert.equal(destination.sectionHash(portalPath.slice("/portal".length)), "#ngjarja-public-event-a");
+  assert.equal(destination.destinationName(portalPath), "Portali i anëtarit · Ngjarjet");
+  // The longest record id still fits the address a section may have.
+  const longest = address.portalEventPath(
+    `event-${"0".repeat(8)}-${"0".repeat(4)}-${"0".repeat(4)}-${"0".repeat(4)}-${"0".repeat(12)}`,
   );
-
-  const lines = file.replace(/\r\n /g, "").split("\r\n");
-  assert.equal(lines[0], "BEGIN:VCALENDAR");
-  assert.equal(lines.at(-2), "END:VCALENDAR");
-  assert.equal(lines.filter((line) => line === "BEGIN:VEVENT").length, events.length);
-  assert.ok(lines.includes("UID:public-event-a@anetari.example"));
-  assert.ok(lines.includes("DTSTAMP:20261222T155900Z"));
-  assert.ok(lines.includes("DTSTART:20261222T160000Z"));
-  assert.ok(lines.includes("DTSTART:20261223T160000Z"));
-  // Separators and backslashes are escaped, so a title never splits a field. The file leaves the site,
-  // so the calendar's name and every title, which are what a calendar shows, say that it is the concept.
-  assert.ok(lines.includes("SUMMARY:Takim\\; me\\, presje\\\\ dhe vijë (koncept QA)"));
-  assert.ok(lines.includes("X-WR-CALNAME:Ngjarjet publike · koncept QA · Platforma e Anëtarësimit"));
-  const summaries = lines.filter((line) => line.startsWith("SUMMARY:"));
-  assert.equal(summaries.length, events.length);
-  for (const summary of summaries) assert.ok(summary.endsWith(" (koncept QA)"), summary);
-  assert.ok(lines.includes(`URL:${SITE}/ngjarjet#ngjarja-public-event-a`));
-  // Line breaks travel as \n and control characters are dropped.
-  const described = lines.find((line) => line.startsWith("DESCRIPTION:Rreshti"));
-  assert.match(described, /^DESCRIPTION:Rreshti sipër\\nRreshti poshtë Ë Ë/);
-  assert.ok(!described.includes("\u0007"), "the bell character is dropped");
-  assert.match(described, /Regjistrimi bëhet në portal: https:\/\/anetari\.example\/portal#events/);
-  assert.match(described, /të dhëna fiktive/);
-  // An event without a place has no LOCATION, and an empty description says that none was written.
-  assert.deepEqual(
-    lines.filter((line) => line.startsWith("LOCATION:")),
-    ["LOCATION:Prishtinë"],
-  );
-  assert.ok(lines.some((line) => line.startsWith("DESCRIPTION:Organizatori nuk ka shtuar ende përshkrim.")));
-
-  // No events still make a valid calendar, with nothing in it.
-  const empty = calendar.eventsCalendar([], { origin: SITE, now: start });
-  assert.match(empty, /^BEGIN:VCALENDAR\r\n[\s\S]*\r\nEND:VCALENDAR\r\n$/);
-  assert.doesNotMatch(empty, /VEVENT/);
+  assert.ok(destination.sectionHash(longest.slice("/portal".length)), longest);
 });
 
 test("a notice links to its own page and shows the opening of its text, on its list and on the home page", () => {
@@ -215,11 +161,45 @@ test("the jump links of Përfshihu bring the focused link into view on the sidew
   assert.match(links, /^"use client";/);
   assert.match(links, /<a href=\{`#\$\{part\.id\}`\} onFocus=\{reveal\}>/);
   assert.match(links, /event\.currentTarget\.scrollIntoView\(\{ block: "nearest", inline: "nearest" \}\)/);
+  // On a phone the row stays under the sticky header while the page scrolls, in CSS alone, and each part the
+  // links lead to comes to rest below both, so its heading is never hidden under them.
+  const styles = compact(read("app/site-perfshihu.css"));
+  const phone = styles.slice(styles.indexOf("@media(max-width:620px){.vs-perfshihu-jump,"));
+  assert.ok(phone.length > 0, "the phone rules of the row");
+  assert.match(
+    phone,
+    /\.vs-perfshihu-jump\{position:sticky;top:var\(--vs-header-height\);z-index:calc\(var\(--layer-topbar\)-1\);/,
+  );
+  assert.match(
+    phone,
+    /\.public-page\.vs-perfshihu-jump~\[id\]\{scroll-margin-top:calc\(var\(--vs-header-height\)\+var\(--vs-jump-height\)\+8px\);\}/,
+  );
+  // The header the row sits under is that tall at this width.
+  assert.match(
+    compact(read("app/landing-unique.css")),
+    /@media\(max-width:980px\)\{\.site-header\{min-height:64px;/,
+  );
+  // The parts are siblings after the row, so the rule reaches each of them.
+  const parts = compact(page);
+  for (const part of [
+    "anetaresohu",
+    "aktivizo",
+    "vullnetar",
+    "ngjarjet",
+    "ide",
+    "kontribuo",
+    "privatesia",
+    "ekipi",
+  ])
+    assert.match(parts, new RegExp(`</section><sectionid="${part}"`), part);
 });
 
 test("the Përfshihu page leads each reader to what their account opens", () => {
   const destination = compile(read("app/login/destination.ts"));
-  const access = compile(read("app/perfshihu/access.ts"), { "../login/destination": destination });
+  const access = compile(read("app/perfshihu/access.ts"), {
+    "../login/destination": destination,
+    "@/lib/event-address": compile(read("lib/event-address.ts")),
+  });
   const account = {
     displayName: "Test",
     email: "t@example.com",
@@ -239,6 +219,21 @@ test("the Përfshihu page leads each reader to what their account opens", () => 
   assert.equal(access.portalHref("visitor", "voting"), "/login?mode=login&return_to=%2Fportal%23voting");
   assert.equal(access.portalHref("member", "voting"), "/portal#voting");
   assert.equal(access.portalHref("account", "events"), "/portal#events");
+  assert.equal(access.portalHref("member", "requests"), "/portal#requests");
+
+  // The registration link of one public event opens that event's row in the portal; a visitor signs in and
+  // lands on the same row; a staff account gets no portal link at all.
+  assert.equal(
+    access.portalEventHref("visitor", "public-event-a"),
+    "/login?mode=login&return_to=%2Fportal%23ngjarja-public-event-a",
+  );
+  assert.equal(access.portalEventHref("account", "public-event-a"), "/portal#ngjarja-public-event-a");
+  assert.equal(access.portalEventHref("member", "public-event-a"), "/portal#ngjarja-public-event-a");
+  assert.equal(access.portalEventHref("staff", "public-event-a"), null);
+  // Sign-in reads the event's address out of return_to and names where it leads.
+  const back = new URLSearchParams(access.portalEventHref("visitor", "public-event-a").split("?")[1]);
+  assert.equal(back.get("return_to"), "/portal#ngjarja-public-event-a");
+  assert.equal(destination.destinationName(back.get("return_to")), "Portali i anëtarit · Ngjarjet");
 
   // A staff account reaches a console module only when one of its roles opens it, and never the portal.
   assert.equal(access.consoleHref(staff(["events"]), "events"), "/admin#events");
@@ -310,4 +305,93 @@ test("the public wording on events, Centres and the diaspora follows what the pl
     /<aclassName="text-link"href="#mergata">JetonjashtëKosovës\?/u,
   );
   assert.match(read("app/page.tsx"), /href="\/qendrat#mergata"/);
+});
+
+test("every registration link of a public event opens that event in the portal, and never for staff", () => {
+  // /ngjarjet: each event's button leads to its own row; staff keeps the console's link.
+  const ngjarjet = read("app/ngjarjet/page.tsx");
+  assert.match(
+    compact(ngjarjet),
+    /<LinkclassName="button"href=\{action\.eventHref\(event\.id\)\}>\{action\.register\}<spanclassName="sr-only">:\{event\.title\}<\/span><\/Link>/,
+  );
+  assert.match(ngjarjet, /const eventHref = \(id: string\) => portalEventHref\(reader, id\) \?\? list;/);
+  assert.match(ngjarjet, /return \{ \.\.\.console, eventHref: \(\) => console\.href \};/);
+  assert.match(ngjarjet, /eventsAction\(session, readerOf\(session, next\)\)/);
+  // /perfshihu: each of the soonest events has its own registration link, unless a staff account reads.
+  const perfshihu = compact(read("app/perfshihu/page.tsx"));
+  assert.match(perfshihu, /constregister=portalEventHref\(reader,event\.id\);/);
+  assert.match(
+    perfshihu,
+    /\{register&&\(<LinkclassName="text-linkvs-perfshihu-event-register"href=\{register\}>/,
+  );
+  assert.match(perfshihu, /<UpcomingEventsevents=\{events\}reader=\{reader\}\/>/);
+  // The home page's meetings: an opened meeting leads to its own row in the portal.
+  const sections = compact(read("app/components/PublicInteractiveSections.tsx"));
+  assert.match(sections, /constreader=staff\?"staff":signedIn\?"account":"visitor";/);
+  assert.match(sections, /constregister=portalEventHref\(reader,event\.id\);/);
+  assert.match(sections, /\{register&&\(<LinkclassName="lp-link"href=\{register\}>/);
+  // The note that the portal could not open one event is gone with the limit.
+  for (const path of [
+    "app/ngjarjet/page.tsx",
+    "app/perfshihu/page.tsx",
+    "app/perfshihu/access.ts",
+    "app/components/PublicInteractiveSections.tsx",
+  ])
+    assert.doesNotMatch(read(path), /does not open a single event|in the name of its link/, path);
+});
+
+test("the public site sends requests to Kërkesat e mia and names the portal's parts as the portal does", () => {
+  const sitePages = [
+    "app/page.tsx",
+    "app/levizja/page.tsx",
+    "app/qendrat/page.tsx",
+    "app/ngjarjet/page.tsx",
+    "app/njoftime/page.tsx",
+    "app/njoftime/[id]/page.tsx",
+    "app/perfshihu/page.tsx",
+    "app/perfshihu/access.ts",
+    "app/components/SiteChrome.tsx",
+    "app/components/PublicInteractiveSections.tsx",
+    "app/components/publicSession.ts",
+    "lib/content.ts",
+  ];
+  // Requests live in their own part of the portal; no public page leads to the profile to make one.
+  for (const path of sitePages) {
+    const source = read(path);
+    assert.doesNotMatch(source, /\/portal#privacy|%2Fportal%23privacy|portalHref\(reader, "privacy"\)/, path);
+    assert.doesNotMatch(source, /Privatësia në portal|Privatësinë në portal|Hyr te Privatësia/, path);
+  }
+  const perfshihu = compact(read("app/perfshihu/page.tsx"));
+  assert.match(
+    perfshihu,
+    /<LinkclassName="button"href=\{portalHref\(reader,"requests"\)\}>\{reader==="visitor"\?"HyrteKërkesatemia":"HapKërkesatemianëportal"\}/,
+  );
+  const chrome = read("app/components/SiteChrome.tsx");
+  assert.match(chrome, /<Link href="\/portal#requests">Kërkesat e mia në portal<\/Link>/);
+  assert.match(
+    chrome,
+    /<Link href="\/login\?return_to=%2Fportal%23requests">Kërkesat e mia në portal<\/Link>/,
+  );
+  // Where a page describes the portal, it uses the portal's own names: the Kalendari view in Ngjarjet, Voto in
+  // the phone bar, notices that open their item, and the places left before registering.
+  const words = (path) => read(path).replace(/\s+/g, " ");
+  assert.match(words("app/perfshihu/page.tsx"), /Pamja Kalendari/);
+  assert.match(words("app/perfshihu/page.tsx"), /te “Voto”, në shiritin e poshtëm të portalit/);
+  assert.match(words("app/ngjarjet/page.tsx"), /Pamja Kalendari/);
+  assert.match(words("app/ngjarjet/page.tsx"), /Portali tregon sa vende kanë mbetur/);
+  assert.match(words("app/ngjarjet/page.tsx"), /njoftimi të vjen në portal dhe të çon drejt te takimi/);
+  assert.match(words("app/perfshihu/access.ts"), /secili njoftim të çon te ajo për të cilën flet/);
+  assert.match(words("lib/content.ts"), /në pamjen Kalendari, shiko sa vende kanë mbetur/);
+  assert.match(words("lib/content.ts"), /te Kërkesat e mia/);
+  // The portal really has those parts under those names.
+  assert.match(read("app/portal/MemberEvents.tsx"), /\["calendar", "Kalendari"\]/);
+  assert.match(
+    read("app/portal/PortalClient.tsx"),
+    /\{ id: "voting", label: "Votime dhe konsultime", short: "Voto" \}/,
+  );
+  assert.match(
+    read("app/portal/PortalClient.tsx"),
+    /\{ id: "requests", label: "Kërkesat e mia", short: "Kërkesat" \}/,
+  );
+  assert.match(read("app/portal/EventRow.tsx"), /<dt>Vende të lira<\/dt>/);
 });

@@ -48,12 +48,13 @@ textarea {
 .empty-state p {
   color: var(--muted);
 }
+/* At 12px, like the portal's badges; the wording keeps to one line from 320px wide (the short one on phones). */
 .concept-ribbon {
   background: var(--inverse);
   color: var(--white);
   padding: 9px 5vw;
   text-align: center;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   letter-spacing: 0.13em;
   font-weight: 700;
 }
@@ -167,7 +168,7 @@ h1 {
 }
 @media (max-width: 620px) {
   .concept-ribbon {
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     line-height: 1.45;
   }
   .wordmark small,

@@ -50,10 +50,11 @@ const SITE_BLOCKS = [
   "app/components/site/JoinBand.tsx",
   "app/components/site/metadata.ts",
 ];
-/** What single pages keep beside them: list rows, the calendar file and the reader's access. */
+/** What single pages keep beside them: list rows, event addresses, the calendar file and the reader's access. */
 const PAGE_HELPERS = [
   "app/njoftime/NoticeList.tsx",
-  "app/ngjarjet/calendar.ts",
+  "lib/event-address.ts",
+  "lib/event-calendar.ts",
   "app/ngjarjet/kalendari.ics/route.ts",
   "app/perfshihu/access.ts",
   "app/perfshihu/JumpLinks.tsx",

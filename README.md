@@ -7,14 +7,16 @@ A responsive membership, CRM, CMS, civic participation, and leadership voting we
 - `/` — public home page: onboarding with the account card, centres finder, public events and notices, contributions and FAQ
 - `/levizja` — how the movement is organised according to the published statute (2021 revision, to be confirmed by the movement before official use), how membership works on this platform, and links to the official site
 - `/qendrat` — the test list of Centres and their Points, with the way to apply in each; not the official register
-- `/ngjarjet` — upcoming public national events, rendered on the server, with sign-in, portal or console actions per account, and `/ngjarjet/kalendari.ics` to add them to a calendar
+- `/ngjarjet` — upcoming public national events, rendered on the server. Each event's registration link opens that event in the portal at `/portal#ngjarja-<id>`; a visitor passes through sign-in with that address as `return_to` and lands on the event's row, and staff accounts get the console instead of portal links. The same holds on `/perfshihu` and in the events block of the home page
+- `/ngjarjet/kalendari.ics` — the upcoming public national events as a calendar file, or one of them with `?ngjarja=<id>`, without a session
 - `/njoftime` and `/njoftime/[id]` — published public national notices from the CMS, newest first and in the language each was written in, each on a page of its own
-- `/perfshihu` — every way to take part in one place: applying, activation, volunteering, events, ideas and consultations, voluntary contributions, privacy, and the console for Centre teams
+- `/perfshihu` — every way to take part in one place: applying, activation, volunteering, events, ideas and consultations, voluntary contributions, privacy, and the console for Centre teams. Requests about one's own data go to Kërkesat e mia (`/portal#requests`). On phones the “Në këtë faqe” row stays under the site header and each section stops below it
 - `/donacione` — voluntary contribution preview, as a guest or with an account, without real payments
 - `/login` — one test entry hub for application, member portal, and authorized administration
 - `/apliko` — stepped membership application with granular consent
 - `/aktivizo` — fictional membership activation and human-review demo
-- `/portal` — member dashboard, civic timeline, events, ideas, volunteering, voluntary contributions, privacy, and voting
+- `/portal` — member dashboard, civic timeline, events, ideas, volunteering, voluntary contributions, requests, privacy, and voting. Ngjarjet shows the meetings as a list or in the Kalendari view by month, with the places left and the waiting list; Voto sits in the phone bar; Kërkesat e mia (`#requests`) gathers every request with the team's answer, its deadline and its state; a notice opens the event, vote or request it is about. An item has an address of its own, `#ngjarja-<id>` for an event and `#votimi-<id>` for a ballot, which survives sign-in
+- `/api/event-calendar?id=<id>` — the calendar file of one event for the signed-in account, with a reminder the day before; it serves only an event the registration rules let that account see, or a cancelled one it was registered or waiting for, and lists no people
 - `/admin` — role-aware operations dashboard, CRM, application review, member management, communications, finance, CMS, privacy, audit, and poll creation
 - `/legal` — privacy, communications, contributions, terms, accessibility, and cookie information
 - `/api/demo` — fictional demo actions and poll workflow, stored in D1 on Sites or SQLite on Hostinger
@@ -77,7 +79,7 @@ Continuous integration (`.github/workflows/ci.yml`) runs formatting, lint, types
 
 ## Data and deployment
 
-The effective QA runtime migrates `demo_*` tables through `lib/demo-db.ts`; the separate Drizzle schema is a production design, not proof those controls are active. Sites uses D1 `DB`; Hostinger uses the Node SQLite adapter. `FILES` is declared but no real upload provider is active. QA profile fields are plaintext; a column name containing `encrypted` does not provide encryption. A public QA deployment may contain fictional data only. Real membership data remains blocked pending written authorization, appropriate security/privacy implementation and operational verification.
+The effective QA runtime migrates `demo_*` tables through `lib/demo-db.ts` (demo schema version 14: notices record the item they are about, and a cancelled event keeps the reason its registrants were told; new columns arrive only through the runtime migrations); the separate Drizzle schema is a production design, not proof those controls are active. The `PUBLIC_SITE_PACK` marker (`public-site-v32`) re-applies the seeded public wording to seeded items nobody has changed. Sites uses D1 `DB`; Hostinger uses the Node SQLite adapter. `FILES` is declared but no real upload provider is active. QA profile fields are plaintext; a column name containing `encrypted` does not provide encryption. A public QA deployment may contain fictional data only. Real membership data remains blocked pending written authorization, appropriate security/privacy implementation and operational verification.
 
 See `docs/TECHNICAL_ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/DPIA_TEMPLATE.md`, and the operational guides for the production handover path.
 
