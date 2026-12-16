@@ -50,6 +50,10 @@
 .vs-perfshihu-jump a:hover {
   border-color: var(--ink);
 }
+/* A part a link above leads to takes the focus, so the next Tab goes on from there; its ring is drawn inside it. */
+.vs-perfshihu-jump ~ section[tabindex="-1"]:focus-visible {
+  outline-offset: -3px;
+}
 /*
  * On a phone the page is long, so the links keep to one row that scrolls sideways and stays under the site's
  * sticky header while the page scrolls past its parts. It is plain CSS: the links are ordinary anchors and

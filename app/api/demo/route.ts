@@ -1501,9 +1501,12 @@ async function readData(request: Request) {
         "SELECT r.id, r.reference_number, r.request_type, r.status, r.owner_role, r.due_at, r.created_at, r.updated_at, d.details FROM demo_privacy_requests r LEFT JOIN demo_privacy_request_details d ON d.request_id = r.id WHERE r.user_id = ? ORDER BY r.created_at DESC LIMIT 50",
       )
       .bind(userId),
-    // The account's own units are filtered before the limit, so events elsewhere never push its own off the list.
-    // going_count is a count only, the same the console shows; it names nobody. A published event is not edited
-    // again, so its last change is its publication.
+    // Both rules the list applies below run here first, before the limit, so events the account is not shown never
+    // push its own off the list: a members-only event needs active membership (an approved application, or an
+    // active link to an active member), and an event of a Centre or a Point needs the account's own unit, which is
+    // the linked member's when the account has an active link and its application's otherwise. The filter below
+    // stays the authority. going_count is a count only, the same the console shows; it names nobody. A published
+    // event is not edited again, so its last change is its publication.
     db
       .prepare(
         `SELECT e.id, e.title, e.description, e.location, e.event_date, e.visibility, e.capacity, e.target_unit_id,
@@ -1511,14 +1514,21 @@ async function readData(request: Request) {
       (SELECT COUNT(*) FROM demo_rsvps r WHERE r.event_id = e.id AND r.status = 'going') AS going_count
       FROM demo_admin_events e
       WHERE e.status = 'published' AND e.visibility IN ('public', 'members') AND e.event_date >= ?
+        AND (e.visibility = 'public'
+          OR EXISTS (SELECT 1 FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id
+            WHERE p.auth_user_id = ? AND a.status = 'approved')
+          OR EXISTS (SELECT 1 FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id
+            WHERE l.user_id = ? AND l.status = 'active' AND m.status = 'active'))
         AND (e.target_unit_id = 'national' OR e.target_unit_id IN (
-          SELECT a.assigned_center_id FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ?
+          SELECT m.local_center_id FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? AND l.status = 'active'
+          UNION SELECT m.local_point_id FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? AND l.status = 'active'
+          UNION SELECT a.assigned_center_id FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ?
+            AND NOT EXISTS (SELECT 1 FROM demo_member_account_links WHERE user_id = ? AND status = 'active')
           UNION SELECT a.assigned_point_id FROM demo_application_profiles p JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ?
-          UNION SELECT m.local_center_id FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? AND l.status = 'active'
-          UNION SELECT m.local_point_id FROM demo_member_account_links l JOIN demo_members m ON m.id = l.member_id WHERE l.user_id = ? AND l.status = 'active'))
+            AND NOT EXISTS (SELECT 1 FROM demo_member_account_links WHERE user_id = ? AND status = 'active')))
       ORDER BY e.event_date LIMIT 50`,
       )
-      .bind(Date.now() - EVENT_UNDER_WAY_MS, userId, userId, userId, userId),
+      .bind(Date.now() - EVENT_UNDER_WAY_MS, ...Array.from({ length: 8 }, () => userId)),
     db.prepare(
       `SELECT v.content_id AS id, v.title, v.language, v.surface, v.body, v.target_unit_id, v.version, v.created_at AS updated_at
       FROM demo_content_versions v JOIN (

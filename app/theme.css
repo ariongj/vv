@@ -36,8 +36,8 @@
   --workspace-line: var(--line);
   --workspace-muted: var(--muted);
 
-  /* Type scale. No text in the interface is set smaller than --text-2xs. */
-  --text-2xs: 11px;
+  /* Type scale. No text in the interface is set smaller than --text-2xs, which reads at 12px like the badges. */
+  --text-2xs: 12px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;

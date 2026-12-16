@@ -417,7 +417,7 @@ test("an in-page hash keeps the open module, and in-content links open modules a
   const { outputText } = ts.transpileModule(navigation.replace(/^"use client";/, ""), {
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
   });
-  const { moduleForHash, itemForHash } = await import(
+  const { moduleForHash, itemForHash, moduleOfView } = await import(
     `data:text/javascript,${encodeURIComponent(outputText.replace(/^import .*$/m, ""))}`
   );
   const modules = ["dashboard", "ideas", "privacy"];
@@ -441,6 +441,12 @@ test("an in-page hash keeps the open module, and in-content links open modules a
   assert.deepEqual(itemForHash("#votimi-poll-1"), { module: "voting", id: "poll-1" });
   assert.equal(itemForHash("#idea-title"), null);
   assert.equal(itemForHash("#votimi-"), null);
+  // An address can name one view of a module: #kalendari opens the events, on their month view.
+  assert.equal(moduleForHash("#kalendari", ["dashboard", "events"], "dashboard"), "events");
+  assert.equal(moduleForHash("#kalendari", modules, "ideas"), "ideas", "without the events it names nothing");
+  assert.equal(moduleOfView("#kalendari"), "events");
+  assert.equal(moduleOfView("#constructor"), null);
+  assert.equal(moduleOfView("#events"), null);
 
   const portal = await read("app/portal/PortalClient.tsx");
   assert.match(
@@ -492,7 +498,7 @@ test("a failed vote or voting list never replaces the portal or claims there is 
     read("app/portal/Home.tsx"),
   ]);
   // The voting module reads only the voting list, and quietly after a refused vote.
-  assert.match(portal, /<Voting data=\{voting\} error=\{votingError\} onReload=\{reloadVoting\}/);
+  assert.match(compact(portal), /<Votingdata=\{voting\}error=\{votingError\}onReload=\{reloadVoting\}/);
   assert.doesNotMatch(portal, /onReload=\{\(\) => load\(\)\}/);
   assert.match(voting, /void onReload\(\{ quiet: true \}\)\.catch/);
   assert.match(voting, /"Vota nuk u regjistrua\."/);

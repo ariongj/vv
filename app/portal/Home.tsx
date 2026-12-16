@@ -35,7 +35,7 @@ import type { PrivacyRequestType } from "./PrivacyRequestComposer";
 import { useSeenPolls } from "./seenPolls";
 import { Chip, Note, ProblemNote, useNow } from "./ui";
 import { CalendarLink } from "./CalendarLink";
-import { WAITLISTED_MESSAGE } from "./EventRow";
+import { eventWhen, WAITLISTED_MESSAGE } from "./EventRow";
 import { requestDeadline, teamMessages } from "./Requests";
 import { closingText } from "./Voting";
 
@@ -73,6 +73,7 @@ export function Home({
   session,
   onNavigate,
   onOpenEvent,
+  onOpenCalendar,
   onOpenPoll,
   onRsvp,
   eventsSeenAt = null,
@@ -94,6 +95,8 @@ export function Home({
   onNavigate: Navigate;
   /** Opens the events with this one in view. */
   onOpenEvent: (eventId: string) => void;
+  /** Opens the events on their month view, Kalendari; without it, the events open on their list. */
+  onOpenCalendar?: () => void;
   /** Opens the voting on this ballot; without it, the voting opens on the poll that waits first. */
   onOpenPoll?: (pollId: string) => void;
   /** Registers from the home in one tap; without it, a row's button opens the event in the events module. */
@@ -159,6 +162,7 @@ export function Home({
           data={data}
           onNavigate={onNavigate}
           onOpenEvent={onOpenEvent}
+          onOpenCalendar={onOpenCalendar}
           onRsvp={onRsvp}
           seenAt={eventsSeenAt}
         />
@@ -631,7 +635,7 @@ function Attention({
     ...soon.map((event) => ({
       key: `soon-${event.id}`,
       title: `${relativeDay(event.event_date, now) === "sot" ? "Sot" : "Nesër"}: ${event.title}`,
-      subject: event.title,
+      subject: `${event.title}, ${eventWhen(event)}`,
       meta: `Ora ${formatTime(event.event_date)} · ${placeOf(event)}`,
       action: "Shiko takimin",
       run: () => onOpenEvent(event.id),
@@ -679,9 +683,9 @@ function Attention({
     ...waitlisted.map((event) => ({
       key: `wait-${event.id}`,
       title: `Je në listën e pritjes: ${event.title}`,
-      subject: event.title,
+      subject: `${event.title}, ${eventWhen(event)}`,
       meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
-      action: "Shiko ngjarjen",
+      action: "Shiko takimin",
       run: () => onOpenEvent(event.id),
     })),
   ];
@@ -768,12 +772,14 @@ function Upcoming({
   data,
   onNavigate,
   onOpenEvent,
+  onOpenCalendar,
   onRsvp,
   seenAt,
 }: {
   data: PortalData;
   onNavigate: Navigate;
   onOpenEvent: (eventId: string) => void;
+  onOpenCalendar?: () => void;
   onRsvp?: Rsvp;
   seenAt: number | null;
 }) {
@@ -844,7 +850,11 @@ function Upcoming({
           <p>Ngjarjet e publikuara për ty, nga më e afërta.</p>
         </div>
         {data.events.length > 0 && (
-          <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
+          <button
+            className="pt-btn"
+            type="button"
+            onClick={() => (onOpenCalendar ? onOpenCalendar() : onNavigate("events"))}
+          >
             Hap kalendarin
           </button>
         )}
@@ -888,7 +898,7 @@ function Upcoming({
                         className="pt-link"
                         type="button"
                         data-focus="open"
-                        aria-label={`Shiko takimin: ${event.title}`}
+                        aria-label={`Shiko takimin: ${event.title}, ${eventWhen(event)}`}
                         onClick={() => onOpenEvent(event.id)}
                       >
                         Shiko takimin
@@ -901,7 +911,7 @@ function Upcoming({
                       data-focus="register"
                       disabled={Boolean(pending) && !busy}
                       aria-disabled={busy}
-                      aria-label={`${action}: ${event.title}`}
+                      aria-label={`${action}: ${event.title}, ${eventWhen(event)}`}
                       onClick={() => void register(event)}
                     >
                       {busy ? "Duke regjistruar…" : action}
@@ -910,7 +920,7 @@ function Upcoming({
                     <button
                       className="pt-link"
                       type="button"
-                      aria-label={`Regjistrohu: ${event.title}`}
+                      aria-label={`Regjistrohu: ${event.title}, ${eventWhen(event)}`}
                       onClick={() => onOpenEvent(event.id)}
                     >
                       Regjistrohu

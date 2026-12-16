@@ -41,6 +41,9 @@ export function portalHref(reader: Reader, section: PortalSection) {
   return throughSignIn(reader, `/portal#${section}`);
 }
 
+/** The portal's events on their month view, for a signed-in person who is not staff. */
+export const PORTAL_CALENDAR = "/portal#kalendari";
+
 /**
  * The registration link of one public event: that event's row in the portal's Ngjarjet, where its
  * "Regjistrohu" is. Opened directly when signed in; a visitor signs in and lands on the same row. A staff
@@ -82,7 +85,8 @@ const IN_ROLE: Standing = { label: "Sipas rolit tënd", open: true };
  * registration and the answers to what they sent. A staff account gets the console's modules instead.
  */
 export function shortcuts(reader: Reader, session: PublicSession | null): Shortcut[] {
-  // The calendar is public: a visitor reads it without signing in, an account can add it to its own.
+  // The public calendar is read without signing in. A signed-in person opens their own in the portal, on its
+  // month view, where the meetings of their Qendra are too; a staff account never enters the portal.
   const calendar: Shortcut =
     reader === "visitor"
       ? {
@@ -91,12 +95,19 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
           text: "Takimet publike sipas datës, me orë dhe vend. Shihen pa hyrë në llogari.",
           standing: { label: "Pa hyrje", open: true },
         }
-      : {
-          href: "/ngjarjet",
-          title: "Kalendari i ngjarjeve",
-          text: "Takimet publike sipas datës, me orë dhe vend. Mund t’i shtosh në kalendarin tënd.",
-          standing: { label: "Publik", open: true },
-        };
+      : reader === "staff"
+        ? {
+            href: "/ngjarjet",
+            title: "Kalendari publik",
+            text: "Ngjarjet kombëtare ashtu siç i sheh publiku.",
+            standing: { label: "Publik", open: true },
+          }
+        : {
+            href: PORTAL_CALENDAR,
+            title: "Kalendari i ngjarjeve",
+            text: "Takimet e publikuara për ty, sipas muajit, te pamja Kalendari e portalit.",
+            standing: accountStanding(reader),
+          };
   if (reader === "staff" && session) {
     const staff: Shortcut[] = [];
     if (session.adminModules.includes("events"))
@@ -106,11 +117,7 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
         text: "Draftet, ngjarjet e publikuara dhe regjistrimet e tyre, sipas rolit tënd.",
         standing: IN_ROLE,
       });
-    staff.push({
-      ...calendar,
-      title: "Kalendari publik",
-      text: "Ngjarjet kombëtare ashtu siç i sheh publiku.",
-    });
+    staff.push(calendar);
     if (session.adminModules.includes("finance"))
       staff.push({
         href: "/admin#finance",

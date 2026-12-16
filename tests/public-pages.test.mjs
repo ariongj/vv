@@ -190,8 +190,11 @@ test("the jump links of Përfshihu bring the focused link into view on the sidew
     "kontribuo",
     "privatesia",
     "ekipi",
-  ])
+  ]) {
     assert.match(parts, new RegExp(`</section><sectionid="${part}"`), part);
+    // The part takes the focus on arrival, so focus never falls back to the page and the next Tab goes on there.
+    assert.match(parts, new RegExp(`<sectionid="${part}"[^>]*tabIndex=\\{-1\\}>`), part);
+  }
 });
 
 test("the Përfshihu page leads each reader to what their account opens", () => {
@@ -220,6 +223,19 @@ test("the Përfshihu page leads each reader to what their account opens", () => 
   assert.equal(access.portalHref("member", "voting"), "/portal#voting");
   assert.equal(access.portalHref("account", "events"), "/portal#events");
   assert.equal(access.portalHref("member", "requests"), "/portal#requests");
+  // The calendar shortcut: the public page for a visitor and for staff, the portal's month view for anyone
+  // signed in who may register, which is where the meetings of their Qendra are too.
+  const calendarOf = (reader, session) =>
+    access.shortcuts(reader, session).find((item) => /^Kalendari/.test(item.title))?.href;
+  assert.equal(calendarOf("visitor", null), "/ngjarjet");
+  assert.equal(calendarOf("staff", staff(["events"])), "/ngjarjet");
+  assert.equal(calendarOf("account", account), "/portal#kalendari");
+  assert.equal(calendarOf("member", account), "/portal#kalendari");
+  const perfshihuPanel = compact(read("app/perfshihu/page.tsx"));
+  assert.match(
+    perfshihuPanel,
+    /title="Regjistrohunëportal\."[\s\S]*?<LinkclassName="button"href=\{PORTAL_CALENDAR\}>Hapkalendarin/,
+  );
 
   // The registration link of one public event opens that event's row in the portal; a visitor signs in and
   // lands on the same row; a staff account gets no portal link at all.

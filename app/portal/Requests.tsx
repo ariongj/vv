@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SafeLink as Link } from "../components/SafeLink";
 import { formatDate } from "@/lib/format";
 import { privacyDeadline } from "@/lib/privacy-deadline";
 import {
+  ActivationRequest,
   isOpenPrivacyRequest,
   MemberAccount,
   PrivacyNote,
@@ -78,12 +80,15 @@ export function Requests({
   account,
   requests,
   notes,
+  activation = null,
   focus,
   onFocused,
   onRequest,
 }: {
   account: MemberAccount | null;
   requests: PrivacyRequest[];
+  /** The account's request to link an existing membership; listed while a person checks it. */
+  activation?: ActivationRequest | null;
   notes: PrivacyNote[];
   focus: RequestsFocus;
   /** Called once the focus asked for has been given, so it is given only once. */
@@ -106,6 +111,8 @@ export function Requests({
     if (next) setMarked(next);
   }
   const openCount = requests.filter((item) => isOpenPrivacyRequest(item.status)).length;
+  // The home lists a request to link a membership among the member's requests; it is here too, read only.
+  const checking = activation?.status === "human_review" ? activation : null;
   const atLimit = openCount >= OPEN_REQUEST_LIMIT;
 
   // After the shell has focused the module heading, focus goes where the person was or was sent: the button that
@@ -178,8 +185,9 @@ export function Requests({
             <p>Statusi, afati dhe përgjigjja e ekipit për secilën kërkesë.</p>
           </div>
         </div>
-        {requests.length ? (
+        {requests.length || checking ? (
           <ul className="pt-rows pt-requests">
+            {checking && <ActivationRow activation={checking} />}
             {requests.map((request) => (
               <RequestRow
                 key={request.id}
@@ -202,6 +210,35 @@ export function Requests({
         )}
       </section>
     </div>
+  );
+}
+
+/** The request to link an existing membership while a person checks it: its reference, its state and its page. */
+function ActivationRow({ activation }: { activation: ActivationRequest }) {
+  return (
+    <li className="pt-request-activation">
+      <div className="pt-chip-row">
+        <strong>Kërkesa për aktivizim të anëtarësisë</strong>
+        <Chip tone="warning">Në verifikim</Chip>
+      </div>
+      <dl>
+        <div>
+          <dt>Referenca</dt>
+          <dd className="pt-reference">{activation.reference_number}</dd>
+        </div>
+        <div>
+          <dt>Dërguar më</dt>
+          <dd>{formatDate(activation.created_at)}</dd>
+        </div>
+      </dl>
+      <p>
+        Një person i administratës krahason të dhënat me regjistrin. Vendimin e sheh në përmbledhje dhe te
+        njoftimet.
+      </p>
+      <Link className="pt-link" href="/aktivizo">
+        Shiko kërkesën për aktivizim
+      </Link>
+    </li>
   );
 }
 

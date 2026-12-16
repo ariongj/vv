@@ -29,10 +29,15 @@ import { Note, useNow } from "./ui";
 type View = "upcoming" | "calendar" | "mine";
 /** The ways to look at the events: all coming ones by day, the month, and the member's own registrations. */
 const VIEWS: [View, string][] = [
-  ["upcoming", "Të ardhshmet"],
+  ["upcoming", "Në vijim"],
   ["calendar", "Kalendari"],
   ["mine", "Regjistrimet e mia"],
 ];
+/**
+ * What a phone shows in place of a long name, so the views keep to one line from 360px wide. Only one of the two
+ * names is shown at a time, so the button's name is always the text on screen, and the shorter one begins the full.
+ */
+const SHORT_VIEWS: Partial<Record<View, string>> = { mine: "Regjistrimet" };
 
 const fold = (text: string) => text.toLocaleLowerCase("sq");
 /** Said under the row when a place freed while the page was open went to the member. */
@@ -47,6 +52,8 @@ export function MemberEvents({
   onFocused,
   seenAt = null,
   initialView = "upcoming",
+  viewRequest = null,
+  onViewShown,
   cancelledEvents = [],
   pastEvents = [],
 }: {
@@ -63,6 +70,10 @@ export function MemberEvents({
   seenAt?: number | null;
   /** The view the events open on; an event pointed to always opens the list that holds it. */
   initialView?: View;
+  /** A view an address asked for (#kalendari), shown when the events open or while they are open. */
+  viewRequest?: { view: View } | null;
+  /** The asked view was shown; the request is spent, so a later visit opens on the coming events. */
+  onViewShown?: () => void;
   /** The member's registrations for meetings cancelled in the last week; they stay under "Regjistrimet e mia". */
   cancelledEvents?: CancelledEvent[];
   /** Meetings of the last sixty days the member was registered for, newest first. */
@@ -74,7 +85,14 @@ export function MemberEvents({
     [...cancelledEvents, ...pastEvents].some((item) => item.id === id)
       ? "mine"
       : "upcoming";
-  const [view, setView] = useState<View>(focus ? viewOf(focus.id) : initialView);
+  // An event pointed to that the portal no longer lists: it took place long ago or was cancelled earlier.
+  const known = (id: string) => [...items, ...cancelledEvents, ...pastEvents].some((item) => item.id === id);
+  const [view, setView] = useState<View>(focus ? viewOf(focus.id) : (viewRequest?.view ?? initialView));
+  const [viewAsked, setViewAsked] = useState(viewRequest);
+  const [missing, setMissing] = useState(Boolean(focus && !known(focus.id)));
+  // A place freed while the page is open, said in a region that stays on the page, so it is read out also when the
+  // row is not in the view shown.
+  const [promotedNotice, setPromotedNotice] = useState("");
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState("");
   const [confirming, setConfirming] = useState("");
@@ -110,9 +128,21 @@ export function MemberEvents({
     setArrived(focus);
     if (focus) {
       setView(viewOf(focus.id));
+      setMissing(!known(focus.id));
       setKept([]);
       setQuery("");
       setOpenDetails((current) => (current.includes(focus.id) ? current : [...current, focus.id]));
+    }
+  }
+
+  // A view asked for by the address while the events are open; an event pointed to keeps the list that holds it.
+  if (viewRequest !== viewAsked) {
+    setViewAsked(viewRequest);
+    if (viewRequest && !focus) {
+      setView(viewRequest.view);
+      setMissing(false);
+      setConfirming("");
+      setKept([]);
     }
   }
 
@@ -124,13 +154,25 @@ export function MemberEvents({
       .filter((item) => item.status === "going" && before.get(item.event_id) === "waitlist")
       .map((item) => item.event_id);
     setShownRsvps(rsvps);
-    if (promoted.length)
+    if (promoted.length) {
       setOutcomes((current) => ({
         ...current,
         ...Object.fromEntries(
-          promoted.map((id): [string, Outcome] => [id, { tone: "success", message: PROMOTED_MESSAGE }]),
+          promoted.map((id): [string, Outcome] => [
+            id,
+            { tone: "success", message: PROMOTED_MESSAGE, announced: true },
+          ]),
         ),
       }));
+      setPromotedNotice(
+        promoted
+          .map((id) => {
+            const title = items.find((item) => item.id === id)?.title;
+            return title ? `U lirua një vend te «${title}»: regjistrimi yt u konfirmua.` : PROMOTED_MESSAGE;
+          })
+          .join(" "),
+      );
+    }
   }
 
   // The control that was pressed is replaced by another one; focus follows it
@@ -154,6 +196,10 @@ export function MemberEvents({
     const target = [...days].find((day) => day.dataset.day === dayFocus.key) ?? days[0];
     target?.focus();
   }, [dayFocus]);
+
+  useEffect(() => {
+    if (viewRequest) onViewShown?.();
+  }, [viewRequest, onViewShown]);
 
   // Coming from the home screen for one event: that event is brought into
   // view and its action takes focus, after the shell has focused the heading.
@@ -212,6 +258,7 @@ export function MemberEvents({
 
   function show(next: View) {
     setView(next);
+    setMissing(false);
     setConfirming("");
     setKept([]);
     setAllOutcome(null);
@@ -356,17 +403,28 @@ export function MemberEvents({
       </div>
     ));
 
+  // An address or a notice for an event the portal no longer lists says so, instead of opening the list silently.
+  const missingNote = missing && (
+    <Note tone="warning">
+      <strong>Kjo ngjarje nuk është më në listën tënde.</strong>
+      <p>Mund të ketë kaluar ose të jetë anuluar më herët.</p>
+    </Note>
+  );
+
   if (!items.length && !cancelledEvents.length && !pastEvents.length)
     return (
-      <div className="empty-state">
-        <strong>Nuk ka asnjë ngjarje të ardhshme për ty.</strong>
-        <p>
-          Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe
-          mundësinë për t’u regjistruar.
-        </p>
-        <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
-          Kthehu te përmbledhja
-        </button>
+      <div className="pt-stack">
+        {missingNote}
+        <div className="empty-state">
+          <strong>Nuk ka asnjë ngjarje të ardhshme për ty.</strong>
+          <p>
+            Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe
+            mundësinë për t’u regjistruar.
+          </p>
+          <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
+            Kthehu te përmbledhja
+          </button>
+        </div>
       </div>
     );
 
@@ -540,11 +598,22 @@ export function MemberEvents({
 
   return (
     <div className="pt-stack">
+      <p className="sr-only" role="status">
+        {promotedNotice}
+      </p>
+      {missingNote}
       <div className="pt-toolbar pt-events-toolbar">
         <div className="pt-segments" role="group" aria-label="Shfaq ngjarjet" ref={segments}>
           {VIEWS.map(([key, label]) => (
             <button type="button" key={key} aria-pressed={view === key} onClick={() => show(key)}>
-              {label}
+              {SHORT_VIEWS[key] ? (
+                <>
+                  <span className="pt-segment-full">{label}</span>
+                  <span className="pt-segment-short">{SHORT_VIEWS[key]}</span>
+                </>
+              ) : (
+                label
+              )}
               {key === "mine" && mine.length > 0 && <span className="pt-count">{mine.length}</span>}
             </button>
           ))}
@@ -608,13 +677,12 @@ export function MemberEvents({
               className="pt-btn"
               type="button"
               onClick={() => {
-                setQuery("");
-                if (view === "mine" && !needle) showFromList("upcoming");
-                else {
-                  setView("upcoming");
-                  // The button gives way to the events found again; focus waits in the emptied search field.
+                if (needle) {
+                  // Only the search is cleared, in the view it was typed in. The button gives way to the events
+                  // found again; focus waits in the emptied search field.
+                  setQuery("");
                   searchField.current?.focus();
-                }
+                } else showFromList("upcoming");
               }}
             >
               {needle ? "Pastro kërkimin" : "Shiko ngjarjet e ardhshme"}

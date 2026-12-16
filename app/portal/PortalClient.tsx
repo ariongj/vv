@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
 import { ProductShell, ShellNavItem } from "../components/ProductShell";
 import { SignInAgain } from "../components/SessionExpired";
-import { itemForHash, useModuleNavigation } from "../components/useModuleNavigation";
+import { itemForHash, moduleOfView, useModuleNavigation } from "../components/useModuleNavigation";
 import { MemberEvents } from "./MemberEvents";
 import {
   PrivacyRequestComposer,
@@ -126,6 +126,7 @@ export function MemberPortal({
   const [requestDraft, setRequestDraft] = useState<RequestDraft | null>(null);
   const [requestsFocus, setRequestsFocus] = useState<RequestsFocus>(null);
   const [eventFocus, setEventFocus] = useState<{ id: string } | null>(null);
+  const [eventsView, setEventsView] = useState<{ view: "calendar" } | null>(null);
   const [pollFocus, setPollFocus] = useState<{ id: string } | null>(null);
   const [ideaFocus, setIdeaFocus] = useState<{ id: string } | null>(null);
   const [cardFocus, setCardFocus] = useState<{ card: true } | null>(null);
@@ -288,14 +289,23 @@ export function MemberPortal({
   }
   // Spent once shown, like the event focus: the voting opened later from the menu starts on the poll that waits first.
   const pollFocused = useCallback(() => setPollFocus(null), []);
+  // Spent once shown, like the event focus: the events opened later from the menu start on the coming ones.
+  const eventsViewShown = useCallback(() => setEventsView(null), []);
+  /** Opens the events on their month view, as the calendar shortcut of the public site does. */
+  function openCalendar() {
+    setEventsView({ view: "calendar" });
+    openModule("events");
+  }
   // An address can name one event or one poll (#ngjarja-…, #votimi-…): the
-  // module opens with that item in view. The address stays, so a reload shows
-  // the item again. Read in an effect, after the first render.
+  // module opens with that item in view. #kalendari opens the events on their
+  // month view. The address stays, so a reload shows the item again. Read in
+  // an effect, after the first render.
   useEffect(() => {
     function showItem() {
       const item = itemForHash(window.location.hash);
       if (item?.module === "events") setEventFocus({ id: item.id });
       if (item?.module === "voting") setPollFocus({ id: item.id });
+      if (moduleOfView(window.location.hash) === "events") setEventsView({ view: "calendar" });
     }
     const timer = window.setTimeout(showItem, 0);
     window.addEventListener("hashchange", showItem);
@@ -682,6 +692,7 @@ export function MemberPortal({
               session={session}
               onNavigate={openModule}
               onOpenEvent={openEvent}
+              onOpenCalendar={openCalendar}
               onOpenPoll={openPoll}
               onRsvp={changeRsvp}
               eventsSeenAt={eventsSeenAt}
@@ -705,6 +716,8 @@ export function MemberPortal({
               onNavigate={openModule}
               focus={eventFocus}
               onFocused={eventFocused}
+              viewRequest={eventsView}
+              onViewShown={eventsViewShown}
               seenAt={eventsSeenAt}
               cancelledEvents={data.cancelledEvents}
               pastEvents={data.pastEvents}
@@ -740,10 +753,17 @@ export function MemberPortal({
             ))}
           {active === "voting" &&
             (data.hasActiveMembership ? (
-              // The first props stay on one line, where the voting tests read them.
-              // prettier-ignore
-              <Voting data={voting} error={votingError} onReload={reloadVoting} onVoted={voteStored}
-                focus={pollFocus} onFocused={pollFocused} onNavigate={openModule} accountId={data.account?.id} />
+              <Voting
+                data={voting}
+                error={votingError}
+                onReload={reloadVoting}
+                onVoted={voteStored}
+                focus={pollFocus}
+                onFocused={pollFocused}
+                onNavigate={openModule}
+                onOpenCalendar={openCalendar}
+                accountId={data.account?.id}
+              />
             ) : (
               <Gate
                 title="Votimet dhe konsultimet"
@@ -799,6 +819,7 @@ export function MemberPortal({
                 account={data.account}
                 requests={data.privacyRequests}
                 notes={data.privacyNotes}
+                activation={data.activation}
                 focus={requestsFocus}
                 onFocused={requestsFocused}
                 onRequest={(type) => openRequest(type)}

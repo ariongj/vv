@@ -9,6 +9,7 @@ import path from "node:path";
 import ts from "typescript";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { compact } from "./support/source.mjs";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, "..");
@@ -388,8 +389,18 @@ test("after a vote the receipt can be copied and the next ballot is one step awa
   });
   assert.equal(ballotTitle(html), "Vendi i takimit të dhjetorit");
   assert.match(html, /Kodi i pjesëmarrjes/);
-  assert.match(html, /<strong>VOTIM-QA-7K2M<\/strong><button type="button">Kopjo/);
-  assert.match(html, /Ruaje nëse do të vërtetosh që ke marrë pjesë\./);
+  // The button and its result call the value what its label calls it, a code; the hint is not announced again.
+  assert.match(
+    html,
+    /<strong>VOTIM-QA-7K2M<\/strong><button type="button">Kopjo<span class="sr-only"> kodin VOTIM-QA-7K2M<\/span><\/button>/,
+  );
+  assert.match(
+    html,
+    /<p><span role="status" aria-live="polite"><\/span>Ruaje nëse do të vërtetosh që ke marrë pjesë\.<\/p>/,
+  );
+  const copy = read("app/apliko/CopyReference.tsx");
+  assert.match(copy, /code: \{ the: "Kodi", it: "kodin" \}/);
+  assert.match(copy, /`\$\{word\.the\} u kopjua\.`/);
   assert.match(html, /Të pret një votim tjetër: «Orari i bibliotekës së lagjes»/);
   assert.match(html, /<button class="button" type="button">Vazhdo te votimi tjetër<\/button>/);
 
@@ -432,6 +443,10 @@ test("an empty voting list says why a poll may be missing and where to go next",
   assert.match(html, /Nuk ka asnjë votim për ty tani\./);
   assert.match(html, /Lista e votuesve ngrihet në çastin kur hapet votimi/);
   assert.match(html, />Shiko kalendarin e takimeve<\/button>/);
+  assert.match(
+    compact(read("app/portal/Voting.tsx")),
+    /onClick=\{\(\)=>\(onOpenCalendar\?onOpenCalendar\(\):onNavigate\?\.\("events"\)\)\}>Shikokalendarinetakimeve</,
+  );
   // A notice is promised only because a new poll sends one to every voter on its list.
   assert.match(html, /e gjen këtu dhe merr njoftim në portal\./);
   const route = read("app/api/demo/route.ts");
@@ -533,6 +548,30 @@ test("the events read as days under their month, with the calendar and the detai
   );
   assert.match(html, /<div class="pt-segments" role="group" aria-label="Shfaq ngjarjet">/);
   assert.match(html, /aria-pressed="false">Kalendari<\/button>/);
+  // Each view has one name. A phone shows the shorter name of the member's registrations in place of the full one,
+  // which it begins; only one of the two is shown at a time, so the button's name is always the text on screen.
+  assert.match(html, /aria-pressed="true">Në vijim<\/button>/);
+  assert.match(
+    html,
+    /aria-pressed="false"><span class="pt-segment-full">Regjistrimet e mia<\/span><span class="pt-segment-short">Regjistrimet<\/span><\/button>/,
+  );
+  assert.doesNotMatch(read("app/portal/MemberEvents.tsx"), /pt-segment-short" aria-hidden/);
+  // An address that asks for the month view (#kalendari) opens the events on it.
+  const asked = renderEvents([meeting("e-soon", "Takim i lagjes", 1)], { viewRequest: { view: "calendar" } });
+  assert.match(asked, /aria-pressed="true">Kalendari<\/button>/);
+  assert.match(asked, /class="pt-month"/);
+  const client = read("app/portal/PortalClient.tsx");
+  assert.match(
+    client,
+    /if \(moduleOfView\(window\.location\.hash\) === "events"\) setEventsView\(\{ view: "calendar" \}\);/,
+  );
+  assert.match(client, /viewRequest=\{eventsView\}\s+onViewShown=\{eventsViewShown\}/);
+  // The shorter name stands in only on a narrow screen, where the full one is not shown and not announced.
+  const polish = read("app/audit-polish.css");
+  assert.match(polish, /\.pt-segment-short \{\n {2}display: none;\n\}/);
+  const narrow = polish.match(/@media \(max-width: 560px\) \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
+  assert.match(narrow, /\.pt-segment-full \{\n {4}display: none;/);
+  assert.match(narrow, /\.pt-segment-short \{\n {4}display: inline;/);
   assert.match(html, /<summary>Detajet<span class="sr-only">: Takim i lagjes<\/span><\/summary>/);
   assert.match(
     html,
@@ -562,17 +601,17 @@ test("the places left are said before registering, and a full event leads to the
   assert.match(html, /<span class="pt-chip pt-chip-warning">Vendet janë plotësuar<\/span>/);
   assert.match(
     html,
-    /aria-label="Hyr në listën e pritjes: Takim i plotë"[^>]*>Hyr në listën e pritjes<\/button>/,
+    /aria-label="Hyr në listën e pritjes: Takim i plotë, [^"]+, ora \d{2}:\d{2}"[^>]*>Hyr në listën e pritjes<\/button>/,
   );
   assert.match(html, /Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim\./);
   assert.match(html, /<span class="pt-chip pt-chip-neutral">Kanë mbetur pak vende<\/span>/);
   assert.equal(html.match(/Kanë mbetur pak vende/g)?.length, 1, "plenty of places need no chip");
   assert.match(html, /<dt>Vende të lira<\/dt><dd>3<\/dd>/);
   assert.match(html, /<dt>Vende të lira<\/dt><dd>0<\/dd>/);
-  assert.match(html, /aria-label="Regjistrohu: Takim me shumë vende"/);
+  assert.match(html, /aria-label="Regjistrohu: Takim me shumë vende, [^"]+, ora \d{2}:\d{2}"/);
   // Without a count from the server nothing is claimed about the places.
   assert.equal(html.match(/<dt>Vende të lira<\/dt>/g)?.length, 3);
-  assert.match(html, /aria-label="Regjistrohu: Takim pa numërim"/);
+  assert.match(html, /aria-label="Regjistrohu: Takim pa numërim, [^"]+, ora \d{2}:\d{2}"/);
 });
 
 test("an event published since the last visit is marked new, and only then", () => {
@@ -613,19 +652,30 @@ test("the home registers in one tap where it can, and opens the event where it c
   const html = renderMemberHome({ events: items }, { onRsvp: async () => "going" });
   assert.match(
     html,
-    /<button class="pt-btn" type="button"[^>]*aria-label="Regjistrohu: Takim i lagjes"[^>]*>Regjistrohu<\/button>/,
+    /<button class="pt-btn" type="button"[^>]*aria-label="Regjistrohu: Takim i lagjes, [^"]+, ora \d{2}:\d{2}"[^>]*>Regjistrohu<\/button>/,
   );
   assert.match(
     html,
-    /aria-label="Hyr në listën e pritjes: Forum i plotë"[^>]*>Hyr në listën e pritjes<\/button>/,
+    /aria-label="Hyr në listën e pritjes: Forum i plotë, [^"]+, ora \d{2}:\d{2}"[^>]*>Hyr në listën e pritjes<\/button>/,
   );
   assert.match(html, />Hap kalendarin<\/button>/);
   assert.doesNotMatch(html, /Të gjitha ngjarjet/);
+  // "Hap kalendarin" opens the month view, Kalendari, as the calendar shortcut of the public site does.
+  assert.match(
+    compact(read("app/portal/Home.tsx")),
+    /onClick=\{\(\)=>\(onOpenCalendar\?onOpenCalendar\(\):onNavigate\("events"\)\)\}>Hapkalendarin</,
+  );
+  const portalClient = compact(read("app/portal/PortalClient.tsx"));
+  assert.match(
+    portalClient,
+    /functionopenCalendar\(\)\{setEventsView\(\{view:"calendar"\}\);openModule\("events"\);\}/,
+  );
+  assert.equal(portalClient.match(/onOpenCalendar=\{openCalendar\}/g)?.length, 2, "the home and the voting");
   // Without the one-tap action the row opens the event, as before.
   const linked = renderMemberHome({ events: items });
   assert.match(
     linked,
-    /<button class="pt-link" type="button" aria-label="Regjistrohu: Takim i lagjes">Regjistrohu<\/button>/,
+    /<button class="pt-link" type="button" aria-label="Regjistrohu: Takim i lagjes, [^"]+, ora \d{2}:\d{2}">Regjistrohu<\/button>/,
   );
   // The outcome sits under its row; the next step to the event takes focus.
   const home = read("app/portal/Home.tsx");
@@ -747,7 +797,10 @@ test("a meeting under way stays under today without registration buttons, and a 
   const again = renderEvents([meeting("e-again", "Takim i lagjes", 3)], {
     rsvps: [{ event_id: "e-again", status: "cancelled" }],
   });
-  assert.match(again, /aria-label="Regjistrohu sërish: Takim i lagjes"[^>]*>Regjistrohu sërish<\/button>/);
+  assert.match(
+    again,
+    /aria-label="Regjistrohu sërish: Takim i lagjes, [^"]+, ora \d{2}:\d{2}"[^>]*>Regjistrohu sërish<\/button>/,
+  );
 });
 
 test("a cancelled meeting stays under the member's registrations with the organiser's reason", () => {
@@ -766,8 +819,10 @@ test("a cancelled meeting stays under the member's registrations with the organi
   assert.match(html, /Arsyeja e organizatorit: Salla nuk është e lirë atë ditë\./);
   assert.match(
     html,
-    /<a class="pt-link" href="\/api\/event-calendar\?id=e-gone" aria-label="Hiqe nga kalendari: Takimi i anuluar i lagjes">Hiqe nga kalendari<\/a>/,
+    /<a class="pt-link" href="\/api\/event-calendar\?id=e-gone" aria-label="Shëno anulimin në kalendar: Takimi i anuluar i lagjes">Shëno anulimin në kalendar<\/a>/,
   );
+  // The file marks the meeting cancelled; it does not promise that every calendar removes it.
+  assert.doesNotMatch(html, /Hiqe nga kalendari/);
   assert.match(
     html,
     /<button class="pt-btn" type="button" data-focus="action">Shiko takimet e tjera<\/button>/,
@@ -789,7 +844,7 @@ test("a cancelled meeting stays under the member's registrations with the organi
     focus: { id: "e-gone" },
     onFocused: noop,
   });
-  assert.match(pointed, /aria-pressed="true">Regjistrimet e mia/);
+  assert.match(pointed, /aria-pressed="true"><span class="pt-segment-full">Regjistrimet e mia<\/span>/);
   assert.match(pointed, /Arsyeja e organizatorit/);
 });
 
@@ -837,6 +892,122 @@ test("a cancelled row stays with its note, and a freed place shows while the pag
   );
   assert.match(portal, /cancelledEvents=\{data\.cancelledEvents\}/);
   assert.match(portal, /pastEvents=\{data\.pastEvents\}/);
+});
+
+test("two meetings with one title are told apart by the names of their actions", () => {
+  const twins = [meeting("e-first", "Takim informues", 2), meeting("e-second", "Takim informues", 9)];
+  const names = (html, action) =>
+    [...html.matchAll(new RegExp(`aria-label="(${action}: Takim informues[^"]*)"`, "g"))].map(
+      (match) => match[1],
+    );
+  const listed = names(renderEvents(twins), "Regjistrohu");
+  assert.equal(listed.length, 2);
+  assert.notEqual(listed[0], listed[1], "the day and the time follow the title");
+  const held = names(
+    renderEvents(twins, {
+      rsvps: [
+        { event_id: "e-first", status: "going" },
+        { event_id: "e-second", status: "going" },
+      ],
+    }),
+    "Anulo regjistrimin",
+  );
+  assert.equal(new Set(held).size, 2);
+  const home = names(renderMemberHome({ events: twins }, { onRsvp: async () => "going" }), "Regjistrohu");
+  assert.equal(new Set(home).size, 2);
+});
+
+test("an event the portal no longer lists is said to be gone, and a freed place is read out once", () => {
+  const items = [meeting("e-open", "Forum i hapur", 3)];
+  const gone = renderEvents(items, { focus: { id: "event-gone" }, onFocused: noop });
+  assert.match(gone, /<strong>Kjo ngjarje nuk është më në listën tënde\.<\/strong>/);
+  assert.match(gone, /Mund të ketë kaluar ose të jetë anuluar më herët\./);
+  assert.ok(gone.indexOf("nuk është më në listën") < gone.indexOf("Forum i hapur"), "above the list");
+  assert.match(
+    renderEvents([], { focus: { id: "event-gone" }, onFocused: noop }),
+    /nuk është më në listën tënde/,
+  );
+  assert.doesNotMatch(
+    renderEvents(items, { focus: { id: "e-open" }, onFocused: noop }),
+    /nuk është më në listën tënde/,
+  );
+  assert.doesNotMatch(renderEvents(items), /nuk është më në listën tënde/);
+  // A place freed while the page is open is said in a region that is on the page from the start, also when its row
+  // is not shown; the note under the row is then not a second live region.
+  const html = renderEvents(items);
+  assert.match(html, /<div class="pt-stack"><p class="sr-only" role="status"><\/p>/);
+  const events = read("app/portal/MemberEvents.tsx");
+  assert.match(events, /\{ tone: "success", message: PROMOTED_MESSAGE, announced: true \}/);
+  assert.match(events, /`U lirua një vend te «\$\{title\}»: regjistrimi yt u konfirmua\.`/);
+  const { EventRow } = loader()("app/portal/EventRow.tsx");
+  const row = (outcome) =>
+    renderToStaticMarkup(
+      React.createElement(EventRow, {
+        event: items[0],
+        status: "going",
+        now: Date.now(),
+        isNew: false,
+        busy: false,
+        locked: false,
+        confirming: false,
+        outcome,
+        detailsOpen: false,
+        rowRef: noop,
+        onRegister: noop,
+        onAskCancel: noop,
+        onKeep: noop,
+        onCancel: noop,
+        onEscape: noop,
+        onToggleDetails: noop,
+      }),
+    );
+  assert.match(
+    row({ tone: "success", message: "U lirua një vend: regjistrimi yt u konfirmua.", announced: true }),
+    /<div class="pt-note pt-note-success">U lirua një vend/,
+  );
+  assert.match(
+    row({ tone: "success", message: "Gati." }),
+    /<div class="pt-note pt-note-success" role="status">Gati\./,
+  );
+  // Clearing a search that found nothing keeps the view it was typed in.
+  assert.match(
+    events,
+    /if \(needle\) \{[\s\S]*?setQuery\(""\);\s*searchField\.current\?\.focus\(\);\s*\} else showFromList\("upcoming"\);/,
+  );
+});
+
+test("a vote on its way keeps focus on its button, and the confirmation is never covered on a phone", () => {
+  const voting = read("app/portal/Voting.tsx");
+  const confirm = voting.slice(
+    voting.indexOf('className="pt-ballot-confirm"'),
+    voting.indexOf('className="pt-ballot-form"'),
+  );
+  assert.doesNotMatch(confirm, /\sdisabled=\{busy\}/, "a disabled button would drop focus to the page");
+  assert.equal(confirm.match(/aria-disabled=\{busy\}/g)?.length, 2);
+  assert.match(confirm, /if \(casting\.current\) return;/);
+  assert.match(voting, /if \(!poll \|\| !selected \|\| casting\.current\) return;/);
+  const polish = read("app/audit-polish.css");
+  for (const [, selector, body] of polish.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    if (selector.includes(".pt-ballot-confirm")) assert.doesNotMatch(body, /sticky/, selector.trim());
+  assert.match(polish, /\.pt-ballot-form > \.button \{\n {4}position: sticky;/);
+  // The confirmation opens whole in view when it fits, its heading clear of the top bar.
+  assert.match(
+    voting,
+    /heading\?\.focus\(\{ preventScroll: true \}\);\s*heading\?\.closest\("\.pt-ballot-confirm"\)\?\.scrollIntoView\(\{ block: "nearest" \}\);/,
+  );
+  assert.match(
+    polish,
+    /\.pt-ballot-confirm \{\n {2}display: grid;\n {2}gap: 12px;\n {2}scroll-margin-top: calc\(var\(--shell-topbar\) \+ 16px\);/,
+  );
+  // The bottom bar, and on a ballot the sticky button, never hide the control that has focus.
+  assert.match(
+    polish,
+    /html:has\(\.mobile-product-nav\) \{\n {4}scroll-padding-bottom: calc\(var\(--shell-bar\) \+ 16px \+ env\(safe-area-inset-bottom\)\);/,
+  );
+  assert.match(
+    polish,
+    /html:has\(\.pt-ballot-form > \.button\) \{\n {4}scroll-padding-bottom: calc\(var\(--shell-bar\) \+ 80px \+ env\(safe-area-inset-bottom\)\);/,
+  );
 });
 
 test("a notice that names its item opens that item, says so, and is read once followed", () => {
@@ -1028,6 +1199,30 @@ test("«Kërkesat e mia» makes and follows requests, and offers only what the a
   assert.match(
     none,
     /Kur dërgon një kërkesë, këtu shfaqen referenca, statusi, afati dhe përgjigjja e ekipit\./,
+  );
+  // A request to link a membership that a person checks is listed here as on the home, read only, with its page.
+  const activation = {
+    reference_number: "ACT-QA-0001",
+    status: "human_review",
+    review_reason: null,
+    created_at: Date.now() - 86_400_000,
+  };
+  const checking = render({ requests: [], activation });
+  assert.match(
+    checking,
+    /<li class="pt-request-activation"><div class="pt-chip-row"><strong>Kërkesa për aktivizim të anëtarësisë<\/strong><span class="pt-chip pt-chip-warning">Në verifikim<\/span>/,
+  );
+  assert.match(checking, /<dd class="pt-reference">ACT-QA-0001<\/dd>/);
+  assert.match(checking, /<a class="pt-link" href="\/aktivizo">Shiko kërkesën për aktivizim<\/a>/);
+  assert.doesNotMatch(checking, /Nuk ke dërguar ende asnjë kërkesë/);
+  // A decided one is on the home and in the notices, not here.
+  assert.match(
+    render({ requests: [], activation: { ...activation, status: "rejected" } }),
+    /Nuk ke dërguar ende/,
+  );
+  assert.match(
+    read("app/portal/PortalClient.tsx"),
+    /notes=\{data\.privacyNotes\}\s+activation=\{data\.activation\}/,
   );
 });
 

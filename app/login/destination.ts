@@ -3,6 +3,7 @@
 
 const PORTAL_SECTIONS: Record<string, string> = {
   events: "Ngjarjet",
+  kalendari: "Kalendari i ngjarjeve",
   notifications: "Njoftimet",
   ideas: "Idetë dhe propozimet",
   voting: "Votimet",

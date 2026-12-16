@@ -62,7 +62,7 @@ test("action labels, muted text and red text retain readable contrast in both th
   }
 });
 test("no stylesheet sets text below the floor of the type scale", () => {
-  assert.match(css, /--text-2xs: 11px;/);
+  assert.match(css, /--text-2xs: 12px;/);
   const directory = new URL("../app/", import.meta.url);
   for (const file of readdirSync(directory).filter((name) => name.endsWith(".css"))) {
     const source = readFileSync(new URL(file, directory), "utf8");
@@ -71,7 +71,7 @@ test("no stylesheet sets text below the floor of the type scale", () => {
       const size = value.match(/(\d*\.?\d+)(px|rem)\b/);
       if (!size) continue;
       const pixels = Number(size[1]) * (size[2] === "rem" ? 16 : 1);
-      assert.ok(pixels >= 11, `${file}: ${declaration.trim()}`);
+      assert.ok(pixels >= 12, `${file}: ${declaration.trim()}`);
     }
   }
 });

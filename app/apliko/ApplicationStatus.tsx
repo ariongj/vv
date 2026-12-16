@@ -196,6 +196,7 @@ export function ApplicationStatus({
           <CopyReference
             reference={reference}
             label={referenceLabel}
+            noun={kind === "linked" ? "number" : "reference"}
             hint="E gjen gjithmonë edhe në portal. Përmende kur i shkruan ekipit të anëtarësimit."
           />
         ) : null}

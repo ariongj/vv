@@ -997,9 +997,24 @@ export async function runDataApiChecks(base) {
   if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
     const { DatabaseSync } = await import("node:sqlite");
     const elsewhere = Array.from({ length: 50 }, (_, position) => `elsewhere-${position}-${run}`);
+    const membersOnly = Array.from({ length: 50 }, (_, position) => `elsewhere-national-${position}-${run}`);
+    // The linked account once applied in another Centre and was declined; its unit is now the linked member's.
+    const oldApplication = `elsewhere-application-${run}`;
     const writer = new DatabaseSync(process.env.VV_DATA_PATH);
     try {
       writer.exec("PRAGMA busy_timeout = 5000");
+      writer
+        .prepare(
+          `INSERT INTO demo_membership_applications (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
+           VALUES (?, ?, 'declined', 'center-prizren', 'point-prizren-qender', '{}', ?, ?, ?)`,
+        )
+        .run(oldApplication, `APL-QA-${run}`, Date.now(), Date.now(), Date.now());
+      writer
+        .prepare(
+          `INSERT INTO demo_application_profiles (application_id, auth_user_id, first_name, last_name, birth_date, municipality, address, country, phone, preferred_language, created_at, updated_at)
+           VALUES (?, ?, 'Provë', 'Rregullash', '1990-01-01', 'Prizren', 'Rruga TEST 1', 'Kosovë', '+383 44 000 000', 'Shqip', ?, ?)`,
+        )
+        .run(oldApplication, winner["oai-authenticated-user-id"], Date.now(), Date.now());
       const insert = writer.prepare(
         `INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at)
          VALUES (?, ?, ?, 'public', 10, '', 'Prizren', 'center-prizren', 'published', ?, ?)`,
@@ -1036,11 +1051,61 @@ export async function runDataApiChecks(base) {
         `elsewhere-members-${run}`,
         "calendar file of another Centre's members-only event",
       );
+      // A linked member's unit is the linked member's: the Centre of an old, declined application takes no place.
+      const linkedList = await expect(
+        get(winner, { scope: "member" }),
+        200,
+        "linked member events past others",
+      );
+      assert.ok(
+        linkedList.events.some((event) => event.id === capacityEvent.id),
+        "the linked member's own Centre event stays on the list",
+      );
+      assert.ok(
+        !linkedList.events.some((event) => elsewhere.includes(event.id)),
+        "the old application's Centre is not the linked member's",
+      );
+      // Fifty sooner members-only events for the whole country: an applicant is not shown them, and they do not
+      // push the applicant's own Centre's public event off the list.
+      const nationalWriter = new DatabaseSync(process.env.VV_DATA_PATH);
+      try {
+        nationalWriter.exec("PRAGMA busy_timeout = 5000");
+        const insertNational = nationalWriter.prepare(
+          `INSERT INTO demo_admin_events (id, title, event_date, visibility, capacity, description, location, target_unit_id, status, created_at, updated_at)
+           VALUES (?, ?, ?, 'members', 10, '', 'Prishtinë', 'national', 'published', ?, ?)`,
+        );
+        for (const id of membersOnly)
+          insertNational.run(
+            id,
+            `Takim vetëm për anëtarë ${run}`,
+            Date.now() + 3_600_000,
+            Date.now(),
+            Date.now(),
+          );
+      } finally {
+        nationalWriter.close();
+      }
+      const applicantList = await expect(
+        get(applicant, { scope: "member" }),
+        200,
+        "applicant events past others",
+      );
+      assert.equal(applicantList.hasActiveMembership, false);
+      assert.ok(
+        applicantList.events.some((event) => event.id === capacityEvent.id),
+        "the applicant's own Centre public event stays on the list",
+      );
+      assert.ok(
+        !applicantList.events.some((event) => event.visibility !== "public"),
+        "an applicant is shown no members-only event",
+      );
     } finally {
       const cleaner = new DatabaseSync(process.env.VV_DATA_PATH);
       try {
         cleaner.exec("PRAGMA busy_timeout = 5000");
         cleaner.prepare("DELETE FROM demo_admin_events WHERE id LIKE ?").run(`elsewhere-%-${run}`);
+        cleaner.prepare("DELETE FROM demo_application_profiles WHERE application_id = ?").run(oldApplication);
+        cleaner.prepare("DELETE FROM demo_membership_applications WHERE id = ?").run(oldApplication);
       } finally {
         cleaner.close();
       }

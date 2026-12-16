@@ -78,6 +78,7 @@ export function Voting({
   focus = null,
   onFocused,
   onNavigate,
+  onOpenCalendar,
   accountId,
 }: {
   /** Null until the first answer has arrived. */
@@ -93,6 +94,8 @@ export function Voting({
   onFocused?: () => void;
   /** Opens another module: the home after the last vote, the events from an empty list. */
   onNavigate?: (module: string) => void;
+  /** Opens the events on their month view, Kalendari; without it, the events open on their list. */
+  onOpenCalendar?: () => void;
   /** The account whose seen results are noted, so the home stops pointing to them. */
   accountId?: string | null;
 }) {
@@ -152,8 +155,13 @@ export function Voting({
     if (top < 0 || top > window.innerHeight * 0.5) heading.scrollIntoView({ block: "start" });
     heading.focus({ preventScroll: true });
   }, [chosen]);
+  // The confirmation takes focus at its heading and comes into view down to its buttons, under the sentence that
+  // the vote is final, when it fits between the top bar and the bottom bar; when it does not, its heading leads.
   useEffect(() => {
-    if (confirming) confirmHeading.current?.focus();
+    if (!confirming) return;
+    const heading = confirmHeading.current;
+    heading?.focus({ preventScroll: true });
+    heading?.closest(".pt-ballot-confirm")?.scrollIntoView({ block: "nearest" });
   }, [confirming]);
   useEffect(() => {
     if (!backToChoice) return;
@@ -229,8 +237,12 @@ export function Voting({
             {NEW_POLL_NOTICE}. Lista e votuesve ngrihet në çastin kur hapet votimi, prandaj një votim i hapur
             para anëtarësimit tënd nuk të përfshin.
           </p>
-          {onNavigate && (
-            <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
+          {(onOpenCalendar || onNavigate) && (
+            <button
+              className="pt-btn"
+              type="button"
+              onClick={() => (onOpenCalendar ? onOpenCalendar() : onNavigate?.("events"))}
+            >
               Shiko kalendarin e takimeve
             </button>
           )}
@@ -389,6 +401,7 @@ export function Voting({
                   <CopyReference
                     reference={poll.receipt}
                     label="Kodi i pjesëmarrjes"
+                    noun="code"
                     hint="Ruaje nëse do të vërtetosh që ke marrë pjesë."
                   />
                 ) : (
@@ -451,19 +464,22 @@ export function Voting({
               {problem && (
                 <ProblemNote problem={{ message: problem, signedOut: problemSignedOut }} module="voting" />
               )}
+              {/* While the vote is on its way the buttons say they wait but keep focus, so a failed vote is
+                  retried from where it was sent. */}
               <div className="pt-actions">
                 <button
                   className="pt-btn"
                   type="button"
-                  disabled={busy}
+                  aria-disabled={busy}
                   onClick={() => {
+                    if (casting.current) return;
                     setConfirming(false);
                     setBackToChoice((count) => count + 1);
                   }}
                 >
                   Ndrysho zgjedhjen
                 </button>
-                <button className="button" type="button" disabled={busy} onClick={() => void cast()}>
+                <button className="button" type="button" aria-disabled={busy} onClick={() => void cast()}>
                   {busy ? "Duke regjistruar…" : "Dorëzo votën"}
                 </button>
               </div>

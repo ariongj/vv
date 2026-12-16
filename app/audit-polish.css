@@ -597,9 +597,11 @@ details.pt-poll-group[open] ul {
   border-radius: var(--radius-md);
   background: var(--paper);
 }
+/* Brought into view whole when it opens, clear of the top bar. */
 .pt-ballot-confirm {
   display: grid;
   gap: 12px;
+  scroll-margin-top: calc(var(--shell-topbar) + 16px);
 }
 .pt-ballot-confirm h3 {
   margin: 0;
@@ -869,6 +871,10 @@ details.pt-poll-group[open] ul {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 0 0 1px var(--line);
+}
+/* A narrow screen shows the shorter name of a view in place of the full one; the name shown is the button's name. */
+.pt-segment-short {
+  display: none;
 }
 .pt-count {
   display: inline-grid;
@@ -1580,7 +1586,7 @@ details.pt-poll-group[open] ul {
 .pt-materials summary {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   color: var(--accent-ink);
   font-size: var(--text-md);
   font-weight: 650;
@@ -2299,6 +2305,12 @@ button.pt-month-day[aria-pressed="true"] .pt-month-mark.is-waitlist {
   font-size: var(--text-md);
   line-height: 1.5;
 }
+.pt-request-activation > p {
+  max-width: 70ch;
+  margin: 10px 0 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
 .pt-request-history ul {
   display: grid;
   gap: 10px;
@@ -2647,6 +2659,20 @@ button.pt-month-day[aria-pressed="true"] .pt-month-mark.is-waitlist {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* The events views on one line from 360px up: shorter names and tighter padding. */
+@media (max-width: 560px) {
+  .pt-segments button {
+    gap: 6px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .pt-segment-full {
+    display: none;
+  }
+  .pt-segment-short {
+    display: inline;
+  }
+}
 @media (max-width: 760px) {
   .pt-segments {
     display: flex;
@@ -2700,21 +2726,22 @@ button.pt-month-day[aria-pressed="true"] .pt-month-mark.is-waitlist {
   .pt-ballot-confirm .pt-actions {
     flex-direction: column-reverse;
   }
-  /* With a long list of answers the action stays in reach, just above the bottom bar. */
-  .pt-ballot-confirm .pt-actions,
+  /* With a long list of answers the action stays in reach, just above the bottom bar; the button keeps its own fill
+     and a ring of the card's surface parts it from the answers below. The confirmation is a few lines long and keeps
+     its buttons in the flow, under the sentence that the vote cannot be changed. */
   .pt-ballot-form > .button {
     position: sticky;
     bottom: calc(var(--shell-bar) + 8px + env(safe-area-inset-bottom));
     z-index: 1;
-  }
-  .pt-ballot-confirm .pt-actions {
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
-    background: var(--paper);
-  }
-  /* The button keeps its own fill; a ring of the card's surface parts it from the answers below. */
-  .pt-ballot-form > .button {
     box-shadow: 0 0 0 8px var(--surface);
+  }
+  /* The bottom bar stays over the page, and on a ballot the sticky button too: a control that takes focus, such as
+     the answer the arrow keys move to, is scrolled clear of both. */
+  html:has(.mobile-product-nav) {
+    scroll-padding-bottom: calc(var(--shell-bar) + 16px + env(safe-area-inset-bottom));
+  }
+  html:has(.pt-ballot-form > .button) {
+    scroll-padding-bottom: calc(var(--shell-bar) + 80px + env(safe-area-inset-bottom));
   }
   .pt-ballot-next > .button,
   .pt-ballot-next > .pt-btn {

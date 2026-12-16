@@ -15,6 +15,7 @@ import {
   accountStanding,
   consoleHref,
   memberStanding,
+  PORTAL_CALENDAR,
   portalEventHref,
   portalHref,
   readerOf,
@@ -211,7 +212,12 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="anetaresohu" className="vs-section vs-band-paper" aria-labelledby="anetaresohu-title">
+      <section
+        id="anetaresohu"
+        className="vs-section vs-band-paper"
+        aria-labelledby="anetaresohu-title"
+        tabIndex={-1}
+      >
         <div className="vs-inner">
           <SectionHead id="anetaresohu-title" kicker="ANËTARËSIMI" title="Apliko në Qendrën e komunës tënde.">
             Aplikimi bëhet me llogari dhe e shqyrton një person. Llogaria vetë nuk të bën anëtar dhe nuk e
@@ -250,7 +256,7 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="aktivizo" className="vs-section" aria-labelledby="aktivizo-title">
+      <section id="aktivizo" className="vs-section" aria-labelledby="aktivizo-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="aktivizo-title" kicker="ANËTARËT EKZISTUES" title="Je anëtar që më parë?">
             Nëse je në regjistrin e anëtarëve, por nuk ke llogari në këtë platformë, mos apliko nga e para:
@@ -270,7 +276,12 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="vullnetar" className="vs-section vs-band-paper" aria-labelledby="vullnetar-title">
+      <section
+        id="vullnetar"
+        className="vs-section vs-band-paper"
+        aria-labelledby="vullnetar-title"
+        tabIndex={-1}
+      >
         <div className="vs-inner">
           <SectionHead id="vullnetar-title" kicker="VULLNETARIZMI" title="Shpreh interes për të ndihmuar.">
             Vullnetarizmi është për anëtarët aktivë dhe bëhet në portal. Në këtë koncept ruhet vetëm interesi
@@ -290,7 +301,7 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="ngjarjet" className="vs-section" aria-labelledby="ngjarjet-title">
+      <section id="ngjarjet" className="vs-section" aria-labelledby="ngjarjet-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="ngjarjet-title" kicker="NGJARJET" title="Shiko kalendarin dhe regjistrohu.">
             Takimet publike të nivelit kombëtar janë te faqja Ngjarjet, sipas datës. Regjistrimi bëhet në
@@ -303,7 +314,7 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="ide" className="vs-section vs-band-paper" aria-labelledby="ide-title">
+      <section id="ide" className="vs-section vs-band-paper" aria-labelledby="ide-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="ide-title" kicker="IDE DHE VOTIME" title="Sill ide dhe voto në konsultime.">
             Idetë dhe votimet janë për anëtarët aktivë dhe bëhen në portal. Përgjigjen për idenë dhe
@@ -354,7 +365,7 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="kontribuo" className="vs-section" aria-labelledby="kontribuo-title">
+      <section id="kontribuo" className="vs-section" aria-labelledby="kontribuo-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="kontribuo-title" kicker="KONTRIBUTI VULLNETAR" title="Mbështet, nëse dëshiron.">
             Shumën e zgjedh ti. Kontributi nuk krijon anëtarësi, nuk ndryshon të drejtat e tua dhe nuk jep
@@ -371,7 +382,12 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="privatesia" className="vs-section vs-band-paper" aria-labelledby="privatesia-title">
+      <section
+        id="privatesia"
+        className="vs-section vs-band-paper"
+        aria-labelledby="privatesia-title"
+        tabIndex={-1}
+      >
         <div className="vs-inner">
           <SectionHead
             id="privatesia-title"
@@ -399,7 +415,7 @@ export default async function GetInvolvedPage() {
         </div>
       </section>
 
-      <section id="ekipi" className="vs-section vs-band-dark" aria-labelledby="ekipi-title">
+      <section id="ekipi" className="vs-section vs-band-dark" aria-labelledby="ekipi-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="ekipi-title" kicker="PËR EKIPET E QENDRAVE" title="Konsola e ekipit, sipas rolit.">
             Koordinimi, financat, privatësia dhe auditimi punojnë në të njëjtën konsolë. Secili rol sheh vetëm
@@ -828,7 +844,9 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
       standing={accountStanding(reader)}
       actions={
         <>
-          {calendar}
+          <Link className="button" href={PORTAL_CALENDAR}>
+            Hap kalendarin <span aria-hidden="true">→</span>
+          </Link>
           <Link className="text-link" href="/portal#events">
             Hap Ngjarjet në portal
           </Link>

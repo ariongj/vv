@@ -20,7 +20,8 @@ export function CalendarLink({ event, cancelled = false }: { event: CalendarEven
   const [outcome, setOutcome] = useState<"shared" | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const label = cancelled ? "Hiqe nga kalendari" : "Shto në kalendar";
+  // The file of a cancelled event marks it as cancelled; whether a calendar then removes it is up to that calendar.
+  const label = cancelled ? "Shëno anulimin në kalendar" : "Shto në kalendar";
 
   if (!native)
     return (

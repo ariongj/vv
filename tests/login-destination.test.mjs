@@ -34,6 +34,11 @@ test("an address of one poll or one event names the portal section that shows it
   assert.equal(destination.destinationName("/portal#votimi-poll-1"), "Portali i anëtarit · Votimet");
   assert.equal(destination.destinationName("/portal#ngjarja-event-1"), "Portali i anëtarit · Ngjarjet");
   assert.equal(destination.destinationName("/portal#votimi-"), "Portali i anëtarit");
+  // The address of the events' month view names it too.
+  assert.equal(
+    destination.destinationName("/portal#kalendari"),
+    "Portali i anëtarit · Kalendari i ngjarjeve",
+  );
   // The item address travels through sign-in like any section.
   assert.equal(destination.sectionHash("#ngjarja-event-0f3c"), "#ngjarja-event-0f3c");
   assert.equal(destination.withSection("/portal", "#votimi-poll-1"), "/portal#votimi-poll-1");

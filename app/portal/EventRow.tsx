@@ -15,12 +15,16 @@ import {
 } from "./portal-data";
 import { Chip, Note, ProblemNote } from "./ui";
 
-/** What came of a change to a registration; calendar: the note offers to add the meeting to a calendar. */
+/**
+ * What came of a change to a registration; calendar: the note offers to add the meeting to a calendar; announced:
+ * the events already said it in a region of their own, so the note under the row is not read out a second time.
+ */
 export type Outcome = {
   tone: "success" | "warning" | "error";
   message: string;
   signedOut?: boolean;
   calendar?: boolean;
+  announced?: boolean;
 };
 
 /** With this many places left or fewer, the row says so before the member registers. */
@@ -44,6 +48,13 @@ export const organizerOf = (event: Pick<MemberEvent, "target_unit_id">) =>
 
 const placeOf = (event: Pick<MemberEvent, "location">) => event.location?.trim() || PLACE_LATER;
 
+/**
+ * When an event takes place, "e martë, 22 dhjetor 2026, ora 18:00". It follows the title in the name of a row's
+ * action, so two meetings with the same title are told apart by their day and time.
+ */
+export const eventWhen = (event: Pick<MemberEvent, "event_date">) =>
+  `${formatDate(event.event_date, "weekday")}, ora ${formatTime(event.event_date)}`;
+
 /** The facts of an event, shown under "Detajet"; places only while they can still be taken. */
 function EventFacts({ event, places = true }: { event: MemberEvent; places?: boolean }) {
   const organizer = organizerOf(event);
@@ -52,9 +63,7 @@ function EventFacts({ event, places = true }: { event: MemberEvent; places?: boo
     <dl>
       <div>
         <dt>Kur</dt>
-        <dd>
-          {formatDate(event.event_date, "weekday")}, ora {formatTime(event.event_date)}
-        </dd>
+        <dd>{eventWhen(event)}</dd>
       </div>
       <div>
         <dt>Ku</dt>
@@ -145,6 +154,8 @@ export function EventRow({
       ? "Regjistrohu sërish"
       : "Regjistrohu";
   const hintId = `pt-event-hint-${event.id}`;
+  // The title and the time name the event in each action's name; the visible word of the action begins it.
+  const named = `${event.title}, ${eventWhen(event)}`;
   return (
     <li className={`pt-card pt-event ${going ? "is-going" : ""}`} ref={rowRef}>
       <time className="pt-event-time" dateTime={new Date(event.event_date).toISOString()}>
@@ -178,7 +189,7 @@ export function EventRow({
                 module="events"
               />
             ) : (
-              <Note tone={outcome.tone}>
+              <Note tone={outcome.tone} quiet={outcome.announced}>
                 {outcome.message}
                 {outcome.calendar && going && !closed && (
                   <div className="pt-actions pt-note-actions">
@@ -223,7 +234,7 @@ export function EventRow({
               type="button"
               data-focus="action"
               disabled={locked}
-              aria-label={`${waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}: ${event.title}`}
+              aria-label={`${waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}: ${named}`}
               onClick={onAskCancel}
             >
               {waiting ? "Hiq nga lista e pritjes" : "Anulo regjistrimin"}
@@ -236,7 +247,7 @@ export function EventRow({
                 data-focus="action"
                 disabled={locked}
                 aria-disabled={busy}
-                aria-label={`${register}: ${event.title}`}
+                aria-label={`${register}: ${named}`}
                 aria-describedby={full ? hintId : undefined}
                 onClick={onRegister}
               >

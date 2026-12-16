@@ -309,6 +309,7 @@ export function ActivationDemo({
                   <CopyReference
                     reference={block.reference}
                     label={block.kind === "member" ? "Numri i anëtarit" : "Referenca e aplikimit"}
+                    noun={block.kind === "member" ? "number" : "reference"}
                   />
                 ) : null}
                 <div className="apply-status-actions">
