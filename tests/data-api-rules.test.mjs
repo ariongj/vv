@@ -357,7 +357,7 @@ test("the console offers the corrective coordinator actions with a recorded reas
   );
   assert.match(
     events,
-    /row\.status === "draft" &&[^}]*\}[^}]*\}[^}]*Ndrysho draftin/,
+    /row\.status === "draft" &&[^}]*\}[^}]*\}[^}]*\}[^}]*Ndrysho draftin/,
     "only drafts offer editing",
   );
 });

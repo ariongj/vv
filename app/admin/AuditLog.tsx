@@ -3,19 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localToday } from "@/lib/birth-date";
 import { downloadText } from "@/lib/download-text";
-import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { dateParts, formatDateTime, formatNumber, formatTime, relativeDay } from "@/lib/format";
 import { adminRead } from "./adminApi";
-import { AUDIT_AREAS, auditActionLabel, auditDetails, auditTargetLabel } from "./adminText";
+import { AUDIT_AREAS, auditActionLabel, auditDetails, auditIcon, auditTargetLabel } from "./adminText";
 import type { AdminRole, AuditEntry } from "./adminTypes";
 import {
-  AdminTable,
+  EmptyState,
   ModuleFailure,
   ModuleLoading,
   RecordFacts,
   RecordName,
+  RowToggle,
   SectionHead,
+  ShellIcon,
   TableToolbar,
-  type Column,
+  useNow,
 } from "./AdminUi";
 
 type StaffAccount = { user_id: string; email: string; display_name: string };
@@ -48,6 +50,31 @@ function actorNote(entry: AuditEntry, viewerId: string) {
 
 const LOAD_FAILED = "Gjurma e auditit nuk u lexua. Provo përsëri.";
 
+/** The Kosovo calendar day of an entry, as the heading its entries sit under: "Sot · e enjte, 17 dhjetor". */
+function auditDay(value: number, now: number) {
+  const parts = dateParts(value);
+  if (!parts) return { key: "pa-date", label: "Pa datë" };
+  const today = dateParts(now);
+  const date = `${parts.weekdayName}, ${parts.day} ${parts.monthName}${today && today.year !== parts.year ? ` ${parts.year}` : ""}`;
+  const near = relativeDay(value, now);
+  return {
+    key: `${parts.year}-${parts.month}-${parts.day}`,
+    label: near === "sot" ? `Sot · ${date}` : near === "dje" ? `Dje · ${date}` : date,
+  };
+}
+
+/** Entries in the order they arrived, grouped under the day they happened. */
+function byDay(entries: AuditEntry[], now: number) {
+  const days: Array<{ key: string; label: string; entries: AuditEntry[] }> = [];
+  for (const entry of entries) {
+    const day = auditDay(entry.created_at, now);
+    const last = days.at(-1);
+    if (last && last.key === day.key) last.entries.push(entry);
+    else days.push({ ...day, entries: [entry] });
+  }
+  return days;
+}
+
 /** One CSV cell: quoted, with quotes doubled, so commas and line breaks stay inside it. */
 function csvCell(value: string) {
   return `"${value.replace(/"/g, '""')}"`;
@@ -74,6 +101,7 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
   const [checkedAt, setCheckedAt] = useState(0);
   const [opened, setOpened] = useState("");
   const sequence = useRef(0);
+  const now = useNow();
   const filterText = applied || (AUDIT_AREAS.find((item) => item.id === area)?.query ?? "");
 
   const load = useCallback(
@@ -152,78 +180,47 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
     );
   }
 
-  const columns: Column<AuditEntry>[] = [
-    {
-      id: "time",
-      header: "Koha",
-      width: "minmax(130px, 0.8fr)",
-      cell: (entry) => (
-        <time dateTime={new Date(entry.created_at).toISOString()}>
-          {formatDate(entry.created_at, "short")}
-          <small>{formatTime(entry.created_at)}</small>
-        </time>
-      ),
-    },
-    {
-      id: "action",
-      header: "Veprimi",
-      primary: true,
-      width: "minmax(200px, 1.5fr)",
-      cell: (entry) => (
-        <RecordName
-          name={auditActionLabel(entry.action)}
-          note={
-            entry.target_label
-              ? `${auditTargetLabel(entry.target_type)} · ${entry.target_label}`
-              : auditTargetLabel(entry.target_type)
-          }
+  /** The opened entry: every stored fact, and for the auditor a way to follow the same account. */
+  function entryDetail(entry: AuditEntry) {
+    const details = auditDetails(entry.safe_metadata_json);
+    return (
+      <div className="audit-entry-detail">
+        <RecordFacts
+          facts={[
+            ["Koha e saktë", formatDateTime(entry.created_at, "weekday")],
+            ["Kryer nga", `${actorName(entry, viewerId)} · ${actorNote(entry, viewerId)}`],
+            ["Objekti", auditTargetLabel(entry.target_type)],
+            ...(entry.target_label
+              ? ([["Referenca ose titulli", entry.target_label]] as Array<[string, string]>)
+              : []),
+            ["Identifikuesi i objektit", <code key="target">{entry.target_id}</code>],
+            ...details,
+          ]}
         />
-      ),
-    },
-    {
-      id: "actor",
-      header: "Kryer nga",
-      width: "minmax(160px, 1fr)",
-      cell: (entry) => <RecordName name={actorName(entry, viewerId)} note={actorNote(entry, viewerId)} />,
-    },
-    {
-      id: "summary",
-      header: "Përmbledhje",
-      minor: true,
-      width: "minmax(0, 2fr)",
-      cell: (entry) => {
-        const details = auditDetails(entry.safe_metadata_json).slice(0, 2);
-        return details.length ? (
-          <span className="audit-summary">
-            {details.map(([label, value]) => `${label}: ${value}`).join(" · ")}
-          </span>
-        ) : (
-          <span className="audit-summary muted">Pa detaje të ruajtura</span>
-        );
-      },
-    },
-    {
-      id: "open",
-      header: "Veprimet",
-      actions: true,
-      cell: (entry) => (
-        <button
-          type="button"
-          className="admin-button"
-          aria-expanded={opened === entry.id}
-          onClick={() => setOpened((current) => (current === entry.id ? "" : entry.id))}
-        >
-          {opened === entry.id ? "Mbyll" : "Detajet"}
-          <span className="sr-only"> e veprimit {auditActionLabel(entry.action)}</span>
-        </button>
-      ),
-    },
-  ];
+        {role === "auditor" && entry.actor_user_id && actor !== entry.actor_user_id ? (
+          <div className="detail-actions">
+            <button
+              type="button"
+              className="admin-button"
+              onClick={() => {
+                setOpened("");
+                setActor(entry.actor_user_id === viewerId ? "me" : (entry.actor_user_id ?? ""));
+              }}
+            >
+              <ShellIcon name="user" size={16} />
+              Shfaq vetëm veprimet e kësaj llogarie
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <section className="admin-section audit-view">
       <SectionHead
         title="Gjurma e auditit"
+        icon="activity"
         note={
           reach === "own"
             ? "Veprimet e kryera nga kjo llogari. Gjurmën e plotë e lexon roli Auditim."
@@ -233,9 +230,11 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
         }
       >
         <button type="button" className="admin-button" disabled={loading} onClick={() => void load()}>
+          <ShellIcon name="refresh" size={16} />
           {loading ? "Duke lexuar…" : "Rifresko auditin"}
         </button>
         <button type="button" className="admin-button" disabled={!entries.length} onClick={exportLoaded}>
+          <ShellIcon name="download" size={16} />
           Shkarko si CSV
         </button>
       </SectionHead>
@@ -297,62 +296,65 @@ export function AuditLog({ role, initialQuery = "" }: { role: AdminRole; initial
           onRetry={() => void load()}
           busy={loading}
         />
+      ) : entries.length ? (
+        <ol className="audit-timeline" aria-label="Gjurma e auditit" aria-busy={loading || undefined}>
+          {byDay(entries, now).map((day) => (
+            <li key={day.key} className="audit-day">
+              <h3>{day.label}</h3>
+              <ol className="audit-entries">
+                {day.entries.map((entry) => {
+                  const shown = opened === entry.id;
+                  const what = auditActionLabel(entry.action);
+                  return (
+                    <li key={entry.id} className={shown ? "audit-entry opened" : "audit-entry"}>
+                      <div className="audit-entry-row">
+                        <time className="audit-time" dateTime={new Date(entry.created_at).toISOString()}>
+                          {formatTime(entry.created_at)}
+                        </time>
+                        <span className="audit-kind">
+                          <ShellIcon name={auditIcon(entry.action)} size={16} />
+                        </span>
+                        <div className="audit-what">
+                          <RecordName
+                            name={what}
+                            note={
+                              entry.target_label
+                                ? `${auditTargetLabel(entry.target_type)} · ${entry.target_label}`
+                                : auditTargetLabel(entry.target_type)
+                            }
+                          />
+                        </div>
+                        <div className="audit-who">
+                          <ShellIcon name="user" size={14} />
+                          <span>{actorName(entry, viewerId)}</span>
+                        </div>
+                        <RowToggle
+                          expanded={shown}
+                          verb="Detajet"
+                          record={`e veprimit ${what}`}
+                          onClick={() => setOpened((current) => (current === entry.id ? "" : entry.id))}
+                        />
+                      </div>
+                      {shown ? entryDetail(entry) : null}
+                    </li>
+                  );
+                })}
+              </ol>
+            </li>
+          ))}
+        </ol>
       ) : (
-        <AdminTable
-          caption="Gjurma e auditit"
-          columns={columns}
-          rows={entries}
-          rowKey={(entry) => entry.id}
-          busy={loading}
-          detail={(entry) => {
-            if (opened !== entry.id) return null;
-            const details = auditDetails(entry.safe_metadata_json);
-            return (
-              <>
-                <RecordFacts
-                  facts={[
-                    ["Koha e saktë", formatDateTime(entry.created_at, "weekday")],
-                    ["Kryer nga", `${actorName(entry, viewerId)} · ${actorNote(entry, viewerId)}`],
-                    ["Objekti", auditTargetLabel(entry.target_type)],
-                    ...(entry.target_label
-                      ? ([["Referenca ose titulli", entry.target_label]] as Array<[string, string]>)
-                      : []),
-                    ["Identifikuesi i objektit", <code key="target">{entry.target_id}</code>],
-                    ...details,
-                  ]}
-                />
-                {role === "auditor" && entry.actor_user_id && actor !== entry.actor_user_id ? (
-                  <div className="detail-actions">
-                    <button
-                      type="button"
-                      className="admin-button"
-                      onClick={() => {
-                        setOpened("");
-                        setActor(entry.actor_user_id === viewerId ? "me" : (entry.actor_user_id ?? ""));
-                      }}
-                    >
-                      Shfaq vetëm veprimet e kësaj llogarie
-                    </button>
-                  </div>
-                ) : null}
-              </>
-            );
-          }}
-          empty={
-            <>
-              <strong>Asnjë veprim nuk përputhet.</strong>
-              <p>
-                {applied
-                  ? `Asnjë hyrje nuk përmban «${applied}»${actor ? " për këtë llogari" : ""}.`
-                  : actor
-                    ? "Kjo llogari nuk ka veprime në këtë fushë."
-                    : area !== "all"
-                      ? "Në këtë fushë nuk ka ende veprime të regjistruara."
-                      : "Veprimet shfaqen këtu sapo të kryhen."}
-              </p>
-            </>
-          }
-        />
+        <EmptyState art="qendra" title="Asnjë veprim nuk përputhet.">
+          <p>
+            {applied
+              ? `Asnjë hyrje nuk përmban «${applied}»${actor ? " për këtë llogari" : ""}.`
+              : actor
+                ? "Kjo llogari nuk ka veprime në këtë fushë."
+                : area !== "all"
+                  ? "Në këtë fushë nuk ka ende veprime të regjistruara."
+                  : "Veprimet shfaqen këtu sapo të kryhen."}
+          </p>
+        </EmptyState>
       )}
       {error && entries.length > 0 && (
         <div className="table-message failed" role="alert">

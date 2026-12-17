@@ -6,10 +6,12 @@ import { memberState, municipalityName, personName, unitName } from "./adminText
 import type { AdminReload, ApiMember, ListPage } from "./adminTypes";
 import {
   AdminTable,
-  Notice,
   Pagination,
   RecordFacts,
   RecordName,
+  RoleHint,
+  RowToggle,
+  ShellIcon,
   StatePill,
   TableToolbar,
   type Column,
@@ -143,15 +145,12 @@ export function Members({
       header: "Veprimet",
       actions: true,
       cell: (row) => (
-        <button
-          type="button"
-          className="admin-button"
-          aria-expanded={opened === row.id}
+        <RowToggle
+          expanded={opened === row.id}
+          verb="Hap"
+          record={`anëtarin ${row.membership_number}`}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-        >
-          {opened === row.id ? "Mbyll" : "Hap"}
-          <span className="sr-only"> anëtarin {row.membership_number}</span>
-        </button>
+        />
       ),
     },
   ];
@@ -159,10 +158,9 @@ export function Members({
   const hasFilters = status !== "all" || Boolean(applied);
   return (
     <div className="members-view">
-      <Notice>
-        Regjistri përmban vetëm anëtarë që kanë kaluar një vendim njerëzor. Statusi ndryshohet nga vendimi për
-        aplikimin, në modulin Aplikimet.
-      </Notice>
+      <RoleHint icon="check">
+        Vetëm anëtarë të aprovuar nga një person. Statusi ndryshohet te aplikimi, në modulin Aplikimet.
+      </RoleHint>
       <TableToolbar
         filterLabel="Statusi i anëtarit"
         filters={FILTERS}
@@ -214,6 +212,7 @@ export function Members({
         rows={rows}
         rowKey={(row) => row.id}
         busy={loading}
+        emptyArt="takimi"
         detail={(row) =>
           opened === row.id ? (
             <>
@@ -297,6 +296,7 @@ function MemberApplicationLink({
   return (
     <div className="detail-actions">
       <button type="button" className="admin-button" onClick={() => onOpenApplication({ id, reference })}>
+        <ShellIcon name="clipboard" size={16} />
         Hap aplikimin {reference}
       </button>
       <p>Pezullimi, rikthimi dhe tërheqja vendosen te aplikimi, me arsye të shkruar.</p>

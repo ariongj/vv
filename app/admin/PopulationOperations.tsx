@@ -5,7 +5,17 @@ import { formatDateTime, formatNumber, formatTime } from "@/lib/format";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { operationState } from "./adminText";
 import type { AdminAction, CapacityConfiguration, DataOperation, PopulationCounters } from "./adminTypes";
-import { AdminTable, Figure, Notice, RecordName, SectionHead, StatePill, type Column } from "./AdminUi";
+import {
+  AdminTable,
+  Figure,
+  Notice,
+  RecordName,
+  RoleHint,
+  SectionHead,
+  ShellIcon,
+  StatePill,
+  type Column,
+} from "./AdminUi";
 
 type Props = {
   capacity: CapacityConfiguration;
@@ -161,21 +171,25 @@ export function PopulationOperations({
       <section className="figure-row" aria-label="Totalet e regjistrit">
         <Figure
           label="Aplikime gjithsej"
+          icon="layers"
           value={formatNumber(population.application_total)}
           note="Nga agregati, pa numërim të tabelës"
         />
         <Figure
           label="Aplikime në pritje"
+          icon="clipboard"
           value={formatNumber(population.application_pending)}
           note="Për vendim njerëzor"
         />
         <Figure
           label="Anëtarë në regjistër"
+          icon="users"
           value={formatNumber(population.demo_member_total)}
           note="Të dhëna provash"
         />
         <Figure
           label="Totalet u përditësuan"
+          icon="refresh"
           value={population.updated_at ? formatTime(population.updated_at) : "Pa të dhëna"}
           note={population.updated_at ? formatDateTime(population.updated_at, "short") : "Ende pa shkrime"}
         />
@@ -191,6 +205,7 @@ export function PopulationOperations({
         <section className="admin-panel">
           <SectionHead
             title="Gatishmëria për shkallë"
+            icon="activity"
             note="Çfarë është gati dhe çfarë mungon para një importi real."
           />
           <ul className="readiness-list">
@@ -212,16 +227,18 @@ export function PopulationOperations({
 
         {!national ? (
           <section className="admin-panel population-plan-form">
-            <SectionHead
-              title="Plan i thatë importi"
-              note="Planet e importit janë kombëtare. Ky caktim punon brenda Qendrave të veta, prandaj nuk krijon dhe nuk lexon plane importi."
-            />
+            <SectionHead title="Plan i thatë importi" icon="database" />
+            <RoleHint icon="pin">
+              Planet e importit janë kombëtare; ky caktim punon brenda Qendrave të veta dhe nuk i krijon e nuk
+              i lexon.
+            </RoleHint>
           </section>
         ) : (
           <form className="admin-panel admin-form population-plan-form" onSubmit={submit} noValidate>
             <SectionHead
               title="Plan i thatë importi"
-              note="Ruhet konfigurimi dhe hyrja në audit; nuk krijohen persona dhe nuk importohet asnjë rresht."
+              icon="database"
+              note="Ruhet konfigurimi dhe hyrja në audit; nuk importohet asnjë rresht."
             />
             <FormErrorSummary
               title="Plani nuk u ruajt."
@@ -281,6 +298,7 @@ export function PopulationOperations({
             <div className="admin-form-actions">
               {canPlan ? (
                 <button type="submit" className="admin-button primary" disabled={busy}>
+                  <ShellIcon name="check" size={16} />
                   {busy ? "Duke ruajtur…" : "Ruaj planin e thatë"}
                 </button>
               ) : (
@@ -295,6 +313,7 @@ export function PopulationOperations({
         <section className="admin-section">
           <SectionHead
             title="Planet e ruajtura"
+            icon="layers"
             note="Çdo plan ruhet me rolin që e krijoi dhe hyrjen e tij në audit."
           />
           <AdminTable
@@ -302,6 +321,7 @@ export function PopulationOperations({
             columns={columns}
             rows={operations}
             rowKey={(row) => row.id}
+            emptyArt="ideja"
             empty={
               <>
                 <strong>Ende nuk ka plane.</strong>

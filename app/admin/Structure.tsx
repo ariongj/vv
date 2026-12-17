@@ -3,12 +3,24 @@
 import { STATUTORY_STRUCTURE } from "@/lib/organization";
 import { formatNumber } from "@/lib/format";
 import type { OrganizationUnitRow } from "./adminTypes";
-import { Figure, Notice, SectionHead } from "./AdminUi";
+import { EmptyState, Figure, Notice, SectionHead, ShellIcon } from "./AdminUi";
 
-function counts(unit: Pick<OrganizationUnitRow, "member_count" | "pending_count">) {
+/** A unit's active members and waiting applications, as two chips whose words say what each total is. */
+function UnitCounts({ unit }: { unit: Pick<OrganizationUnitRow, "member_count" | "pending_count"> }) {
   const members = Number(unit.member_count) || 0;
   const pending = Number(unit.pending_count) || 0;
-  return `${formatNumber(members)} anëtarë aktivë · ${formatNumber(pending)} aplikime në pritje`;
+  return (
+    <ul className="unit-counts">
+      <li>
+        <ShellIcon name="users" size={12} />
+        {formatNumber(members)} anëtarë aktivë
+      </li>
+      <li>
+        <ShellIcon name="clipboard" size={12} />
+        {formatNumber(pending)} aplikime në pritje
+      </li>
+    </ul>
+  );
 }
 
 /*
@@ -34,10 +46,30 @@ export function OrganizationStructure({
   return (
     <div className="structure-view">
       <section className="figure-row" aria-label="Përmbledhja e strukturës">
-        <Figure label="Anëtarë aktivë" value={formatNumber(Number(activeMembers))} note={scopeLabel} />
-        <Figure label="Aplikime në pritje" value={formatNumber(Number(pending))} note="Brenda kësaj fushe" />
-        <Figure label="Qendra" value={formatNumber(centers.length)} note="Shtresa komunale" />
-        <Figure label="Pika" value={formatNumber(points.length)} note="Emra provizorë në regjistrin QA" />
+        <Figure
+          label="Anëtarë aktivë"
+          icon="users"
+          value={formatNumber(Number(activeMembers))}
+          note={scopeLabel}
+        />
+        <Figure
+          label="Aplikime në pritje"
+          icon="clipboard"
+          value={formatNumber(Number(pending))}
+          note="Brenda kësaj fushe"
+        />
+        <Figure
+          label="Qendra"
+          icon="structure"
+          value={formatNumber(centers.length)}
+          note="Shtresa komunale"
+        />
+        <Figure
+          label="Pika"
+          icon="pin"
+          value={formatNumber(points.length)}
+          note="Emra provizorë në regjistrin QA"
+        />
       </section>
 
       <Notice title="Emrat e Pikave janë provizorë.">
@@ -48,6 +80,7 @@ export function OrganizationStructure({
       <section className="admin-section">
         <SectionHead
           title="Pema organizative"
+          icon="structure"
           note="Niveli kombëtar, Qendrat komunale dhe Pikat lokale brenda fushës së rolit."
         />
         {national && (
@@ -56,7 +89,7 @@ export function OrganizationStructure({
               <strong>{national.name || "Niveli kombëtar"}</strong>
               <small>Këshilli i Përgjithshëm, Kryesia dhe Sekretariati i Përgjithshëm</small>
             </div>
-            <span>{counts(national)}</span>
+            <UnitCounts unit={national} />
           </div>
         )}
         {centers.length ? (
@@ -65,16 +98,21 @@ export function OrganizationStructure({
               const own = points.filter((point) => point.parent_id === center.id);
               return (
                 <li key={center.id} className="admin-panel">
-                  <header>
-                    <h3>{center.name}</h3>
-                    <span>{counts(center)}</span>
+                  <header className="center-head">
+                    <span className="section-icon">
+                      <ShellIcon name="pin" size={18} />
+                    </span>
+                    <div>
+                      <h3>{center.name}</h3>
+                      <UnitCounts unit={center} />
+                    </div>
                   </header>
                   {own.length ? (
                     <ul className="structure-points" aria-label={`Pikat e ${center.name}`}>
                       {own.map((point) => (
                         <li key={point.id}>
                           <strong>{point.name}</strong>
-                          <small>{counts(point)}</small>
+                          <UnitCounts unit={point} />
                         </li>
                       ))}
                     </ul>
@@ -86,16 +124,16 @@ export function OrganizationStructure({
             })}
           </ul>
         ) : (
-          <div className="empty-state">
-            <strong>Asnjë Qendër brenda fushës së këtij roli.</strong>
+          <EmptyState art="qendra" title="Asnjë Qendër brenda fushës së këtij roli.">
             <p>Caktimi i Qendrave bëhet në server, nga administratori i sistemit.</p>
-          </div>
+          </EmptyState>
         )}
       </section>
 
       <section className="admin-section">
         <SectionHead
           title="Organet sipas statutit publik"
+          icon="document"
           note="Rolet e konsolës (koordinim, financa, privatësi, auditim) janë leje teknike, jo tituj statutorë."
         />
         <div className="structure-statute">

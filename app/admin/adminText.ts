@@ -2,6 +2,7 @@
 // keeps short English codes; a person only ever reads the Albanian phrase.
 // A code this file does not know is shown as "Gjendje e panjohur", never raw.
 
+import type { ShellIconName } from "@/app/components/ShellIcon";
 import { organizationUnit } from "@/lib/organization";
 import { dateParts, formatCents, formatDateTime, formatNumber } from "@/lib/format";
 
@@ -230,6 +231,29 @@ const AUDIT_ACTIONS: Record<string, string> = {
 };
 export function auditActionLabel(action: string) {
   return AUDIT_ACTIONS[action] ?? "Veprim tjetër i regjistruar";
+}
+
+/** The glyph of the kind of work an audit entry records, read from the area its code starts with. */
+const AUDIT_ICONS: Record<string, ShellIconName> = {
+  application: "clipboard",
+  activation: "key",
+  auth: "user",
+  campaign: "megaphone",
+  cms: "document",
+  contribution: "banknote",
+  event: "calendar",
+  finance: "banknote",
+  notifications: "bell",
+  poll: "ballot",
+  population: "database",
+  preferences: "user",
+  privacy: "shield",
+  qa: "grid",
+  suggestion: "lightbulb",
+  volunteer: "heart",
+};
+export function auditIcon(action: string): ShellIconName {
+  return AUDIT_ICONS[action.split(".")[0]] ?? "activity";
 }
 
 /** The areas the log can be narrowed to; `query` is the text the server searches for. */

@@ -42,7 +42,10 @@ function adminStubs() {
       "@/lib/format": format,
     }),
     "./adminApi": load("app/admin/adminApi.ts"),
-    "./AdminUi": load("app/admin/AdminUi.tsx"),
+    "./AdminUi": load("app/admin/AdminUi.tsx", {
+      "../components/ShellIcon": load("app/components/ShellIcon.tsx"),
+      "../components/Art": load("app/components/Art.tsx"),
+    }),
     "./AdminDialog": load("app/admin/AdminDialog.tsx", {
       "../components/FormField": formField,
       "../components/useModalOverlay": load("app/components/useModalOverlay.ts"),

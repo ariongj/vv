@@ -7,10 +7,13 @@ import { activationState, municipalityName, personName, relativeDay } from "./ad
 import type { ActivationRequest, AdminAction } from "./adminTypes";
 import {
   AdminTable,
+  AgeChip,
   FilterChips,
-  Notice,
+  HelpNote,
   RecordFacts,
   RecordName,
+  RowToggle,
+  ShellIcon,
   StatePill,
   useNow,
   type Column,
@@ -59,9 +62,13 @@ export function ActivationQueue({
       header: "Kërkuar",
       width: "minmax(130px, 0.8fr)",
       cell: (row) => (
-        <span>
+        <span className="date-cell">
           {formatDate(row.created_at, "short")}
-          <small>{relativeDay(row.created_at, now)}</small>
+          {row.status === "human_review" ? (
+            <AgeChip>{relativeDay(row.created_at, now)}</AgeChip>
+          ) : (
+            <small>{relativeDay(row.created_at, now)}</small>
+          )}
         </span>
       ),
     },
@@ -76,40 +83,42 @@ export function ActivationQueue({
       header: "Veprimet",
       actions: true,
       cell: (row) => (
-        <button
-          type="button"
-          className="admin-button"
-          aria-expanded={opened === row.id}
+        <RowToggle
+          expanded={opened === row.id}
+          verb={canAct && row.status === "human_review" ? "Shqyrto" : "Hap"}
+          record={`kërkesën ${row.reference_number}`}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-        >
-          {opened === row.id ? "Mbyll" : canAct && row.status === "human_review" ? "Shqyrto" : "Hap"}
-          <span className="sr-only"> kërkesën {row.reference_number}</span>
-        </button>
+        />
       ),
     },
   ];
 
   return (
     <div className="activations-view">
-      <Notice title="Verifikim njerëzor i detyrueshëm.">
-        Asnjë anëtarësi nuk lidhet vetvetiu me një llogari. Krahaso të dhënat e kërkesës me regjistrin; çdo
-        vendim i dërgohet kërkuesit me arsyen dhe ruhet në audit.
-      </Notice>
-      <FilterChips
-        label="Cilat kërkesa shfaqen"
-        value={filter}
-        onChange={(id) => setFilter(id as "waiting" | "all")}
-        options={[
-          { id: "waiting", label: "Presin shqyrtim", count: waiting.length },
-          { id: "all", label: "Të gjitha", count: items.length },
-        ]}
-      />
+      <div className="admin-intro">
+        <FilterChips
+          label="Cilat kërkesa shfaqen"
+          value={filter}
+          onChange={(id) => setFilter(id as "waiting" | "all")}
+          options={[
+            { id: "waiting", label: "Presin shqyrtim", count: waiting.length },
+            { id: "all", label: "Të gjitha", count: items.length },
+          ]}
+        />
+        <HelpNote title="Verifikim njerëzor i detyrueshëm">
+          <p>
+            Asnjë anëtarësi nuk lidhet vetvetiu me një llogari. Krahaso të dhënat e kërkesës me regjistrin;
+            çdo vendim i dërgohet kërkuesit me arsyen dhe ruhet në audit.
+          </p>
+        </HelpNote>
+      </div>
       <AdminTable
         caption="Kërkesat e aktivizimit"
         className="standalone"
         columns={columns}
         rows={rows}
         rowKey={(row) => row.id}
+        emptyArt="njoftimet"
         detail={(row) =>
           opened === row.id ? (
             <>
@@ -141,6 +150,7 @@ export function ActivationQueue({
                     disabled={!row.user_id}
                     onClick={() => setVerdict({ row, status: "verified" })}
                   >
+                    <ShellIcon name="key" size={16} />
                     Verifiko dhe lidhe
                   </button>
                   <button
@@ -148,6 +158,7 @@ export function ActivationQueue({
                     className="admin-button warn"
                     onClick={() => setVerdict({ row, status: "rejected" })}
                   >
+                    <ShellIcon name="ban" size={16} />
                     Refuzo
                   </button>
                   {!row.user_id && (

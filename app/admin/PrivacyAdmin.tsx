@@ -18,9 +18,13 @@ import {
   Notice,
   RecordFacts,
   RecordName,
+  RoleHint,
+  RowToggle,
+  ShellIcon,
   StatePill,
   useNow,
   type Column,
+  type ShellIconName,
 } from "./AdminUi";
 
 type Status = "in_progress" | "completed" | "restricted";
@@ -67,6 +71,13 @@ const STEPS: Record<string, Step[]> = {
   open: [{ status: "in_progress", label: "Merre në trajtim" }, RESTRICT, COMPLETE],
   in_progress: [RESTRICT, COMPLETE],
   restricted: [{ status: "in_progress", label: "Rihape në trajtim" }, COMPLETE],
+};
+
+/** The glyph of each step button: taking a request up, restricting it, closing it with an answer. */
+const STEP_ICON: Record<Status, ShellIconName> = {
+  in_progress: "arrowRight",
+  restricted: "ban",
+  completed: "check",
 };
 
 const SUCCESS: Record<Status, string> = {
@@ -225,7 +236,7 @@ export function PrivacyAdmin({
       cell: (row) => {
         const deadline = deadlineOf(row);
         return (
-          <span>
+          <span className="date-cell">
             {Number.isFinite(row.due_at) && row.due_at > 0 ? formatDate(row.due_at, "short") : "Pa afat"}
             <small className={deadline.overdue ? "deadline-overdue" : undefined}>
               {deadline.overdue || deadline.kind === "current"
@@ -247,16 +258,13 @@ export function PrivacyAdmin({
       header: "Veprimet",
       actions: true,
       cell: (row) => (
-        <button
-          type="button"
+        <RowToggle
           id={`privacy-${row.id}-open`}
-          className="admin-button"
-          aria-expanded={opened === row.id}
+          expanded={opened === row.id}
+          verb={canAct && !row.is_own && STEPS[row.status] ? "Trajto" : "Hap"}
+          record={`kërkesën ${row.reference_number}`}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-        >
-          {opened === row.id ? "Mbyll" : canAct && !row.is_own && STEPS[row.status] ? "Trajto" : "Hap"}
-          <span className="sr-only"> kërkesën {row.reference_number}</span>
-        </button>
+        />
       ),
     },
   ];
@@ -272,7 +280,10 @@ export function PrivacyAdmin({
         </p>
         {canAct ? (
           <>
-            <h3 className="detail-heading">Kush e bëri kërkesën</h3>
+            <h3 className="detail-heading">
+              <ShellIcon name="user" size={16} />
+              Kush e bëri kërkesën
+            </h3>
             <RecordFacts
               facts={[
                 ["Emri", row.requester_name || "Pa emër në profil"],
@@ -286,7 +297,10 @@ export function PrivacyAdmin({
                 ],
               ]}
             />
-            <h3 className="detail-heading">Çfarë kërkoi anëtari</h3>
+            <h3 className="detail-heading">
+              <ShellIcon name="document" size={16} />
+              Çfarë kërkoi anëtari
+            </h3>
             <p className="detail-text">
               {row.details ||
                 "Kërkesë e mëparshme pa përshkrim. Kërkoji anëtarit sqarim para se të bësh ndryshime."}
@@ -311,7 +325,10 @@ export function PrivacyAdmin({
         <AuditTrailLink query={row.reference_number} name={`kërkesën ${row.reference_number}`} />
         {canAct && (
           <>
-            <h3 className="detail-heading">Historia e kërkesës</h3>
+            <h3 className="detail-heading">
+              <ShellIcon name="clock" size={16} />
+              Historia e kërkesës
+            </h3>
             {history.length ? (
               <ul className="record-history">
                 {history.map((note) => (
@@ -380,6 +397,7 @@ export function PrivacyAdmin({
                   disabled={busy}
                   onClick={() => (step.confirm ? setConfirming({ row, step }) : void move(row, step))}
                 >
+                  <ShellIcon name={STEP_ICON[step.status]} size={16} />
                   {busy && !step.confirm ? "Duke ruajtur…" : step.label}
                 </button>
               ))}
@@ -390,6 +408,7 @@ export function PrivacyAdmin({
                   disabled={busy}
                   onClick={() => setCorrecting(row)}
                 >
+                  <ShellIcon name="pencil" size={16} />
                   Korrigjo të dhënat
                 </button>
               )}
@@ -400,6 +419,7 @@ export function PrivacyAdmin({
                   disabled={busy}
                   onClick={() => void prepareCopy(row)}
                 >
+                  <ShellIcon name="download" size={16} />
                   {busy ? "Duke përgatitur…" : "Përgatit kopjen e të dhënave"}
                 </button>
               )}
@@ -409,6 +429,7 @@ export function PrivacyAdmin({
                 disabled={busy}
                 onClick={() => setWriting({ row, kind: "answer" })}
               >
+                <ShellIcon name="mail" size={16} />
                 Shkruaj anëtarit
               </button>
               <button
@@ -417,6 +438,7 @@ export function PrivacyAdmin({
                 disabled={busy}
                 onClick={() => setWriting({ row, kind: "note" })}
               >
+                <ShellIcon name="document" size={16} />
                 Shënim i brendshëm
               </button>
             </div>
@@ -431,23 +453,31 @@ export function PrivacyAdmin({
   return (
     <div className="privacy-view">
       <section className="figure-row" aria-label="Përmbledhja e kërkesave">
-        <Figure label="Të hapura" value={formatNumber(openRows.length)} note="Të reja ose në trajtim" />
-        <div className={overdue.length ? "figure alert" : "figure"}>
-          <span>Me afat të kaluar</span>
-          <strong>{formatNumber(overdue.length)}</strong>
-          <small>{overdue.length ? "Kërkojnë përgjigje sot" : "Asnjë kërkesë e vonuar"}</small>
-        </div>
+        <Figure
+          label="Të hapura"
+          icon="inbox"
+          value={formatNumber(openRows.length)}
+          note="Të reja ose në trajtim"
+        />
+        <Figure
+          label="Me afat të kaluar"
+          icon={overdue.length ? "alert" : "clock"}
+          alert={overdue.length > 0}
+          value={formatNumber(overdue.length)}
+          note={overdue.length ? "Kërkojnë përgjigje sot" : "Asnjë kërkesë e vonuar"}
+        />
         <Figure
           label="Të mbyllura"
+          icon="check"
           value={formatNumber(closed.length)}
           note="Të përfunduara ose të kufizuara"
         />
       </section>
       {!canAct && (
-        <Notice>
-          Pamje vetëm për lexim: kërkesat i trajton roli Privatësi. Ky rol sheh llojin, gjendjen dhe afatin,
-          pa tekstin e anëtarit.
-        </Notice>
+        <RoleHint>
+          Vetëm lexim: kërkesat i trajton roli Privatësi. Këtu shihen lloji, gjendja dhe afati, pa tekstin e
+          anëtarit.
+        </RoleHint>
       )}
       <FilterChips
         label="Cilat kërkesa shfaqen"
@@ -466,6 +496,7 @@ export function PrivacyAdmin({
         columns={columns}
         rows={rows}
         rowKey={(row) => row.id}
+        emptyArt="qendra"
         detail={(row) => (opened === row.id ? detail(row) : null)}
         empty={
           <>
