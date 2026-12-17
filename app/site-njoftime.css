@@ -87,14 +87,19 @@
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
 }
+/* The opening of the notice, kept to two lines; the notice's own page has the rest. */
 .vs-njoftime-excerpt {
   grid-area: text;
+  display: -webkit-box;
   max-width: 68ch;
   margin: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: var(--text-base);
   line-height: 1.6;
   overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .vs-njoftime-arrow {
   grid-area: arrow;

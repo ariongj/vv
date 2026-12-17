@@ -9,22 +9,10 @@ export const publicContent = {
       { label: "Përfshihu", href: "/perfshihu" },
     ] as const,
     steps: [
-      [
-        "Hap llogarinë",
-        "Emri, një adresë testimi, një fjalëkalim dhe komuna. Krijimi i llogarisë nuk e dorëzon aplikimin.",
-      ],
-      [
-        "Plotëso aplikimin",
-        "Zgjidh Qendrën dhe Pikën, plotëso të dhënat dhe kontrollo deklaratat. Asgjë nuk dorëzohet pa e rishikuar ti.",
-      ],
-      [
-        "Shqyrtimi nga Qendra",
-        "Ekipi i Qendrës e shqyrton kërkesën. Përgjigjen dhe kërkesat për sqarim i gjen në portal.",
-      ],
-      [
-        "Përdor portalin",
-        "Ndiq ecurinë, njoftimet dhe takimet. Pjesëmarrja varet nga statusi dhe nga e drejta për secilin aktivitet.",
-      ],
+      ["Hap llogarinë", "Emri, një adresë testimi dhe komuna. Llogaria vetë nuk e dorëzon aplikimin."],
+      ["Plotëso aplikimin", "Qendra, Pika dhe deklaratat. Asgjë nuk dorëzohet pa e rishikuar ti."],
+      ["Shqyrtimi nga Qendra", "Ekipi i Qendrës e shqyrton dhe të përgjigjet në portal."],
+      ["Përdor portalin", "Njoftimet, takimet dhe konsultimet ku ke të drejtë."],
     ],
     capabilities: [
       [

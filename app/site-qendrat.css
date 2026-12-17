@@ -172,11 +172,23 @@
 }
 
 /* ---------- Members abroad: what this concept offers, what it does not, and the source ---------- */
+/* The picture of someone applying from home beside the two cards and the source under them. */
 .vs-qendrat-abroad {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
-  gap: 16px clamp(24px, 4vw, 48px);
-  align-items: start;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 32px clamp(32px, 5vw, 72px);
+  align-items: center;
+}
+.vs-qendrat-abroad-art {
+  margin: 0 0 var(--vs-frame-offset) var(--vs-frame-offset);
+}
+.vs-qendrat-abroad-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.vs-qendrat-abroad-body .vs-note {
+  max-width: none;
 }
 .vs-qendrat-abroad-cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
@@ -193,6 +205,15 @@
 @media (max-width: 1000px) {
   .vs-qendrat-abroad {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-qendrat-abroad-art {
+    width: min(100% - var(--vs-frame-offset), 560px);
+  }
+}
+/* On a phone the cards and the source come first; the picture adds nothing there. */
+@media (max-width: 760px) {
+  .vs-qendrat-abroad-art {
+    display: none;
   }
 }
 

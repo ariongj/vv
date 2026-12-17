@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { Art, eventArt, type ArtName } from "../components/Art";
 import { SafeLink as Link } from "../components/SafeLink";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { PublicFrame, type AccountNextStep, type PublicSession } from "../components/SiteChrome";
 import { getAccountNextStep, getPublicSession } from "../components/publicSession";
 import { JoinBand } from "../components/site/JoinBand";
@@ -54,100 +56,120 @@ const PARTS = [
   { id: "ekipi", label: "Për ekipet" },
 ] as const;
 
+/** Where the picture beside a part's heading is drawn: half the column on a wide screen, the width below. */
+const PART_ART_SIZES = "(max-width: 900px) calc(100vw - 40px), (max-width: 1200px) 40vw, 480px";
+
 /** The road of an application, in the order a person meets it. It follows the wizard and the portal. */
-const APPLICATION_ROAD = [
-  {
-    title: "Krijo llogarinë",
-    text: "Llogaria e ruan aplikimin dhe të lejon ta ndjekësh më vonë.",
-  },
+const APPLICATION_ROAD: readonly { title: string; text: string; icon: ShellIconName }[] = [
+  { title: "Krijo llogarinë", text: "Ruan aplikimin dhe të lejon ta ndjekësh.", icon: "user" },
   {
     title: "Plotëso aplikimin",
-    text: "Zgjidh Qendrën dhe Pikën, plotëso të dhënat dhe lexo deklaratat. Asgjë nuk dorëzohet pa e rishikuar ti.",
+    text: "Qendra, Pika dhe deklaratat. Asgjë nuk dorëzohet pa e rishikuar ti.",
+    icon: "clipboard",
   },
   {
     title: "Shqyrtimi në Qendër",
-    text: "Koordinatori i Qendrës e lexon aplikimin. Nëse i duhet një sqarim, ta kërkon në portal.",
+    text: "Koordinatori e lexon; nëse i duhet një sqarim, ta kërkon në portal.",
+    icon: "users",
   },
   {
     title: "Vendimi, me arsye",
-    text: "Vendimin dhe arsyen e shkruar i gjen në portal. Pas aprovimit hapen votimet, idetë dhe vullnetarizmi.",
+    text: "E gjen në portal. Pas aprovimit hapen votimet, idetë dhe vullnetarizmi.",
+    icon: "document",
   },
-] as const;
+];
+
+/** A line of what a step asks for or how it goes, with its icon. */
+type Check = { title: string; text: string; icon: ShellIconName };
 
 /** What linking an existing membership asks for. The facts follow the activation form. */
-const ACTIVATION_NEEDS = [
+const ACTIVATION_NEEDS: readonly Check[] = [
   {
     title: "Numri yt i anëtarit",
-    text: "Ashtu siç është në regjistrin e anëtarëve. Referenca e një aplikimi nuk është numër anëtari.",
+    text: "Siç është në regjistër. Referenca e një aplikimi nuk është numër anëtari.",
+    icon: "key",
   },
   {
     title: "Emaili në regjistër",
-    text: "Emaili me të cilin je regjistruar si anëtar. Mund të jetë i ndryshëm nga emaili i llogarisë.",
+    text: "Mund të jetë i ndryshëm nga emaili i llogarisë.",
+    icon: "database",
   },
   {
     title: "Miratimi nga një person",
-    text: "Lidhjen e miraton një person i autorizuar. Vendimin e sheh te aktivizimi dhe në portal.",
+    text: "Lidhjen e miraton një person i autorizuar; vendimin e sheh në portal.",
+    icon: "shield",
   },
-] as const;
+];
 
 /**
  * How volunteering works in the portal, as app/portal/Volunteer.tsx does it: the same sample opportunities
  * for everyone, and only the member's interest is stored. No console module lists the interests yet.
  */
-const VOLUNTEERING = [
+const VOLUNTEERING: readonly Check[] = [
   {
     title: "Zgjidh një mundësi",
     text: "Mundësitë shembull të konceptit janë te Vullnetarizmi në portal, të njëjtat për të gjithë.",
+    icon: "search",
   },
   {
     title: "Shpreh interes",
-    text: "Regjistrohet vetëm interesi yt. Mund ta tërheqësh po aty, në portal.",
+    text: "Regjistrohet vetëm interesi yt; e tërheq po aty.",
+    icon: "heart",
   },
   {
     title: "Ende pa orar",
-    text: "Në këtë version ekipi i Qendrës nuk merr listë interesash dhe orari nuk caktohet. Interesi shënohet në regjistrin e auditimit.",
+    text: "Ekipi i Qendrës nuk merr ende listë interesash dhe orari nuk caktohet.",
+    icon: "calendar",
   },
-] as const;
+];
 
 /** The requests a person sends from Kërkesat e mia in the portal. The facts follow app/portal/Requests.tsx. */
-const PRIVACY_REQUESTS = [
+const PRIVACY_REQUESTS: readonly Check[] = [
   {
     title: "Kërko një kopje",
-    text: "Ekipi i privatësisë përgatit kopjen e të dhënave që ruhen për ty dhe të njofton kur është gati.",
+    text: "Ekipi përgatit kopjen e të dhënave të tua dhe të njofton kur është gati.",
+    icon: "document",
   },
   {
     title: "Kërko korrigjim",
-    text: "Trego cila e dhënë është e pasaktë ose mungon. Ndryshimin e bën një person i autorizuar, pasi ta verifikojë.",
+    text: "Trego çfarë është e pasaktë; e ndryshon një person i autorizuar, pasi ta verifikojë.",
+    icon: "clipboard",
   },
   {
     title: "Bëj një pyetje",
-    text: "Pyetjen ose shqetësimin tënd e lexon vetëm ekipi i autorizuar i privatësisë.",
+    text: "E lexon vetëm ekipi i autorizuar i privatësisë.",
+    icon: "shield",
   },
   {
     title: "Tërhiqu nga anëtarësimi",
-    text: "Kërkesë që e shqyrton një person. Asgjë nuk fshihet menjëherë dhe llogaria mbetet e hapur deri në përgjigje.",
+    text: "E shqyrton një person. Asgjë nuk fshihet menjëherë.",
+    icon: "logout",
   },
-] as const;
+];
 
 /** The roles of the console, as app/admin/AdminClient.tsx describes them. */
-const TEAM_ROLES = [
+const TEAM_ROLES: readonly Check[] = [
   {
     title: "Koordinimi",
-    text: "Aplikimet, aktivizimet, ngjarjet, njoftimet, votimet, idetë dhe përmbajtja publike e Qendrave të caktuara.",
+    text: "Aplikimet, aktivizimet, ngjarjet, njoftimet, votimet, idetë dhe faqet publike të Qendrave të caktuara.",
+    icon: "structure",
   },
   {
     title: "Financat",
-    text: "Regjistri i kontributeve dhe eksportet financiare, pa qasje në ide private ose në vendime anëtarësimi.",
+    text: "Kontributet dhe eksportet, pa ide private dhe pa vendime anëtarësimi.",
+    icon: "banknote",
   },
   {
     title: "Privatësia",
-    text: "Kërkesat për të dhënat dhe auditimi përkatës, pa qasje në financa ose në vendime anëtarësimi.",
+    text: "Kërkesat për të dhënat, pa financa dhe pa vendime anëtarësimi.",
+    icon: "lock",
   },
   {
     title: "Auditimi",
-    text: "Pamje e gjerë vetëm për lexim. Liron rezultatet e një votimi që e ka hapur një person tjetër.",
+    text: "Vetëm lexim. Liron rezultatet e një votimi që e ka hapur dikush tjetër.",
+    icon: "search",
   },
-] as const;
+];
 
 /** How many of the soonest public events this page shows; the calendar on /ngjarjet holds them all. */
 const EVENTS_IN_VIEW = 3;
@@ -173,7 +195,12 @@ export default async function GetInvolvedPage() {
 
   return (
     <PublicFrame session={session} current="/perfshihu">
-      <PageHero kicker="PËRFSHIHU" title="Mënyrat për t’u përfshirë." lead={heroLead(reader, forward)}>
+      <PageHero
+        kicker="PËRFSHIHU"
+        title="Mënyrat për t’u përfshirë."
+        lead={heroLead(reader, forward)}
+        art="stenda"
+      >
         <HeroActions reader={reader} forward={forward} />
       </PageHero>
 
@@ -198,8 +225,13 @@ export default async function GetInvolvedPage() {
           <ul className="vs-grid vs-perfshihu-ways">
             {shortcuts(reader, session).map((way) => (
               <li key={way.title}>
-                <Link className="vs-card vs-card-link vs-perfshihu-way" href={way.href}>
-                  <StandingChip standing={way.standing} />
+                <Link className="vs-card vs-card-link vs-icon-card vs-perfshihu-way" href={way.href}>
+                  <span className="vs-perfshihu-way-top">
+                    <span className="vs-icon">
+                      <ShellIcon name={way.icon} size={24} />
+                    </span>
+                    <StandingChip standing={way.standing} />
+                  </span>
                   <h3>{way.title}</h3>
                   <p>{way.text}</p>
                   <span className="vs-card-arrow" aria-hidden="true">
@@ -219,25 +251,33 @@ export default async function GetInvolvedPage() {
         tabIndex={-1}
       >
         <div className="vs-inner">
-          <SectionHead id="anetaresohu-title" kicker="ANËTARËSIMI" title="Apliko në Qendrën e komunës tënde.">
-            Aplikimi bëhet me llogari dhe e shqyrton një person. Llogaria vetë nuk të bën anëtar dhe nuk e
-            dorëzon aplikimin.
-          </SectionHead>
-          <ul className="vs-perfshihu-road">
+          <PartIntro art="aplikimi">
+            <SectionHead
+              id="anetaresohu-title"
+              kicker="ANËTARËSIMI"
+              title="Apliko në Qendrën e komunës tënde."
+            >
+              Aplikimin e shqyrton një person. Llogaria vetë nuk të bën anëtar dhe nuk e dorëzon aplikimin.
+            </SectionHead>
+          </PartIntro>
+          <ol className="vs-flow vs-perfshihu-flow">
             {APPLICATION_ROAD.map((stage) => (
               <li key={stage.title}>
+                <span className="vs-flow-icon">
+                  <ShellIcon name={stage.icon} size={28} />
+                </span>
                 <h3>{stage.title}</h3>
                 <p>{stage.text}</p>
               </li>
             ))}
-          </ul>
+          </ol>
           <div className="vs-perfshihu-pair">
             <ApplicationPanel reader={reader} forward={forward} />
             <div className="vs-note">
               <strong>Ky është koncept testimi.</strong>
               <p>
-                Aplikimi këtu përdor të dhëna fiktive dhe nuk është anëtarësim zyrtar. Për anëtarësim zyrtar
-                vlejnë statuti dhe procedurat e miratuara nga Lëvizja.
+                Të dhëna fiktive, jo anëtarësim zyrtar. Për anëtarësim zyrtar vlejnë statuti dhe procedurat e
+                miratuara nga Lëvizja.
               </p>
               <p>
                 Statuti i publikuar, me rishikimin e 26 dhjetorit 2021, nuk është teksti aktual i verifikuar:
@@ -258,19 +298,14 @@ export default async function GetInvolvedPage() {
 
       <section id="aktivizo" className="vs-section" aria-labelledby="aktivizo-title" tabIndex={-1}>
         <div className="vs-inner">
-          <SectionHead id="aktivizo-title" kicker="ANËTARËT EKZISTUES" title="Je anëtar që më parë?">
-            Nëse je në regjistrin e anëtarëve, por nuk ke llogari në këtë platformë, mos apliko nga e para:
-            lidhe anëtarësinë që ke me llogarinë tënde.
-          </SectionHead>
+          <PartIntro art="njoftimet" start>
+            <SectionHead id="aktivizo-title" kicker="ANËTARËT EKZISTUES" title="Je anëtar që më parë?">
+              Je në regjistrin e anëtarëve, por pa llogari këtu? Mos apliko nga e para: lidhe anëtarësinë me
+              llogarinë tënde.
+            </SectionHead>
+          </PartIntro>
           <div className="vs-perfshihu-pair">
-            <ul className="vs-perfshihu-checks">
-              {ACTIVATION_NEEDS.map((need) => (
-                <li key={need.title}>
-                  <strong>{need.title}</strong>
-                  <span>{need.text}</span>
-                </li>
-              ))}
-            </ul>
+            <Checks items={ACTIVATION_NEEDS} />
             <ActivationPanel reader={reader} forward={forward} passwordAccounts={passwordAccounts} />
           </div>
         </div>
@@ -283,19 +318,13 @@ export default async function GetInvolvedPage() {
         tabIndex={-1}
       >
         <div className="vs-inner">
-          <SectionHead id="vullnetar-title" kicker="VULLNETARIZMI" title="Shpreh interes për të ndihmuar.">
-            Vullnetarizmi është për anëtarët aktivë dhe bëhet në portal. Në këtë koncept ruhet vetëm interesi
-            yt për një mundësi shembull; orari nuk caktohet ende.
-          </SectionHead>
+          <PartIntro art="vullnetaret">
+            <SectionHead id="vullnetar-title" kicker="VULLNETARIZMI" title="Shpreh interes për të ndihmuar.">
+              Për anëtarët aktivë, në portal. Në këtë koncept ruhet vetëm interesi yt.
+            </SectionHead>
+          </PartIntro>
           <div className="vs-perfshihu-pair">
-            <ul className="vs-perfshihu-checks">
-              {VOLUNTEERING.map((item) => (
-                <li key={item.title}>
-                  <strong>{item.title}</strong>
-                  <span>{item.text}</span>
-                </li>
-              ))}
-            </ul>
+            <Checks items={VOLUNTEERING} />
             <VolunteerPanel reader={reader} forward={forward} />
           </div>
         </div>
@@ -304,8 +333,8 @@ export default async function GetInvolvedPage() {
       <section id="ngjarjet" className="vs-section" aria-labelledby="ngjarjet-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="ngjarjet-title" kicker="NGJARJET" title="Shiko kalendarin dhe regjistrohu.">
-            Takimet publike të nivelit kombëtar janë te faqja Ngjarjet, sipas datës. Regjistrimi bëhet në
-            portal dhe për to mjafton llogaria. Anëtarët shohin aty edhe takimet e Qendrës së tyre.
+            Takimet publike kombëtare, sipas datës. Për regjistrim mjafton llogaria; anëtarët shohin në portal
+            edhe takimet e Qendrës së tyre.
           </SectionHead>
           <div className="vs-perfshihu-pair">
             <UpcomingEvents events={events} reader={reader} />
@@ -317,19 +346,19 @@ export default async function GetInvolvedPage() {
       <section id="ide" className="vs-section vs-band-paper" aria-labelledby="ide-title" tabIndex={-1}>
         <div className="vs-inner">
           <SectionHead id="ide-title" kicker="IDE DHE VOTIME" title="Sill ide dhe voto në konsultime.">
-            Idetë dhe votimet janë për anëtarët aktivë dhe bëhen në portal. Përgjigjen për idenë dhe
-            rezultatin e votimit i gjen po aty.
+            Për anëtarët aktivë, në portal. Përgjigjen dhe rezultatin i gjen po aty.
           </SectionHead>
           <ul className="vs-grid vs-perfshihu-duo">
             <li>
               <Feature
+                art="ideja"
                 title="Ide dhe propozime"
                 standing={memberStanding(reader)}
-                text="Dërgo një propozim te ekipi i Qendrës dhe ndiq përgjigjen, që shfaqet nën idenë."
+                text="Dërgo një propozim te ekipi i Qendrës; përgjigja shfaqet nën idenë."
                 points={[
-                  "Përshkruaj problemin pa përmendur persona me emër.",
-                  "Trego kujt i ndihmon dhe ku.",
-                  "Zgjidh nëse ideja mbetet vetëm për ekipin apo mund të publikohet pa emrin tënd.",
+                  "Pa përmendur persona me emër.",
+                  "Kujt i ndihmon dhe ku.",
+                  "Vetëm për ekipin, ose publike pa emrin tënd.",
                 ]}
                 foot={memberFoot(reader, {
                   href: portalHref(reader, "ideas"),
@@ -341,14 +370,15 @@ export default async function GetInvolvedPage() {
             </li>
             <li>
               <Feature
+                art="votimi"
                 title="Votime dhe konsultime"
                 standing={memberStanding(reader)}
-                text="Voto në konsultimet ku ke të drejtë pjesëmarrjeje; në telefon i gjen te “Voto”, në shiritin e poshtëm të portalit. Para se të votosh, shihet nëse vota është e fshehtë apo me emër."
+                text="Voto ku ke të drejtë pjesëmarrjeje; në telefon, te “Voto”, në shiritin e poshtëm të portalit."
                 points={[
-                  "Kur hapet një votim për ty, njoftimi në portal të çon drejt te fleta e tij.",
-                  "Pas dorëzimit vota nuk ndryshohet dhe nuk tërhiqet.",
-                  "Një kod vërteton pjesëmarrjen tënde.",
-                  "Rezultatet publikohen vetëm si numra të përbashkët, pasi të mbyllet votimi.",
+                  "Njoftimi në portal të çon drejt te fleta e votimit.",
+                  "Para votës e sheh nëse është e fshehtë apo me emër.",
+                  "Pas dorëzimit vota nuk ndryshohet; një kod vërteton pjesëmarrjen.",
+                  "Rezultatet dalin vetëm si numra të përbashkët, pas mbylljes.",
                 ]}
                 foot={memberFoot(reader, {
                   href: portalHref(reader, "voting"),
@@ -367,10 +397,14 @@ export default async function GetInvolvedPage() {
 
       <section id="kontribuo" className="vs-section" aria-labelledby="kontribuo-title" tabIndex={-1}>
         <div className="vs-inner">
-          <SectionHead id="kontribuo-title" kicker="KONTRIBUTI VULLNETAR" title="Mbështet, nëse dëshiron.">
-            Shumën e zgjedh ti. Kontributi nuk krijon anëtarësi, nuk ndryshon të drejtat e tua dhe nuk jep
-            privilegje.
-          </SectionHead>
+          <div className="vs-perfshihu-intro vs-perfshihu-intro-start">
+            <SectionHead id="kontribuo-title" kicker="KONTRIBUTI VULLNETAR" title="Mbështet, nëse dëshiron.">
+              Shumën e zgjedh ti.
+            </SectionHead>
+            <span className="vs-perfshihu-tile">
+              <ShellIcon name="heart" size={56} />
+            </span>
+          </div>
           <div className="vs-perfshihu-pair">
             <ul className="vs-perfshihu-principles">
               <li>Pa detyrim për anëtarësim.</li>
@@ -394,20 +428,10 @@ export default async function GetInvolvedPage() {
             kicker="TË DHËNAT E TUA"
             title="Të dhënat e tua dhe kërkesat për to."
           >
-            Kërkesat për të dhënat e tua i dërgon dhe i ndjek te Kërkesat e mia në portal. Çdo kërkesë e
-            shqyrton një person; aty sheh statusin, afatin e përgjigjes dhe përgjigjen e ekipit. Kanalet e
+            I dërgon dhe i ndjek te Kërkesat e mia në portal; secilën e shqyrton një person. Kanalet e
             njoftimeve i zgjedh te Profili dhe privatësia.
           </SectionHead>
-          <ul className="vs-grid">
-            {PRIVACY_REQUESTS.map((request) => (
-              <li key={request.title}>
-                <div className="vs-card">
-                  <h3>{request.title}</h3>
-                  <p>{request.text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <IconCards items={PRIVACY_REQUESTS} />
           <PrivacyActions reader={reader} />
           <p className="vs-note vs-perfshihu-after">
             Mjedis testimi: kjo nuk është procedurë zyrtare dhe përdor vetëm të dhëna fiktive.
@@ -417,26 +441,22 @@ export default async function GetInvolvedPage() {
 
       <section id="ekipi" className="vs-section vs-band-dark" aria-labelledby="ekipi-title" tabIndex={-1}>
         <div className="vs-inner">
-          <SectionHead id="ekipi-title" kicker="PËR EKIPET E QENDRAVE" title="Konsola e ekipit, sipas rolit.">
-            Koordinimi, financat, privatësia dhe auditimi punojnë në të njëjtën konsolë. Secili rol sheh vetëm
-            modulet e veta, brenda Qendrave që i janë caktuar.
-          </SectionHead>
-          <ul className="vs-grid">
-            {TEAM_ROLES.map((role) => (
-              <li key={role.title}>
-                <div className="vs-card">
-                  <h3>{role.title}</h3>
-                  <p>{role.text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <PartIntro art="punetoria" start dark>
+            <SectionHead
+              id="ekipi-title"
+              kicker="PËR EKIPET E QENDRAVE"
+              title="Konsola e ekipit, sipas rolit."
+            >
+              Secili rol sheh vetëm modulet e veta, brenda Qendrave që i janë caktuar.
+            </SectionHead>
+          </PartIntro>
+          <IconCards items={TEAM_ROLES} />
           <div className="vs-perfshihu-pair vs-perfshihu-team">
             <div className="vs-note">
               <strong>Rolet i cakton serveri.</strong>
               <p>
-                Askush nuk ia jep vetes një rol. Llogaria e konsolës është e ndarë nga llogaria e anëtarit,
-                dhe veprimet e ekipit ruhen në regjistrin e auditimit.
+                Askush nuk ia jep vetes një rol. Llogaria e konsolës është e ndarë nga ajo e anëtarit, dhe
+                veprimet e ekipit ruhen në regjistrin e auditimit.
               </p>
             </div>
             <TeamActions reader={reader} session={session} />
@@ -449,15 +469,79 @@ export default async function GetInvolvedPage() {
   );
 }
 
+/**
+ * The head of a part with its picture beside it. `start` puts the picture before the words on a wide screen;
+ * `dark` draws its frame for the dark band. Below the head on a narrow screen, as a short banner.
+ */
+function PartIntro({
+  art,
+  start = false,
+  dark = false,
+  children,
+}: {
+  art: ArtName;
+  start?: boolean;
+  dark?: boolean;
+  children: ReactNode;
+}) {
+  const frame = ["vs-frame", start ? "vs-frame-left" : "", dark ? "vs-frame-dark" : "", "vs-perfshihu-art"]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className={start ? "vs-perfshihu-intro vs-perfshihu-intro-start" : "vs-perfshihu-intro"}>
+      {children}
+      <div className={frame}>
+        <Art name={art} sizes={PART_ART_SIZES} />
+      </div>
+    </div>
+  );
+}
+
+/** What a step asks for, a line each with its icon. */
+function Checks({ items }: { items: readonly Check[] }) {
+  return (
+    <ul className="vs-perfshihu-checks">
+      {items.map((item) => (
+        <li key={item.title}>
+          <span className="vs-icon">
+            <ShellIcon name={item.icon} size={22} />
+          </span>
+          <strong>{item.title}</strong>
+          <span>{item.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Cards that each open with an icon, a title and one line. */
+function IconCards({ items }: { items: readonly Check[] }) {
+  return (
+    <ul className="vs-grid">
+      {items.map((item) => (
+        <li key={item.title}>
+          <div className="vs-card vs-icon-card">
+            <span className="vs-icon">
+              <ShellIcon name={item.icon} size={24} />
+            </span>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The opening paragraph, worded for where the reader stands. */
 function heroLead(reader: Reader, forward: AccountNextStep | null) {
   if (reader === "member")
-    return "Je anëtar. Votimet, ngjarjet, idetë dhe vullnetarizmi të presin në portal; nga këtu hyn drejt te secila.";
+    return "Je anëtar. Votimet, ngjarjet, idetë dhe vullnetarizmi të presin në portal.";
   if (reader === "staff")
-    return "Je kyçur me llogari administrative. Kjo faqe tregon rrugët e anëtarëve; ti i ndjek ato në konsolë, sipas roleve që të janë caktuar.";
+    return "Je kyçur me llogari administrative. Rrugët e anëtarëve i ndjek në konsolë, sipas roleve të tua.";
   if (reader === "account")
-    return `${forward ? `${forward.title} ` : ""}Në ngjarjet publike regjistrohesh që tani me llogarinë tënde; votimet, idetë dhe vullnetarizmi hapen kur anëtarësia jote të jetë aktive.`;
-  return "Apliko për anëtarësim, lidh anëtarësinë që ke, regjistrohu në ngjarje dhe, si anëtar, voto e sill ide. Secila rrugë të çon drejt te pjesa e duhur e platformës.";
+    return `${forward ? `${forward.title} ` : ""}Në ngjarjet publike regjistrohesh që tani; votimet, idetë dhe vullnetarizmi hapen me anëtarësinë aktive.`;
+  return "Apliko, lidh anëtarësinë që ke, regjistrohu në ngjarje dhe, si anëtar, voto e sill ide.";
 }
 
 function HeroActions({ reader, forward }: { reader: Reader; forward: AccountNextStep | null }) {
@@ -498,12 +582,10 @@ function HeroActions({ reader, forward }: { reader: Reader; forward: AccountNext
 }
 
 function shortcutsIntro(reader: Reader) {
-  if (reader === "staff")
-    return "Llogaria administrative nuk voton dhe nuk regjistrohet si anëtare. Këto të çojnë te modulet që hapin rolet e tua.";
-  if (reader === "member") return "Secila hapet drejt në portal, te pjesa e saj.";
-  if (reader === "account")
-    return "Kalendarin, regjistrimet dhe përgjigjet i ke që tani. Votimet hapen kur anëtarësia jote të jetë aktive.";
-  return "Kalendarin e sheh pa hyrë. Për të tjerat të duhet llogaria: hyr një herë dhe portali hapet aty ku e kërkove.";
+  if (reader === "staff") return "Llogaria administrative nuk voton dhe nuk regjistrohet si anëtare.";
+  if (reader === "member") return undefined;
+  if (reader === "account") return "Votimet hapen kur anëtarësia jote të jetë aktive.";
+  return "Kalendari shihet pa hyrë; për të tjerat të duhet llogaria.";
 }
 
 function StandingChip({ standing }: { standing: Standing }) {
@@ -544,10 +626,7 @@ function ApplicationPanel({ reader, forward }: { reader: Reader; forward: Accoun
           </Link>
         }
       >
-        <p>
-          Llogaria administrative nuk aplikon si anëtare. Aplikimet i shqyrton koordinatori, brenda Qendrave
-          që i janë caktuar.
-        </p>
+        <p>Aplikimet i shqyrton koordinatori, brenda Qendrave që i janë caktuar.</p>
       </Panel>
     );
   if (forward)
@@ -584,7 +663,7 @@ function ApplicationPanel({ reader, forward }: { reader: Reader; forward: Accoun
         </>
       }
     >
-      <p>Karta e llogarisë është në faqen kryesore. Nëse ke llogari, hyr dhe vazhdo aplikimin aty ku e le.</p>
+      <p>Karta e llogarisë është në faqen kryesore. Me llogari, vazhdo aty ku e le.</p>
     </Panel>
   );
 }
@@ -608,10 +687,7 @@ function ActivationPanel({
           </Link>
         }
       >
-        <p>
-          Llogaria administrative nuk ka anëtarësi për të lidhur. Kërkesat për aktivizim i miraton një person
-          i autorizuar.
-        </p>
+        <p>Kërkesat për aktivizim i miraton një person i autorizuar.</p>
       </Panel>
     );
   if (reader === "member")
@@ -644,10 +720,7 @@ function ActivationPanel({
           </Link>
         }
       >
-        <p>
-          Je në regjistrin e anëtarëve? Hap aktivizimin. Nëse ke aplikuar nga kjo llogari, aktivizimi nuk të
-          duhet: aplikimin e ndjek në portal.
-        </p>
+        <p>Nëse ke aplikuar nga kjo llogari, aktivizimi nuk të duhet: aplikimin e ndjek në portal.</p>
       </Panel>
     );
   return (
@@ -687,7 +760,7 @@ function VolunteerPanel({ reader, forward }: { reader: Reader; forward: AccountN
           </Link>
         }
       >
-        <p>Mundësitë shembull dhe interesat e tua janë te Vullnetarizmi në portal.</p>
+        <p>Mundësitë dhe interesat e tua janë te Vullnetarizmi në portal.</p>
       </Panel>
     );
   if (reader === "account")
@@ -714,7 +787,7 @@ function VolunteerPanel({ reader, forward }: { reader: Reader; forward: AccountN
         </Link>
       }
     >
-      <p>Pas hyrjes hapet Vullnetarizmi në portal. Interesin e regjistrojnë anëtarët aktivë.</p>
+      <p>Interesin e regjistrojnë anëtarët aktivë, pas hyrjes.</p>
     </Panel>
   );
 }
@@ -728,17 +801,14 @@ function UpcomingEvents({ events, reader }: { events: PublicEvent[] | null; read
     return (
       <div className="vs-empty">
         <h3>Ngjarjet nuk u lexuan tani.</h3>
-        <p>Provo përsëri pak më vonë, ose hap kalendarin te faqja Ngjarjet.</p>
+        <p>Provo përsëri më vonë, ose hap kalendarin te faqja Ngjarjet.</p>
       </div>
     );
   if (!events.length)
     return (
       <div className="vs-empty">
         <h3>Nuk ka ngjarje publike të ardhshme tani.</h3>
-        <p>
-          Kur ekipi publikon një takim kombëtar, ai del te faqja Ngjarjet. Anëtarët shohin në portal edhe
-          takimet e Qendrës së tyre.
-        </p>
+        <p>Kur ekipi publikon një takim kombëtar, ai del te faqja Ngjarjet.</p>
       </div>
     );
   return (
@@ -749,13 +819,16 @@ function UpcomingEvents({ events, reader }: { events: PublicEvent[] | null; read
           const register = portalEventHref(reader, event.id);
           return (
             <li key={event.id} className="vs-perfshihu-event">
-              {parts && (
-                <time className="vs-date" dateTime={new Date(event.event_date).toISOString()}>
-                  <strong>{parts.day}</strong>
-                  <span>{parts.monthShort}</span>
-                  <small>{parts.year}</small>
-                </time>
-              )}
+              <div className="vs-perfshihu-event-media">
+                <Art name={eventArt(event.title)} className="vs-perfshihu-event-art" sizes="120px" />
+                {parts && (
+                  <time className="vs-date" dateTime={new Date(event.event_date).toISOString()}>
+                    <strong>{parts.day}</strong>
+                    <span>{parts.monthShort}</span>
+                    <small>{parts.year}</small>
+                  </time>
+                )}
+              </div>
               <div>
                 <h3>
                   <Link className="vs-perfshihu-event-link" href={eventPagePath(event.id)}>
@@ -833,8 +906,8 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
         }
       >
         <p>
-          Për takimet publike mjafton llogaria; anëtarësia nuk kërkohet. Lidhja e secilit takim të çon, pas
-          hyrjes, te ai takim në portal. Regjistrimi yt nuk shfaqet publikisht.
+          Anëtarësia nuk kërkohet. Lidhja e secilit takim të çon, pas hyrjes, te ai takim në portal;
+          regjistrimi yt nuk shfaqet publikisht.
         </p>
       </Panel>
     );
@@ -854,10 +927,8 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
       }
     >
       <p>
-        Lidhja e secilit takim të çon te ai takim në portal. Aty sheh sa vende kanë mbetur dhe konfirmon
-        pjesëmarrjen, ose hyn në listën e pritjes kur vendet plotësohen. Pamja Kalendari i tregon takimet
-        sipas muajit, dhe Regjistrimet e mia ato ku je regjistruar ose në pritje. Nëse nuk vjen dot, anuloje
-        regjistrimin dhe vendi i kalon personit të radhës.
+        Te secili takim sheh sa vende kanë mbetur dhe konfirmon, ose hyn në listën e pritjes. Pamja Kalendari
+        i tregon sipas muajit. Nëse nuk vjen dot, anuloje dhe vendi i kalon personit të radhës.
       </p>
     </Panel>
   );
@@ -865,12 +936,14 @@ function EventsPanel({ reader, session }: { reader: Reader; session: PublicSessi
 
 /** A card of a part of the portal that only active members use, with the way to it at its foot. */
 function Feature({
+  art,
   title,
   standing,
   text,
   points,
   foot,
 }: {
+  art: ArtName;
   title: string;
   standing: Standing;
   text: string;
@@ -879,15 +952,22 @@ function Feature({
 }) {
   return (
     <div className="vs-card vs-perfshihu-feature">
-      <StandingChip standing={standing} />
-      <h3>{title}</h3>
-      <p>{text}</p>
-      <ul className="vs-perfshihu-points">
-        {points.map((point) => (
-          <li key={point}>{point}</li>
-        ))}
-      </ul>
-      <div className="vs-perfshihu-foot">{foot}</div>
+      <Art
+        name={art}
+        className="vs-perfshihu-feature-art"
+        sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1200px) 46vw, 580px"
+      />
+      <div className="vs-perfshihu-feature-body">
+        <StandingChip standing={standing} />
+        <h3>{title}</h3>
+        <p>{text}</p>
+        <ul className="vs-perfshihu-points">
+          {points.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+        <div className="vs-perfshihu-foot">{foot}</div>
+      </div>
     </div>
   );
 }
@@ -952,10 +1032,7 @@ function ContributionPanel({ reader, session }: { reader: Reader; session: Publi
           </>
         }
       >
-        <p>
-          Te Donacionet zgjedh mënyrën: pa llogari, ose me llogarinë tënde për t’i ndjekur regjistrat në
-          portal.
-        </p>
+        <p>Pa llogari, ose me llogarinë tënde për t’i ndjekur regjistrat në portal.</p>
       </Panel>
     );
   return (
@@ -973,7 +1050,7 @@ function ContributionPanel({ reader, session }: { reader: Reader; session: Publi
         </>
       }
     >
-      <p>Te Donacionet zgjedh shumën. Regjistrat e tu të testimit i ndjek te Kontributet në portal.</p>
+      <p>Regjistrat e testimit i ndjek te Kontributet në portal.</p>
     </Panel>
   );
 }
@@ -987,10 +1064,7 @@ function PrivacyActions({ reader }: { reader: Reader }) {
   if (reader === "staff")
     return (
       <div className="vs-perfshihu-row">
-        <p className="vs-perfshihu-small">
-          Kërkesat e privatësisë i shqyrton roli i privatësisë në konsolë. Llogaria administrative nuk ka
-          profil anëtari.
-        </p>
+        <p className="vs-perfshihu-small">Kërkesat i shqyrton roli i privatësisë në konsolë.</p>
         <div className="vs-actions">
           <Link className="button button-outline" href="/admin">
             Hap administratën <span aria-hidden="true">→</span>
@@ -1014,7 +1088,7 @@ function TeamActions({ reader, session }: { reader: Reader; session: PublicSessi
   if (reader === "staff" && session)
     return (
       <div className="vs-perfshihu-team-actions">
-        <p>Je kyçur me llogari administrative. Modulet që të hapen varen nga rolet e tua.</p>
+        <p>Modulet që të hapen varen nga rolet e tua.</p>
         <div className="vs-actions">
           <Link className="button" href="/admin">
             Hap administratën <span aria-hidden="true">→</span>
@@ -1037,7 +1111,7 @@ function TeamActions({ reader, session }: { reader: Reader; session: PublicSessi
       <p>
         {reader === "visitor"
           ? "Konsola hapet vetëm me llogarinë administrative që ta ka caktuar serveri."
-          : "Je kyçur me llogari anëtari. Për konsolën dil dhe hyr me llogarinë administrative që ta ka caktuar serveri."}
+          : "Për konsolën dil dhe hyr me llogarinë administrative që ta ka caktuar serveri."}
       </p>
       <div className="vs-actions">
         <Link className="button" href="/login?mode=admin&return_to=/admin">

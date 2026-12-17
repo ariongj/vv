@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Art } from "../components/Art";
 import { FormErrorSummary } from "../components/FormField";
 import { LogoutControl } from "../components/LogoutControl";
 import { SafeLink as Link } from "../components/SafeLink";
+import { ShellIcon } from "../components/ShellIcon";
 import { ConceptBar, ProvisionalMark } from "../components/SiteChrome";
 import { pointsForMunicipality } from "@/lib/organization";
 import { ApplicationStatus } from "./ApplicationStatus";
 import { ReviewStep } from "./ReviewStep";
+import { STEP_ICONS } from "./step-icons";
 import { CenterStep, ChannelsStep, ContributionStep, DeclarationsStep, PersonalStep } from "./WizardSteps";
 import {
   DECLARATIONS_INDEX,
@@ -582,12 +585,15 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
       <main id="main-content" tabIndex={-1}>
         <div className="apply-progress" role="img" aria-label={`Përparimi i aplikimit: ${step.label}`}>
           {STEPS.map((item, index) => (
-            <i key={item.id} data-state={index < stepIndex ? "done" : index === stepIndex ? "current" : ""} />
+            <i key={item.id} data-state={index < stepIndex ? "done" : index === stepIndex ? "current" : ""}>
+              <ShellIcon name={STEP_ICONS[item.id]} size={14} />
+            </i>
           ))}
         </div>
 
         <div className="apply-layout">
           <aside className="apply-sidebar">
+            <Art name="aplikimi" className="apply-sidebar-art" sizes="264px" />
             <nav aria-label="Hapat e aplikimit">
               <ol className="apply-steps">
                 {STEPS.map((item, index) => {
@@ -603,17 +609,23 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
                     <li key={item.id} data-state={state}>
                       {state === "current" ? (
                         <span aria-current="step">
-                          <i aria-hidden="true" />
+                          <i aria-hidden="true">
+                            <ShellIcon name={STEP_ICONS[item.id]} size={16} />
+                          </i>
                           {item.label}
                         </span>
                       ) : state === "upcoming" ? (
                         <span>
-                          <i aria-hidden="true" />
+                          <i aria-hidden="true">
+                            <ShellIcon name={STEP_ICONS[item.id]} size={16} />
+                          </i>
                           {item.label}
                         </span>
                       ) : (
                         <button type="button" onClick={() => open(index, "", true)} disabled={sending}>
-                          <i aria-hidden="true" />
+                          <i aria-hidden="true">
+                            <ShellIcon name={STEP_ICONS[item.id]} size={16} />
+                          </i>
                           {item.label}
                           {state === "done" ? <span className="sr-only"> (i plotësuar)</span> : null}
                         </button>
@@ -649,6 +661,9 @@ export function ApplicationWizard({ session, signOutHref }: { session: Session; 
             aria-busy={sending}
           >
             <div className="apply-step-head">
+              <span className="apply-step-icon" aria-hidden="true">
+                <ShellIcon name={STEP_ICONS[step.id]} size={26} />
+              </span>
               <p className="apply-kicker">
                 {savedNote ? null : "Aplikim për anëtarësim"}
                 <span role="status" aria-live="polite">

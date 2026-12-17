@@ -90,12 +90,12 @@
   list-style: none;
 }
 
-/* ---------- Event: the date block beside the title, facts, description and actions ---------- */
+/* ---------- Event: its picture with the date block over the corner, the title, facts, description and actions ---------- */
 .vs-ngjarjet-event article {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: clamp(180px, 24vw, 240px) minmax(0, 1fr);
   gap: 14px clamp(18px, 2.4vw, 28px);
-  padding: clamp(20px, 2.6vw, 32px);
+  padding: clamp(16px, 2vw, 22px);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--vs-card);
@@ -105,10 +105,26 @@
   grid-column: 2;
   min-width: 0;
 }
-.vs-ngjarjet-event article > .vs-date {
+/* As specific as the rule above, so the picture keeps the first column beside the rest. */
+.vs-ngjarjet-event article > .vs-ngjarjet-media {
+  position: relative;
   grid-row: 1 / span 4;
   grid-column: 1;
   align-self: start;
+}
+.vs-ngjarjet-thumb {
+  border-radius: var(--radius-md);
+}
+.vs-ngjarjet-media > .vs-date {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 64px;
+  min-height: 72px;
+  box-shadow: var(--shadow);
+}
+.vs-ngjarjet-media > .vs-date strong {
+  font-size: 28px;
 }
 /* The event a link led to stands out. */
 .vs-ngjarjet-event:target article {
@@ -163,20 +179,27 @@
   gap: 8px 24px;
   margin-top: 4px;
 }
-/* On a phone the date block sits beside the title, and the rest takes the full width of the card. */
+/* On a phone the picture runs across the top of the card in a short crop, the date block over its lower
+   corner, and the rest takes the full width under it. */
 @media (max-width: 620px) {
   .vs-ngjarjet-event article {
+    grid-template-columns: minmax(0, 1fr);
     row-gap: 16px;
   }
   .vs-ngjarjet-event article > * {
-    grid-column: 1 / -1;
+    grid-column: 1;
   }
-  .vs-ngjarjet-event article > .vs-date {
-    grid-row: 1;
+  .vs-ngjarjet-event article > .vs-ngjarjet-media {
+    grid-row: auto;
+    grid-column: 1;
   }
-  .vs-ngjarjet-event article > .vs-ngjarjet-head {
-    grid-row: 1;
-    grid-column: 2;
+  .vs-ngjarjet-thumb {
+    aspect-ratio: 2 / 1;
+    object-position: 50% 40%;
+  }
+  .vs-ngjarjet-media > .vs-date {
+    top: auto;
+    bottom: 10px;
   }
   /* The time takes its own line; the place and the capacity share the next one. */
   .vs-ngjarjet-facts {

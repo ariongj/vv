@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
+import { ShellIcon } from "../components/ShellIcon";
+import { STEP_ICONS } from "./step-icons";
 import {
   CONSENTS,
   CONTRIBUTION_CEILING,
@@ -34,7 +36,10 @@ function ReviewGroup({
   return (
     <section className="apply-review-group" aria-labelledby={`apliko-review-${step}`}>
       <header>
-        <h2 id={`apliko-review-${step}`}>{details.label}</h2>
+        <h2 id={`apliko-review-${step}`}>
+          <ShellIcon name={STEP_ICONS[step]} size={18} />
+          {details.label}
+        </h2>
         <button type="button" onClick={() => onEdit(step)} disabled={disabled} aria-label={details.edit}>
           Ndrysho
         </button>
@@ -66,7 +71,10 @@ export function ReviewStep({
     <div className="apply-review">
       <section className="apply-review-group" aria-labelledby="apliko-review-account">
         <header>
-          <h2 id="apliko-review-account">Llogaria</h2>
+          <h2 id="apliko-review-account">
+            <ShellIcon name="key" size={18} />
+            Llogaria
+          </h2>
         </header>
         <dl className="apply-facts">
           <div>

@@ -6,6 +6,7 @@ import { JoinBand } from "../components/site/JoinBand";
 import { OfficialLink } from "../components/site/OfficialLink";
 import { PageHero } from "../components/site/PageHero";
 import { SectionHead } from "../components/site/SectionHead";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { sitePageMetadata } from "../components/site/metadata";
 import { signInPath } from "../login/destination";
 import { NoticeList } from "./NoticeList";
@@ -24,22 +25,26 @@ export function generateMetadata(): Metadata {
 }
 
 /** How a notice reaches this page and how it leaves it, worded from what the console does. */
-const PUBLISHING = [
+const PUBLISHING: Array<{ title: string; text: string; icon: ShellIconName }> = [
   {
     title: "Drafti nuk del këtu.",
-    text: "Një njoftim i ri ruhet si draft dhe rishikohet në konsolë. Derisa të publikohet, nuk shfaqet as këtu, as në portal.",
+    text: "Një njoftim i ri rishikohet në konsolë; deri në publikim nuk shfaqet as këtu, as në portal.",
+    icon: "document",
   },
   {
     title: "Publikimi lë gjurmë.",
-    text: "Njoftimin e publikon një koordinator, dhe çdo publikim shënohet në regjistrin e auditimit. Një draft i ri mbi të nuk e ndryshon tekstin që lexon këtu.",
+    text: "E publikon një koordinator dhe shënohet në regjistrin e auditimit. Një draft i ri nuk e prek tekstin publik.",
+    icon: "shield",
   },
   {
     title: "Tërheqja e heq.",
-    text: "Kur koordinatori e tërheq një njoftim, ai del nga kjo listë dhe faqja e tij nuk hapet më.",
+    text: "Njoftimi i tërhequr del nga kjo listë dhe faqja e tij nuk hapet më.",
+    icon: "close",
   },
   {
     title: "Qendrat njoftojnë në portal.",
-    text: "Njoftimet dhe materialet e një Qendre i lexojnë anëtarët e saj në portal. Këtu dalin vetëm njoftimet për publikun në nivel kombëtar.",
+    text: "Njoftimet e një Qendre i lexojnë anëtarët e saj në portal; këtu dalin vetëm ato kombëtare.",
+    icon: "structure",
   },
 ];
 
@@ -79,7 +84,8 @@ export default async function NoticesPage() {
       <PageHero
         kicker="NJOFTIME"
         title="Njoftimet publike."
-        lead="Njoftimet që koordinatorët e platformës publikojnë për të gjithë, më të rejat në krye. Në këtë koncept janë tekste shembull me të dhëna fiktive, jo njoftime të Lëvizjes."
+        lead="Për të gjithë, më të rejat në krye. Në këtë koncept janë tekste shembull me të dhëna fiktive, jo njoftime të Lëvizjes."
+        art="njoftimet"
       >
         {items.length > 0 && (
           <a className="button" href="#njoftimet">
@@ -94,8 +100,7 @@ export default async function NoticesPage() {
       <section id="njoftimet" className="vs-section" aria-labelledby="njoftimet-title">
         <div className="vs-inner">
           <SectionHead id="njoftimet-title" kicker="TË PUBLIKUARA" title="Më të rejat në krye.">
-            Hap një njoftim për ta lexuar të plotë ose për ta printuar. Data tregon kur u shkrua versioni që
-            është publik.
+            Data tregon kur u shkrua versioni publik.
           </SectionHead>
 
           {items.length > 0 ? (
@@ -103,18 +108,14 @@ export default async function NoticesPage() {
               <NoticeList notices={items} />
               {notices?.more && (
                 <p className="vs-njoftime-more">
-                  Lista tregon vetëm njoftimet më të reja. Një njoftim më i vjetër, nëse nuk është tërhequr,
-                  hapet ende nga adresa e vet.
+                  Këtu janë më të rejat. Një njoftim më i vjetër, pa u tërhequr, hapet ende nga adresa e vet.
                 </p>
               )}
             </>
           ) : notices ? (
             <div className="vs-empty">
               <h3>Ende nuk ka njoftime publike.</h3>
-              <p>
-                Kur një koordinator publikon një njoftim për të gjithë, ai shfaqet këtu. Ndërkohë, lajmet e
-                Lëvizjes i gjen në faqen e saj zyrtare.
-              </p>
+              <p>Kur publikohet një njoftim për të gjithë, ai shfaqet këtu.</p>
             </div>
           ) : (
             <div className="vs-empty">
@@ -131,8 +132,8 @@ export default async function NoticesPage() {
           <div className="vs-note vs-njoftime-note">
             <strong>Lajmet e Lëvizjes janë në faqen e saj.</strong>
             <p>
-              Lajmet dhe qëndrimet e Lëvizjes i publikon vetëm faqja zyrtare. Kjo platformë nuk kopjon
-              përmbajtje prej saj.{" "}
+              Lajmet dhe qëndrimet e Lëvizjes i publikon vetëm faqja zyrtare; kjo platformë nuk kopjon prej
+              saj.{" "}
               <OfficialLink className="vs-link" href={OFFICIAL_LINKS.news}>
                 Lajmet zyrtare
               </OfficialLink>
@@ -144,14 +145,16 @@ export default async function NoticesPage() {
       <section id="si-publikohen" className="vs-section vs-band-paper" aria-labelledby="si-publikohen-title">
         <div className="vs-inner">
           <SectionHead id="si-publikohen-title" kicker="SI PUBLIKOHEN" title="Nga drafti te kjo faqe.">
-            Njoftimet i shkruajnë koordinatorët në konsolën e ekipit, te Përmbajtja. Këtu del vetëm ajo që
-            është publikuar për të gjithë.
+            Njoftimet i shkruajnë koordinatorët në konsolë, te Përmbajtja.
           </SectionHead>
 
           <ul className="vs-grid">
             {PUBLISHING.map((item) => (
               <li key={item.title}>
-                <div className="vs-card">
+                <div className="vs-card vs-icon-card">
+                  <span className="vs-icon" aria-hidden="true">
+                    <ShellIcon name={item.icon} size={24} />
+                  </span>
                   <h3>{item.title}</h3>
                   <p>{item.text}</p>
                 </div>

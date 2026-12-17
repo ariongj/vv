@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Art } from "../components/Art";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { ConceptBar, ProvisionalMark } from "../components/SiteChrome";
 import { CopyReference } from "../apliko/CopyReference";
@@ -284,6 +285,12 @@ export function ActivationDemo({
       <main id="main-content" tabIndex={-1}>
         <section className="apply-status" aria-busy={loading || busy}>
           <div className="apply-status-card">
+            <Art
+              name="qendra"
+              className="apply-status-art"
+              eager
+              sizes="(max-width: 700px) calc(100vw - 32px), 640px"
+            />
             <p className="apply-status-kicker">Anëtar ekzistues</p>
             <h1 ref={headingRef} tabIndex={-1}>
               {blocked

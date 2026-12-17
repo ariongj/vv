@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { formatDate } from "@/lib/format";
+import { Art, type ArtName } from "../components/Art";
 import { LogoutControl } from "../components/LogoutControl";
 import { CopyReference } from "./CopyReference";
 
@@ -47,7 +48,15 @@ type Action = { href: string; label: string };
 
 const VIEWS: Record<
   ApplicationStatusKind,
-  { kicker: string; title: string; body: string; primary: Action; tone: "success" | "info" | "warning" }
+  {
+    kicker: string;
+    title: string;
+    body: string;
+    primary: Action;
+    tone: "success" | "info" | "warning";
+    /** The picture across the top of the card. */
+    art: ArtName;
+  }
 > = {
   submitted: {
     kicker: "Aplikimi u dorëzua",
@@ -55,6 +64,7 @@ const VIEWS: Record<
     body: "Statusin dhe çdo kërkesë për informata shtesë i gjen në portal. Vendimin e merr një person i autorizuar i Qendrës sate.",
     primary: { href: "/portal", label: "Vazhdo në portal" },
     tone: "success",
+    art: "aplikimi",
   },
   duplicate: {
     kicker: "Aplikim ekzistues",
@@ -62,6 +72,7 @@ const VIEWS: Record<
     body: "Nuk u krijua aplikim i dytë: kjo llogari e kishte dorëzuar aplikimin më parë.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "info",
+    art: "aplikimi",
   },
   in_review: {
     kicker: "Llogaria jote",
@@ -69,6 +80,7 @@ const VIEWS: Record<
     body: "Nuk nevojitet aplikim tjetër. Vendimi dhe çdo kërkesë për informata shtesë shfaqen në portal.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "info",
+    art: "aplikimi",
   },
   needs_information: {
     kicker: "Llogaria jote",
@@ -76,6 +88,7 @@ const VIEWS: Record<
     body: "Qendra ka kërkuar informata shtesë para vendimit. Përgjigju nga portali.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "warning",
+    art: "njoftimet",
   },
   approved: {
     kicker: "Llogaria jote",
@@ -83,6 +96,7 @@ const VIEWS: Record<
     body: "Aplikimi yt u miratua, ndaj nuk nevojitet aplikim tjetër. Në portal gjen Qendrën, ngjarjet dhe votimet e tua.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "success",
+    art: "mbremja",
   },
   suspended: {
     kicker: "Llogaria jote",
@@ -90,6 +104,7 @@ const VIEWS: Record<
     body: "Nga kjo llogari nuk mund të dërgohet aplikim i ri. Për rishqyrtim, dërgo një kërkesë te «Kërkesat e mia» në portal.",
     primary: { href: "/portal#requests", label: "Hap Kërkesat e mia në portal" },
     tone: "warning",
+    art: "njoftimet",
   },
   declined: {
     kicker: "Llogaria jote",
@@ -97,6 +112,7 @@ const VIEWS: Record<
     body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për rishqyrtim nga një person tjetër, dërgo një kërkesë te «Kërkesat e mia» në portal.",
     primary: { href: "/portal#requests", label: "Hap Kërkesat e mia në portal" },
     tone: "warning",
+    art: "njoftimet",
   },
   closed: {
     kicker: "Llogaria jote",
@@ -104,6 +120,7 @@ const VIEWS: Record<
     body: "Nga kjo llogari nuk mund të dërgohet aplikim i dytë. Për pyetje, dërgo një kërkesë te «Kërkesat e mia» në portal.",
     primary: { href: "/portal#requests", label: "Hap Kërkesat e mia në portal" },
     tone: "info",
+    art: "njoftimet",
   },
   linked: {
     kicker: "Llogaria jote",
@@ -111,6 +128,7 @@ const VIEWS: Record<
     body: "Kjo llogari është lidhur me një anëtarësi ekzistuese, ndaj nuk nevojitet aplikim.",
     primary: { href: "/portal", label: "Hap portalin" },
     tone: "success",
+    art: "mbremja",
   },
   activation_pending: {
     kicker: "Llogaria jote",
@@ -118,6 +136,7 @@ const VIEWS: Record<
     body: "Derisa të merret vendimi për të, nga kjo llogari nuk mund të dërgohet aplikim i ri.",
     primary: { href: "/aktivizo", label: "Shiko kërkesën" },
     tone: "info",
+    art: "qendra",
   },
   staff: {
     kicker: "Llogari administrative",
@@ -125,6 +144,7 @@ const VIEWS: Record<
     body: "Je kyçur me llogari administrative. Aplikimi, aktivizimi dhe portali janë për anëtarët: për t’i provuar, dil dhe hyr me një llogari anëtari.",
     primary: { href: "/admin", label: "Hap administratën" },
     tone: "info",
+    art: "punetoria",
   },
 };
 
@@ -159,6 +179,12 @@ export function ApplicationStatus({
   return (
     <section className="apply-status" data-tone={view.tone}>
       <div className="apply-status-card">
+        <Art
+          name={view.art}
+          className="apply-status-art"
+          eager
+          sizes="(max-width: 700px) calc(100vw - 32px), 640px"
+        />
         <span className="apply-status-mark" aria-hidden="true">
           {view.tone === "success" ? "✓" : view.tone === "warning" ? "!" : "i"}
         </span>

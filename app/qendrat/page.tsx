@@ -6,6 +6,7 @@ import { JoinBand } from "../components/site/JoinBand";
 import { OfficialLink } from "../components/site/OfficialLink";
 import { PageHero } from "../components/site/PageHero";
 import { SectionHead } from "../components/site/SectionHead";
+import { Art, type ArtName } from "../components/Art";
 import { sitePageMetadata } from "../components/site/metadata";
 import { OFFICIAL_LINKS, PUBLISHED_STATUTE_PDF } from "@/lib/official-links";
 import { DEMO_CENTERS } from "@/lib/organization";
@@ -31,28 +32,32 @@ const centreAnchor = (centreId: string) => centreId.replace(/^center-/u, "qendra
  * What a Qendra does in this platform, each with the page where a visitor sees more of it. These lines
  * describe the concept's workflow, not the movement's rules.
  */
-const CENTRE_WORK = [
+const CENTRE_WORK: ReadonlyArray<{ href: string; title: string; text: string; art: ArtName }> = [
   {
     href: "/perfshihu#anetaresohu",
     title: "Shqyrton aplikimet",
-    text: "Koordinatori i Qendrës lexon aplikimet nga komuna dhe vendos me një arsye të shkruar. Përgjigjen e gjen në portal.",
+    text: "Vendos për çdo aplikim nga komuna, me arsye të shkruar.",
+    art: "punetoria",
   },
   {
     href: "/ngjarjet",
     title: "Mban takime",
-    text: "Takimet e Qendrës janë në portal, për anëtarët e saj dhe, kur janë publike, edhe për ata që kanë aplikuar aty. Ngjarjet kombëtare janë publike te faqja Ngjarjet.",
+    text: "Për anëtarët dhe, kur janë publike, për ata që kanë aplikuar aty.",
+    art: "takimi",
   },
   {
     href: "/perfshihu#ide",
     title: "U përgjigjet ideve",
-    text: "Anëtarët sjellin ide dhe propozime nga portali. Ekipi i Qendrës i lexon dhe përgjigjja shfaqet nën idenë.",
+    text: "Përgjigjja e ekipit shfaqet nën idenë, në portal.",
+    art: "ideja",
   },
   {
     href: "/njoftime",
     title: "Njofton anëtarët",
-    text: "Njoftimet e Qendrës mbërrijnë vetëm te anëtarët e saj, në portal. Njoftimet kombëtare janë publike te faqja Njoftime.",
+    text: "Në portal, vetëm për anëtarët e saj; ato kombëtare janë publike.",
+    art: "njoftimet",
   },
-] as const;
+];
 
 export default async function CentersPage() {
   const [session, next] = await Promise.all([getPublicSession("/qendrat"), getAccountNextStep()]);
@@ -65,7 +70,8 @@ export default async function CentersPage() {
       <PageHero
         kicker="QENDRAT · LISTË PROVUESE"
         title="Qendrat dhe Pikat."
-        lead="Aplikimin e shqyrton Qendra e komunës ku jeton. Këtu janë Qendrat e listës provuese, Pikat e tyre dhe çfarë bën një Qendër në këtë platformë."
+        lead="Aplikimin e shqyrton Qendra e komunës ku jeton. Gjeje këtu, me Pikat e saj."
+        art="qendra"
       >
         {forward ? (
           <Link className="button" href={forward.href}>
@@ -90,27 +96,18 @@ export default async function CentersPage() {
       <section id="lista" className="vs-section" aria-labelledby="lista-title">
         <div className="vs-inner">
           <SectionHead id="lista-title" kicker="LISTA PROVUESE" title="Qendrat sipas komunës.">
-            Çdo Qendër mbulon një komunë dhe ka Pika në lagje dhe fshatra. Në aplikim zgjedh Qendrën e komunës
-            ku jeton dhe Pikën e lagjes: ato përcaktojnë ekipin që e shqyrton kërkesën dhe takimet që sheh në
-            portal.
+            Çdo Qendër mbulon një komunë dhe ka Pika në lagje dhe fshatra.
           </SectionHead>
 
           <div className="vs-note vs-qendrat-note">
             <strong>Listë provuese për testim, jo regjistri zyrtar i Lëvizjes.</strong>
             <p>
-              Emrat e Qendrave ndjekin komunat, ndërsa Pikat janë ilustruese. Adresa dhe kontakti i Qendrës
-              publikohen vetëm pasi të miratohet regjistri zyrtar. Qendrat e vërteta i gjen në{" "}
+              Pikat janë ilustruese, pa adresa e kontakte. Qendrat e vërteta i gjen në{" "}
               <OfficialLink className="vs-link" href={OFFICIAL_LINKS.centres}>
                 faqen zyrtare të Qendrave
               </OfficialLink>
               .
             </p>
-            {!forward && (
-              <p>
-                «Apliko» të çon te karta e llogarisë në ballinë. Aty zgjedh komunën ku jeton, dhe aplikimi
-                shkon te Qendra e saj.
-              </p>
-            )}
           </div>
 
           <nav className="vs-qendrat-jump" aria-labelledby="qendrat-jump-title">
@@ -138,9 +135,6 @@ export default async function CentersPage() {
                   >
                     <span className="vs-qendrat-mark" aria-hidden="true" />
                     <h3 id={`${anchor}-title`}>Qendra {centre.municipality}</h3>
-                    <p>
-                      Shqyrton aplikimet për këtë komunë, mban takime dhe u përgjigjet ideve të anëtarëve.
-                    </p>
                     <div className="vs-qendrat-points">
                       <h4 id={`${anchor}-points`}>
                         Pikat <span className="vs-qendrat-points-tag">ilustruese</span>
@@ -170,19 +164,21 @@ export default async function CentersPage() {
       <section id="roli" className="vs-section vs-band-dark" aria-labelledby="roli-title">
         <div className="vs-inner">
           <SectionHead id="roli-title" kicker="NË KËTË PLATFORMË" title="Çfarë bën një Qendër.">
-            Qendra është vendi ku aplikimi yt merr përgjigje dhe ku anëtarët e një komune takohen. Ekipi i saj
-            punon vetëm me Qendrën e vet: konsola i hap secilit rol vetëm pjesët që i takojnë.
+            Ekipi i saj punon vetëm me Qendrën e vet, dhe secili rol sheh vetëm pjesët që i takojnë.
           </SectionHead>
 
           <ul className="vs-grid vs-qendrat-work">
             {CENTRE_WORK.map((item) => (
               <li key={item.href}>
-                <Link className="vs-card vs-card-link" href={item.href}>
-                  <h3>{item.title}</h3>
-                  <p>{item.text}</p>
-                  <span className="vs-card-arrow" aria-hidden="true">
-                    →
-                  </span>
+                <Link className="vs-card vs-card-link vs-pic-card" href={item.href}>
+                  <Art name={item.art} sizes="(max-width: 620px) 100vw, (max-width: 1100px) 45vw, 290px" />
+                  <div className="vs-pic-card-body">
+                    <h3>{item.title}</h3>
+                    <p>{item.text}</p>
+                    <span className="vs-card-arrow" aria-hidden="true">
+                      →
+                    </span>
+                  </div>
                 </Link>
               </li>
             ))}
@@ -199,49 +195,53 @@ export default async function CentersPage() {
       <section id="mergata" className="vs-section vs-band-paper" aria-labelledby="mergata-title">
         <div className="vs-inner">
           <SectionHead id="mergata-title" kicker="MËRGATA" title="Jeton jashtë Kosovës?">
-            Statuti i publikuar parashikon edhe organizim në mërgatë, por ky koncept ende nuk i modelon
-            Qendrat jashtë vendit. Në këtë platformë aplikon përmes Qendrës së një komune në Kosovë.
+            Ky koncept ende nuk i modelon Qendrat jashtë vendit: aplikon përmes Qendrës së një komune në
+            Kosovë.
           </SectionHead>
 
           <div className="vs-qendrat-abroad">
-            <ul className="vs-grid vs-qendrat-abroad-cards">
-              <li>
-                <article className="vs-card" aria-labelledby="mergata-apliko-title">
-                  <span className="vs-chip vs-chip-red">Si aplikon</span>
-                  <h3 id="mergata-apliko-title">Përmes një komune në Kosovë.</h3>
-                  <p>
-                    Krijo llogarinë si çdokush tjetër. Në aplikim zgjedh shtetin ku jeton dhe komunën në
-                    Kosovë përmes së cilës aplikon. Kërkesën e shqyrton Qendra e asaj komune.
-                  </p>
-                </article>
-              </li>
-              <li>
-                <article className="vs-card" aria-labelledby="mergata-mungon-title">
-                  <span className="vs-chip">Çfarë nuk ka ende</span>
-                  <h3 id="mergata-mungon-title">Qendra jashtë vendit.</h3>
-                  <p>
-                    Ky koncept nuk ka Qendra, Pika ose ekipe të mërgatës, as adresa apo kontakte jashtë
-                    vendit. Si anëtar, në portal sheh takimet dhe njoftimet e Qendrës përmes së cilës
-                    aplikove, si dhe ato kombëtare.
-                  </p>
-                </article>
-              </li>
-            </ul>
+            <div className="vs-frame vs-frame-left vs-qendrat-abroad-art">
+              <Art name="aplikimi" sizes="(max-width: 1000px) 90vw, 520px" />
+            </div>
+            <div className="vs-qendrat-abroad-body">
+              <ul className="vs-grid vs-qendrat-abroad-cards">
+                <li>
+                  <article className="vs-card" aria-labelledby="mergata-apliko-title">
+                    <span className="vs-chip vs-chip-red">Si aplikon</span>
+                    <h3 id="mergata-apliko-title">Përmes një komune në Kosovë.</h3>
+                    <p>
+                      Në aplikim zgjedh shtetin ku jeton dhe komunën përmes së cilës aplikon; e shqyrton
+                      Qendra e saj.
+                    </p>
+                  </article>
+                </li>
+                <li>
+                  <article className="vs-card" aria-labelledby="mergata-mungon-title">
+                    <span className="vs-chip">Çfarë nuk ka ende</span>
+                    <h3 id="mergata-mungon-title">Qendra jashtë vendit.</h3>
+                    <p>
+                      Pa Qendra, Pika ose ekipe të mërgatës. Në portal sheh takimet dhe njoftimet e Qendrës ku
+                      aplikove dhe ato kombëtare.
+                    </p>
+                  </article>
+                </li>
+              </ul>
 
-            <div className="vs-note">
-              <strong>Burimi: statuti i publikuar, me rishikimin e 26 dhjetorit 2021.</strong>
-              <p>
-                Organizimin në mërgatë e përmend statuti që e publikon KQZ-ja. Nuk është teksti aktual i
-                verifikuar i statutit: Lëvizja duhet ta konfirmojë organizimin në mërgatë para çdo përdorimi
-                zyrtar.
-              </p>
-              <div className="vs-qendrat-note-links">
-                <OfficialLink className="text-link" href={PUBLISHED_STATUTE_PDF} note={STATUTE_PDF_NOTE}>
-                  Statuti i publikuar nga KQZ-ja
-                </OfficialLink>
-                <OfficialLink className="text-link" href={OFFICIAL_LINKS.statute}>
-                  Statuti në faqen zyrtare
-                </OfficialLink>
+              <div className="vs-note">
+                <strong>Burimi: statuti i publikuar, me rishikimin e 26 dhjetorit 2021.</strong>
+                <p>
+                  Organizimin në mërgatë e përmend statuti që e publikon KQZ-ja. Nuk është teksti aktual i
+                  verifikuar i statutit: Lëvizja duhet ta konfirmojë organizimin në mërgatë para çdo përdorimi
+                  zyrtar.
+                </p>
+                <div className="vs-qendrat-note-links">
+                  <OfficialLink className="text-link" href={PUBLISHED_STATUTE_PDF} note={STATUTE_PDF_NOTE}>
+                    Statuti i publikuar nga KQZ-ja
+                  </OfficialLink>
+                  <OfficialLink className="text-link" href={OFFICIAL_LINKS.statute}>
+                    Statuti në faqen zyrtare
+                  </OfficialLink>
+                </div>
               </div>
             </div>
           </div>

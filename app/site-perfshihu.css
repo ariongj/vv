@@ -2,8 +2,9 @@
    /perfshihu: the hub of the app. Every way of taking part, each with the
    way forward for the person reading (visitor, account, member or staff).
    The shared blocks (hero, bands, heading, cards, chips, notes, date block,
-   closing band) are in site.css; this file adds only what this page needs,
-   with the vs-perfshihu- prefix and colours from the theme tokens.
+   closing band) are in site.css, the frames, icons and flow in
+   site-visual.css; this file adds only what this page needs, with the
+   vs-perfshihu- prefix and colours from the theme tokens.
    ========================================================================== */
 
 /* ---------- Links to the parts of the page, under the hero ---------- */
@@ -108,9 +109,13 @@
   color: var(--success-ink);
 }
 
-/* ---------- Shortcuts ---------- */
-.vs-perfshihu-way h3 {
-  margin-top: 6px;
+/* ---------- Shortcuts: the icon and the standing on one line, the title and its line under them ---------- */
+.vs-perfshihu-way-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 /* On a phone the tiles stack, so the arrow moves beside the text and each tile stays short. */
 @media (max-width: 620px) {
@@ -164,104 +169,111 @@
   color: var(--inverse-muted);
 }
 
-/* ---------- The road of an application: position alone gives the order ---------- */
-.vs-perfshihu-road {
+/* ---------- The head of a part with its picture beside it ---------- */
+.vs-perfshihu-intro {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 32px clamp(40px, 6vw, 96px);
+  align-items: center;
+  margin-bottom: clamp(36px, 5vw, 64px);
 }
-.vs-perfshihu-road > li {
-  position: relative;
-  min-width: 0;
-  padding-top: 28px;
-  border-top: 2px solid var(--line);
+.vs-perfshihu-intro > .vs-head {
+  margin-bottom: 0;
 }
-.vs-perfshihu-road > li::before {
-  content: "";
-  position: absolute;
-  top: -9px;
-  left: 0;
-  width: 16px;
-  height: 16px;
-  background: var(--concept-red);
+.vs-perfshihu-art {
+  margin: var(--vs-frame-offset) var(--vs-frame-offset) var(--vs-frame-offset) 0;
 }
-.vs-perfshihu-road > li:last-child::before {
-  background: var(--ink);
+/* The picture before the words: its frame stands out to the left. */
+.vs-perfshihu-intro-start {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 }
-.vs-perfshihu-road h3 {
-  margin: 0;
-  font-size: clamp(19px, 1.7vw, 22px);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+.vs-perfshihu-intro-start > :last-child {
+  order: -1;
 }
-.vs-perfshihu-road p {
-  margin: 8px 0 0;
-  color: var(--muted);
-  line-height: 1.6;
+.vs-perfshihu-intro-start > .vs-perfshihu-art {
+  margin: var(--vs-frame-offset) 0 var(--vs-frame-offset) var(--vs-frame-offset);
 }
-@media (max-width: 1000px) {
-  .vs-perfshihu-road {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 36px;
-  }
+.vs-perfshihu-intro + .vs-perfshihu-pair,
+.vs-perfshihu-intro + .vs-grid {
+  margin-top: 0;
 }
-/* On a phone the road runs down the left edge. */
-@media (max-width: 620px) {
-  .vs-perfshihu-road {
+/* A part with no picture of its own: its icon large on a red tile with a dot grid. */
+.vs-perfshihu-tile {
+  display: grid;
+  place-items: center;
+  width: min(100%, 320px);
+  aspect-ratio: 4 / 3;
+  justify-self: center;
+  border-radius: var(--radius-xl);
+  background-color: var(--concept-red);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--on-accent) 26%, transparent) 1.6px,
+    transparent 2.1px
+  );
+  background-size: 16px 16px;
+  color: var(--on-accent);
+}
+.vs-perfshihu-tile .shell-icon {
+  box-sizing: content-box;
+  padding: 22px;
+  border-radius: 50%;
+  background: var(--inverse);
+  color: var(--inverse-ink);
+}
+/* The road of an application sits between the head and the panel. */
+.vs-perfshihu-intro + .vs-perfshihu-flow {
+  margin-top: 0;
+}
+@media (max-width: 900px) {
+  .vs-perfshihu-intro,
+  .vs-perfshihu-intro-start {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    gap: 24px;
   }
-  .vs-perfshihu-road > li {
-    padding: 0 0 26px 30px;
-    border-top: 0;
-    border-left: 2px solid var(--line);
+  .vs-perfshihu-intro-start > :last-child {
+    order: 0;
   }
-  .vs-perfshihu-road > li:last-child {
-    padding-bottom: 0;
-    border-left-color: transparent;
+  .vs-perfshihu-intro .vs-perfshihu-art {
+    margin: 0 var(--vs-frame-offset) var(--vs-frame-offset) 0;
   }
-  .vs-perfshihu-road > li::before {
-    top: 2px;
-    left: -9px;
+  /* Under the head the picture is a short banner, so the panel with the way forward stays near. */
+  .vs-perfshihu-art > .art {
+    aspect-ratio: 5 / 2;
+    object-position: 50% 42%;
+  }
+  .vs-perfshihu-tile {
+    display: none;
   }
 }
 
-/* ---------- What a step asks for: a tick beside each line ---------- */
+/* ---------- What a step asks for: its icon beside each line ---------- */
 .vs-perfshihu-checks {
   display: grid;
-  gap: 20px;
+  gap: 22px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .vs-perfshihu-checks > li {
-  position: relative;
   display: grid;
-  gap: 4px;
-  padding-left: 36px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 2px 16px;
+  align-items: start;
 }
-.vs-perfshihu-checks > li::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 7px;
-  width: 8px;
-  height: 15px;
-  border: solid var(--accent-ink);
-  border-width: 0 3px 3px 0;
-  transform: rotate(45deg);
+.vs-perfshihu-checks .vs-icon {
+  grid-row: span 2;
+  width: 44px;
+  height: 44px;
 }
 .vs-perfshihu-checks strong {
   font-family: var(--font-heading), Manrope, sans-serif;
   font-size: var(--text-lg);
   line-height: 1.3;
 }
-.vs-perfshihu-checks span {
+.vs-perfshihu-checks > li > span:last-child {
   color: var(--muted);
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
 /* ---------- The soonest events ---------- */
@@ -290,6 +302,43 @@
 }
 .vs-perfshihu-event > div {
   min-width: 0;
+}
+/* The event's picture, with its date block over the lower corner. */
+.vs-perfshihu-event > .vs-perfshihu-event-media {
+  position: relative;
+  flex-shrink: 0;
+  width: 120px;
+}
+.vs-perfshihu-event-art {
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+}
+.vs-perfshihu-event-media > .vs-date {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  width: 54px;
+  min-height: 60px;
+  padding: 6px 4px;
+  border-top-width: 3px;
+}
+.vs-perfshihu-event-media > .vs-date strong {
+  font-size: 22px;
+}
+.vs-perfshihu-event-media > .vs-date span {
+  margin-top: 4px;
+}
+.vs-perfshihu-event-media > .vs-date small {
+  display: none;
+}
+@media (max-width: 420px) {
+  .vs-perfshihu-event {
+    gap: 14px;
+    padding: 10px;
+  }
+  .vs-perfshihu-event > .vs-perfshihu-event-media {
+    width: 96px;
+  }
 }
 .vs-perfshihu-event h3 {
   margin: 0;
@@ -355,6 +404,23 @@
 /* ---------- Ideas and votes, side by side ---------- */
 .vs-grid.vs-perfshihu-duo {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+/* Each card opens with its picture across the top. */
+.vs-perfshihu-feature {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.vs-perfshihu-feature-art {
+  aspect-ratio: 2 / 1;
+  object-position: 50% 40%;
+}
+.vs-perfshihu-feature-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: clamp(20px, 2.4vw, 28px);
 }
 .vs-perfshihu-feature h3 {
   margin-top: 6px;
