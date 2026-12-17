@@ -2,8 +2,10 @@
 
 import { FormEvent, type Ref, useEffect, useRef, useState } from "react";
 import { CopyReference } from "../apliko/CopyReference";
+import { Art, type ArtName, eventArt } from "../components/Art";
 import { FormField } from "../components/FormField";
 import { SafeLink as Link } from "../components/SafeLink";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { dateParts, formatDate, formatDateTime, formatNumber, formatTime, relativeDay } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
@@ -33,10 +35,10 @@ import {
 } from "./portal-data";
 import type { PrivacyRequestType } from "./PrivacyRequestComposer";
 import { useSeenPolls } from "./seenPolls";
-import { Chip, Note, ProblemNote, useNow } from "./ui";
+import { Chip, EmptyState, Note, ProblemNote, useNow } from "./ui";
 import { CalendarLink } from "./CalendarLink";
 import { eventWhen, WAITLISTED_MESSAGE } from "./EventRow";
-import { requestDeadline, teamMessages } from "./Requests";
+import { requestDeadline, requestIcon, teamMessages } from "./Requests";
 import { closingText } from "./Voting";
 
 type Navigate = (module: string) => void;
@@ -148,6 +150,16 @@ export function Home({
           onReload={onReload}
         />
       )}
+      {member && (
+        <Glance
+          data={data}
+          voting={voting}
+          votingError={votingError}
+          onNavigate={onNavigate}
+          onOpenEvent={onOpenEvent}
+          onOpenPoll={onOpenPoll}
+        />
+      )}
       <div className="pt-home-main">
         <Attention
           data={data}
@@ -217,7 +229,8 @@ function ApplicationStatus({
     return <ActivationStatus activation={activation} email={email} />;
   if (!account)
     return (
-      <section className="pt-card pt-home-status" aria-labelledby="pt-status-title">
+      <section className="pt-card pt-home-status has-art" aria-labelledby="pt-status-title">
+        <StatusArt name="aplikimi" />
         <span className="pt-eyebrow">Anëtarësimi</span>
         <h2 id="pt-status-title">Kjo llogari nuk ka ende një aplikim për anëtarësim.</h2>
         <p>
@@ -256,8 +269,14 @@ function ApplicationStatus({
       ? "Aplikimin e shqyrton një person i administratës, jo një sistem automatik. Sapo të merret vendimi, merr njoftim këtu dhe portali hapet vetë."
       : "Arsyen e gjen te shënimi i administratës më poshtë. Për çdo paqartësi mund t’i shkruash ekipit.";
   const center = account.assigned_center_id ? organizationUnit(account.assigned_center_id)?.name : null;
+  // A picture belongs to an application still on its way; a refusal or a suspension is said without one.
+  const hopeful = pending || needsInformation;
   return (
-    <section className="pt-card pt-home-status application-tracker" aria-labelledby="pt-status-title">
+    <section
+      className={`pt-card pt-home-status application-tracker${hopeful ? " has-art" : ""}`}
+      aria-labelledby="pt-status-title"
+    >
+      {hopeful && <StatusArt name="aplikimi" />}
       <div className="pt-chip-row">
         <span className="pt-eyebrow">Aplikimi yt</span>
         <Chip tone={state.tone}>{state.label}</Chip>
@@ -339,12 +358,18 @@ function ApplicationStatus({
   );
 }
 
+/** The picture at the side of the status card, or over it on a phone; the first picture of the home. */
+function StatusArt({ name }: { name: ArtName }) {
+  return <Art name={name} className="pt-status-art" eager sizes="(max-width: 760px) 100vw, 360px" />;
+}
+
 /** The account's request to link an existing membership: while a person checks it, or once it was refused. */
 function ActivationStatus({ activation, email }: { activation: ActivationRequest; email: string }) {
   const reason = activation.review_reason?.trim();
   if (activation.status === "human_review")
     return (
-      <section className="pt-card pt-home-status pt-activation" aria-labelledby="pt-status-title">
+      <section className="pt-card pt-home-status pt-activation has-art" aria-labelledby="pt-status-title">
+        <StatusArt name="qendra" />
         <div className="pt-chip-row">
           <span className="pt-eyebrow">Aktivizimi i anëtarësisë</span>
           <Chip tone="warning">Në verifikim</Chip>
@@ -551,8 +576,16 @@ function InformationAnswer({
   );
 }
 
-/** subject names the thing the action concerns, for the button's accessible name. */
-type Task = { key: string; title: string; subject: string; meta: string; action: string; run: () => void };
+/** subject names the thing the action concerns, for the button's accessible name; icon shows its kind. */
+type Task = {
+  key: string;
+  icon: ShellIconName;
+  title: string;
+  subject: string;
+  meta: string;
+  action: string;
+  run: () => void;
+};
 
 /**
  * Things that wait for the person: a meeting today or tomorrow, open ballots, results not yet seen, unread
@@ -634,6 +667,7 @@ function Attention({
   const tasks: Task[] = [
     ...soon.map((event) => ({
       key: `soon-${event.id}`,
+      icon: "calendar" as const,
       title: `${relativeDay(event.event_date, now) === "sot" ? "Sot" : "Nesër"}: ${event.title}`,
       subject: `${event.title}, ${eventWhen(event)}`,
       meta: `Ora ${formatTime(event.event_date)} · ${placeOf(event)}`,
@@ -642,6 +676,7 @@ function Attention({
     })),
     ...openPolls.slice(0, HOME_ROWS).map((poll) => ({
       key: `poll-${poll.id}`,
+      icon: "ballot" as const,
       title: `Voto: ${poll.title}`,
       subject: poll.title,
       meta: `${closingText(poll.closes_at, now)}.`,
@@ -652,6 +687,7 @@ function Attention({
       ? [
           {
             key: "polls-more",
+            icon: "ballot" as const,
             title: "Ke edhe votime të tjera të hapura",
             subject: "votimet e tjera të hapura",
             meta: "Të gjitha i gjen te votimet dhe konsultimet.",
@@ -662,6 +698,7 @@ function Attention({
       : []),
     ...resultsReady.slice(0, 1).map((poll) => ({
       key: `results-${poll.id}`,
+      icon: "chart" as const,
       title: `Rezultatet janë gati: ${poll.title}`,
       subject: poll.title,
       meta: `${closingText(poll.closes_at, now, true)}.`,
@@ -672,6 +709,7 @@ function Attention({
       ? [
           {
             key: "unread",
+            icon: "bell" as const,
             title: `${unread.length} ${plural(unread.length, "njoftim i palexuar", "njoftime të palexuara")}`,
             subject: plural(unread.length, "njoftimi i palexuar", "njoftimet e palexuara"),
             meta: `Më i fundit: ${unread[0].title}`,
@@ -682,6 +720,7 @@ function Attention({
       : []),
     ...waitlisted.map((event) => ({
       key: `wait-${event.id}`,
+      icon: "clock" as const,
       title: `Je në listën e pritjes: ${event.title}`,
       subject: `${event.title}, ${eventWhen(event)}`,
       meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
@@ -699,17 +738,13 @@ function Attention({
           <h2 id="pt-attention-title" tabIndex={-1}>
             Kërkon vëmendjen tënde
           </h2>
-          <p>
-            {member
-              ? "Votimet e hapura, rezultatet e reja, takimet e afërta, listat e pritjes dhe mesazhet që nuk i ke lexuar ende."
-              : "Takimet e afërta, mesazhet që nuk i ke lexuar ende dhe vendet në listën e pritjes."}
-          </p>
         </div>
       </div>
       {tasks.length || votingUnknown ? (
         <ul className="pt-tasks">
           {votingUnknown && (
             <li className="pt-task-failed">
+              <TaskIcon name="ballot" />
               <div>
                 <strong>Votimet nuk u kontrolluan.</strong>
                 <p>Nuk dimë ende nëse ke votime të hapura. Provo përsëri pas pak.</p>
@@ -727,6 +762,7 @@ function Attention({
           )}
           {tasks.map((task) => (
             <li key={task.key}>
+              <TaskIcon name={task.icon} />
               <div>
                 <strong>{task.title}</strong>
                 <p>{task.meta}</p>
@@ -744,7 +780,9 @@ function Attention({
         </ul>
       ) : (
         <div className="pt-clear">
-          <span aria-hidden="true">✓</span>
+          <span aria-hidden="true">
+            <ShellIcon name="check" size={18} />
+          </span>
           <div>
             <strong>Asgjë nuk pret veprim nga ti.</strong>
             <p>
@@ -756,6 +794,15 @@ function Attention({
         </div>
       )}
     </section>
+  );
+}
+
+/** The kind of a row on the home, drawn in a round tile in front of it. */
+function TaskIcon({ name }: { name: ShellIconName }) {
+  return (
+    <span className={`pt-task-icon is-${name}`} aria-hidden="true">
+      <ShellIcon name={name} size={20} />
+    </span>
   );
 }
 
@@ -847,7 +894,6 @@ function Upcoming({
       <div className="pt-head">
         <div>
           <h2 id="pt-upcoming-title">Takimet e ardhshme</h2>
-          <p>Ngjarjet e publikuara për ty, nga më e afërta.</p>
         </div>
         {data.events.length > 0 && (
           <button
@@ -878,10 +924,13 @@ function Upcoming({
                   else rowNodes.current.delete(event.id);
                 }}
               >
-                <time dateTime={new Date(event.event_date).toISOString()}>
-                  <strong>{parts?.day ?? "—"}</strong>
-                  <span>{parts?.monthShort}</span>
-                </time>
+                <div className="pt-agenda-media">
+                  <Art name={eventArt(event.title)} className="pt-thumb" sizes="64px" />
+                  <time dateTime={new Date(event.event_date).toISOString()}>
+                    <strong>{parts?.day ?? "—"}</strong>
+                    <span>{parts?.monthShort}</span>
+                  </time>
+                </div>
                 <div>
                   {isNew && <Chip tone="accent">E re</Chip>}
                   <strong>{event.title}</strong>
@@ -945,10 +994,11 @@ function Upcoming({
           Takimet ku je regjistruar ose në listën e pritjes i gjen te kalendari.
         </p>
       ) : (
-        <div className="empty-state">
-          <strong>Nuk ka takime të publikuara për ty.</strong>
-          <p>Sapo Qendra jote ose niveli kombëtar të publikojë një ngjarje, e gjen këtu të shënuar «E re».</p>
-        </div>
+        <EmptyState
+          art="takimi"
+          title="Nuk ka takime të publikuara për ty."
+          note="Një ngjarje e re e gjen këtu të shënuar «E re»."
+        />
       )}
     </section>
   );
@@ -979,12 +1029,17 @@ function NextMeeting({
             : `Ora ${time}`;
   return (
     <div className="pt-next">
-      <div className="pt-next-tile">
-        <time dateTime={new Date(event.event_date).toISOString()}>
-          <strong>{parts?.day ?? "—"}</strong>
-          <span>{parts?.monthShort}</span>
-        </time>
-        {(day === "sot" || day === "nesër") && <Chip tone="warning">{day === "sot" ? "Sot" : "Nesër"}</Chip>}
+      <div className="pt-next-cover">
+        <Art name={eventArt(event.title)} eager sizes="(max-width: 760px) 100vw, 360px" />
+        <div className="pt-next-tile">
+          <time dateTime={new Date(event.event_date).toISOString()}>
+            <strong>{parts?.day ?? "—"}</strong>
+            <span>{parts?.monthShort}</span>
+          </time>
+          {(day === "sot" || day === "nesër") && (
+            <Chip tone="warning">{day === "sot" ? "Sot" : "Nesër"}</Chip>
+          )}
+        </div>
       </div>
       <div className="pt-next-text">
         <p className="pt-eyebrow">Takimi yt i radhës</p>
@@ -1012,6 +1067,7 @@ function NextMeeting({
 type RequestRow = {
   key: string;
   at: number;
+  icon: ShellIconName;
   title: string;
   meta?: string;
   /** The administration's latest words, in two lines at most. */
@@ -1050,6 +1106,7 @@ function MyRequests({
     const reason = asked?.public_reason?.trim();
     waiting.push({
       key: "information",
+      icon: "document",
       at: asked?.created_at ?? account.updated_at,
       title: "Administrata pret përgjigjen tënde",
       quote: reason ? `«${reason}»` : undefined,
@@ -1073,6 +1130,7 @@ function MyRequests({
     const [latest] = teamMessages(data.privacyNotes, request.id);
     rest.push({
       key: `request-${request.id}`,
+      icon: requestIcon(request.request_type),
       at: Math.max(latest?.created_at ?? 0, request.updated_at ?? 0, request.created_at),
       title: type,
       meta:
@@ -1098,6 +1156,7 @@ function MyRequests({
       ideas = true;
       rest.push({
         key: `idea-${idea.id}`,
+        icon: "lightbulb",
         at: idea.responded_at,
         title: `Ideja jote mori përgjigje: ${idea.title}`,
         meta: `Përgjigjja erdhi më ${formatDate(idea.responded_at)}.`,
@@ -1112,6 +1171,7 @@ function MyRequests({
       const state = suggestionState(idea.status);
       rest.push({
         key: `idea-${idea.id}`,
+        icon: "lightbulb",
         at: idea.updated_at,
         title: idea.title,
         meta: `Ide e dërguar më ${formatDate(idea.created_at ?? idea.updated_at)}.`,
@@ -1123,6 +1183,7 @@ function MyRequests({
   if (activation?.status === "human_review")
     rest.push({
       key: "activation",
+      icon: "idcard",
       at: activation.updated_at ?? activation.created_at,
       title: "Kërkesa për aktivizim të anëtarësisë",
       meta: `${activation.reference_number} · dërguar më ${formatDate(activation.created_at)}.`,
@@ -1137,7 +1198,6 @@ function MyRequests({
       <div className="pt-head">
         <div>
           <h2 id="pt-progress-title">Kërkesat e mia</h2>
-          <p>Ajo që ke dërguar te ekipi dhe ku ndodhet tani.</p>
         </div>
       </div>
       {rows.length ? (
@@ -1145,6 +1205,7 @@ function MyRequests({
           <ul className="pt-rows pt-progress">
             {rows.map((row) => (
               <li key={row.key}>
+                <TaskIcon name={row.icon} />
                 <div>
                   <strong>{row.title}</strong>
                   {row.meta && <p>{row.meta}</p>}
@@ -1187,6 +1248,7 @@ function MyRequests({
       ) : (
         <ul className="pt-rows pt-progress">
           <li>
+            <TaskIcon name="chat" />
             <div>
               <strong>Ke një pyetje për të dhënat e tua?</strong>
               <p>Ekipi i privatësisë të përgjigjet brenda afatit dhe përgjigjen e gjen këtu.</p>
@@ -1208,12 +1270,13 @@ export function MemberAffiliation({ account }: { account: MemberAccount | null }
   const point = account.assigned_point_id ? organizationUnit(account.assigned_point_id)?.name : null;
   return (
     <section className="pt-card pt-affiliation" aria-labelledby="pt-affiliation-title">
+      <Art name="qendra" className="pt-affiliation-art" sizes="(max-width: 1100px) 100vw, 340px" />
       <span className="pt-eyebrow">Qendra jote</span>
       <h2 id="pt-affiliation-title">{center}</h2>
       <p className="pt-affiliation-point">
+        <ShellIcon name="pin" size={16} />
         {point ?? "Pika caktohet pasi një person ta verifikojë aplikimin."}
       </p>
-      <p>Sheh ngjarjet, njoftimet dhe votimet e nivelit kombëtar, të Qendrës dhe të Pikës tënde.</p>
     </section>
   );
 }
@@ -1225,7 +1288,10 @@ function DigitalCard({ account, ref }: { account: MemberAccount; ref?: Ref<HTMLE
   return (
     <section className="pt-member-card" aria-label="Kartela digjitale e anëtarit" ref={ref} tabIndex={-1}>
       <div className="pt-member-card-top">
-        <span>Kartelë anëtari</span>
+        <span>
+          <ShellIcon name="idcard" size={18} />
+          Kartelë anëtari
+        </span>
         <b>Mjedis testimi</b>
       </div>
       <div className="pt-member-card-identity">
@@ -1252,26 +1318,121 @@ function DigitalCard({ account, ref }: { account: MemberAccount; ref?: Ref<HTMLE
   );
 }
 
+const SHORTCUTS: [string, string, ShellIconName][] = [
+  ["ideas", "Dërgo një ide", "lightbulb"],
+  ["volunteer", "Shpreh interes vullnetar", "heart"],
+  ["contributions", "Kontributet", "wallet"],
+  ["privacy", "Profili dhe privatësia", "user"],
+];
+
 function Shortcuts({ onNavigate }: { onNavigate: Navigate }) {
-  const links = [
-    ["ideas", "Dërgo një ide", "Propozo një përmirësim për Qendrën ose lagjen."],
-    ["volunteer", "Shpreh interes vullnetar", "Shiko ku mund të ndihmosh."],
-    ["contributions", "Kontributet", "Historia dhe dokumentet e tua."],
-    ["privacy", "Profili dhe privatësia", "Të dhënat e tua dhe kanalet e kontaktit."],
-  ];
   return (
     <nav className="pt-card pt-shortcuts" aria-labelledby="pt-shortcuts-title">
       <h2 id="pt-shortcuts-title">Shko te</h2>
       <ul>
-        {links.map(([target, label, hint]) => (
+        {SHORTCUTS.map(([target, label, icon]) => (
           <li key={target}>
             <button type="button" onClick={() => onNavigate(target)}>
+              <span className="pt-shortcut-icon" aria-hidden="true">
+                <ShellIcon name={icon} size={22} />
+              </span>
               <strong>{label}</strong>
-              <span>{hint}</span>
             </button>
           </li>
         ))}
       </ul>
+    </nav>
+  );
+}
+
+/**
+ * The top of a member's home in tiles: the votes that wait, the next meeting with a place held and the
+ * notices not read yet. Each opens where it leads; the numbers are the member's own records.
+ */
+function Glance({
+  data,
+  voting,
+  votingError,
+  onNavigate,
+  onOpenEvent,
+  onOpenPoll,
+}: {
+  data: PortalData;
+  voting: VotingData | null;
+  votingError: PortalError | null;
+  onNavigate: Navigate;
+  onOpenEvent: (eventId: string) => void;
+  onOpenPoll?: (pollId: string) => void;
+}) {
+  const now = useNow();
+  const waiting = (voting?.polls ?? [])
+    .filter((poll) => poll.status === "open" && !poll.has_voted && poll.closes_at > now)
+    .sort((a, b) => a.closes_at - b.closes_at);
+  // Without the list the home cannot count the votes; the tile says nothing instead of a wrong zero.
+  const votesUnknown = !voting && Boolean(votingError);
+  const statusOf = (eventId: string) => data.rsvps.find((item) => item.event_id === eventId)?.status;
+  const next = data.events
+    .filter((event) => statusOf(event.id) === "going" && event.event_date + UNDER_WAY_MS > now)
+    .sort((a, b) => a.event_date - b.event_date)[0];
+  const coming = data.events.filter((event) => event.event_date > now).length;
+  const unread = data.notifications.filter((item) => !item.read_at).length;
+  const parts = next ? dateParts(next.event_date) : null;
+  return (
+    <nav className="pt-glance" aria-label="Me një shikim">
+      <button
+        className={`pt-glance-tile${waiting.length ? " is-due" : ""}`}
+        type="button"
+        onClick={() => (waiting[0] && onOpenPoll ? onOpenPoll(waiting[0].id) : onNavigate("voting"))}
+      >
+        <span className="pt-glance-icon" aria-hidden="true">
+          <ShellIcon name="ballot" size={22} />
+        </span>
+        {votesUnknown ? (
+          <span className="pt-glance-label">Votimet</span>
+        ) : (
+          <>
+            <strong>{formatNumber(waiting.length)}</strong>
+            <span className="pt-glance-label">{plural(waiting.length, "votim pret", "votime presin")}</span>
+          </>
+        )}
+      </button>
+      {next && parts ? (
+        <button
+          className="pt-glance-tile is-event"
+          type="button"
+          aria-label={`${parts.day} ${parts.monthShort}, takimi yt i radhës: ${next.title}, ${eventWhen(next)}`}
+          onClick={() => onOpenEvent(next.id)}
+        >
+          <span className="pt-glance-icon" aria-hidden="true">
+            <ShellIcon name="calendar" size={22} />
+          </span>
+          <strong>
+            {parts.day} <small>{parts.monthShort}</small>
+          </strong>
+          <span className="pt-glance-label">Takimi yt i radhës</span>
+        </button>
+      ) : (
+        <button className="pt-glance-tile" type="button" onClick={() => onNavigate("events")}>
+          <span className="pt-glance-icon" aria-hidden="true">
+            <ShellIcon name="calendar" size={22} />
+          </span>
+          <strong>{formatNumber(coming)}</strong>
+          <span className="pt-glance-label">ngjarje në vijim</span>
+        </button>
+      )}
+      <button
+        className={`pt-glance-tile${unread ? " is-due" : ""}`}
+        type="button"
+        onClick={() => onNavigate("notifications")}
+      >
+        <span className="pt-glance-icon" aria-hidden="true">
+          <ShellIcon name="bell" size={22} />
+        </span>
+        <strong>{formatNumber(unread)}</strong>
+        <span className="pt-glance-label">
+          {plural(unread, "njoftim i palexuar", "njoftime të palexuara")}
+        </span>
+      </button>
     </nav>
   );
 }
@@ -1284,21 +1445,25 @@ function WhatOpens({ onNavigate }: { onNavigate: Navigate }) {
       <ul className="pt-opens-now">
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("events")}>
+            <ShellIcon name="calendar" size={18} />
             Regjistrohu në ngjarjet që nuk kërkojnë anëtarësi
           </button>
         </li>
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("notifications")}>
+            <ShellIcon name="bell" size={18} />
             Lexo njoftimet për aplikimin tënd
           </button>
         </li>
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("requests")}>
+            <ShellIcon name="clipboard" size={18} />
             Bëj një kërkesë te ekipi dhe ndiq përgjigjen
           </button>
         </li>
         <li>
           <button className="pt-link" type="button" onClick={() => onNavigate("privacy")}>
+            <ShellIcon name="user" size={18} />
             Menaxho profilin dhe kanalet e kontaktit
           </button>
         </li>
@@ -1324,7 +1489,6 @@ function Materials({ items }: { items: PublishedContent[] }) {
       <div className="pt-head">
         <div>
           <h2 id="pt-materials-title">Materiale për anëtarët</h2>
-          <p>Udhëzues dhe njoftime të publikuara nga ekipi për Qendrën tënde.</p>
         </div>
       </div>
       <ul className="pt-rows">
@@ -1332,7 +1496,10 @@ function Materials({ items }: { items: PublishedContent[] }) {
           const body = item.body?.trim() ?? "";
           return (
             <li key={item.id}>
-              <h3>{item.title}</h3>
+              <h3>
+                <ShellIcon name="document" size={18} />
+                {item.title}
+              </h3>
               {body.length > LONG_TEXT ? (
                 <details>
                   <summary>Lexo materialin</summary>

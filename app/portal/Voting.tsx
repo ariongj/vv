@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime, formatNumber, formatTime, relativeDay } from "@/lib/format";
 import { CopyReference } from "../apliko/CopyReference";
+import { Art } from "../components/Art";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { errorText, plural, postDemo, PortalError, PollRecord, Tone, VotingData } from "./portal-data";
 import { markPollSeen } from "./seenPolls";
-import { Chip, Failure, Loading, Note, ProblemNote, useNow } from "./ui";
+import { Chip, EmptyState, Failure, Loading, Note, ProblemNote, useNow } from "./ui";
 
 /**
  * Said in the empty state because a new poll sends every voter on its list a
@@ -59,6 +61,13 @@ function groupPolls(polls: PollRecord[], now: number | null): PollGroups {
 function preferredPoll(polls: PollRecord[]): PollRecord | undefined {
   const { waiting, voted, closed } = groupPolls(polls, null);
   return waiting[0] ?? voted[0] ?? closed[0];
+}
+
+/** The drawing in front of a poll in the list: a ballot that waits, a vote given, results to read, or closed. */
+function pollIcon(poll: PollRecord, open: boolean): ShellIconName {
+  if (poll.results_available) return "chart";
+  if (poll.has_voted) return "check";
+  return open ? "ballot" : "lock";
 }
 
 /** Where a poll stands for this member. A closed poll they voted in says both. */
@@ -230,23 +239,22 @@ export function Voting({
     return (
       <div className="pt-voting">
         {missingNote}
-        <div className="empty-state pt-voting-empty">
-          <strong>Nuk ka asnjë votim për ty tani.</strong>
-          <p>
-            Kur Qendra jote ose niveli kombëtar hap një konsultim ku ke të drejtë vote, e gjen këtu
-            {NEW_POLL_NOTICE}. Lista e votuesve ngrihet në çastin kur hapet votimi, prandaj një votim i hapur
-            para anëtarësimit tënd nuk të përfshin.
-          </p>
-          {(onOpenCalendar || onNavigate) && (
-            <button
-              className="pt-btn"
-              type="button"
-              onClick={() => (onOpenCalendar ? onOpenCalendar() : onNavigate?.("events"))}
-            >
-              Shiko kalendarin e takimeve
-            </button>
-          )}
-        </div>
+        <EmptyState
+          art="votimi"
+          title="Nuk ka asnjë votim për ty tani."
+          note={`Një votim i ri për ty e gjen këtu${NEW_POLL_NOTICE}. Lista e votuesve ngrihet në çastin kur hapet votimi, prandaj një votim i hapur para anëtarësimit tënd nuk të përfshin.`}
+          action={
+            (onOpenCalendar || onNavigate) && (
+              <button
+                className="pt-btn"
+                type="button"
+                onClick={() => (onOpenCalendar ? onOpenCalendar() : onNavigate?.("events"))}
+              >
+                Shiko kalendarin e takimeve
+              </button>
+            )
+          }
+        />
       </div>
     );
 
@@ -335,6 +343,9 @@ export function Voting({
           disabled={busy}
           onClick={() => choosePoll(item.id)}
         >
+          <span className="pt-poll-icon" aria-hidden="true">
+            <ShellIcon name={pollIcon(item, itemOpen)} size={20} />
+          </span>
           <strong>{item.title}</strong>
           <span>
             {stateChips(item, itemOpen).map((chip) => (
@@ -361,6 +372,13 @@ export function Voting({
       )}
       <div className="pt-voting-layout">
         <section className="pt-card pt-ballot" aria-labelledby="pt-ballot-title">
+          {/* A hand choosing on a phone while the vote is open; the assembly once it is over. */}
+          <Art
+            name={open && !voted ? "votimi" : "kuvendi"}
+            className="pt-ballot-cover"
+            eager
+            sizes="(max-width: 980px) 100vw, 760px"
+          />
           <header className="pt-ballot-head">
             <div className="pt-chip-row">
               {stateChips(poll, open).map((chip) => (
@@ -545,8 +563,9 @@ export function Voting({
                   <ul>
                     {counts.map(({ option, count }) => {
                       const share = Math.round((count / totalVotes) * 100);
+                      const leading = count > 0 && count === Math.max(...counts.map((item) => item.count));
                       return (
-                        <li key={option.id}>
+                        <li key={option.id} className={leading ? "is-leading" : undefined}>
                           <div>
                             <span>{option.label}</span>
                             <b>
@@ -592,7 +611,10 @@ export function Voting({
             </nav>
           )}
           <aside className="pt-ballot-trust" aria-labelledby="pt-trust-title">
-            <span className="pt-eyebrow">Si mbrohet vota</span>
+            <span className="pt-eyebrow">
+              <ShellIcon name="shield" size={18} />
+              Si mbrohet vota
+            </span>
             <h3 id="pt-trust-title">
               {secret ? "Zgjedhja jote mbetet e fshehtë." : "Kjo është votë me emër."}
             </h3>

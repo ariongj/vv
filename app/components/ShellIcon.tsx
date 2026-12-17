@@ -150,6 +150,52 @@ const glyphs = {
   chevron: <path d="m9 6 6 6-6 6" />,
   enter: <path d="M19 5v7a3 3 0 0 1-3 3H6M9.5 11.5 6 15l3.5 3.5" />,
   dot: <circle cx="12" cy="12" r="3.5" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M4 20.5h16" />
+      <rect x="5.5" y="11" width="3.5" height="7" rx="1" />
+      <rect x="10.25" y="5.5" width="3.5" height="12.5" rx="1" />
+      <rect x="15" y="13.5" width="3.5" height="4.5" rx="1" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M5 19.5h14" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M5 19h3.5L18.7 8.8a2.1 2.1 0 0 0-3-3L5.5 16Z" />
+      <path d="m14.2 7.3 3 3" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-7.5L7 20v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
+      <path d="M8 9.5h8M8 12.5h5" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </>
+  ),
+  idcard: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="11" r="2.25" />
+      <path d="M5.8 16a3.4 3.4 0 0 1 6.4 0M14.5 10h3.5M14.5 13.5h3.5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type ShellIconName = keyof typeof glyphs;

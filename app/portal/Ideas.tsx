@@ -1,13 +1,15 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { Art } from "../components/Art";
 import { SafeLink as Link } from "../components/SafeLink";
+import { ShellIcon } from "../components/ShellIcon";
 import { FormErrorSummary, FormField, FormProblem } from "../components/FormField";
 import { IDEA_CATEGORIES, oneOf } from "@/app/api/demo/rules";
 import { formatDate, formatNumber } from "@/lib/format";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
 import { errorText, PortalError, Problem, problemOf, Suggestion, suggestionState } from "./portal-data";
-import { Chip, Note, ProblemNote } from "./ui";
+import { Chip, EmptyState, Note, ProblemNote } from "./ui";
 
 const TITLE_MIN = 4;
 const TITLE_MAX = 120;
@@ -290,13 +292,14 @@ export function Ideas({
             </form>
           </section>
         ) : null}
-        <section className="pt-card" aria-labelledby="idea-list-title">
+        <section className="pt-card pt-ideas" aria-labelledby="idea-list-title">
+          {/* People putting notes on a wall heads the list; an empty list shows the same picture with its line. */}
+          {items.length > 0 && (
+            <Art name="ideja" className="pt-card-cover" eager sizes="(max-width: 1100px) 100vw, 760px" />
+          )}
           <div className="pt-head">
             <div>
               <h2 id="idea-list-title">Idetë e tua</h2>
-              <p>
-                Statusin e ndryshon vetëm ekipi i Qendrës; kur të përgjigjet, përgjigjja shfaqet nën idenë.
-              </p>
             </div>
             {!composing && items.length > 0 && (
               <button className="button button-small" type="button" onClick={openForm}>
@@ -312,6 +315,9 @@ export function Ideas({
                 const reply = item.response_text?.trim() ?? "";
                 return (
                   <li className={item.id === pointed ? "pt-idea is-focused" : "pt-idea"} key={item.id}>
+                    <span className="pt-idea-icon" aria-hidden="true">
+                      <ShellIcon name="lightbulb" size={20} />
+                    </span>
                     <h3
                       tabIndex={-1}
                       ref={(node) => {
@@ -354,18 +360,17 @@ export function Ideas({
               })}
             </ul>
           ) : (
-            <div className="empty-state">
-              <strong>Nuk ke dërguar ende asnjë ide.</strong>
-              <p>
-                Propozo një përmirësim për lagjen, Qendrën ose mënyrën si organizohemi. Ekipi e lexon çdo ide
-                dhe ti e ndjek statusin këtu.
-              </p>
-              {!composing && (
-                <button className="button button-small" type="button" onClick={openForm}>
-                  Shkruaj një ide
-                </button>
-              )}
-            </div>
+            <EmptyState
+              art="ideja"
+              title="Nuk ke dërguar ende asnjë ide."
+              action={
+                !composing && (
+                  <button className="button button-small" type="button" onClick={openForm}>
+                    Shkruaj një ide
+                  </button>
+                )
+              }
+            />
           )}
         </section>
       </div>

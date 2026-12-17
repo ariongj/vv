@@ -21,7 +21,7 @@ import {
   Problem,
   problemOf,
 } from "./portal-data";
-import { Note, ProblemNote } from "./ui";
+import { EmptyState, Note, ProblemNote } from "./ui";
 
 const QUICK_AMOUNTS = [5, 12, 20];
 const MINIMUM_EUR = CONTRIBUTION_MINIMUM_CENTS / 100;
@@ -310,7 +310,6 @@ export function Contributions({
         <div className="pt-head">
           <div>
             <h2 id="pt-history-title">Historia</h2>
-            <p>Regjistrat e tu, nga më i riu.</p>
           </div>
           {records.length > 0 && (
             <button className="pt-btn" type="button" onClick={downloadRecords}>
@@ -346,13 +345,11 @@ export function Contributions({
             ))}
           </ul>
         ) : (
-          <div className="empty-state">
-            <strong>Nuk ke asnjë kontribut të regjistruar.</strong>
-            <p>
-              Pasi të regjistrosh një kontribut prove, këtu gjen referencën, shumën dhe dokumentin e tij për
-              ta hapur ose printuar.
-            </p>
-          </div>
+          <EmptyState
+            art="stenda"
+            title="Nuk ke asnjë kontribut të regjistruar."
+            note="Këtu gjen referencën, shumën dhe dokumentin e çdo kontributi prove."
+          />
         )}
       </section>
     </div>

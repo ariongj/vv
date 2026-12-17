@@ -1,6 +1,7 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
+import { Art, eventArt } from "../components/Art";
 import { PLACE_LATER } from "@/lib/event-calendar";
 import { formatDate, formatNumber, formatTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
@@ -10,6 +11,7 @@ import {
   eventAudience,
   MemberEvent,
   placesLeft,
+  plural,
   rsvpState,
   UNDER_WAY_MS,
 } from "./portal-data";
@@ -54,6 +56,51 @@ const placeOf = (event: Pick<MemberEvent, "location">) => event.location?.trim()
  */
 export const eventWhen = (event: Pick<MemberEvent, "event_date">) =>
   `${formatDate(event.event_date, "weekday")}, ora ${formatTime(event.event_date)}`;
+
+/**
+ * The picture of an event beside its time, small in the list. muted: a meeting cancelled or over, shown in grey.
+ * eager: the first picture of the view.
+ */
+function EventMedia({
+  event,
+  muted = false,
+  eager = false,
+}: {
+  event: Pick<MemberEvent, "title" | "event_date">;
+  muted?: boolean;
+  eager?: boolean;
+}) {
+  return (
+    <div className={muted ? "pt-event-media is-muted" : "pt-event-media"}>
+      <Art name={eventArt(event.title)} className="pt-thumb" eager={eager} sizes="72px" />
+      <time className="pt-event-time" dateTime={new Date(event.event_date).toISOString()}>
+        {formatTime(event.event_date)}
+      </time>
+    </div>
+  );
+}
+
+/**
+ * How full a meeting is, as a slim bar and the places still free. Only where the server counts the places taken;
+ * the count says nothing of who took them.
+ */
+function PlacesBar({ event }: { event: Pick<MemberEvent, "capacity" | "going_count"> }) {
+  const left = placesLeft(event);
+  if (left === null || !event.capacity) return null;
+  const taken = Math.min(100, Math.round(((event.capacity - left) / event.capacity) * 100));
+  return (
+    <div className={left === 0 ? "pt-places is-full" : "pt-places"}>
+      <span className="pt-places-bar" aria-hidden="true">
+        <span style={{ width: `${taken}%` }} />
+      </span>
+      <small>
+        {left === 0
+          ? "Asnjë vend i lirë"
+          : `${formatNumber(left)} ${plural(left, "vend i lirë", "vende të lira")} nga ${formatNumber(event.capacity)}`}
+      </small>
+    </div>
+  );
+}
 
 /** The facts of an event, shown under "Detajet"; places only while they can still be taken. */
 function EventFacts({ event, places = true }: { event: MemberEvent; places?: boolean }) {
@@ -105,6 +152,7 @@ export function EventRow({
   confirming,
   outcome,
   detailsOpen,
+  eager = false,
   rowRef,
   onRegister,
   onAskCancel,
@@ -127,6 +175,8 @@ export function EventRow({
   confirming: boolean;
   outcome?: Outcome;
   detailsOpen: boolean;
+  /** The first picture of the view: fetched at once. */
+  eager?: boolean;
   rowRef: (node: HTMLLIElement | null) => void;
   onRegister: () => void;
   onAskCancel: () => void;
@@ -157,10 +207,20 @@ export function EventRow({
   // The title and the time name the event in each action's name; the visible word of the action begins it.
   const named = `${event.title}, ${eventWhen(event)}`;
   return (
-    <li className={`pt-card pt-event ${going ? "is-going" : ""}`} ref={rowRef}>
-      <time className="pt-event-time" dateTime={new Date(event.event_date).toISOString()}>
-        {formatTime(event.event_date)}
-      </time>
+    <li
+      className={`pt-card pt-event${going ? " is-going" : ""}${detailsOpen ? " is-open" : ""}`}
+      ref={rowRef}
+    >
+      {/* With its details open, the event opens under its picture, wide; closed, the picture sits by the time. */}
+      {detailsOpen && (
+        <Art
+          name={eventArt(event.title)}
+          className="pt-event-cover"
+          eager={eager}
+          sizes="(max-width: 760px) 100vw, 960px"
+        />
+      )}
+      <EventMedia event={event} eager={eager && !detailsOpen} />
       <div className="pt-event-body">
         <div className="pt-chip-row">
           {state && <Chip tone={state.tone}>{state.label}</Chip>}
@@ -178,6 +238,7 @@ export function EventRow({
           {place}
           {organizer ? ` · Organizon ${organizer}` : ""}
         </p>
+        {!closed && <PlacesBar event={event} />}
       </div>
       {/* Once the meeting has started there is nothing to change, so only an outcome is left to say. */}
       {(!closed || outcome) && (
@@ -301,9 +362,7 @@ export function CancelledEventRow({
   const reason = event.cancel_reason?.trim();
   return (
     <li className="pt-card pt-event is-cancelled" ref={rowRef}>
-      <time className="pt-event-time" dateTime={new Date(event.event_date).toISOString()}>
-        {formatTime(event.event_date)}
-      </time>
+      <EventMedia event={event} muted />
       <div className="pt-event-body">
         <div className="pt-chip-row">
           <Chip tone="warning">U anulua</Chip>
@@ -349,9 +408,7 @@ export function PastEventRow({
   const description = event.description?.trim();
   return (
     <li className="pt-card pt-event is-past" ref={rowRef}>
-      <time className="pt-event-time" dateTime={new Date(event.event_date).toISOString()}>
-        {formatTime(event.event_date)}
-      </time>
+      <EventMedia event={event} muted />
       <div className="pt-event-body">
         <div className="pt-chip-row">
           <Chip>Ishe regjistruar</Chip>

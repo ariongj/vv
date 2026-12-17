@@ -2,10 +2,11 @@
 
 import { useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { formatDateTime } from "@/lib/format";
 import { organizationUnit } from "@/lib/organization";
 import { plural, PortalNotification, Problem } from "./portal-data";
-import { Chip, ProblemNote } from "./ui";
+import { Chip, EmptyState, ProblemNote } from "./ui";
 
 export type MarkReadResult = { ok: true; updated: number } | ({ ok: false } & Problem);
 
@@ -40,6 +41,16 @@ const followUps = (member: boolean): Record<string, FollowUp> => ({
   ...(member ? { Votim: { module: "voting", label: "Hap votimin" } } : {}),
   Privatësi: { module: REQUESTS_MODULE, label: "Shiko kërkesat e tua" },
 });
+
+/** The drawing for each kind of notice; a kind without one of its own is a bell. */
+const NOTICE_ICONS: Record<string, ShellIconName> = {
+  Anëtarësim: "idcard",
+  Ngjarje: "calendar",
+  Ide: "lightbulb",
+  Votim: "ballot",
+  Privatësi: "shield",
+  Qendra: "megaphone",
+};
 
 /** The notice that an application was received predates any decision, so it never promises the member card. */
 const SUBMITTED_TITLE = "Aplikimi u dorëzua";
@@ -217,7 +228,10 @@ export function Notifications({
                   else rows.current.delete(item.id);
                 }}
               >
-                <span className="pt-notice-dot" aria-hidden="true" />
+                <span className="pt-notice-icon" aria-hidden="true">
+                  <ShellIcon name={NOTICE_ICONS[item.notification_type] ?? "bell"} size={20} />
+                  <span className="pt-notice-dot" />
+                </span>
                 <div>
                   <div className="pt-notice-meta">
                     <Chip tone={isUnread ? "accent" : "neutral"}>{isUnread ? "E palexuar" : "E lexuar"}</Chip>
@@ -271,24 +285,25 @@ export function Notifications({
           })}
         </ul>
       ) : items.length ? (
-        <div className="empty-state">
-          <strong>I ke lexuar të gjitha njoftimet.</strong>
-          <p>Njoftimet e reja shfaqen këtu sapo të mbërrijnë.</p>
-          <button className="pt-btn" type="button" onClick={() => show("all")}>
-            Shfaq të gjitha
-          </button>
-        </div>
+        <EmptyState
+          art="njoftimet"
+          title="I ke lexuar të gjitha njoftimet."
+          action={
+            <button className="pt-btn" type="button" onClick={() => show("all")}>
+              Shfaq të gjitha
+            </button>
+          }
+        />
       ) : (
-        <div className="empty-state">
-          <strong>Nuk ke ende asnjë njoftim.</strong>
-          <p>
-            Këtu mbërrijnë njoftimet e Qendrës tënde, ndryshimet e statusit të aplikimit, votimet e reja ku ke
-            të drejtë vote dhe lajmet për ngjarjet ku je regjistruar.
-          </p>
-          <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
-            Shiko ngjarjet e ardhshme
-          </button>
-        </div>
+        <EmptyState
+          art="njoftimet"
+          title="Nuk ke ende asnjë njoftim."
+          action={
+            <button className="pt-btn" type="button" onClick={() => onNavigate("events")}>
+              Shiko ngjarjet e ardhshme
+            </button>
+          }
+        />
       )}
     </section>
   );
