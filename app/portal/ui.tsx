@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import { Art, type ArtName } from "../components/Art";
 import { SignInAgain } from "../components/SessionExpired";
 import type { Problem, Tone } from "./portal-data";
 
@@ -127,6 +128,34 @@ export function Loading({ label }: { label: string }) {
 }
 
 /**
+ * Nothing to list yet: a picture, one line that says so, and the way on. note: a short line under it, only where the
+ * empty list needs a reason.
+ */
+export function EmptyState({
+  art,
+  title,
+  note,
+  action,
+  live = false,
+}: {
+  art: ArtName;
+  title: ReactNode;
+  note?: ReactNode;
+  action?: ReactNode;
+  /** The list emptied because of something the person did, such as a search: said politely. */
+  live?: boolean;
+}) {
+  return (
+    <div className="empty-state pt-empty" role={live ? "status" : undefined}>
+      <Art name={art} className="pt-empty-art" sizes="(max-width: 760px) 50vw, 220px" />
+      <strong>{title}</strong>
+      {note ? <p>{note}</p> : null}
+      {action}
+    </div>
+  );
+}
+
+/**
  * A module that opens with active membership. Says what it is for, why it is
  * closed for this account and what the person can do now.
  */
@@ -135,6 +164,7 @@ export function Gate({
   purpose,
   reason,
   action,
+  art,
 }: {
   title: string;
   /** What the module is for, in one sentence. */
@@ -142,9 +172,12 @@ export function Gate({
   /** Why it is closed for this account right now. */
   reason: string;
   action: ReactNode;
+  /** The picture of what opens, shown muted beside the reason. */
+  art?: ArtName;
 }) {
   return (
-    <section className="pt-gate">
+    <section className={art ? "pt-gate has-art" : "pt-gate"}>
+      {art && <Art name={art} className="pt-gate-art" eager sizes="(max-width: 760px) 100vw, 300px" />}
       <span className="pt-gate-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8">
           <rect x="5" y="10.5" width="14" height="9.5" rx="2" />

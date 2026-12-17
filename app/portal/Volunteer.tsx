@@ -2,11 +2,20 @@
 
 import { useRef, useState } from "react";
 import { VOLUNTEER_OPPORTUNITY_IDS } from "@/app/api/demo/rules";
+import { Art } from "../components/Art";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { Problem, problemOf, VolunteerInterest } from "./portal-data";
 import { Chip, Note, ProblemNote } from "./ui";
 
 type OpportunityId = (typeof VOLUNTEER_OPPORTUNITY_IDS)[number];
-type Opportunity = { title: string; summary: string; place: string; duration: string; kind: string };
+type Opportunity = {
+  title: string;
+  summary: string;
+  place: string;
+  duration: string;
+  kind: string;
+  icon: ShellIconName;
+};
 // The sample opportunities of the concept, one for each id the data API
 // accepts, the same for every member and every Centre. The API stores only the
 // interest: no console module lists it yet and no time is set, so the cards
@@ -18,6 +27,7 @@ const details: Record<OpportunityId, Opportunity> = {
     place: "Prishtinë",
     duration: "2 orë",
     kind: "Organizim",
+    icon: "users",
   },
   "volunteer-access": {
     title: "Mbështetje për qasshmëri",
@@ -25,6 +35,7 @@ const details: Record<OpportunityId, Opportunity> = {
     place: "Prishtinë",
     duration: "3 orë",
     kind: "Logjistikë",
+    icon: "heart",
   },
   "volunteer-digital": {
     title: "Përgatitje e materialeve publike",
@@ -32,6 +43,7 @@ const details: Record<OpportunityId, Opportunity> = {
     place: "Online",
     duration: "90 minuta",
     kind: "Digjitale",
+    icon: "document",
   },
 };
 const opportunities = VOLUNTEER_OPPORTUNITY_IDS.map((id) => ({ id, ...details[id] }));
@@ -98,6 +110,7 @@ export function Volunteer({
 
   return (
     <div className="pt-stack">
+      <Art name="vullnetaret" className="pt-banner" eager sizes="(max-width: 760px) 100vw, 1100px" />
       <div className="pt-segments" role="group" aria-label="Filtro sipas vendit">
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
           Të gjitha
@@ -126,19 +139,30 @@ export function Volunteer({
                 else cards.current.delete(item.id);
               }}
             >
-              <div className="pt-chip-row">
-                <Chip>{item.kind}</Chip>
-                {done && <Chip tone="success">Interesi u regjistrua</Chip>}
+              <div className="pt-opportunity-top">
+                <span className="pt-opportunity-icon" aria-hidden="true">
+                  <ShellIcon name={item.icon} size={22} />
+                </span>
+                <div className="pt-chip-row">
+                  <Chip>{item.kind}</Chip>
+                  {done && <Chip tone="success">Interesi u regjistrua</Chip>}
+                </div>
               </div>
               <h2>{item.title}</h2>
               <p>{item.summary}</p>
               <dl>
                 <div>
-                  <dt>Vendi</dt>
+                  <dt>
+                    <ShellIcon name="pin" size={16} />
+                    Vendi
+                  </dt>
                   <dd>{item.place}</dd>
                 </div>
                 <div>
-                  <dt>Kohëzgjatja</dt>
+                  <dt>
+                    <ShellIcon name="clock" size={16} />
+                    Kohëzgjatja
+                  </dt>
                   <dd>{item.duration}</dd>
                 </div>
               </dl>
@@ -146,13 +170,12 @@ export function Volunteer({
               {done ? (
                 <div className="pt-opportunity-next">
                   <p>
-                    Në këtë version ruhet vetëm interesi yt, i shënuar në regjistrin e auditimit. Ekipi i
-                    Qendrës nuk merr ende listë interesash dhe orari nuk caktohet. Kur ekipi u dërgon një
-                    njoftim anëtarëve, e gjen te{" "}
+                    Ruhet vetëm interesi yt; ekipi nuk merr ende listë interesash dhe orari nuk caktohet.
+                    Lajmet e ekipit i gjen te{" "}
                     <button className="pt-link" type="button" onClick={() => onNavigate("notifications")}>
                       Njoftimet
                     </button>
-                    . Nëse ndryshon mendje, mund ta tërheqësh interesin këtu në çdo kohë.
+                    .
                   </p>
                   <button
                     className="pt-btn"

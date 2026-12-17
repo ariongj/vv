@@ -746,6 +746,7 @@ export function MemberPortal({
             ) : (
               <Gate
                 title="Idetë dhe propozimet"
+                art="ideja"
                 purpose="Këtu anëtarët i dërgojnë ekipit propozime dhe ndjekin përgjigjen për secilin."
                 reason={lockReason}
                 action={lockAction}
@@ -767,6 +768,7 @@ export function MemberPortal({
             ) : (
               <Gate
                 title="Votimet dhe konsultimet"
+                art="votimi"
                 purpose="Këtu anëtarët votojnë në konsultimet e Qendrës së tyre dhe shohin rezultatet kur publikohen."
                 reason={lockReason}
                 action={lockAction}
@@ -783,6 +785,7 @@ export function MemberPortal({
             ) : (
               <Gate
                 title="Vullnetarizmi"
+                art="vullnetaret"
                 purpose="Këtu anëtarët shprehin interes për mundësitë shembull të vullnetarizmit."
                 reason={lockReason}
                 action={lockAction}

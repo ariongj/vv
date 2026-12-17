@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SafeLink as Link } from "../components/SafeLink";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { formatDate } from "@/lib/format";
 import { privacyDeadline } from "@/lib/privacy-deadline";
 import {
@@ -14,7 +15,7 @@ import {
   privacyTypeLabel,
 } from "./portal-data";
 import { PRIVACY_ANSWER_DAYS, PrivacyRequestType } from "./PrivacyRequestComposer";
-import { Chip, Note, useNow } from "./ui";
+import { Chip, EmptyState, Note, useNow } from "./ui";
 
 /** The data API keeps at most this many open privacy requests per account. */
 const OPEN_REQUEST_LIMIT = 5;
@@ -66,6 +67,17 @@ export function requestDeadline(
   if (!request.due_at) return null;
   const { kind } = privacyDeadline(request.status, request.due_at, now);
   return kind === "overdue" ? "overdue" : kind === "current" ? "due" : null;
+}
+
+/** The drawing for a kind of request, the same on the home and here. */
+export function requestIcon(type: string): ShellIconName {
+  return type === "export"
+    ? "download"
+    : type === "correction"
+      ? "pencil"
+      : type === "withdrawal"
+        ? "logout"
+        : "chat";
 }
 
 /** What the team wrote to the member about one request, newest first. */
@@ -142,9 +154,9 @@ export function Requests({
             <h2 id="pt-requests-make-title" ref={actionsHeading} tabIndex={-1}>
               Bëj një kërkesë
             </h2>
-            <p>
-              Çdo kërkesë e shqyrton një person i ekipit të privatësisë dhe përgjigjet brenda{" "}
-              {PRIVACY_ANSWER_DAYS} ditësh.
+            <p className="pt-promise">
+              <ShellIcon name="clock" size={18} />
+              Një person i ekipit të privatësisë përgjigjet brenda {PRIVACY_ANSWER_DAYS} ditësh.
             </p>
           </div>
         </div>
@@ -169,6 +181,9 @@ export function Requests({
                 }}
                 onClick={() => onRequest(action.type)}
               >
+                <span className="pt-request-icon" aria-hidden="true">
+                  <ShellIcon name={requestIcon(action.type)} size={22} />
+                </span>
                 <strong>{action.title}</strong>
                 <span>{action.hint}</span>
               </button>
@@ -182,7 +197,6 @@ export function Requests({
             <h2 id="pt-requests-title" ref={listHeading} tabIndex={-1}>
               Kërkesat e dërguara
             </h2>
-            <p>Statusi, afati dhe përgjigjja e ekipit për secilën kërkesë.</p>
           </div>
         </div>
         {requests.length || checking ? (
@@ -203,10 +217,11 @@ export function Requests({
             ))}
           </ul>
         ) : (
-          <div className="empty-state">
-            <strong>Nuk ke dërguar ende asnjë kërkesë.</strong>
-            <p>Kur dërgon një kërkesë, këtu shfaqen referenca, statusi, afati dhe përgjigjja e ekipit.</p>
-          </div>
+          <EmptyState
+            art="aplikimi"
+            title="Nuk ke dërguar ende asnjë kërkesë."
+            note="Kur dërgon një kërkesë, këtu shfaqen referenca, statusi, afati dhe përgjigjja e ekipit."
+          />
         )}
       </section>
     </div>
@@ -217,6 +232,9 @@ export function Requests({
 function ActivationRow({ activation }: { activation: ActivationRequest }) {
   return (
     <li className="pt-request-activation">
+      <span className="pt-request-icon" aria-hidden="true">
+        <ShellIcon name="idcard" size={20} />
+      </span>
       <div className="pt-chip-row">
         <strong>Kërkesa për aktivizim të anëtarësisë</strong>
         <Chip tone="warning">Në verifikim</Chip>
@@ -273,6 +291,9 @@ function RequestRow({
       tabIndex={-1}
       ref={rowRef}
     >
+      <span className="pt-request-icon" aria-hidden="true">
+        <ShellIcon name={requestIcon(request.request_type)} size={20} />
+      </span>
       <div className="pt-chip-row">
         <strong>{privacyTypeLabel(request.request_type)}</strong>
         <Chip tone={state.tone}>{state.label}</Chip>

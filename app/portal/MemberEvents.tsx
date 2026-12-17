@@ -23,8 +23,9 @@ import {
   PastEventRow,
   WAITLISTED_MESSAGE,
 } from "./EventRow";
+import { ShellIcon } from "../components/ShellIcon";
 import { CancelledEvent, MemberEvent, problemOf, Rsvp } from "./portal-data";
-import { Note, useNow } from "./ui";
+import { EmptyState, Note, useNow } from "./ui";
 
 type View = "upcoming" | "calendar" | "mine";
 /** The ways to look at the events: all coming ones by day, the month, and the member's own registrations. */
@@ -247,6 +248,11 @@ export function MemberEvents({
   const ahead = mine.filter((item) => statusOf(item.id) === "going" && item.event_date > now);
   const isNew = (item: MemberEvent) =>
     seenAt !== null && typeof item.published_at === "number" && item.published_at > seenAt;
+  // The picture fetched at once: the event pointed to, or the first one the list shows.
+  const leadId =
+    arrived?.id ??
+    (view === "calendar" ? "" : [...visible].sort((a, b) => a.event_date - b.event_date)[0]?.id) ??
+    "";
 
   /** Escape in the cancel confirmation keeps the registration, as its first button does. */
   function keepOnEscape(keyEvent: KeyboardEvent, eventId: string) {
@@ -374,6 +380,7 @@ export function MemberEvents({
         confirming={confirming === event.id}
         outcome={outcomes[event.id]}
         detailsOpen={openDetails.includes(event.id)}
+        eager={event.id === leadId}
         rowRef={refOf(event.id)}
         onRegister={() => void change(event, "going")}
         onAskCancel={() => {
@@ -415,16 +422,15 @@ export function MemberEvents({
     return (
       <div className="pt-stack">
         {missingNote}
-        <div className="empty-state">
-          <strong>Nuk ka asnjë ngjarje të ardhshme për ty.</strong>
-          <p>
-            Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe
-            mundësinë për t’u regjistruar.
-          </p>
-          <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
-            Kthehu te përmbledhja
-          </button>
-        </div>
+        <EmptyState
+          art="takimi"
+          title="Nuk ka asnjë ngjarje të ardhshme për ty."
+          action={
+            <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
+              Kthehu te përmbledhja
+            </button>
+          }
+        />
       </div>
     );
 
@@ -574,21 +580,24 @@ export function MemberEvents({
             ) : inMonth.length ? (
               days(groupByDay(inMonth, now).flatMap((group) => group.days))
             ) : (
-              <div className="empty-state">
-                <strong>Asnjë takim në këtë muaj.</strong>
-                {nextMonth && (
-                  <button
-                    className="pt-btn"
-                    type="button"
-                    onClick={() => {
-                      showMonth(nextMonth);
-                      setDayFocus({ key: "" });
-                    }}
-                  >
-                    Shko te muaji me takimin e radhës
-                  </button>
-                )}
-              </div>
+              <EmptyState
+                art="takimi"
+                title="Asnjë takim në këtë muaj."
+                action={
+                  nextMonth && (
+                    <button
+                      className="pt-btn"
+                      type="button"
+                      onClick={() => {
+                        showMonth(nextMonth);
+                        setDayFocus({ key: "" });
+                      }}
+                    >
+                      Shko te muaji me takimin e radhës
+                    </button>
+                  )
+                }
+              />
             )}
           </div>
         </div>
@@ -657,42 +666,40 @@ export function MemberEvents({
           ))}
         </div>
       ) : (
-        <div className="empty-state" role="status">
-          <strong>
-            {needle
+        <EmptyState
+          live
+          art={needle ? "ideja" : view === "mine" ? "mbremja" : "takimi"}
+          title={
+            needle
               ? "Asnjë ngjarje nuk përputhet me kërkimin."
               : view === "mine"
                 ? "Nuk je regjistruar ende në asnjë ngjarje të ardhshme."
-                : "Nuk ka asnjë ngjarje të ardhshme për ty."}
-          </strong>
-          <p>
-            {needle
-              ? "Provo një fjalë tjetër nga titulli, vendi ose organizatori."
-              : view === "mine"
-                ? "Regjistrimet e tua dhe vendet në listën e pritjes mblidhen këtu."
-                : "Sapo Qendra jote ose niveli kombëtar të publikojë një takim, ai shfaqet këtu me datën, vendin dhe mundësinë për t’u regjistruar."}
-          </p>
-          {needle || view === "mine" ? (
-            <button
-              className="pt-btn"
-              type="button"
-              onClick={() => {
-                if (needle) {
-                  // Only the search is cleared, in the view it was typed in. The button gives way to the events
-                  // found again; focus waits in the emptied search field.
-                  setQuery("");
-                  searchField.current?.focus();
-                } else showFromList("upcoming");
-              }}
-            >
-              {needle ? "Pastro kërkimin" : "Shiko ngjarjet e ardhshme"}
-            </button>
-          ) : (
-            <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
-              Kthehu te përmbledhja
-            </button>
-          )}
-        </div>
+                : "Nuk ka asnjë ngjarje të ardhshme për ty."
+          }
+          note={needle ? "Provo një fjalë tjetër nga titulli, vendi ose organizatori." : undefined}
+          action={
+            needle || view === "mine" ? (
+              <button
+                className="pt-btn"
+                type="button"
+                onClick={() => {
+                  if (needle) {
+                    // Only the search is cleared, in the view it was typed in. The button gives way to the events
+                    // found again; focus waits in the emptied search field.
+                    setQuery("");
+                    searchField.current?.focus();
+                  } else showFromList("upcoming");
+                }}
+              >
+                {needle ? "Pastro kërkimin" : "Shiko ngjarjet e ardhshme"}
+              </button>
+            ) : (
+              <button className="pt-btn" type="button" onClick={() => onNavigate("dashboard")}>
+                Kthehu te përmbledhja
+              </button>
+            )
+          }
+        />
       )}
       {past.length > 0 && (
         <div className="pt-event-month pt-event-past">
@@ -711,7 +718,10 @@ export function MemberEvents({
         </div>
       )}
       <Note quiet>
-        <strong>Regjistrimi yt nuk shfaqet publikisht.</strong>
+        <strong className="pt-note-title">
+          <ShellIcon name="lock" size={18} />
+          Regjistrimi yt nuk shfaqet publikisht.
+        </strong>
         <p>
           Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin; regjistrimi shënohet
           në regjistrin e auditimit. Kur vendet plotësohen, kërkesat e reja kalojnë në listën e pritjes dhe

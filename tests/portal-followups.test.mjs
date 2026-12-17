@@ -705,9 +705,15 @@ test("the home names the next meeting, reminds of tomorrow's and lists every wai
   assert.equal(html.match(/<h3>Takimi i Qendrës<\/h3>/g)?.length, 1);
   assert.doesNotMatch(html, /<strong>Takimi i Qendrës<\/strong><p>/);
   assert.match(html, /<strong>Forum i hapur<\/strong>/);
+  // The card shows what kind each row is with its drawing instead of a sentence that lists the kinds.
+  const attention = html.match(/<section class="pt-card pt-attention"[\s\S]*?<\/section>/)?.[0];
   assert.match(
-    html,
-    /Votimet e hapura, rezultatet e reja, takimet e afërta, listat e pritjes dhe mesazhet që nuk i ke lexuar ende\./,
+    attention,
+    /<h2 id="pt-attention-title" tabindex="-1">Kërkon vëmendjen tënde<\/h2><\/div><\/div>/,
+  );
+  assert.match(
+    attention,
+    /<span class="pt-task-icon is-calendar" aria-hidden="true"><svg[\s\S]*?<\/svg><\/span><div><strong>Nesër: Takimi i Qendrës<\/strong>/,
   );
 
   const waiting = renderMemberHome({
@@ -1122,7 +1128,10 @@ test("an idea or a request opened from a notice is brought into view and marked"
     );
   const pointed = ideas({ id: "s-2" });
   assert.equal(pointed.match(/class="pt-idea is-focused"/g)?.length, 1);
-  assert.match(pointed, /<li class="pt-idea is-focused"><h3 tabindex="-1">Orar më i gjatë<\/h3>/);
+  assert.match(
+    pointed,
+    /<li class="pt-idea is-focused"><span class="pt-idea-icon" aria-hidden="true"><svg[\s\S]*?<\/svg><\/span><h3 tabindex="-1">Orar më i gjatë<\/h3>/,
+  );
   assert.doesNotMatch(ideas(null), /is-focused/);
 
   // The requests live in «Kërkesat e mia»; a request a notice names is marked there in the same way.
@@ -1210,7 +1219,7 @@ test("«Kërkesat e mia» makes and follows requests, and offers only what the a
   const checking = render({ requests: [], activation });
   assert.match(
     checking,
-    /<li class="pt-request-activation"><div class="pt-chip-row"><strong>Kërkesa për aktivizim të anëtarësisë<\/strong><span class="pt-chip pt-chip-warning">Në verifikim<\/span>/,
+    /<li class="pt-request-activation"><span class="pt-request-icon" aria-hidden="true"><svg[\s\S]*?<\/svg><\/span><div class="pt-chip-row"><strong>Kërkesa për aktivizim të anëtarësisë<\/strong><span class="pt-chip pt-chip-warning">Në verifikim<\/span>/,
   );
   assert.match(checking, /<dd class="pt-reference">ACT-QA-0001<\/dd>/);
   assert.match(checking, /<a class="pt-link" href="\/aktivizo">Shiko kërkesën për aktivizim<\/a>/);
