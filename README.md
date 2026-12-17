@@ -42,6 +42,7 @@ The admin CRM is dimensioned around a 400,000-record engineering target without 
 
 - The landing page uses a local copy of the VV icon verified against the official website, while every public surface remains labelled as a private, non-official concept.
 - The public pages link to the official site for the movement's own content (statute, organigram, governance, programme, news, financial reports) through `lib/official-links.ts`, and invent none of it: no positions, news, statistics or people.
+- The illustrations in `public/illustrations` were generated with AI for this concept, as flat drawings in the site's colours. They show no real person, place, event, flag or logo, and the site footer says so. Replace them with authorized photography before any official use.
 - The public build is a QA environment. Use fictional names, addresses and telephone numbers. An optional identifier must start with `TEST-` or `VV-QA-`; it is masked. QA profiles persist in D1 on Sites or SQLite on Hostinger.
 - The €5, €12, and €20 choices are voluntary contributions. Contribution level never changes membership or voting rights.
 - The demo enforces a €2,000 annual individual QA ceiling and rejects anonymous contributions. This test rule is not a statement of current law; real contribution rules require approval.
