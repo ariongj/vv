@@ -15,18 +15,22 @@ import {
 } from "./adminText";
 import type { AdminAction, AdminReload, ApiApplication, ApplicationStep, ListPage } from "./adminTypes";
 import {
+  AgeChip,
   AuditTrailLink,
   AdminTable,
-  Notice,
   Pagination,
   RecordFacts,
   RecordName,
+  RoleHint,
+  RowToggle,
+  ShellIcon,
   StatePill,
   TableToolbar,
   focusSoon,
   useNow,
   type Column,
   type FilterOption,
+  type ShellIconName,
 } from "./AdminUi";
 
 type Decision = {
@@ -105,6 +109,17 @@ const DECISIONS: Record<string, Omit<Decision, "status">> = {
     reasonHint: "Anëtari e lexon këtë tekst.",
     danger: true,
   },
+};
+
+/** The glyph on each decision button, so the buttons are told apart before they are read. */
+const DECISION_ICON: Record<string, ShellIconName> = {
+  under_local_review: "eye",
+  additional_information_requested: "mail",
+  approved: "check",
+  declined: "ban",
+  withdrawn: "undo",
+  suspended: "minusCircle",
+  archived: "layers",
 };
 
 /** What a coordinator may decide from each state; the server enforces the same list. */
@@ -327,9 +342,13 @@ export function Applications({
       },
       cell: (row) =>
         row.submitted_at ? (
-          <span>
+          <span className="date-cell">
             {formatDate(row.submitted_at, "short")}
-            <small>{relativeDay(row.submitted_at, now)}</small>
+            {PENDING_APPLICATION_STATES.includes(row.status) ? (
+              <AgeChip>{relativeDay(row.submitted_at, now)}</AgeChip>
+            ) : (
+              <small>{relativeDay(row.submitted_at, now)}</small>
+            )}
           </span>
         ) : (
           "Pa datë"
@@ -354,16 +373,13 @@ export function Applications({
       header: "Veprimet",
       actions: true,
       cell: (row) => (
-        <button
-          type="button"
+        <RowToggle
           id={`application-${row.id}-open`}
-          className="admin-button"
-          aria-expanded={opened === row.id}
+          expanded={opened === row.id}
+          verb={canAct && TRANSITIONS[row.status] ? "Shqyrto" : "Hap"}
+          record={`aplikimin ${row.reference_number}`}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-        >
-          {opened === row.id ? "Mbyll" : canAct && TRANSITIONS[row.status] ? "Shqyrto" : "Hap"}
-          <span className="sr-only"> aplikimin {row.reference_number}</span>
-        </button>
+        />
       ),
     },
   ];
@@ -371,7 +387,7 @@ export function Applications({
   const hasFilters = filter !== "all" || Boolean(applied);
   return (
     <div className="applications-view">
-      {!canAct && <Notice>Pamje vetëm për lexim: vendimet për aplikimet i merr roli Koordinim.</Notice>}
+      {!canAct && <RoleHint>Vetëm lexim: vendimet për aplikimet i merr roli Koordinim.</RoleHint>}
       <TableToolbar
         filterLabel="Statusi i aplikimit"
         filters={filters}
@@ -416,6 +432,7 @@ export function Applications({
         rows={rows}
         rowKey={(row) => row.id}
         busy={loading}
+        emptyArt="aplikimi"
         detail={(row) =>
           opened === row.id ? (
             <ApplicationDetail
@@ -586,7 +603,10 @@ function ApplicationDetail({
         ]}
       />
       <AuditTrailLink query={row.reference_number} name={`aplikimin ${row.reference_number}`} />
-      <h3 className="detail-heading">Historia e aplikimit</h3>
+      <h3 className="detail-heading">
+        <ShellIcon name="clock" size={16} />
+        Historia e aplikimit
+      </h3>
       {history.loading ? (
         <p className="detail-note" role="status">
           Duke lexuar historinë…
@@ -649,6 +669,7 @@ function ApplicationDetail({
                   className={`admin-button${item.status === "approved" ? " primary" : base?.danger ? " warn" : ""}`}
                   onClick={() => onDecide(item.status, item.label, item.explain)}
                 >
+                  <ShellIcon name={DECISION_ICON[item.status] ?? "arrowRight"} size={16} />
                   {item.label ?? base?.label}
                 </button>
               );

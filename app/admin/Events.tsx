@@ -3,6 +3,7 @@
 import { FormEvent, useId, useRef, useState } from "react";
 import { localToday } from "@/lib/birth-date";
 import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import { Art, eventArt } from "../components/Art";
 import { FormErrorSummary, FormField } from "../components/FormField";
 import { AdminDialog, ConfirmDialog } from "./AdminDialog";
 import {
@@ -18,10 +19,12 @@ import {
   AuditTrailLink,
   AdminTable,
   FilterChips,
-  Notice,
+  HelpNote,
   RecordFacts,
   RecordName,
-  SectionHead,
+  RoleHint,
+  RowToggle,
+  ShellIcon,
   StatePill,
   focusSoon,
   useNow,
@@ -194,14 +197,19 @@ export function AdminEvents({
       header: "Ngjarja",
       primary: true,
       width: "minmax(220px, 2fr)",
-      cell: (row) => <RecordName name={row.title} note={row.location || "Pa vend të shënuar"} />,
+      cell: (row) => (
+        <span className="record-with-art">
+          <Art name={eventArt(row.title)} sizes="64px" />
+          <RecordName name={row.title} note={row.location || "Pa vend të shënuar"} />
+        </span>
+      ),
     },
     {
       id: "date",
       header: "Data",
       width: "minmax(150px, 1fr)",
       cell: (row) => (
-        <span>
+        <span className="date-cell">
           {formatDate(row.event_date, "short")}, {formatTime(row.event_date)}
           <small>{relativeDay(row.event_date, now)}</small>
         </span>
@@ -244,19 +252,17 @@ export function AdminEvents({
         <>
           {publishable(row) && (
             <button type="button" className="admin-button primary" onClick={() => setPublishing(row)}>
+              <ShellIcon name="send" size={16} />
               Publiko<span className="sr-only"> {row.title}</span>
             </button>
           )}
-          <button
-            type="button"
+          <RowToggle
             id={`event-${row.id}-open`}
-            className="admin-button"
-            aria-expanded={opened === row.id}
+            expanded={opened === row.id}
+            verb="Hap"
+            record={row.title}
             onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-          >
-            {opened === row.id ? "Mbyll" : "Hap"}
-            <span className="sr-only"> {row.title}</span>
-          </button>
+          />
         </>
       ),
     },
@@ -264,45 +270,52 @@ export function AdminEvents({
 
   return (
     <div className="events-view">
-      <SectionHead
-        title="Ngjarjet e organizatës"
-        note="Një ngjarje krijohet si draft dhe del te anëtarët vetëm pasi publikohet. Anëtari sheh vetëm ngjarjet e njësisë së tij."
-      >
+      {!canAct && <RoleHint>Vetëm lexim: ngjarjet i krijon dhe i publikon roli Koordinim.</RoleHint>}
+      <div className="admin-intro">
+        <FilterChips
+          label="Cilat ngjarje shfaqen"
+          value={filter}
+          onChange={setFilter}
+          pressedId="events-filter"
+          options={[
+            { id: "upcoming", label: "Të ardhshme", count: upcoming.length },
+            {
+              id: "draft",
+              label: "Drafte për publikim",
+              count: upcoming.filter((row) => row.status === "draft").length,
+            },
+            {
+              id: "past",
+              label: "Të kaluara",
+              count: items.filter((row) => row.event_date < now && row.status !== "cancelled").length,
+            },
+            ...(cancelled.length || filter === "cancelled"
+              ? [{ id: "cancelled", label: "Të anuluara", count: cancelled.length }]
+              : []),
+            { id: "all", label: "Të gjitha", count: items.length },
+          ]}
+        />
+        <HelpNote title="Nga drafti te publikimi">
+          <p>
+            Një ngjarje krijohet si draft dhe del te anëtarët vetëm pasi publikohet. Anëtari sheh vetëm
+            ngjarjet e njësisë së tij.
+          </p>
+        </HelpNote>
         {canAct && (
-          <button type="button" className="admin-button primary" onClick={() => setForm({})}>
-            Ngjarje e re
-          </button>
+          <div className="admin-intro-actions">
+            <button type="button" className="admin-button primary" onClick={() => setForm({})}>
+              <ShellIcon name="plus" size={16} />
+              Ngjarje e re
+            </button>
+          </div>
         )}
-      </SectionHead>
-      {!canAct && <Notice>Pamje vetëm për lexim: ngjarjet i krijon dhe i publikon roli Koordinim.</Notice>}
-      <FilterChips
-        label="Cilat ngjarje shfaqen"
-        value={filter}
-        onChange={setFilter}
-        pressedId="events-filter"
-        options={[
-          { id: "upcoming", label: "Të ardhshme", count: upcoming.length },
-          {
-            id: "draft",
-            label: "Drafte për publikim",
-            count: upcoming.filter((row) => row.status === "draft").length,
-          },
-          {
-            id: "past",
-            label: "Të kaluara",
-            count: items.filter((row) => row.event_date < now && row.status !== "cancelled").length,
-          },
-          ...(cancelled.length || filter === "cancelled"
-            ? [{ id: "cancelled", label: "Të anuluara", count: cancelled.length }]
-            : []),
-          { id: "all", label: "Të gjitha", count: items.length },
-        ]}
-      />
+      </div>
       <AdminTable
         caption="Ngjarjet"
         columns={columns}
         rows={rows}
         rowKey={(row) => row.id}
+        emptyArt="mbremja"
         detail={(row) =>
           opened === row.id ? (
             <>
@@ -335,14 +348,17 @@ export function AdminEvents({
                       className="admin-button primary"
                       onClick={() => setForm({ from: row, editing: true })}
                     >
+                      <ShellIcon name="pencil" size={16} />
                       Ndrysho draftin
                     </button>
                   )}
                   <button type="button" className="admin-button" onClick={() => setForm({ from: row })}>
+                    <ShellIcon name="copy" size={16} />
                     Krijo një draft të ri nga kjo ngjarje
                   </button>
                   {cancellable(row) && (
                     <button type="button" className="admin-button warn" onClick={() => setCancelling(row)}>
+                      <ShellIcon name="ban" size={16} />
                       {row.status === "published" ? "Anulo ngjarjen" : "Hidh draftin"}
                     </button>
                   )}
@@ -379,6 +395,7 @@ export function AdminEvents({
             </p>
             {canAct && (
               <button type="button" className="admin-button" onClick={() => setForm({})}>
+                <ShellIcon name="plus" size={16} />
                 Ngjarje e re
               </button>
             )}

@@ -11,12 +11,14 @@ import {
   AuditTrailLink,
   AdminTable,
   FilterChips,
+  HelpNote,
   ModuleFailure,
   ModuleLoading,
-  Notice,
   RecordFacts,
   RecordName,
-  SectionHead,
+  RoleHint,
+  RowToggle,
+  ShellIcon,
   StatePill,
   focusSoon,
   type Column,
@@ -152,6 +154,10 @@ export function CmsAdmin({
       ? "Portali i njësisë (jo faqja publike)"
       : surfaceLabel(item.surface);
 
+  // The list, its filters and its count appear once something has been read; until then the module
+  // shows that it is reading or why the read failed.
+  const listShown = !((loading || loadError) && !items.length);
+
   /** After a change: the item's new state, or the item that took its place in the list. */
   function afterChange(item: ContentItem) {
     const index = rows.findIndex((row) => row.id === item.id);
@@ -211,19 +217,17 @@ export function CmsAdmin({
         <>
           {canEdit && item.status !== "published" && (
             <button type="button" className="admin-button primary" onClick={() => setPublishing(item)}>
+              <ShellIcon name="send" size={16} />
               Publiko<span className="sr-only"> {item.title}</span>
             </button>
           )}
-          <button
-            type="button"
+          <RowToggle
             id={`cms-${item.id}-open`}
-            className="admin-button"
-            aria-expanded={opened === item.id}
+            expanded={opened === item.id}
+            verb="Hap"
+            record={item.title}
             onClick={() => setOpened((current) => (current === item.id ? "" : item.id))}
-          >
-            {opened === item.id ? "Mbyll" : "Hap"}
-            <span className="sr-only"> {item.title}</span>
-          </button>
+          />
         </>
       ),
     },
@@ -231,22 +235,50 @@ export function CmsAdmin({
 
   return (
     <div className="cms-view">
-      <SectionHead
-        title="Përmbajtja"
-        note="Drafti ruhet në bazë dhe del te lexuesit vetëm pasi publikohet. Përmbajtja lokale shfaqet në portalet e Qendrës ose Pikës."
-      >
-        {canEdit && (
-          <button type="button" className="admin-button primary" onClick={() => setEditing({ source: null })}>
-            Përmbajtje e re
-          </button>
+      {!canEdit && <RoleHint>Vetëm lexim: përmbajtjen e shkruan dhe e publikon roli Koordinim.</RoleHint>}
+      <div className="admin-intro">
+        {listShown && (
+          <FilterChips
+            label="Cila përmbajtje shfaqet"
+            value={filter}
+            onChange={setFilter}
+            pressedId="cms-filter"
+            options={[
+              { id: "all", label: "Të gjitha", count: items.length },
+              { id: "draft", label: "Drafte", count: drafts.length },
+              { id: "published", label: "Të publikuara", count: published.length },
+              ...(withdrawn.length || filter === "withdrawn"
+                ? [{ id: "withdrawn", label: "Të tërhequra", count: withdrawn.length }]
+                : []),
+            ]}
+          />
         )}
-      </SectionHead>
-      {!canEdit && (
-        <Notice>Pamje vetëm për lexim: përmbajtjen e shkruan dhe e publikon roli Koordinim.</Notice>
-      )}
-      {loading && !items.length ? (
+        <HelpNote title="Nga drafti te publikimi">
+          <p>
+            Drafti ruhet në bazë dhe del te lexuesit vetëm pasi publikohet. Përmbajtja lokale shfaqet në
+            portalet e Qendrës ose Pikës.
+          </p>
+          <p>
+            Shqipja është gjuha bazë. Kur mungon një publikim në gjuhën e kërkuar, portali shfaq versionin
+            shqip dhe e thotë qartë.
+          </p>
+        </HelpNote>
+        {canEdit && (
+          <div className="admin-intro-actions">
+            <button
+              type="button"
+              className="admin-button primary"
+              onClick={() => setEditing({ source: null })}
+            >
+              <ShellIcon name="plus" size={16} />
+              Përmbajtje e re
+            </button>
+          </div>
+        )}
+      </div>
+      {!listShown && loading ? (
         <ModuleLoading label="Duke lexuar përmbajtjen…" />
-      ) : loadError && !items.length ? (
+      ) : !listShown ? (
         <ModuleFailure
           title="Përmbajtja nuk u lexua."
           message={loadError}
@@ -263,26 +295,13 @@ export function CmsAdmin({
               </button>
             </div>
           )}
-          <FilterChips
-            label="Cila përmbajtje shfaqet"
-            value={filter}
-            onChange={setFilter}
-            pressedId="cms-filter"
-            options={[
-              { id: "all", label: "Të gjitha", count: items.length },
-              { id: "draft", label: "Drafte", count: drafts.length },
-              { id: "published", label: "Të publikuara", count: published.length },
-              ...(withdrawn.length || filter === "withdrawn"
-                ? [{ id: "withdrawn", label: "Të tërhequra", count: withdrawn.length }]
-                : []),
-            ]}
-          />
           <AdminTable
             caption="Përmbajtja"
             columns={columns}
             rows={rows}
             rowKey={(item) => item.id}
             busy={loading}
+            emptyArt="punetoria"
             detail={(item) =>
               opened === item.id ? (
                 <>
@@ -326,6 +345,7 @@ export function CmsAdmin({
                         className="admin-button"
                         onClick={() => setEditing({ source: item })}
                       >
+                        <ShellIcon name="pencil" size={16} />
                         {item.status === "published" ? "Shkruaj një version të ri" : "Redakto draftin"}
                       </button>
                       {/* A draft may sit on top of a published version that members still read. */}
@@ -335,6 +355,7 @@ export function CmsAdmin({
                           className="admin-button danger"
                           onClick={() => setWithdrawing(item)}
                         >
+                          <ShellIcon name="undo" size={16} />
                           Tërhiq nga publikimi
                         </button>
                       )}
@@ -362,10 +383,6 @@ export function CmsAdmin({
               </>
             }
           />
-          <p className="detail-note cms-language-note">
-            Shqipja është gjuha bazë. Kur mungon një publikim në gjuhën e kërkuar, portali shfaq versionin
-            shqip dhe e thotë qartë.
-          </p>
         </>
       )}
 

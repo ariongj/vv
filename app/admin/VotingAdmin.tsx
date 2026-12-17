@@ -16,7 +16,9 @@ import {
   Notice,
   RecordFacts,
   RecordName,
+  RowToggle,
   SectionHead,
+  ShellIcon,
   StatePill,
   useNow,
   type Column,
@@ -190,7 +192,7 @@ export function VotingAdmin({
       header: "Mbyllet",
       width: "minmax(140px, 0.9fr)",
       cell: (poll) => (
-        <span>
+        <span className="date-cell">
           {formatDate(poll.closes_at, "short")}, {formatTime(poll.closes_at)}
           <small>{relativeDay(poll.closes_at, now)}</small>
         </span>
@@ -207,15 +209,12 @@ export function VotingAdmin({
       header: "Veprimet",
       actions: true,
       cell: (poll) => (
-        <button
-          type="button"
-          className="admin-button"
-          aria-expanded={opened === poll.id}
+        <RowToggle
+          expanded={opened === poll.id}
+          verb="Rregullat dhe rezultatet"
+          record={`për ${poll.title}`}
           onClick={() => setOpened((current) => (current === poll.id ? "" : poll.id))}
-        >
-          {opened === poll.id ? "Mbyll" : "Rregullat dhe rezultatet"}
-          <span className="sr-only"> për {poll.title}</span>
-        </button>
+        />
       ),
     },
   ];
@@ -236,17 +235,19 @@ export function VotingAdmin({
         />
       ) : (
         <Notice title="Kontrolli i votimeve">
-          Roli Auditim nuk hap dhe nuk ndryshon votime. Kontrollo rregullat dhe numrat pas mbylljes;
-          rezultatet që kërkojnë audit i liron një person tjetër nga ai që e hapi votimin.
+          Ky rol nuk hap dhe nuk ndryshon votime. Rezultatet që kërkojnë audit i liron një person tjetër nga
+          ai që e hapi votimin.
         </Notice>
       )}
 
       <section className="admin-section">
         <SectionHead
           title="Votimet"
+          icon="ballot"
           note="Konsola sheh vetëm numrin e votave për çdo alternativë, kurrë kush për çfarë votoi."
         >
           <button type="button" className="admin-button" disabled={loading} onClick={() => void load()}>
+            <ShellIcon name="refresh" size={16} />
             {loading ? "Duke lexuar…" : "Rifresko votimet"}
           </button>
         </SectionHead>
@@ -286,6 +287,7 @@ export function VotingAdmin({
               rows={rows}
               rowKey={(poll) => poll.id}
               busy={loading}
+              emptyArt="kuvendi"
               detail={(poll) =>
                 opened === poll.id ? (
                   <PollDetail
@@ -478,6 +480,7 @@ function PollDetail({
       {actorRole === "coordinator" && poll.status === "open" && (
         <div className="detail-actions">
           <button type="button" className="admin-button danger" onClick={onCloseEarly}>
+            <ShellIcon name="ban" size={16} />
             Mbyll para kohe
           </button>
           <p>Votimi mbyllet menjëherë; vota të reja nuk pranohen më.</p>
@@ -486,6 +489,7 @@ function PollDetail({
       {canRelease ? (
         <div className="detail-actions">
           <button type="button" className="admin-button primary" onClick={onRelease}>
+            <ShellIcon name="eye" size={16} />
             Liro rezultatet
           </button>
           <p>Lirimi i bën rezultatet të dukshme për anëtarët e audiencës.</p>
@@ -647,7 +651,8 @@ function PollBuilder({
     <section className="admin-panel poll-builder-panel">
       <SectionHead
         title="Votim i ri"
-        note="Rregullat vendosen para hapjes dhe nuk ndryshojnë më. Votimi hapet menjëherë pas konfirmimit."
+        icon="plus"
+        note="Rregullat vendosen para hapjes dhe nuk ndryshojnë më."
       />
       <form className="admin-form" onSubmit={submit} noValidate>
         <FormErrorSummary
@@ -719,6 +724,7 @@ function PollBuilder({
               disabled={options.length >= MAXIMUM_OPTIONS}
               onClick={() => setOptions((current) => [...current, ""])}
             >
+              <ShellIcon name="plus" size={16} />
               Shto alternativë
             </button>
             <p id={`${prefix}-options-hint`} className="form-field-hint">
@@ -866,6 +872,7 @@ function PollBuilder({
             )}
           </p>
           <button type="submit" className="admin-button primary">
+            <ShellIcon name="send" size={16} />
             Hap votimin
           </button>
         </div>

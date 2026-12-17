@@ -12,12 +12,30 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Art, type ArtName } from "../components/Art";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { sessionHasEnded, subscribeToSession } from "./adminApi";
-import type { StateText } from "./adminText";
+import type { StateText, Tone } from "./adminText";
 
-/** A stored state as a word on a tinted pill; the colour repeats what the word says. */
+export { ShellIcon, type ShellIconName } from "../components/ShellIcon";
+
+/** The glyph each tone carries, so a state never rests on its colour alone. */
+const TONE_ICON: Record<Tone, ShellIconName> = {
+  success: "check",
+  warning: "clock",
+  danger: "alert",
+  info: "spark",
+  neutral: "minusCircle",
+};
+
+/** A stored state as a word on a tinted chip; the colour and the glyph repeat what the word says. */
 export function StatePill({ state }: { state: StateText }) {
-  return <span className={`state-pill ${state.tone}`}>{state.label}</span>;
+  return (
+    <span className={`state-pill ${state.tone}`}>
+      <ShellIcon name={TONE_ICON[state.tone] ?? "minusCircle"} size={13} />
+      {state.label}
+    </span>
+  );
 }
 
 export type Column<Row> = {
@@ -48,6 +66,8 @@ type AdminTableProps<Row> = {
   detail?: (row: Row) => ReactNode;
   /** Shown instead of the table when there are no rows. */
   empty: ReactNode;
+  /** The picture beside the empty message. */
+  emptyArt?: ArtName;
   /** A reload is running: the rows stay readable and are marked as busy. */
   busy?: boolean;
   className?: string;
@@ -66,10 +86,19 @@ export function AdminTable<Row>({
   rowKey,
   detail,
   empty,
+  emptyArt,
   busy,
   className,
 }: AdminTableProps<Row>) {
-  if (rows.length === 0) return <div className="empty-state table-none">{empty}</div>;
+  if (rows.length === 0)
+    return emptyArt ? (
+      <div className="empty-state table-none with-art">
+        <Art name={emptyArt} className="empty-art" sizes="220px" />
+        <div className="empty-copy">{empty}</div>
+      </div>
+    ) : (
+      <div className="empty-state table-none">{empty}</div>
+    );
   const tracks = (minor: boolean) =>
     columns
       .filter((column) => minor || !column.minor)
@@ -120,11 +149,13 @@ export function AdminTable<Row>({
           </div>
         </div>
         <div className="data-body" role="rowgroup">
-          {rows.map((row) => {
+          {rows.map((row, position) => {
             const opened = detail?.(row);
+            // Every second row is tinted, so a long row can be followed across the table.
+            const classes = ["data-row", position % 2 ? "tinted" : "", opened ? "opened" : ""];
             return (
               <Fragment key={rowKey(row)}>
-                <div role="row" className={opened ? "data-row opened" : "data-row"}>
+                <div role="row" className={classes.filter(Boolean).join(" ")}>
                   {columns.map((column) => (
                     <div
                       key={column.id}
@@ -269,10 +300,12 @@ export function TableToolbar({
           />
           {search.applied && (
             <button type="button" className="admin-button quiet" onClick={search.onClear}>
+              <ShellIcon name="close" size={16} />
               Pastro
             </button>
           )}
           <button type="submit" className="admin-button primary" aria-disabled={busy || undefined}>
+            <ShellIcon name="search" size={16} />
             Kërko
           </button>
         </form>
@@ -323,6 +356,9 @@ export function Pagination({
             aria-disabled={busy || !hasPrevious || undefined}
             onClick={press(hasPrevious, onPrevious)}
           >
+            <span className="flip-icon">
+              <ShellIcon name="chevron" size={16} />
+            </span>
             Faqja e mëparshme
           </button>
           <button
@@ -332,6 +368,7 @@ export function Pagination({
             onClick={press(hasNext, onNext)}
           >
             Faqja tjetër
+            <ShellIcon name="chevron" size={16} />
           </button>
         </div>
       )}
@@ -369,12 +406,16 @@ export function ModuleFailure({
   const ended = useSessionEnded();
   return (
     <div className="module-state failed" role="alert">
+      <span className="module-state-icon">
+        <ShellIcon name="alert" size={22} />
+      </span>
       <strong>{title}</strong>
       <p>{message}</p>
       {ended ? (
         <SignInAgain />
       ) : (
         <button type="button" className="admin-button primary" onClick={onRetry} disabled={busy}>
+          <ShellIcon name="refresh" size={16} />
           {busy ? "Duke provuar…" : "Provo përsëri"}
         </button>
       )}
@@ -415,6 +456,7 @@ export function AuditTrailLink({ query, name }: { query: string; name: string })
   return (
     <p className="detail-trail">
       <button type="button" className="admin-button quiet" onClick={() => open(query)}>
+        <ShellIcon name="activity" size={16} />
         Gjurma në audit<span className="sr-only"> për {name}</span>
       </button>
     </p>
@@ -451,18 +493,26 @@ export function RecordFacts({ facts }: { facts: Array<[label: string, value: Rea
   );
 }
 
-/* The heading of a module section, with room for its main action on the right. */
+/* The heading of a module section, with its glyph and room for its main action on the right. */
 export function SectionHead({
   title,
   note,
+  icon,
   children,
 }: {
   title: string;
+  /** One short line under the heading; anything longer belongs in a HelpNote. */
   note?: ReactNode;
+  icon?: ShellIconName;
   children?: ReactNode;
 }) {
   return (
-    <div className="section-head">
+    <div className={icon ? "section-head with-icon" : "section-head"}>
+      {icon ? (
+        <span className="section-icon">
+          <ShellIcon name={icon} size={18} />
+        </span>
+      ) : null}
       <div>
         <h2>{title}</h2>
         {note ? <p>{note}</p> : null}
@@ -472,10 +522,28 @@ export function SectionHead({
   );
 }
 
-/* A total that is real data, with the words that say what was counted. */
-export function Figure({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+/* A total that is real data, with the glyph of what was counted and the words that say it. */
+export function Figure({
+  label,
+  value,
+  note,
+  icon,
+  alert,
+}: {
+  label: string;
+  value: ReactNode;
+  note?: ReactNode;
+  icon?: ShellIconName;
+  /** The total asks for attention: something is late or waits. */
+  alert?: boolean;
+}) {
   return (
-    <div className="figure">
+    <div className={alert ? "figure alert" : "figure"}>
+      {icon ? (
+        <span className="figure-icon">
+          <ShellIcon name={icon} size={18} />
+        </span>
+      ) : null}
       <span>{label}</span>
       <strong>{value}</strong>
       {note ? <small>{note}</small> : null}
@@ -483,7 +551,7 @@ export function Figure({ label, value, note }: { label: string; value: ReactNode
   );
 }
 
-/* A notice inside a module: what this role can do here, or what to know before acting. */
+/* A notice inside a module: what to know before acting. Its glyph says whether it is a caution. */
 export function Notice({
   tone = "neutral",
   title,
@@ -494,10 +562,115 @@ export function Notice({
   children: ReactNode;
 }) {
   return (
-    <div className={`admin-notice ${tone}`}>
-      {title ? <strong>{title}</strong> : null}
-      <p>{children}</p>
+    <div className={`admin-notice ${tone} with-icon`}>
+      <span className="notice-icon">
+        <ShellIcon name={tone === "warning" ? "alert" : "info"} size={18} />
+      </span>
+      <div>
+        {title ? <strong>{title}</strong> : null}
+        <p>{children}</p>
+      </div>
     </div>
+  );
+}
+
+/* One line that says what this role may do here, instead of a paragraph about it. */
+export function RoleHint({ children, icon = "eye" }: { children: ReactNode; icon?: ShellIconName }) {
+  return (
+    <p className="role-hint">
+      <ShellIcon name={icon} size={16} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/* The longer explanation of a module, closed until someone asks for it. */
+export function HelpNote({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="admin-help">
+      <summary>
+        <ShellIcon name="info" size={16} />
+        {title}
+        <span className="admin-help-chevron">
+          <ShellIcon name="chevron" size={14} />
+        </span>
+      </summary>
+      <div className="admin-help-body">{children}</div>
+    </details>
+  );
+}
+
+/* A list or a part of a module with nothing in it: a picture, one line and the way on. */
+export function EmptyState({
+  art,
+  title,
+  children,
+  compact,
+}: {
+  art: ArtName;
+  title: string;
+  children?: ReactNode;
+  /** Inside a narrow panel: the picture sits above the words. */
+  compact?: boolean;
+}) {
+  return (
+    <div className={compact ? "empty-state with-art compact" : "empty-state with-art"}>
+      <Art name={art} className="empty-art" sizes="220px" />
+      <div className="empty-copy">
+        <strong>{title}</strong>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* How long a record has waited, under its date: a clock and the words ("para 12 ditësh"). */
+export function AgeChip({ children }: { children: ReactNode }) {
+  return (
+    <small className="age-chip">
+      <ShellIcon name="clock" size={12} />
+      {children}
+    </small>
+  );
+}
+
+/*
+ * The button that opens a row of a list. It shows a chevron; its name says what
+ * opening means for this record ("Shqyrto aplikimin …"), and the same verb
+ * appears beside it under the pointer and the keyboard focus.
+ */
+export function RowToggle({
+  id,
+  expanded,
+  verb,
+  record,
+  onClick,
+}: {
+  id?: string;
+  expanded: boolean;
+  /** What opening does: "Hap", "Shqyrto", "Lexo". */
+  verb: string;
+  /** The record in words, for the name of the button: "aplikimin APL-QA-7K2D". */
+  record: string;
+  onClick: () => void;
+}) {
+  const word = expanded ? "Mbyll" : verb;
+  return (
+    <button
+      type="button"
+      id={id}
+      className="icon-button row-toggle"
+      aria-expanded={expanded}
+      onClick={onClick}
+    >
+      <ShellIcon name="chevron" size={18} />
+      <span className="sr-only">
+        {word} {record}
+      </span>
+      <span className="icon-tip" aria-hidden="true">
+        {word}
+      </span>
+    </button>
   );
 }
 

@@ -12,6 +12,7 @@ import {
   ModuleLoading,
   Notice,
   SessionNotice,
+  ShellIcon,
   SignInAgain,
   SignInContext,
   AuditTrailContext,
@@ -462,9 +463,15 @@ export function AdminPlatform({
             </div>
             <p className="console-scope">
               <span>
+                <ShellIcon name="pin" size={16} />
                 Fusha e rolit: <strong>{scopeLabel}</strong>
               </span>
-              {readOnly && <span className="state-pill neutral">Vetëm lexim</span>}
+              {readOnly && (
+                <span className="state-pill neutral">
+                  <ShellIcon name="eye" size={13} />
+                  Vetëm lexim
+                </span>
+              )}
             </p>
             <div
               className={`console-sync${loadError ? " failed" : refreshing ? " working" : ""}`}
@@ -486,6 +493,7 @@ export function AdminPlatform({
               ) : (
                 (lastUpdated || !loadError) && (
                   <button type="button" className="admin-button" disabled={refreshing} onClick={reload}>
+                    <ShellIcon name="refresh" size={16} />
                     {loadError ? "Provo përsëri" : "Rifresko"}
                   </button>
                 )

@@ -9,9 +9,11 @@ import type { AdminAction, CampaignTest, OrganizationUnitRow } from "./adminType
 import {
   AdminTable,
   AuditTrailLink,
-  Notice,
   RecordName,
+  RoleHint,
+  RowToggle,
   SectionHead,
+  ShellIcon,
   StatePill,
   type Column,
 } from "./AdminUi";
@@ -196,15 +198,12 @@ export function Communications({
       header: "Veprimet",
       actions: true,
       cell: (row) => (
-        <button
-          type="button"
-          className="admin-button"
-          aria-expanded={opened === row.id}
+        <RowToggle
+          expanded={opened === row.id}
+          verb="Lexo"
+          record={row.title}
           onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-        >
-          {opened === row.id ? "Mbyll" : "Lexo"}
-          <span className="sr-only"> {row.title}</span>
-        </button>
+        />
       ),
     },
   ];
@@ -214,7 +213,11 @@ export function Communications({
       {canAct ? (
         <div className="compose-layout">
           <form className="admin-panel admin-form compose-form" onSubmit={submit} noValidate>
-            <SectionHead title="Njoftim i ri" note="Zgjidh audiencën sipas pemës organizative." />
+            <SectionHead
+              title="Njoftim i ri"
+              icon="megaphone"
+              note="Zgjidh audiencën sipas pemës organizative."
+            />
             <FormErrorSummary
               title="Njoftimi nuk u dërgua."
               problems={failure ? [{ message: failure }] : listed}
@@ -319,22 +322,28 @@ export function Communications({
                 pëlqimi.
               </p>
               <button type="submit" className="admin-button primary" disabled={busy}>
+                <ShellIcon name={delivers ? "send" : "check"} size={16} />
                 {busy ? "Duke dërguar…" : delivers ? "Dërgo në portal" : "Krijo provën, pa dërgim"}
               </button>
             </div>
           </form>
         </div>
       ) : (
-        <Notice>Pamje vetëm për lexim: njoftimet i dërgon roli Koordinim.</Notice>
+        <RoleHint>Vetëm lexim: njoftimet i dërgon roli Koordinim.</RoleHint>
       )}
 
       <section className="admin-section">
-        <SectionHead title="Njoftimet e fundit" note="Dërgimet në portal dhe provat e kanaleve të tjera." />
+        <SectionHead
+          title="Njoftimet e fundit"
+          icon="bell"
+          note="Dërgimet në portal dhe provat e kanaleve të tjera."
+        />
         <AdminTable
           caption="Njoftimet e fundit"
           columns={columns}
           rows={tests}
           rowKey={(row) => row.id}
+          emptyArt="njoftimet"
           detail={(row) =>
             opened === row.id ? (
               <>

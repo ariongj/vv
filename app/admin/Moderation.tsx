@@ -10,9 +10,12 @@ import {
   AdminTable,
   FilterChips,
   focusSoon,
-  Notice,
+  HelpNote,
   RecordFacts,
   RecordName,
+  RoleHint,
+  RowToggle,
+  ShellIcon,
   StatePill,
   type Column,
 } from "./AdminUi";
@@ -113,20 +116,18 @@ export function Moderation({
               disabled={Boolean(busy)}
               onClick={() => void assign(row)}
             >
+              <ShellIcon name="pin" size={16} />
               {busy === `idea-${row.id}` ? "Duke caktuar…" : "Cakto për trajtim"}
               <span className="sr-only"> {row.title}</span>
             </button>
           )}
-          <button
-            type="button"
+          <RowToggle
             id={`idea-${row.id}-open`}
-            className="admin-button"
-            aria-expanded={opened === row.id}
+            expanded={opened === row.id}
+            verb="Lexo"
+            record={row.title}
             onClick={() => setOpened((current) => (current === row.id ? "" : row.id))}
-          >
-            {opened === row.id ? "Mbyll" : "Lexo"}
-            <span className="sr-only"> {row.title}</span>
-          </button>
+          />
         </>
       ),
     },
@@ -134,26 +135,32 @@ export function Moderation({
 
   return (
     <div className="moderation-view">
-      <Notice title="Identiteti i autorit nuk shfaqet.">
-        Konsola merr vetëm tekstin, kategorinë dhe zgjedhjen e anëtarit për publikim. Ideja private nuk
-        publikohet kurrë. Përgjigjja që shkruan i shkon autorit në portal pa ta zbuluar emrin.
-      </Notice>
-      <FilterChips
-        label="Cilat ide shfaqen"
-        value={filter}
-        onChange={setFilter}
-        pressedId="ideas-filter"
-        options={FILTERS.map((item) => ({
-          id: item.id,
-          label: item.label,
-          count: items.filter(matches(item.states)).length,
-        }))}
-      />
+      {!canAct && <RoleHint>Vetëm lexim: idetë i cakton, u përgjigjet dhe i mbyll roli Koordinim.</RoleHint>}
+      <div className="admin-intro">
+        <FilterChips
+          label="Cilat ide shfaqen"
+          value={filter}
+          onChange={setFilter}
+          pressedId="ideas-filter"
+          options={FILTERS.map((item) => ({
+            id: item.id,
+            label: item.label,
+            count: items.filter(matches(item.states)).length,
+          }))}
+        />
+        <HelpNote title="Identiteti i autorit nuk shfaqet">
+          <p>
+            Konsola merr vetëm tekstin, kategorinë dhe zgjedhjen e anëtarit për publikim. Ideja private nuk
+            publikohet kurrë. Përgjigjja që shkruan i shkon autorit në portal pa ta zbuluar emrin.
+          </p>
+        </HelpNote>
+      </div>
       <AdminTable
         caption="Idetë e anëtarëve"
         columns={columns}
         rows={rows}
         rowKey={(row) => row.id}
+        emptyArt="ideja"
         detail={(row) =>
           opened === row.id ? (
             <>
@@ -187,6 +194,7 @@ export function Moderation({
                     disabled={Boolean(busy)}
                     onClick={() => setResponding({ row, outcome: "answered" })}
                   >
+                    <ShellIcon name="send" size={16} />
                     Jep përgjigje<span className="sr-only"> për {row.title}</span>
                   </button>
                   <button
@@ -195,6 +203,7 @@ export function Moderation({
                     disabled={Boolean(busy)}
                     onClick={() => setResponding({ row, outcome: "closed" })}
                   >
+                    <ShellIcon name="close" size={16} />
                     Mbyll me arsye<span className="sr-only"> {row.title}</span>
                   </button>
                 </div>
@@ -211,7 +220,6 @@ export function Moderation({
           </>
         }
       />
-      {!canAct && <p className="detail-note">Idetë i cakton, u përgjigjet dhe i mbyll roli Koordinim.</p>}
       {responding && (
         <ConfirmDialog
           title={responding.outcome === "answered" ? "Jep përgjigje për idenë" : "Mbyll idenë"}

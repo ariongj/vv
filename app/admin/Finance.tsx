@@ -22,6 +22,7 @@ import {
   Pagination,
   RecordFacts,
   SectionHead,
+  ShellIcon,
   StatePill,
   type Column,
 } from "./AdminUi";
@@ -218,12 +219,19 @@ export function Finance({
       <section className="figure-row" aria-label="Përmbledhja financiare">
         <Figure
           label="Shuma e regjistruar"
+          icon="banknote"
           value={formatCents(total, { cents: "always" })}
           note="I gjithë regjistri, jo vetëm lista më poshtë"
         />
-        <Figure label="Regjistrime" value={formatNumber(recordCount)} note="Kontribute të simuluara" />
+        <Figure
+          label="Regjistrime"
+          icon="layers"
+          value={formatNumber(recordCount)}
+          note="Kontribute të simuluara"
+        />
         <Figure
           label="Regjistrimi i fundit"
+          icon="calendar"
           value={newest ? formatDate(newest.created_at, "short") : "Asnjë"}
           note={newest ? formatCents(newest.amount_cents, { cents: "always" }) : "Ende pa kontribute"}
         />
@@ -257,18 +265,24 @@ export function Finance({
       <section className="admin-section">
         <SectionHead
           title="Eksportet"
+          icon="download"
           note={
             canExport
-              ? "Çdo eksport gjenerohet në server, merr një gjurmë SHA-256 dhe ruhet në audit para se të shkarkohet."
+              ? "Çdo eksport merr një gjurmë SHA-256 dhe ruhet në audit para se të shkarkohet."
               : "Eksportet i gjeneron vetëm roli Financa. Gjurma e çdo eksporti shihet në audit."
           }
         />
         <div className="export-grid">
           {EXPORTS.map((item) => (
             <div key={item.type} className="admin-panel export-card">
-              <div>
-                <strong>{exportTypeLabel(item.type)}</strong>
-                <small>{item.note} Skedar CSV.</small>
+              <div className="export-head">
+                <span className="section-icon">
+                  <ShellIcon name="document" size={18} />
+                </span>
+                <div>
+                  <strong>{exportTypeLabel(item.type)}</strong>
+                  <small>{item.note} Skedar CSV.</small>
+                </div>
               </div>
               <button
                 type="button"
@@ -277,6 +291,7 @@ export function Finance({
                 aria-describedby={canExport ? undefined : "finance-export-role"}
                 onClick={() => void generate(item.type)}
               >
+                <ShellIcon name="download" size={16} />
                 {busy === `export-${item.type}` ? "Duke gjeneruar…" : "Gjenero dhe shkarko"}
               </button>
             </div>
@@ -316,6 +331,7 @@ export function Finance({
                     setLastExport({ ...record, outcome });
                   }}
                 >
+                  <ShellIcon name="download" size={16} />
                   {lastExport.outcome === "shared" || lastExport.outcome === "cancelled"
                     ? "Hape përsëri te paneli i ndarjes"
                     : "Shkarko përsëri"}
@@ -330,7 +346,8 @@ export function Finance({
       <section className="admin-section">
         <SectionHead
           title="Regjistri i kontributeve"
-          note={`${period === "all" ? "Gjithë regjistri" : periodLabel(period)}, më i riu në krye. Eksporti përfshin të gjitha regjistrimet e periudhës, jo vetëm këtë faqe.`}
+          icon="banknote"
+          note={`${period === "all" ? "Gjithë regjistri" : periodLabel(period)}, më i riu në krye. Eksporti merr gjithë periudhën, jo vetëm këtë faqe.`}
         />
         {listError && (
           <div className="table-message failed" role="alert">
@@ -353,6 +370,7 @@ export function Finance({
           rows={rows}
           rowKey={(row) => row.transaction_reference}
           busy={loading}
+          emptyArt="stenda"
           empty={
             <>
               <strong>
