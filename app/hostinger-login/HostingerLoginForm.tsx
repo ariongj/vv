@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, MouseEvent, useEffect, useRef, useState } from "react";
+import { Art, type ArtName } from "../components/Art";
 import { FormErrorSummary, FormField, type FormProblem } from "../components/FormField";
 import {
   EMAIL_MAX_LENGTH,
@@ -81,6 +82,13 @@ type Failure = {
 function formField(field: AddressedProblem["field"]): FieldName | undefined {
   return field === "displayName" || field === "email" || field === "password" ? field : undefined;
 }
+
+/** The picture beside the card on a wide screen: someone applying, someone reading the portal, a team at work. */
+const LOGIN_ART: Record<AccessMode, ArtName> = {
+  register: "aplikimi",
+  login: "njoftimet",
+  admin: "punetoria",
+};
 
 /** What the server is sent as the page to return to: a member never lands on the administration. */
 function sentReturnTo(mode: AccessMode, returnTo: string) {
@@ -360,6 +368,9 @@ export function HostingerLoginForm({
         <span className="section-kicker">{copy.kicker}</span>
         <h1>{copy.title}</h1>
         <p>{copy.lead}</p>
+      </div>
+      <div className="vs-frame vs-frame-left login-art">
+        <Art name={LOGIN_ART[mode]} sizes="(max-width: 1200px) 44vw, 560px" />
       </div>
       <section className="account-access-card" aria-label="Hyrja dhe krijimi i llogarisë">
         <div className="access-tabs" role="tablist" aria-label="Lloji i qasjes">

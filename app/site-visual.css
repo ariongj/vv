@@ -1,1 +1,1068 @@
-/* The picture-led public site: illustrations, shorter copy, visual cards. Loads after theme.css. */
+/* ==========================================================================
+   The picture-led public site. The illustrations of app/components/Art.tsx
+   in their frames, the page heroes that carry one, and the visual blocks of
+   the pages: picture cards, icon cards and the flows whose order is shown by
+   the line between their icons. Loads after theme.css, so it sits on top of
+   the page stylesheets. Colours come only from the theme tokens; on phones
+   in the dark theme the pictures are dimmed a little so they do not glare.
+   ========================================================================== */
+
+/* ---------- Frame: an illustration with a red block and a dot grid behind its corners ---------- */
+/* --vs-frame-offset is how far the block and the grid stand out; --vs-frame-block and --vs-frame-dots are
+   their colours, set by the band the frame sits on. Both are decoration only. */
+.vs-frame {
+  --vs-frame-offset: 22px;
+  --vs-frame-block: var(--concept-red);
+  --vs-frame-dots: var(--ink);
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+}
+.vs-frame > .art {
+  position: relative;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow);
+}
+.vs-frame::before,
+.vs-frame::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.vs-frame::before {
+  right: calc(var(--vs-frame-offset) * -1);
+  bottom: calc(var(--vs-frame-offset) * -1);
+  width: 44%;
+  height: 56%;
+  background: var(--vs-frame-block);
+}
+.vs-frame::after {
+  top: calc(var(--vs-frame-offset) * -1);
+  left: calc(var(--vs-frame-offset) * -1);
+  width: min(32%, 150px);
+  aspect-ratio: 1;
+  background-image: radial-gradient(circle, var(--vs-frame-dots) 2px, transparent 2.6px);
+  background-size: 18px 18px;
+}
+/* The block on the left and the grid on the right, for a picture that sits on the left of its section. */
+.vs-frame-left::before {
+  right: auto;
+  left: calc(var(--vs-frame-offset) * -1);
+}
+.vs-frame-left::after {
+  left: auto;
+  right: calc(var(--vs-frame-offset) * -1);
+}
+/* On a dark band the grid is drawn in the band's muted ink; on the red band the block is the dark ink. */
+.vs-frame-dark {
+  --vs-frame-dots: var(--inverse-muted);
+}
+.vs-frame-ink {
+  --vs-frame-block: var(--inverse);
+  --vs-frame-dots: var(--on-accent);
+}
+@media (max-width: 760px) {
+  .vs-frame {
+    --vs-frame-offset: 10px;
+  }
+  .vs-frame > .art {
+    border-radius: var(--radius-lg);
+  }
+  .vs-frame::after {
+    display: none;
+  }
+}
+
+/* A picture at the head of a card: cropped wider than the 3:2 drawing. */
+.vs-card-art {
+  aspect-ratio: 16 / 9;
+  object-position: 50% 40%;
+}
+
+/* ---------- Icon: a line icon on a soft red square, opening a card ---------- */
+.vs-icon {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--soft-red);
+  color: var(--accent-ink);
+}
+.vs-band-dark .vs-icon {
+  background: color-mix(in srgb, var(--accent-on-inverse) 16%, transparent);
+  color: var(--accent-on-inverse);
+}
+.vs-icon-card {
+  gap: 12px;
+}
+.vs-icon-card h3 {
+  margin-top: 4px;
+}
+/* On a phone an icon card is a row: the icon beside its title and line, so a list of them stays short. */
+@media (max-width: 620px) {
+  .vs-icon-card:has(> .vs-icon) {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 4px 16px;
+    align-content: start;
+  }
+  .vs-icon-card > .vs-icon {
+    grid-row: 1 / span 3;
+    width: 44px;
+    height: 44px;
+  }
+  .vs-icon-card:has(> .vs-icon) > :not(.vs-icon) {
+    grid-column: 2;
+  }
+  .vs-icon-card:has(> .vs-icon) h3 {
+    margin-top: 0;
+  }
+}
+
+/* ---------- Flow: stages along one line, each with its icon; the line between them shows the order ---------- */
+.vs-flow {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 28px;
+  margin: clamp(32px, 4vw, 52px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.vs-flow > li {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.vs-flow-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 10px;
+  border: 2px solid var(--concept-red);
+  border-radius: 50%;
+  background: var(--vs-card, var(--surface));
+  color: var(--accent-ink);
+}
+/* The last stage is where the road leads: its disc is filled. */
+.vs-flow > li:last-child .vs-flow-icon {
+  background: var(--concept-red);
+  color: var(--on-accent);
+}
+/* A dashed line from each disc to the next, with a chevron at its end. */
+.vs-flow > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 31px;
+  left: 76px;
+  right: -16px;
+  height: 2px;
+  background: repeating-linear-gradient(to right, var(--concept-red) 0 8px, transparent 8px 14px);
+}
+.vs-flow > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 27px;
+  right: -14px;
+  width: 9px;
+  height: 9px;
+  border-top: 2px solid var(--concept-red);
+  border-right: 2px solid var(--concept-red);
+  transform: rotate(45deg);
+}
+.vs-flow h3 {
+  margin: 0;
+  font-size: clamp(18px, 1.6vw, 21px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.vs-flow p {
+  max-width: 30ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+/* On a narrow screen the stages run down the page, the line between the discs running down with them. */
+@media (max-width: 860px) {
+  .vs-flow {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .vs-flow > li {
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 2px 18px;
+    padding-bottom: 26px;
+  }
+  .vs-flow > li:last-child {
+    padding-bottom: 0;
+  }
+  .vs-flow-icon {
+    grid-row: span 2;
+    width: 52px;
+    height: 52px;
+    margin: 0;
+  }
+  .vs-flow-icon .shell-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .vs-flow h3 {
+    align-self: end;
+    margin-top: 4px;
+  }
+  .vs-flow > li:not(:last-child)::before {
+    top: 56px;
+    bottom: 4px;
+    left: 25px;
+    right: auto;
+    width: 2px;
+    height: auto;
+    background: repeating-linear-gradient(to bottom, var(--concept-red) 0 6px, transparent 6px 11px);
+  }
+  .vs-flow > li:not(:last-child)::after {
+    content: none;
+  }
+}
+
+/* ---------- Page hero with an illustration ---------- */
+.vs-hero-pictured {
+  padding-block: clamp(32px, 5vw, 72px) clamp(48px, 6vw, 88px);
+}
+.vs-hero-pictured .vs-hero-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px clamp(48px, 6vw, 104px);
+}
+.vs-hero-pictured h1 {
+  max-width: 14ch;
+  font-size: clamp(36px, 5vw, 70px);
+}
+.vs-hero-pictured .vs-lead {
+  max-width: 44ch;
+}
+.vs-hero-picture {
+  margin-right: var(--vs-frame-offset);
+}
+@media (max-width: 760px) {
+  .vs-hero-pictured {
+    padding-top: 20px;
+  }
+  .vs-hero-pictured .vs-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  /* A short banner above the copy, so the title and the first action stay in the first screen. */
+  .vs-hero-picture {
+    order: -1;
+  }
+  .vs-hero-picture > .art {
+    aspect-ratio: 2 / 1;
+    object-position: 50% 40%;
+  }
+  .vs-hero-pictured .vs-lead {
+    margin-top: 14px;
+  }
+  .vs-hero-pictured .vs-actions {
+    margin-top: 22px;
+  }
+}
+
+/* ==========================================================================
+   Home
+   ========================================================================== */
+
+/* ---------- Hero: the title, one line and the actions beside the big picture; the concept line under both ---------- */
+.vs-home-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-areas:
+    "copy art"
+    "concept concept";
+  gap: 0 clamp(40px, 6vw, 96px);
+  align-items: center;
+}
+.vs-home-hero-grid > .lp-hero-copy {
+  grid-area: copy;
+}
+.vs-home-hero-art {
+  grid-area: art;
+  margin-right: var(--vs-frame-offset);
+}
+.landing-page .vs-home-hero h1 {
+  max-width: 11ch;
+  margin-bottom: 20px;
+  font-size: clamp(42px, 5.4vw, 78px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+}
+.landing-page .vs-home-hero .lp-lead {
+  max-width: 34ch;
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.5;
+}
+.landing-page .vs-home-hero .lp-hero-actions {
+  margin-top: 32px;
+}
+/* What the site is, on one quiet line across the foot of the hero. */
+.vs-home-concept {
+  grid-area: concept;
+  display: flex;
+  gap: 12px;
+  margin-top: clamp(36px, 5vw, 64px);
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.vs-home-concept::before {
+  content: "";
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  background: var(--concept-red);
+}
+.vs-home-concept p {
+  max-width: 120ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+.vs-home-concept strong {
+  color: var(--ink);
+}
+.vs-home-concept a {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .vs-home-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "copy"
+      "art"
+      "concept";
+  }
+  .landing-page .vs-home-hero {
+    padding-bottom: 36px;
+  }
+  .landing-page .vs-home-hero h1 {
+    max-width: 12ch;
+    margin-bottom: 14px;
+    font-size: clamp(40px, 11vw, 48px);
+  }
+  .landing-page .vs-home-hero .lp-hero-actions {
+    margin-top: 22px;
+  }
+  .vs-home-hero-art {
+    margin-top: 28px;
+  }
+  .vs-home-hero-art > .art {
+    aspect-ratio: 16 / 10;
+  }
+  .vs-home-concept {
+    margin-top: 32px;
+  }
+}
+
+/* ---------- The account card beside the picture of someone applying ---------- */
+.vs-home-start {
+  padding-block: var(--lp-rhythm);
+  border-block: 1px solid var(--line);
+  background: var(--surface);
+}
+.vs-home-start-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+  gap: 40px clamp(48px, 7vw, 112px);
+  align-items: stretch;
+}
+/* Beside the card the picture is as tall as the card, cropped around the person at the laptop. It adds
+   no height of its own, so a short card (a signed-in account) keeps its size. */
+.vs-home-start-art {
+  min-height: 340px;
+  margin: 0 0 var(--vs-frame-offset) var(--vs-frame-offset);
+}
+.vs-frame.vs-home-start-art > .art {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  aspect-ratio: auto;
+  object-position: 38% 50%;
+}
+/* The card carries the red edge of the public site's cards. */
+.vs-home-start .account-card {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    inset 0 5px 0 var(--concept-red),
+    var(--shadow);
+}
+@media (max-width: 1040px) {
+  .vs-home-start-grid {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .vs-home-start-grid > .account-card {
+    width: 100%;
+  }
+  .vs-home-start-art {
+    width: min(100% - var(--vs-frame-offset), 560px);
+    margin-bottom: var(--vs-frame-offset);
+  }
+  .vs-home-start-art {
+    min-height: 0;
+  }
+  .vs-frame.vs-home-start-art > .art {
+    position: relative;
+    height: auto;
+    aspect-ratio: 3 / 2;
+  }
+}
+/* On a phone the form follows the hero directly; the picture would only push it down. */
+@media (max-width: 760px) {
+  .vs-home-start {
+    padding-block: 28px 40px;
+  }
+  .vs-home-start-art {
+    display: none;
+  }
+}
+
+/* ---------- Ways to take part: a picture or a coloured tile, a title and one line ---------- */
+.vs-home-ways {
+  background: var(--paper);
+}
+.vs-home-ways .vs-head {
+  margin-bottom: clamp(28px, 3.6vw, 44px);
+}
+.vs-home-ways-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vs-home-ways-list > li {
+  display: flex;
+  min-width: 0;
+}
+.vs-home-way {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.vs-home-way-art,
+.vs-home-way-tile {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+.vs-home-way-art {
+  object-position: 50% 40%;
+  transition: transform 0.4s ease;
+}
+/* A tile where no picture fits: the icon large on the ink or the red, over a faint dot grid. */
+.vs-home-way-tile {
+  display: grid;
+  place-items: center;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, currentColor 22%, transparent) 1.6px,
+    transparent 2.1px
+  );
+  background-size: 16px 16px;
+}
+.vs-home-way-tile .shell-icon {
+  box-sizing: content-box;
+  padding: 18px;
+  border-radius: 50%;
+}
+.vs-home-way-tile-ink {
+  background-color: var(--inverse);
+  color: var(--inverse-ink);
+}
+.vs-home-way-tile-ink .shell-icon {
+  background: var(--concept-red);
+  color: var(--on-accent);
+}
+.vs-home-way-tile-red {
+  background-color: var(--concept-red);
+  color: var(--on-accent);
+}
+.vs-home-way-tile-red .shell-icon {
+  background: var(--inverse);
+  color: var(--inverse-ink);
+}
+.vs-home-way-body {
+  display: grid;
+  gap: 6px;
+  padding: 20px 22px 0;
+}
+.vs-home-way h3 {
+  margin: 0;
+  font-size: clamp(19px, 1.6vw, 22px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.vs-home-way p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.vs-home-way .vs-card-arrow {
+  margin-top: auto;
+  padding: 14px 22px 20px;
+}
+.vs-home-way:hover {
+  border-color: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateY(-3px);
+}
+.vs-home-way:hover h3 {
+  color: var(--accent-ink);
+}
+.vs-home-way:hover .vs-home-way-art {
+  transform: scale(1.04);
+}
+.vs-home-ways .vs-actions {
+  margin-top: clamp(20px, 3vw, 32px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-home-way,
+  .vs-home-way-art {
+    transition: none;
+  }
+  .vs-home-way:hover,
+  .vs-home-way:hover .vs-home-way-art {
+    transform: none;
+  }
+}
+@media (max-width: 1040px) {
+  .vs-home-ways-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* On a phone each way is a row: a square thumbnail, the title and its line, the arrow. */
+@media (max-width: 620px) {
+  .vs-home-ways-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .vs-home-way {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+    gap: 0 14px;
+    align-items: center;
+    padding: 10px;
+    border-radius: var(--radius-lg);
+  }
+  .vs-home-way-art,
+  .vs-home-way-tile {
+    width: 88px;
+    height: 88px;
+    aspect-ratio: 1;
+    border-radius: var(--radius-md);
+  }
+  .vs-home-way-tile .shell-icon {
+    width: 32px;
+    height: 32px;
+    padding: 10px;
+  }
+  .vs-home-way-body {
+    gap: 4px;
+    padding: 0;
+  }
+  .vs-home-way h3 {
+    font-size: 18px;
+  }
+  .vs-home-way p {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .vs-home-way .vs-card-arrow {
+    margin: 0;
+    padding: 0 6px 0 0;
+  }
+  .vs-home-ways .vs-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+/* ---------- How it works ---------- */
+.landing-page .vs-home-ways + .lp-process {
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Centres: the picture of a local office, and the levels as a row of growing squares ---------- */
+.vs-home-centres-art {
+  margin: 32px var(--vs-frame-offset) 0 0;
+}
+.landing-page .vs-home-levels {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 36px 0 0;
+  border: 0;
+}
+.landing-page .vs-home-levels > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--inverse-line);
+  border-radius: var(--radius-md);
+  background: var(--inverse-raised);
+}
+.landing-page .vs-home-levels > div::before {
+  position: static;
+  width: 10px;
+  height: 10px;
+  margin-bottom: 12px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.landing-page .vs-home-levels > div:nth-child(2)::before {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+}
+.landing-page .vs-home-levels > div:last-child::before {
+  width: 22px;
+  height: 22px;
+  margin-top: -12px;
+}
+@media (max-width: 420px) {
+  .landing-page .vs-home-levels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-page .vs-home-levels > div:is(:nth-child(2), :last-child)::before {
+    margin-top: 0;
+  }
+}
+
+/* ---------- Portal: the picture, and a card of the portal laid over its corner ---------- */
+.vs-home-portal-visual {
+  position: relative;
+  min-width: 0;
+  padding-bottom: 112px;
+}
+.vs-home-portal-visual > .vs-frame {
+  margin-left: var(--vs-frame-offset);
+}
+/* The card covers the window corner of the picture, never the person reading. */
+.landing-page .vs-home-portal-card {
+  position: absolute;
+  z-index: 2;
+  right: -12px;
+  bottom: 0;
+  width: min(320px, 64%);
+  padding: 16px;
+}
+.landing-page .vs-home-portal-card figcaption {
+  margin-bottom: 12px;
+}
+.landing-page .vs-home-portal-card .lp-preview-place {
+  padding: 12px 14px;
+}
+.landing-page .vs-home-portal-card .lp-preview-grid > div {
+  padding: 12px 14px;
+}
+.landing-page .vs-home-portal-card strong {
+  font-size: 16px;
+}
+.vs-home-capabilities li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 1040px) {
+  .landing-page .vs-home-portal-card {
+    right: 0;
+  }
+}
+/* The portal card is hidden on a phone (landing-unique.css); the picture keeps a short crop. */
+@media (max-width: 760px) {
+  .vs-home-portal-visual {
+    padding-bottom: 0;
+  }
+  .vs-home-portal-visual .art {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+/* ==========================================================================
+   Application wizard and sign-in: a picture beside the form on a wide screen
+   ========================================================================== */
+
+/* Above the steps in the wizard's sidebar. The sidebar is hidden on narrow screens (app-ui.css), and on a
+   short screen the picture gives way so the sticky steps and the account still fit. */
+.apply-sidebar-art {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-lg);
+  object-position: 40% 50%;
+}
+@media (max-height: 820px) {
+  .apply-sidebar-art {
+    display: none;
+  }
+}
+
+/* The steps of the wizard carry their icons: on a disc in the side list, filled red for the open step and
+   green with a tick once answered; in the row of markers on a phone; and beside the heading of the step. */
+.apply-steps i {
+  width: 32px;
+  height: 32px;
+  border-width: 1.5px;
+  color: var(--muted);
+}
+.apply-steps li[data-state="current"] i {
+  background: var(--concept-red);
+  color: var(--on-accent);
+}
+.apply-steps li[data-state="open"] i {
+  color: var(--accent-ink);
+}
+.apply-steps li[data-state="done"] i .shell-icon {
+  display: none;
+}
+.apply-steps li[data-state="done"] i::after {
+  font-size: var(--text-md);
+}
+.apply-step-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: var(--soft-red);
+  color: var(--accent-ink);
+}
+.apply-step-head:has(> .apply-step-icon) {
+  grid-template-columns: 56px minmax(0, 1fr);
+  column-gap: 18px;
+  align-items: center;
+}
+.apply-step-head > .apply-step-icon {
+  grid-row: 1 / span 2;
+}
+.apply-step-head:has(> .apply-step-icon) > :not(.apply-step-icon) {
+  grid-column: 2;
+}
+.apply-step-head:has(> .apply-step-icon) > p:last-child {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+}
+.apply-review-group h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.apply-review-group h2 .shell-icon {
+  flex: none;
+  color: var(--accent-ink);
+}
+@media (max-width: 900px) {
+  /* The row of markers: a small disc per step with its icon, joined by a line. */
+  .apply-progress {
+    align-items: center;
+    gap: 0;
+    padding-top: 14px;
+  }
+  .apply-progress i {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 28px;
+    background: none;
+    color: var(--muted);
+  }
+  .apply-progress i::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 50%;
+    left: -50%;
+    height: 2px;
+    background: var(--line);
+    transform: translateY(-50%);
+  }
+  .apply-progress i:first-child::before {
+    content: none;
+  }
+  .apply-progress i .shell-icon {
+    position: relative;
+    box-sizing: content-box;
+    padding: 6px;
+    border: 1.5px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface);
+  }
+  .apply-progress i[data-state="done"],
+  .apply-progress i[data-state="current"] {
+    background: none;
+  }
+  .apply-progress i[data-state="done"]::before,
+  .apply-progress i[data-state="current"]::before {
+    background: var(--success-ink);
+  }
+  .apply-progress i[data-state="done"] .shell-icon {
+    border-color: var(--success-ink);
+    background: var(--success-ink);
+    color: var(--surface);
+  }
+  .apply-progress i[data-state="current"] .shell-icon {
+    border-color: var(--concept-red);
+    background: var(--concept-red);
+    color: var(--on-accent);
+  }
+  .apply-step-icon {
+    width: 48px;
+    height: 48px;
+  }
+  .apply-step-head:has(> .apply-step-icon) {
+    grid-template-columns: 48px minmax(0, 1fr);
+    column-gap: 14px;
+  }
+}
+
+/* The status screens (submitted, already applied, activation and the rest) open with a picture across the
+   top of their card; the round mark of the state sits on its lower edge. */
+.apply-status-card > .apply-status-art {
+  width: calc(100% + 72px);
+  max-width: none;
+  margin: -36px -36px 0;
+  aspect-ratio: 3 / 1;
+  border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0;
+  object-position: 50% 45%;
+}
+.apply-status-art + .apply-status-mark {
+  position: relative;
+  margin-top: -38px;
+  box-shadow: 0 0 0 4px var(--surface);
+}
+.apply-status-art + .apply-status-kicker {
+  margin-top: 8px;
+}
+@media (max-width: 620px) {
+  .apply-status-card > .apply-status-art {
+    width: calc(100% + 36px);
+    margin: -24px -18px 0;
+    aspect-ratio: 5 / 2;
+  }
+}
+
+/* ==========================================================================
+   Pages that report a state (not found, failed, sign-out) and the
+   contribution page: a picture leads, one line and the way on follow
+   ========================================================================== */
+/* The words beside the picture on a wide screen; on a narrow one the picture is a banner above them. */
+.status-card.status-card-pictured {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px clamp(40px, 6vw, 96px);
+  align-items: center;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.status-art {
+  margin: var(--vs-frame-offset) var(--vs-frame-offset) var(--vs-frame-offset) 0;
+}
+.status-art > .art {
+  object-position: 50% 45%;
+}
+@media (max-width: 860px) {
+  .status-card.status-card-pictured {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 640px;
+    margin-inline: 0;
+  }
+  .status-art {
+    order: -1;
+    margin: 0 var(--vs-frame-offset) var(--vs-frame-offset) 0;
+  }
+  .status-art > .art {
+    aspect-ratio: 2 / 1;
+  }
+}
+@media (max-width: 620px) {
+  .status-art > .art {
+    aspect-ratio: 5 / 2;
+  }
+}
+.donation-art {
+  margin: 36px 0 var(--vs-frame-offset) var(--vs-frame-offset);
+}
+.donation-choice > .vs-icon {
+  margin-top: 2px;
+}
+/* On a phone the picture is a short banner at the top, so the ways to contribute stay near. */
+@media (max-width: 760px) {
+  .donation-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .donation-art {
+    order: -1;
+    align-self: stretch;
+    margin: 0 var(--vs-frame-offset) 16px 0;
+  }
+  .donation-art > .art {
+    aspect-ratio: 3 / 1;
+    object-position: 50% 40%;
+  }
+  .donation-choice > .vs-icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* Beside the card, between the introduction and the reassurances; left out once the page is one column. */
+.login-experience {
+  grid-template-areas:
+    "intro card"
+    "art card"
+    "assure card";
+  grid-template-rows: auto auto 1fr;
+}
+.login-art {
+  grid-area: art;
+  max-width: 560px;
+  margin-left: var(--vs-frame-offset);
+}
+.login-art > .art {
+  aspect-ratio: 16 / 9;
+  object-position: 50% 45%;
+}
+@media (max-width: 980px) {
+  .login-experience {
+    grid-template-areas:
+      "intro"
+      "card"
+      "assure";
+    grid-template-rows: none;
+  }
+  .login-art {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Dark theme on phones: the drawings are light, so they are dimmed a little
+   and keep an edge against the dark page.
+   ========================================================================== */
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  :is(.public-page, .login-page, .apply-page) .art {
+    filter: brightness(0.86) saturate(0.95);
+  }
+  .vs-frame > .art,
+  .vs-home-way {
+    box-shadow: 0 0 0 1px var(--line);
+  }
+}
+
+/* ---------- Print: the pictures are left out ---------- */
+@media print {
+  .vs-frame,
+  .apply-sidebar-art,
+  .apply-status-art,
+  .vs-perfshihu-feature-art,
+  .vs-perfshihu-tile,
+  .vs-home-way-art,
+  .vs-home-way-tile,
+  .vs-card-art {
+    display: none !important;
+  }
+}
+
+/* ---------- Footer: where the illustrations come from, on a line of its own ---------- */
+.public-footer .footer-credit {
+  flex-basis: 100%;
+}
+
+/* ---------- Home notices: the opening of each notice, kept to a few lines ---------- */
+.landing-page .lp-announcement-list p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* ---------- Picture card: an illustration across the top of a card, the title and its line under it ---------- */
+.vs-pic-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.vs-pic-card > .art {
+  aspect-ratio: 16 / 9;
+  object-position: 50% 40%;
+  transition: transform 0.4s ease;
+}
+.vs-pic-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: clamp(18px, 2vw, 24px);
+}
+.vs-card-link.vs-pic-card:hover > .art {
+  transform: scale(1.04);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-pic-card > .art {
+    transition: none;
+  }
+  .vs-card-link.vs-pic-card:hover > .art {
+    transform: none;
+  }
+}
+/* On a phone a picture card is a row: a square thumbnail beside the title and its line. */
+@media (max-width: 620px) {
+  .vs-pic-card {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+  }
+  .vs-pic-card > .art {
+    align-self: stretch;
+    height: 100%;
+    min-height: 104px;
+    aspect-ratio: auto;
+  }
+  .vs-pic-card-body {
+    gap: 4px;
+    padding: 14px 16px;
+  }
+  .vs-pic-card-body .vs-card-arrow {
+    padding-top: 2px;
+    font-size: 18px;
+  }
+}

@@ -182,6 +182,9 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
       <div className="footer-bottom">
         <span>© 2026 Platforma e Anëtarësimit</span>
         <span>Mjedis publik QA · përmbajtja dhe regjistri organizativ kërkojnë miratim para lansimit.</span>
+        <span className="footer-credit">
+          Ilustrimet janë krijuar me AI për këtë koncept dhe nuk paraqesin persona apo ngjarje reale.
+        </span>
       </div>
     </footer>
   );

@@ -127,7 +127,7 @@ export function HeroEnrollmentForm({
           <span>Llogaria jote</span>
           <span className="account-card-pill">Je kyçur</span>
         </p>
-        <h2>Mirë se erdhe, {firstName}.</h2>
+        <h2 id="account-card-title">Mirë se erdhe, {firstName}.</h2>
         <p>{step.body}</p>
         <div className="account-card-actions">
           <a className="button" href={step.href}>

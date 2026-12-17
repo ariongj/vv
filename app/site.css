@@ -291,7 +291,7 @@
    words. Only links that stay inline are listed here: a padded inline-flex link would grow its line. */
 @media (max-width: 760px) {
   :is(
-      .lp-concept-note p,
+      .vs-home-concept p,
       .lp-source,
       .lp-structure-copy > p,
       .vs-qendrat-note > p,
@@ -303,7 +303,7 @@
     padding-block: 14px;
   }
   :is(
-      .lp-concept-note p,
+      .vs-home-concept p,
       .lp-source,
       .lp-structure-copy > p,
       .vs-qendrat-note > p,

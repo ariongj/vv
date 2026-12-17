@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { Art } from "../components/Art";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { PublicFrame } from "../components/SiteChrome";
 import { getPublicSession } from "../components/publicSession";
 import { ANNUAL_CONTRIBUTION_CEILING_EUR } from "@/app/api/demo/rules";
@@ -14,43 +17,64 @@ export const metadata: Metadata = {
 /** The day this working text was last changed. */
 const TEXT_UPDATED = "2026-12-12";
 
-const SECTIONS = [
-  { id: "privacy", label: "Privatësia" },
-  { id: "communications", label: "Komunikimi" },
-  { id: "contributions", label: "Kontributet" },
-  { id: "terms", label: "Kushtet e testimit" },
-  { id: "conduct", label: "Kodi i sjelljes" },
-  { id: "accessibility", label: "Qasshmëria" },
-  { id: "cookies", label: "Skedarët cookie" },
+/** The parts of the page, each with the line icon that opens it in the contents and beside its heading. */
+const SECTIONS: ReadonlyArray<{ id: string; label: string; icon: ShellIconName }> = [
+  { id: "privacy", label: "Privatësia", icon: "lock" },
+  { id: "communications", label: "Komunikimi", icon: "bell" },
+  { id: "contributions", label: "Kontributet", icon: "heart" },
+  { id: "terms", label: "Kushtet e testimit", icon: "clipboard" },
+  { id: "conduct", label: "Kodi i sjelljes", icon: "users" },
+  { id: "accessibility", label: "Qasshmëria", icon: "globe" },
+  { id: "cookies", label: "Skedarët cookie", icon: "database" },
 ];
+
+const ICON_OF = Object.fromEntries(SECTIONS.map((section) => [section.id, section.icon]));
+
+/** The heading of a part, with its icon on a soft square before it. */
+function PartTitle({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <div className="legal-head">
+      <span className="vs-icon">
+        <ShellIcon name={ICON_OF[id]} size={24} />
+      </span>
+      <h2 id={`${id}-title`}>{children}</h2>
+    </div>
+  );
+}
 
 export default async function LegalPage() {
   const session = await getPublicSession("/legal");
   return (
     <PublicFrame session={session} className="legal-page">
       <section className="legal-hero" aria-labelledby="legal-title">
-        <div className="section-kicker">PRIVATËSI QË NË PROJEKTIM</div>
-        <h1 id="legal-title">Privatësia, komunikimi dhe të drejtat e tua.</h1>
-        <p>
-          Këto njoftime përshkruajnë kontrollet e mjedisit publik të testimit. Teksti ligjor përfundimtar,
-          kontakti zyrtar dhe afatet e ruajtjes duhet të miratohen para përdorimit me të dhëna reale.
-        </p>
-        <p className="legal-updated">
-          Tekst pune për testim, i përditësuar më{" "}
-          <time dateTime={TEXT_UPDATED}>{formatDate(TEXT_UPDATED)}</time>.
-        </p>
+        <div className="legal-hero-copy">
+          <div className="section-kicker">PRIVATËSI QË NË PROJEKTIM</div>
+          <h1 id="legal-title">Privatësia, komunikimi dhe të drejtat e tua.</h1>
+          <p>
+            Kontrollet e mjedisit publik të testimit. Teksti ligjor përfundimtar, kontakti zyrtar dhe afatet e
+            ruajtjes miratohen para përdorimit me të dhëna reale.
+          </p>
+          <p className="legal-updated">
+            Tekst pune për testim, i përditësuar më{" "}
+            <time dateTime={TEXT_UPDATED}>{formatDate(TEXT_UPDATED)}</time>.
+          </p>
+        </div>
+        <div className="vs-frame legal-art">
+          <Art name="votimi" sizes="360px" />
+        </div>
       </section>
       <div className="legal-layout">
         <nav aria-label="Përmbajtja e faqes">
           {SECTIONS.map((section) => (
             <a href={`#${section.id}`} key={section.id}>
+              <ShellIcon name={section.icon} size={18} />
               {section.label}
             </a>
           ))}
         </nav>
         <article>
           <section id="privacy" aria-labelledby="privacy-title">
-            <h2 id="privacy-title">Njoftimi i privatësisë</h2>
+            <PartTitle id="privacy">Njoftimi i privatësisë</PartTitle>
             <p>
               Anëtarësimi në një parti politike zbulon bindje politike dhe përbën kategori të veçantë të të
               dhënave. Përpunimi real kërkon bazë ligjore të dokumentuar, pëlqim të qartë kur mbështetet në
@@ -75,7 +99,7 @@ export default async function LegalPage() {
             </p>
           </section>
           <section id="communications" aria-labelledby="communications-title">
-            <h2 id="communications-title">Preferencat e komunikimit</h2>
+            <PartTitle id="communications">Preferencat e komunikimit</PartTitle>
             <p>
               Njoftimet brenda portalit për siguri dhe për veprime të kërkuara ndahen nga emaili, SMS-i,
               telefoni dhe njoftimet në pajisje. Kanalet e jashtme janë të çaktivizuara paraprakisht dhe
@@ -97,7 +121,7 @@ export default async function LegalPage() {
             </p>
           </section>
           <section id="contributions" aria-labelledby="contributions-title">
-            <h2 id="contributions-title">Rregullat e kontributeve</h2>
+            <PartTitle id="contributions">Rregullat e kontributeve</PartTitle>
             <p>
               {formatMoney(5)}, {formatMoney(12)} dhe {formatMoney(20)} janë zgjedhje vullnetare kontributi.
               Ato nuk janë klasa anëtarësimi dhe nuk japin votë, qasje, ndikim apo privilegje shtesë. Kuota
@@ -133,7 +157,7 @@ export default async function LegalPage() {
             </p>
           </section>
           <section id="terms" aria-labelledby="terms-title">
-            <h2 id="terms-title">Kushtet e mjedisit publik të testimit</h2>
+            <PartTitle id="terms">Kushtet e mjedisit publik të testimit</PartTitle>
             <p>
               Ky instalim shërben për kontroll cilësie dhe nuk ka autorizim për regjistrim zyrtar. Mos përdor
               emra, adresa, numra personalë, kontakte ose fjalëkalime reale. Mjedisi nuk merr pagesa dhe
@@ -145,7 +169,7 @@ export default async function LegalPage() {
             </p>
           </section>
           <section id="conduct" aria-labelledby="conduct-title">
-            <h2 id="conduct-title">Kodi i sjelljes dhe shqyrtimi njerëzor</h2>
+            <PartTitle id="conduct">Kodi i sjelljes dhe shqyrtimi njerëzor</PartTitle>
             <p>
               Ky është teksti i punës që pranohet në aplikim. Teksti përfundimtar miratohet nga organet e
               Lëvizjes para çdo përdorimi me të dhëna reale.
@@ -185,7 +209,7 @@ export default async function LegalPage() {
             </ul>
           </section>
           <section id="accessibility" aria-labelledby="accessibility-title">
-            <h2 id="accessibility-title">Deklarata e qasshmërisë</h2>
+            <PartTitle id="accessibility">Deklarata e qasshmërisë</PartTitle>
             <p>
               Synimi i produktit është niveli AA i udhëzimeve WCAG 2.2: navigim me tastierë, fokus i dukshëm,
               strukturë semantike, mesazhe gabimi të qarta pranë fushës, kontrast i mjaftueshëm, objektiva të
@@ -193,7 +217,7 @@ export default async function LegalPage() {
             </p>
           </section>
           <section id="cookies" aria-labelledby="cookies-title">
-            <h2 id="cookies-title">Skedarët cookie dhe ruajtja lokale</h2>
+            <PartTitle id="cookies">Skedarët cookie dhe ruajtja lokale</PartTitle>
             <p>
               Mjedisi i testimit nuk përdor skedarë cookie për marketing apo analitikë. Seanca e hyrjes mbahet
               me një cookie teknike të mbrojtur, të cilën skriptet e faqes nuk e lexojnë dot dhe që dërgohet

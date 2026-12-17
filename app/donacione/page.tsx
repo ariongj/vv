@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Art } from "../components/Art";
+import { ShellIcon } from "../components/ShellIcon";
 import { PublicFrame } from "../components/SiteChrome";
 import { getPublicSession } from "../components/publicSession";
 import { GuestDonationPreview } from "./GuestDonationPreview";
@@ -41,6 +43,13 @@ export default async function DonationsPage({
         <a className="donation-rules" href="/legal#contributions">
           Lexo rregullat e kontributeve <span aria-hidden="true">→</span>
         </a>
+        <div className="vs-frame vs-frame-left donation-art">
+          <Art
+            name="stenda"
+            eager
+            sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1200px) 40vw, 520px"
+          />
+        </div>
       </section>
       <section className="donation-workspace" id="kontributi" aria-label="Mënyra e kontributit">
         <div className="donation-qa">
@@ -54,9 +63,11 @@ export default async function DonationsPage({
             <div className="donation-choice-heading">
               <span>FILLIMI</span>
               <h2>Si dëshiron të vazhdosh?</h2>
-              <p>Zgjidh rrugën që të përshtatet.</p>
             </div>
             <a className="donation-choice" href="/donacione?menyra=mysafir#kontributi">
+              <span className="vs-icon">
+                <ShellIcon name="enter" size={24} />
+              </span>
               <div>
                 <h3>Si mysafir</h3>
                 <p>Pa hapur llogari. Zgjidh shumën dhe shiko përmbledhjen e provës.</p>
@@ -67,6 +78,9 @@ export default async function DonationsPage({
             </a>
             {staff ? (
               <a className="donation-choice" href={financeInConsole ? "/admin#finance" : "/admin"}>
+                <span className="vs-icon">
+                  <ShellIcon name="grid" size={24} />
+                </span>
                 <div>
                   <h3>Në administratë</h3>
                   <p>
@@ -83,6 +97,9 @@ export default async function DonationsPage({
               </a>
             ) : (
               <a className="donation-choice" href={accountHref}>
+                <span className="vs-icon">
+                  <ShellIcon name="user" size={24} />
+                </span>
                 <div>
                   <h3>Me llogari</h3>
                   <p>Hap zonën e kontributeve në portal dhe ndiq regjistrat e tu të testimit.</p>

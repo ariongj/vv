@@ -31,13 +31,33 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
+          boxSizing: "border-box",
           padding: 24,
           background: "#f3f5f9",
           color: "#141b2d",
           fontFamily: '"IBM Plex Sans", Arial, sans-serif',
         }}
       >
-        <main role="alert" style={{ maxWidth: 560 }}>
+        <main role="alert" style={{ width: "100%", maxWidth: 560 }}>
+          {/* The concept's drawing of a team at work, styled here because no stylesheet is loaded. A plain
+              image: the static WebP needs no optimizer, as in app/components/Art.tsx. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/illustrations/punetoria-768.webp"
+            alt=""
+            width={768}
+            height={512}
+            style={{
+              display: "block",
+              width: "100%",
+              height: "auto",
+              aspectRatio: "2 / 1",
+              objectFit: "cover",
+              marginBottom: 28,
+              borderRadius: 16,
+              background: "#e7ebf2",
+            }}
+          />
           <p style={{ margin: 0, fontSize: 12, fontWeight: 800, letterSpacing: "0.13em", color: "#c81e27" }}>
             PLATFORMA E ANËTARËSIMIT · MJEDIS QA
           </p>
@@ -45,7 +65,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
             Platforma nuk u hap.
           </h1>
           <p style={{ margin: "0 0 24px", fontSize: 16, lineHeight: 1.6, color: "#5c6476" }}>
-            Ndodhi një gabim nga ana jonë. Ajo që ke ruajtur më parë nuk preket. Provo përsëri pas pak.
+            Gabim nga ana jonë. Ajo që ke ruajtur nuk preket; provo përsëri pas pak.
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <button

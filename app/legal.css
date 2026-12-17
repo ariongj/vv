@@ -1,8 +1,16 @@
 /* Legal page: one reading column of comfortable length beside its table of contents. */
 .legal-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  gap: 32px clamp(40px, 6vw, 96px);
+  align-items: center;
   padding: clamp(32px, 5vw, 72px) var(--lp-gutter) clamp(28px, 4vw, 48px);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+/* A small picture beside the title on a wide screen; the text needs the whole width below. */
+.legal-art {
+  margin: var(--vs-frame-offset) var(--vs-frame-offset) var(--vs-frame-offset) 0;
 }
 .legal-hero h1 {
   max-width: 18ch;
@@ -39,6 +47,7 @@
 .legal-layout > nav a {
   display: flex;
   align-items: center;
+  gap: 10px;
   min-height: 44px;
   margin-left: -2px;
   padding: 0 16px;
@@ -50,6 +59,24 @@
 .legal-layout > nav a:hover {
   border-left-color: var(--concept-red);
   color: var(--ink);
+}
+.legal-layout > nav .shell-icon {
+  flex: none;
+  color: var(--accent-ink);
+}
+/* Each part opens with its icon beside the heading. */
+.legal-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.legal-head .vs-icon {
+  width: 44px;
+  height: 44px;
+}
+.legal-layout .legal-head h2 {
+  margin: 0;
 }
 .legal-layout article {
   min-width: 0;
@@ -98,6 +125,12 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 860px) {
+  .legal-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .legal-art {
+    display: none;
+  }
   .legal-layout {
     grid-template-columns: minmax(0, 1fr);
   }

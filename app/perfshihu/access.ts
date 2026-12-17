@@ -3,6 +3,7 @@
 // directly; an account without an active membership is told what opens later; a staff account never
 // enters the member portal and is led to the console modules its roles open.
 
+import type { ShellIconName } from "../components/ShellIcon";
 import type { AccountNextStep, PublicSession } from "../components/SiteChrome";
 import type { StaffModule } from "../components/staffModules";
 import { signInPath } from "../login/destination";
@@ -75,8 +76,8 @@ export function accountStanding(reader: Reader): Standing {
   return { label: "E hapur për ty", open: true };
 }
 
-/** A tile of the shortcuts at the top of the page. */
-export type Shortcut = { href: string; title: string; text: string; standing: Standing };
+/** A tile of the shortcuts at the top of the page, with the line icon that opens it. */
+export type Shortcut = { href: string; title: string; text: string; standing: Standing; icon: ShellIconName };
 
 const IN_ROLE: Standing = { label: "Sipas rolit tënd", open: true };
 
@@ -92,20 +93,23 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
       ? {
           href: "/ngjarjet",
           title: "Kalendari i ngjarjeve",
-          text: "Takimet publike sipas datës, me orë dhe vend. Shihen pa hyrë në llogari.",
+          icon: "calendar",
+          text: "Takimet publike sipas datës, me orë dhe vend. Pa hyrë në llogari.",
           standing: { label: "Pa hyrje", open: true },
         }
       : reader === "staff"
         ? {
             href: "/ngjarjet",
             title: "Kalendari publik",
+            icon: "calendar",
             text: "Ngjarjet kombëtare ashtu siç i sheh publiku.",
             standing: { label: "Publik", open: true },
           }
         : {
             href: PORTAL_CALENDAR,
             title: "Kalendari i ngjarjeve",
-            text: "Takimet e publikuara për ty, sipas muajit, te pamja Kalendari e portalit.",
+            icon: "calendar",
+            text: "Takimet për ty, sipas muajit, te pamja Kalendari e portalit.",
             standing: accountStanding(reader),
           };
   if (reader === "staff" && session) {
@@ -114,7 +118,8 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
       staff.push({
         href: "/admin#events",
         title: "Ngjarjet në administratë",
-        text: "Draftet, ngjarjet e publikuara dhe regjistrimet e tyre, sipas rolit tënd.",
+        icon: "clipboard",
+        text: "Draftet, publikimi dhe regjistrimet, sipas rolit tënd.",
         standing: IN_ROLE,
       });
     staff.push(calendar);
@@ -122,12 +127,14 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
       staff.push({
         href: "/admin#finance",
         title: "Financat",
+        icon: "banknote",
         text: "Regjistri i kontributeve dhe eksportet financiare.",
         standing: IN_ROLE,
       });
     staff.push({
       href: "/admin",
       title: "Administrata",
+      icon: "grid",
       text: "Paneli kryesor, me modulet që hapin rolet e tua.",
       standing: IN_ROLE,
     });
@@ -137,20 +144,23 @@ export function shortcuts(reader: Reader, session: PublicSession | null): Shortc
     {
       href: portalHref(reader, "voting"),
       title: "Voto në konsultime",
-      text: "Votimet ku ke të drejtë pjesëmarrjeje, rregullat e secilit dhe rezultatet kur publikohen.",
+      icon: "ballot",
+      text: "Votimet ku ke të drejtë, me rregullat dhe rezultatet e tyre.",
       standing: memberStanding(reader),
     },
     calendar,
     {
       href: portalHref(reader, "events"),
       title: "Regjistrohu në një ngjarje",
-      text: "Shiko sa vende kanë mbetur, konfirmo pjesëmarrjen ose hyr në listën e pritjes. Regjistrimin e anulon po aty.",
+      icon: "enter",
+      text: "Konfirmo pjesëmarrjen, hyr në listën e pritjes ose anuloje.",
       standing: accountStanding(reader),
     },
     {
       href: portalHref(reader, "notifications"),
       title: "Ndiq përgjigjet",
-      text: "Përgjigjet për aplikimin, për idetë dhe për ngjarjet e tua mbërrijnë te Njoftimet, dhe secili njoftim të çon te ajo për të cilën flet.",
+      icon: "bell",
+      text: "Përgjigjet mbërrijnë te Njoftimet, dhe secili njoftim të çon te ajo për të cilën flet.",
       standing: accountStanding(reader),
     },
   ];

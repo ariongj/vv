@@ -484,31 +484,6 @@
 .lp-hero-start {
   display: none;
 }
-.lp-concept-note {
-  max-width: 58ch;
-  margin-top: 32px;
-  padding: 16px 18px;
-  border-left: 3px solid var(--concept-red);
-  background: var(--surface);
-  font-size: var(--text-md);
-  line-height: 1.6;
-}
-.lp-concept-note strong {
-  display: block;
-  margin-bottom: 4px;
-}
-.lp-concept-note p {
-  margin: 0;
-  color: var(--muted);
-}
-.lp-concept-note a {
-  color: var(--ink);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-}
-
 /* Account card: registration on the landing page, or the way forward for someone signed in. */
 .account-card {
   display: grid;
@@ -1313,7 +1288,7 @@
   line-height: 1.08;
   letter-spacing: -0.04em;
 }
-.status-card > p {
+:is(.status-card, .status-copy) > p {
   margin: 0;
   color: var(--muted);
   font-size: 17px;

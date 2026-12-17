@@ -3,6 +3,8 @@ import { PublicFrame } from "./components/SiteChrome";
 import { CenterFinder, PublicInteractiveSections } from "./components/PublicInteractiveSections";
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
 import { getAccountNextStep, getPublicSession } from "./components/publicSession";
+import { Art, type ArtName } from "./components/Art";
+import { ShellIcon, type ShellIconName } from "./components/ShellIcon";
 import { isHostingerRuntime } from "./chatgpt-auth";
 import { CARD_FIELDS, addressValue, addressedProblem } from "./login/addressed-problem";
 import { OfficialLink } from "./components/site/OfficialLink";
@@ -22,39 +24,70 @@ export const metadata: Metadata = {
 
 const SUGGESTED_AMOUNTS = [5, 12, 20];
 
-/** The ways to take part, each leading to its part of the Përfshihu page or to a page of its own. */
-const WAYS = [
+/**
+ * The ways to take part, each leading to its part of the Përfshihu page or to a page of its own. A way
+ * shows an illustration, or a coloured tile with an icon where no illustration fits; the tiles sit in the
+ * middle column of the grid on a wide screen.
+ */
+const WAYS: ReadonlyArray<{
+  href: string;
+  title: string;
+  text: string;
+  media: { art: ArtName } | { icon: ShellIconName; tone: "ink" | "red" };
+}> = [
   {
     href: "/perfshihu#anetaresohu",
     title: "Anëtarësohu",
-    text: "Krijo llogarinë dhe plotëso aplikimin. E shqyrton Qendra e komunës tënde; vendimin, me arsyen e shkruar, e gjen në portal.",
+    text: "Krijo llogarinë dhe apliko te Qendra e komunës tënde.",
+    media: { art: "stenda" },
   },
   {
     href: "/perfshihu#aktivizo",
     title: "Aktivizo anëtarësinë",
-    text: "Je anëtar që nga regjistri i mëparshëm? Lidhe anëtarësinë me llogarinë tënde, pa aplikuar nga e para.",
+    text: "Je në regjistrin e mëparshëm? Lidhe anëtarësinë me llogarinë.",
+    media: { icon: "key", tone: "ink" },
   },
   {
     href: "/perfshihu#vullnetar",
     title: "Bëhu vullnetar",
-    text: "Si anëtar aktiv, shiko mundësitë shembull në portal dhe shëno interesin tënd. Ruhet vetëm interesi, dhe mund ta tërheqësh.",
+    text: "Si anëtar aktiv, shëno interesin për një mundësi në portal.",
+    media: { art: "vullnetaret" },
   },
   {
     href: "/ngjarjet",
     title: "Merr pjesë në ngjarje",
-    text: "Takimet publike me datë, orë dhe vend. Regjistrimi bëhet nga portali, me llogarinë tënde.",
-  },
-  {
-    href: "/perfshihu#ide",
-    title: "Ide dhe konsultime",
-    text: "Me anëtarësi aktive, paraqit propozime, ndiq shqyrtimin e tyre dhe voto në konsultimet ku ke të drejtë.",
+    text: "Takimet publike, me regjistrim në portal.",
+    media: { art: "mbremja" },
   },
   {
     href: "/perfshihu#kontribuo",
     title: "Kontribut vullnetar",
-    text: "Nëse dëshiron, mbështet me një shumë që e zgjedh vetë. Kontributi nuk ndryshon të drejtat e tua dhe këtu nuk kryhet pagesë.",
+    text: "Shumën e zgjedh ti; të drejtat e tua nuk ndryshojnë.",
+    media: { icon: "heart", tone: "red" },
   },
-] as const;
+  {
+    href: "/perfshihu#ide",
+    title: "Ide dhe konsultime",
+    text: "Me anëtarësi aktive, sill propozime dhe voto.",
+    media: { art: "ideja" },
+  },
+];
+
+/** The icon of each stage of the application on the home page's flow, by the stage's title. */
+const FLOW_ICONS: Record<string, ShellIconName> = {
+  "Hap llogarinë": "user",
+  "Plotëso aplikimin": "clipboard",
+  "Shqyrtimi nga Qendra": "users",
+  "Përdor portalin": "home",
+};
+
+/** The icon beside each part of the portal the portal section names, by its title. */
+const CAPABILITY_ICONS: Record<string, ShellIconName> = {
+  Njoftime: "bell",
+  Ngjarje: "calendar",
+  "Ide dhe propozime": "lightbulb",
+  Vullnetarizëm: "heart",
+};
 
 type HomeSearch = {
   q?: string | string[];
@@ -85,42 +118,57 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
 
   return (
     <PublicFrame session={session} className="landing-page">
-      <section className="lp-hero" aria-labelledby="hero-title">
-        <div className="lp-inner lp-hero-grid">
+      <section className="lp-hero vs-home-hero" aria-labelledby="hero-title">
+        <div className="lp-inner vs-home-hero-grid">
           <div className="lp-hero-copy">
             <p className="section-kicker">KONCEPT DEMONSTRUES · TË DHËNA FIKTIVE</p>
-            <h1 id="hero-title">Hapësira jote për anëtarësim dhe angazhim.</h1>
-            <p className="lp-lead">
-              Apliko për anëtarësim, lidhu me Qendrën dhe Pikën tënde dhe ndiq takimet e konsultimet nga një
-              llogari e vetme.
-            </p>
-            {!signedIn && (
-              <div className="lp-hero-actions">
-                <a className="button lp-hero-start" href="#fillo">
-                  Fillo aplikimin <span aria-hidden="true">↓</span>
-                </a>
-                <Link className="text-link" href="/login?return_to=/portal">
-                  Kam një llogari
+            <h1 id="hero-title">Apliko, takohu, merr pjesë.</h1>
+            <p className="lp-lead">Anëtarësimi, Qendra jote dhe takimet, me një llogari.</p>
+            <div className="lp-hero-actions">
+              {forward ? (
+                <Link className="button" href={forward.href}>
+                  {forward.label} <span aria-hidden="true">→</span>
                 </Link>
-              </div>
-            )}
-            <aside className="lp-concept-note" aria-label="Çfarë është kjo faqe">
-              <strong>Çfarë është kjo faqe?</strong>
-              <p>
-                Një koncept i platformës së anëtarësimit për Lëvizjen VETËVENDOSJE!, i hapur për testim
-                publik. Çdo emër, numër dhe regjistër këtu është fiktiv, dhe një llogari ose një aplikim këtu
-                nuk të bën anëtar.{" "}
-                <OfficialLink href={OFFICIAL_LINKS.home} note="hapet në skedë të re">
-                  Faqja zyrtare e Lëvizjes
-                </OfficialLink>
-              </p>
-            </aside>
-            {/* Red square, stripes and dots, as in the social image. Shown on wide screens only. */}
-            <div className="vs-home-art" aria-hidden="true">
-              <span className="vs-home-art-square" />
-              <span className="vs-home-art-stripes" />
-              <span className="vs-home-art-dots" />
+              ) : signedIn ? (
+                <a className="button" href="#fillo">
+                  Llogaria jote <span aria-hidden="true">↓</span>
+                </a>
+              ) : (
+                <>
+                  <a className="button" href="#fillo">
+                    Fillo aplikimin <span aria-hidden="true">↓</span>
+                  </a>
+                  <Link className="text-link" href="/login?return_to=/portal">
+                    Kam një llogari
+                  </Link>
+                </>
+              )}
             </div>
+          </div>
+          <div className="vs-frame vs-home-hero-art">
+            <Art
+              name="takimi"
+              eager
+              sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1200px) 52vw, 640px"
+            />
+          </div>
+          <aside className="vs-home-concept" aria-label="Çfarë është kjo faqe">
+            <p>
+              <strong>Koncept demonstrues</strong>: një llogari këtu nuk të bën anëtar. Platformë anëtarësimi
+              për Lëvizjen VETËVENDOSJE!, për testim publik, ku çdo emër dhe regjistër është fiktiv.{" "}
+              <OfficialLink href={OFFICIAL_LINKS.home} note="hapet në skedë të re">
+                Faqja zyrtare e Lëvizjes
+              </OfficialLink>
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      {/* The account card, or the way forward of a signed-in account; every "Fillo aplikimin" leads here. */}
+      <section className="vs-home-start" aria-labelledby="account-card-title">
+        <div className="lp-inner vs-home-start-grid">
+          <div className="vs-frame vs-frame-left vs-home-start-art">
+            <Art name="aplikimi" sizes="(max-width: 1040px) 90vw, 620px" />
           </div>
           <HeroEnrollmentForm
             session={session}
@@ -133,16 +181,29 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
 
       <section className="vs-section vs-home-ways" id="menyrat" aria-labelledby="ways-title">
         <div className="vs-inner">
-          <SectionHead id="ways-title" kicker="PËRFSHIHU" title="Mënyrat për t'u përfshirë.">
-            Përveç aplikimit, mund të bëhesh vullnetar, të vish në takime ose të sjellësh ide. Secila mënyrë
-            të çon te pjesa e duhur e platformës.
-          </SectionHead>
+          <SectionHead id="ways-title" kicker="PËRFSHIHU" title="Mënyrat për t'u përfshirë." />
           <ul className="vs-home-ways-list">
             {WAYS.map((way) => (
               <li key={way.href}>
-                <Link className="vs-card vs-card-link vs-home-way" href={way.href}>
-                  <h3>{way.title}</h3>
-                  <p>{way.text}</p>
+                <Link className="vs-home-way" href={way.href}>
+                  {"art" in way.media ? (
+                    <Art
+                      name={way.media.art}
+                      className="vs-home-way-art"
+                      sizes="(max-width: 620px) 104px, (max-width: 1040px) 45vw, 380px"
+                    />
+                  ) : (
+                    <span
+                      className={`vs-home-way-tile vs-home-way-tile-${way.media.tone}`}
+                      aria-hidden="true"
+                    >
+                      <ShellIcon name={way.media.icon} size={48} />
+                    </span>
+                  )}
+                  <div className="vs-home-way-body">
+                    <h3>{way.title}</h3>
+                    <p>{way.text}</p>
+                  </div>
                   <span className="vs-card-arrow" aria-hidden="true">
                     →
                   </span>
@@ -166,19 +227,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
 
       <section className="lp-section lp-process" id="si-funksionon" aria-labelledby="process-title">
         <div className="lp-inner">
-          <div className="lp-heading lp-heading-split">
-            <div>
-              <span className="section-kicker">SI FUNKSIONON</span>
-              <h2 id="process-title">Nga kërkesa te përgjigjja.</h2>
-            </div>
-            <p>
-              Formulari është i shkurtër dhe i ndarë në hapa. Kështu ecën një kërkesë, nga krijimi i llogarisë
-              deri te përdorimi i portalit.
-            </p>
+          <div className="lp-heading">
+            <span className="section-kicker">SI FUNKSIONON</span>
+            <h2 id="process-title">Nga kërkesa te përgjigjja.</h2>
           </div>
-          <ol className="lp-steps">
+          {/* Order is the order of the row: each stage leads to the next along the line between the icons. */}
+          <ol className="vs-flow">
             {publicContent.sq.steps.map(([title, text]) => (
               <li key={title}>
+                <span className="vs-flow-icon" aria-hidden="true">
+                  <ShellIcon name={FLOW_ICONS[title] ?? "dot"} size={28} />
+                </span>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </li>
@@ -193,15 +252,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
             <span className="section-kicker light">ORGANIZIMI</span>
             <h2 id="centers-title">Pika, Qendra dhe niveli kombëtar.</h2>
             <p>
-              Statuti i publikuar i Lëvizjes VETËVENDOSJE! parashikon organizim në Pika, në Qendra dhe në
-              nivel kombëtar, si dhe{" "}
+              Në aplikim zgjedh Qendrën e komunës dhe Pikën e lagjes: ato përcaktojnë kush e shqyrton
+              kërkesën. Statuti parashikon edhe{" "}
               <Link className="vs-home-diaspora" href="/qendrat#mergata">
                 organizim në mërgatë
               </Link>
-              . Në aplikim zgjedh Qendrën e komunës dhe Pikën e lagjes: ato përcaktojnë ekipin që e shqyrton
-              kërkesën dhe njoftimet që sheh në portal.
+              .
             </p>
-            <dl className="lp-levels">
+            <div className="vs-frame vs-frame-dark vs-home-centres-art">
+              <Art name="qendra" sizes="(max-width: 1040px) 90vw, 560px" />
+            </div>
+            <dl className="lp-levels vs-home-levels">
               <div>
                 <dt>Pika</dt>
                 <dd>Lagjja ose fshati yt</dd>
@@ -212,7 +273,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
               </div>
               <div>
                 <dt>Niveli kombëtar</dt>
-                <dd>Organet qendrore të Lëvizjes</dd>
+                <dd>Organet qendrore</dd>
               </div>
             </dl>
             <p className="lp-source">
@@ -245,13 +306,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
           <div className="portal-copy">
             <span className="section-kicker light">PORTALI I ANËTARIT</span>
             <h2 id="portal-title">Llogaria jote vazhdon edhe pas aplikimit.</h2>
-            <p>
-              Shiko përgjigjen për aplikimin dhe regjistrimet në takime. Me anëtarësi aktive, ndiq mundësitë e
-              angazhimit dhe konsultimet për të cilat ke të drejtë pjesëmarrjeje.
-            </p>
-            <ul className="lp-capabilities">
+            <p>Përgjigjja për aplikimin, takimet dhe, me anëtarësi aktive, konsultimet.</p>
+            <ul className="lp-capabilities vs-home-capabilities">
               {publicContent.sq.capabilities.slice(0, 4).map(([title]) => (
-                <li key={title}>{title}</li>
+                <li key={title}>
+                  <ShellIcon name={CAPABILITY_ICONS[title] ?? "dot"} size={22} />
+                  {title}
+                </li>
               ))}
             </ul>
             {/* The portal is for members; an administrative account is sent to its console instead. */}
@@ -263,36 +324,29 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
               <span aria-hidden="true">→</span>
             </Link>
           </div>
-          <figure className="lp-preview">
-            <figcaption>Shembull ilustrues i portalit, me të dhëna fiktive</figcaption>
-            <div className="lp-preview-place">
-              <small>Vendosja organizative</small>
-              <strong>Qendra Prishtinë</strong>
-              <span>Pika Dardani</span>
+          <div className="vs-home-portal-visual">
+            <div className="vs-frame vs-frame-left vs-frame-ink">
+              <Art name="njoftimet" sizes="(max-width: 1040px) 90vw, 560px" />
             </div>
-            <div className="lp-preview-grid">
-              <div>
-                <small>Ngjarja e radhës</small>
-                <strong>Takimi i Pikës</strong>
-                <span>Data dhe vendi i takimit</span>
+            <figure className="lp-preview vs-home-portal-card">
+              <figcaption>Shembull ilustrues i portalit, me të dhëna fiktive</figcaption>
+              <div className="lp-preview-place">
+                <small>Vendosja organizative</small>
+                <strong>Qendra Prishtinë</strong>
+                <span>Pika Dardani</span>
               </div>
-              <div>
-                <small>Statusi</small>
-                <strong>Në shqyrtim</strong>
-                <span>Ecuria e kërkesës</span>
+              <div className="lp-preview-grid">
+                <div>
+                  <small>Statusi</small>
+                  <strong>Në shqyrtim</strong>
+                </div>
+                <div>
+                  <small>Ngjarja e radhës</small>
+                  <strong>Takimi i Pikës</strong>
+                </div>
               </div>
-              <div>
-                <small>Votim</small>
-                <strong>Konsultimet</strong>
-                <span>Sipas të drejtës së pjesëmarrjes</span>
-              </div>
-              <div>
-                <small>Njoftime</small>
-                <strong>Mesazhet e tua</strong>
-                <span>Sipas Qendrës dhe Pikës</span>
-              </div>
-            </div>
-          </figure>
+            </figure>
+          </div>
         </div>
       </section>
 
@@ -323,8 +377,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
             <span className="section-kicker light">KONTRIBUTE VULLNETARE</span>
             <h2 id="contribution-title">Kontributi është zgjedhja jote.</h2>
             <p>
-              5 €, 12 € dhe 20 € janë kontribute vullnetare, jo paketa anëtarësimi. Mund të vazhdosh edhe pa
-              kontribut. Në këtë version nuk kryhet asnjë pagesë dhe shuma nuk i ndryshon të drejtat.
+              Është vullnetar dhe shuma nuk i ndryshon të drejtat. Nuk është paketë anëtarësimi dhe këtu nuk
+              kryhet pagesë.
             </p>
             <div className="lp-actions">
               <Link href="/donacione" className="button button-white">

@@ -5,6 +5,8 @@ import { getAccountNextStep, getPublicSession } from "../components/publicSessio
 import { JoinBand } from "../components/site/JoinBand";
 import { PageHero } from "../components/site/PageHero";
 import { SectionHead } from "../components/site/SectionHead";
+import { Art, eventArt } from "../components/Art";
+import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { sitePageMetadata } from "../components/site/metadata";
 import { signInPath } from "../login/destination";
 import { portalEventHref, readerOf, type Reader } from "../perfshihu/access";
@@ -125,30 +127,36 @@ const WEEKDAYS = [
 const MONTHS_IN_VIEW = 3;
 
 /** How registration works, in the order a person meets it. The facts follow the portal's Events. */
-const HOW_IT_WORKS = [
+const HOW_IT_WORKS: Array<{ title: string; text: string; icon: ShellIconName }> = [
   {
     title: "Hyr me llogarinë tënde",
-    text: "Për takimet publike mjafton llogaria; anëtarësia nuk kërkohet. Llogaria vetë nuk të bën anëtar.",
+    text: "Për takimet publike mjafton llogaria; anëtarësia nuk kërkohet.",
+    icon: "user",
   },
   {
     title: "Regjistrohu te Ngjarjet",
-    text: "Lidhja e takimit këtu e hap atë takim në portal, te Ngjarjet; aty shtyp “Regjistrohu”. Konfirmimi shfaqet menjëherë. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin; regjistrimi yt shënohet në regjistrin e auditimit.",
+    text: "Lidhja e takimit e hap atë në portal; aty shtyp “Regjistrohu”. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin.",
+    icon: "enter",
   },
   {
     title: "Ruaje në kalendar",
-    text: "“Shto në kalendar” e ruan takimin në kalendarin e telefonit ose të kompjuterit. Pasi regjistrohesh, skedari që merr në portal ka edhe një kujtesë një ditë para takimit. Skedari nuk përditësohet vetë; ndryshimet i gjen këtu dhe në portal.",
+    text: "“Shto në kalendar” e ruan në telefon ose kompjuter. Skedari nuk përditësohet vetë.",
+    icon: "calendar",
   },
   {
     title: "Vendet e lira dhe lista e pritjes",
-    text: "Portali tregon sa vende kanë mbetur para se të regjistrohesh. Kur janë plotësuar, butoni të fut në listën e pritjes; nëse lirohet një vend, regjistrimi yt konfirmohet vetë.",
+    text: "Portali tregon sa vende kanë mbetur. Kur plotësohen, hyn në listën e pritjes dhe konfirmohesh vetë kur lirohet një vend.",
+    icon: "users",
   },
   {
     title: "Njoftimet",
-    text: "Kur konfirmohesh nga lista e pritjes ose kur takimi anulohet, njoftimi të vjen në portal dhe të çon drejt te takimi.",
+    text: "Kur konfirmohesh ose takimi anulohet, njoftimi të vjen në portal dhe të çon drejt te takimi.",
+    icon: "bell",
   },
   {
     title: "Anulimi",
-    text: "Nëse nuk vjen dot, anuloje regjistrimin në portal. Vendi yt i kalon personit të radhës në listën e pritjes.",
+    text: "Nuk vjen dot? Anuloje në portal; vendi yt i kalon personit të radhës.",
+    icon: "close",
   },
 ];
 
@@ -168,7 +176,8 @@ export default async function EventsPage() {
       <PageHero
         kicker="NGJARJET PUBLIKE"
         title="Ngjarjet e ardhshme."
-        lead="Takimet publike në nivel kombëtar, sipas datës. Regjistrimi bëhet në portal: për takimet publike mjafton llogaria, anëtarësia nuk kërkohet."
+        lead="Takimet publike në nivel kombëtar, sipas datës. Për t’u regjistruar mjafton llogaria."
+        art="mbremja"
       >
         {months.length ? (
           <>
@@ -193,10 +202,7 @@ export default async function EventsPage() {
 
       <section id="kalendari" className="vs-section" aria-labelledby="kalendari-title">
         <div className="vs-inner">
-          <SectionHead id="kalendari-title" kicker="KALENDARI" title="Takimet publike, sipas datës.">
-            Takimet publike të nivelit kombëtar që nuk kanë kaluar ende. Te secili gjen datën, orën, vendin
-            dhe vendet gjithsej, dhe mund ta shtosh në kalendarin tënd.
-          </SectionHead>
+          <SectionHead id="kalendari-title" kicker="KALENDARI" title="Takimet publike, sipas datës." />
 
           {months.length ? (
             <div className="vs-ngjarjet-layout">
@@ -205,9 +211,7 @@ export default async function EventsPage() {
                   <a className="text-link" href={calendarHref()}>
                     Shto të gjitha në kalendarin tënd <span aria-hidden="true">↓</span>
                   </a>
-                  <span className="vs-ngjarjet-hint">
-                    Skedar .ics që e hap kalendari i telefonit ose i kompjuterit.
-                  </span>
+                  <span className="vs-ngjarjet-hint">Skedar .ics për telefonin ose kompjuterin.</span>
                 </p>
 
                 {months.map((month) => (
@@ -228,11 +232,19 @@ export default async function EventsPage() {
                         return (
                           <li key={event.id} id={anchor} className="vs-ngjarjet-event">
                             <article aria-labelledby={`${anchor}-title`}>
-                              <time className="vs-date" dateTime={moment} aria-hidden="true">
-                                <strong>{parts.day}</strong>
-                                <span>{parts.monthShort}</span>
-                                <small>{parts.year}</small>
-                              </time>
+                              {/* A picture chosen from the title, with the date block laid over its corner. */}
+                              <div className="vs-ngjarjet-media">
+                                <Art
+                                  name={eventArt(event.title)}
+                                  className="vs-ngjarjet-thumb"
+                                  sizes="(max-width: 620px) calc(100vw - 80px), 240px"
+                                />
+                                <time className="vs-date" dateTime={moment} aria-hidden="true">
+                                  <strong>{parts.day}</strong>
+                                  <span>{parts.monthShort}</span>
+                                  <small>{parts.year}</small>
+                                </time>
+                              </div>
                               <div className="vs-ngjarjet-head">
                                 {soon && <span className="vs-chip vs-chip-red">{soon}</span>}
                                 <h4 id={`${anchor}-title`}>{event.title}</h4>
@@ -279,17 +291,14 @@ export default async function EventsPage() {
 
                 <div className="vs-note vs-ngjarjet-note">
                   <strong>Takimet e Qendrës tënde janë në portal.</strong>
-                  <p>
-                    Anëtarët shohin në portal edhe takimet e Qendrës dhe të Pikës së tyre, si dhe ato vetëm
-                    për anëtarë. Këtu janë vetëm takimet publike të nivelit kombëtar.
-                  </p>
+                  <p>Anëtarët shohin aty edhe takimet e Qendrës dhe të Pikës së tyre.</p>
                   <p>Takimet në këtë faqe janë shembuj me të dhëna fiktive, jo ftesa të vërteta.</p>
                 </div>
               </div>
 
               <aside className="vs-ngjarjet-aside" aria-labelledby="pamja-e-muajit">
                 <h3 id="pamja-e-muajit">Pamja e muajit</h3>
-                <p>Ditët me takim janë me të kuqe. Zgjidh një ditë për të shkuar te takimi.</p>
+                <p>Zgjidh një ditë me të kuqe për të shkuar te takimi.</p>
                 {inView.map((month) => {
                   const days = new Map<number, DatedEvent[]>();
                   for (const item of month.events)
@@ -346,8 +355,7 @@ export default async function EventsPage() {
             <div className="vs-empty">
               <h3>Nuk ka takime publike të ardhshme.</h3>
               <p>
-                Kur publikohet një takim publik i nivelit kombëtar, ai shfaqet këtu me datën, orën dhe vendin.
-                Anëtarët i gjejnë takimet e Qendrës së tyre në portal.
+                Kur publikohet një takim publik kombëtar, ai shfaqet këtu. Takimet e Qendrës janë në portal.
               </p>
               <div className="vs-actions">
                 <Link className="button" href={action.href}>
@@ -381,8 +389,7 @@ export default async function EventsPage() {
       <section id="regjistrimi" className="vs-section vs-band-paper" aria-labelledby="regjistrimi-title">
         <div className="vs-inner">
           <SectionHead id="regjistrimi-title" kicker="REGJISTRIMI" title="Si regjistrohesh në një takim.">
-            Regjistrimi bëhet në portal, te Ngjarjet, dhe aty e ndjek deri në ditën e takimit. Pamja Kalendari
-            atje i tregon sipas muajit takimet që sheh llogaria jote.
+            Në portal, te Ngjarjet. Pamja Kalendari atje i tregon sipas muajit takimet që sheh llogaria jote.
           </SectionHead>
           {session?.admin && (
             <div className="vs-note vs-ngjarjet-staff">
@@ -396,7 +403,10 @@ export default async function EventsPage() {
           <ul className="vs-grid vs-ngjarjet-steps">
             {HOW_IT_WORKS.map((item) => (
               <li key={item.title}>
-                <div className="vs-card">
+                <div className="vs-card vs-icon-card">
+                  <span className="vs-icon" aria-hidden="true">
+                    <ShellIcon name={item.icon} size={24} />
+                  </span>
                   <h3>{item.title}</h3>
                   <p>{item.text}</p>
                 </div>
