@@ -4,12 +4,12 @@
 
 /* ---------- Tokens ---------- */
 /* Chart colours from the data-visualization palette, validated on the console's surfaces:
-   series blue and draft orange on #ffffff (orange below 3:1, so every mark carries its number and a table),
+   series blue and draft orange on #ffffff (both above 3:1; every mark also carries its number and a table),
    and their dark steps on #171e2e. Grey is context only, never a series. */
 .product-shell.admin,
 .admin-dialog {
   --viz-series: #257de0;
-  --viz-second: #f47230;
+  --viz-second: #e0601c;
   --viz-context: #b3bbc9;
   --viz-axis: #c5ccd9;
   --info-ink: #1d4fb8;
