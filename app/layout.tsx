@@ -23,6 +23,9 @@ import "./site-ngjarjet.css";
 import "./site-njoftime.css";
 import "./site-perfshihu.css";
 import "./theme.css";
+// Pictures and visual cards, loaded last so they sit on top of the theme.
+import "./site-visual.css";
+import "./portal-visual.css";
 import { siteOrigin } from "./site-url";
 
 const manrope = Manrope({ variable: "--font-heading", subsets: ["latin", "latin-ext"], display: "swap" });
