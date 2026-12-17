@@ -60,6 +60,13 @@ const eslintConfig = defineConfig([
       "@next/next/no-img-element": "off",
     },
   },
+  {
+    files: ["app/components/Art.tsx"],
+    rules: {
+      // Static WebP illustrations with their own srcset; the image optimizer is not used in either runtime.
+      "@next/next/no-img-element": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

@@ -286,3 +286,13 @@ h1 {
   font-weight: 650;
   text-underline-offset: 3px;
 }
+
+/* Illustrations (app/components/Art.tsx): a block that fills its box and keeps its 3:2 shape. */
+.art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  background: var(--paper);
+}
