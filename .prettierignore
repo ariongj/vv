@@ -16,3 +16,9 @@ public
 next-env.d.ts
 cloudflare-env.d.ts
 *.md
+# The React Native app: generated native projects, lockfile and build output
+mobile-app/package-lock.json
+mobile-app/ios
+mobile-app/android
+mobile-app/.expo
+mobile-app/dist

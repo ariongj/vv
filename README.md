@@ -89,6 +89,10 @@ See `docs/TECHNICAL_ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/DPIA_TEMPLATE.
 The independent [mobile and staff demo](mobile-presentation/README.md) runs from mobile-presentation/dist. The [Albanian PDF and editable PowerPoint](presentation/) cover both the platform and the mobile demo. Use fictional data for demonstrations.
 
 
+## Native member app for iOS and Android
+
+[`mobile-app`](mobile-app/README.md) is the member portal built natively with React Native (Expo) for iPhone and Android phones. It talks to the same Node QA deployment as the website and shares its pure modules: the status words, the calendar grid, the application wizard's rules, account rules, dates and money. Members sign in with an app session kept in the phone's secure storage (see `SECURITY.md`); staff accounts are refused and use the console in the browser. The workflow `.github/workflows/mobile-app.yml` checks and bundles it on every push, and builds an Android APK or an iOS build for TestFlight when asked.
+
 ## iOS app for TestFlight
 
 [`ios-app`](ios-app/README.md) is a Capacitor shell that opens the Node QA deployment on iPhone and iPad. The workflow `.github/workflows/ios-testflight.yml` builds it on a GitHub macOS runner and uploads it to TestFlight once the Apple team, bundle ID and App Store Connect API key are set as repository variables and secrets. Inside the app, exports and the text copy of the receipt open the iOS share sheet instead of downloading, Print opens the iOS print dialog, and an unreachable deployment shows a native screen with a retry. The app carries no credentials and keeps the QA labelling.

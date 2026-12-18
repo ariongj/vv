@@ -404,6 +404,69 @@ const noOrigin = await request("/api/hostinger-auth", {
   body: JSON.stringify(credentials),
 });
 assert.equal(noOrigin.response.status, 403, "sign-in needs positive proof of a same-origin caller");
+
+// --- The member app -------------------------------------------------------------
+// The React Native app is not a browser: it names itself with its own header,
+// sends no Origin and no Sec-Fetch-Site, and keeps its session as a bearer token.
+
+function appBody(body, headers = {}) {
+  return {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-anetari-client": "app",
+      "x-forwarded-for": clientAddress,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  };
+}
+const appLogin = await request("/api/hostinger-auth", appBody(credentials));
+assert.equal(appLogin.response.status, 200, "the member app signs in without a browser origin");
+assert.equal(setCookies(appLogin.response).length, 0, "the app gets a token, never a cookie");
+assert.match(appLogin.data.token, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+assert.equal(appLogin.data.email, memberEmail);
+assert.ok(
+  appLogin.data.expiresAt > Date.now() + 7 * 86_400_000,
+  "a phone stays signed in longer than a browser tab",
+);
+const bearer = { authorization: `Bearer ${appLogin.data.token}` };
+const appSession = await request("/api/demo?scope=session", { headers: bearer });
+assert.equal(appSession.response.status, 200, "the token opens the member's session");
+assert.equal(appSession.data.email, memberEmail);
+const appMember = await request("/api/demo?scope=member", { headers: bearer });
+assert.equal(appMember.response.status, 200, "the app reads the member's own data");
+const appWrite = await request("/api/demo", {
+  method: "POST",
+  headers: { ...bearer, "content-type": "application/json", "x-anetari-client": "app" },
+  body: JSON.stringify({ action: "mark_notifications_read" }),
+});
+assert.equal(appWrite.response.status, 200, "the app's writes carry no browser headers and pass");
+const forgedBearer = await request("/api/demo?scope=member", {
+  headers: { authorization: `Bearer ${appLogin.data.token.slice(0, -4)}AAAA` },
+});
+assert.equal(forgedBearer.response.status, 401, "a token with another signature opens nothing");
+for (const browserHeader of [{ origin: "https://attacker.example" }, { "sec-fetch-site": "cross-site" }]) {
+  const posing = await request("/api/hostinger-auth", appBody(credentials, browserHeader));
+  assert.equal(posing.response.status, 403, "a browser naming itself as the app keeps the browser's checks");
+  assert.equal(posing.data.token, undefined);
+}
+const appForm = await request(
+  "/api/hostinger-auth",
+  appBody(credentials, { "content-type": "application/x-www-form-urlencoded" }),
+);
+assert.equal(appForm.response.status, 415, "the app sends JSON only");
+const appStaff = await request(
+  "/api/hostinger-auth",
+  appBody({ action: "login", mode: "admin", email: adminEmail, password: adminPassword }),
+);
+assert.equal(appStaff.response.status, 403, "the staff console stays in the browser");
+assert.equal(appStaff.data.code, "staff_in_browser");
+assert.equal(appStaff.data.token, undefined);
+const appLogout = await request("/api/hostinger-auth", appBody({ action: "logout" }, bearer));
+assert.equal(appLogout.response.status, 200);
+const afterAppLogout = await request("/api/demo?scope=member", { headers: bearer });
+assert.equal(afterAppLogout.response.status, 401, "signing out in the app ends the session on the server");
 const formEncoded = await request(
   "/api/hostinger-auth",
   authBody(credentials, { "content-type": "text/plain" }),
@@ -1166,6 +1229,9 @@ console.log(
       memberAdminDenied: memberAdmin.response.status,
       informationAnswer: answered.response.status,
       crossSiteSignIn: crossSiteForm.response.status,
+      appSignIn: appLogin.response.status,
+      appStaffRefused: appStaff.response.status,
+      appTokenAfterLogout: afterAppLogout.response.status,
       crossSiteWrite: crossSiteWrite.response.status,
       forgedIdentityHeaders: forgedIdentity.response.status,
       replayAfterLogout: replay.response.status,

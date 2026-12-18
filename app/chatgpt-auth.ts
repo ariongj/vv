@@ -36,6 +36,14 @@ const CALLBACK_PATH = "/callback";
 const HOSTINGER_LOGIN_PATH = "/login";
 const HOSTINGER_SESSION_COOKIE = "__Host-vv_session";
 const HOSTINGER_SESSION_SECONDS = 60 * 60 * 12;
+/**
+ * The member app keeps its session in the phone's secure storage and sends it as a bearer token. A phone is
+ * personal and has its own lock, so the app stays signed in longer than a browser tab; signing out ends the
+ * session on the server at once.
+ */
+const APP_SESSION_SECONDS = 60 * 60 * 24 * 30;
+/** A session token is two base64url parts joined by a dot; anything else is not read. */
+const SESSION_TOKEN_SHAPE = /^[A-Za-z0-9_-]{16,4000}\.[A-Za-z0-9_-]{16,200}$/;
 
 type HostingerSessionPayload = ChatGPTUser & {
   expiresAt: number;
@@ -45,6 +53,10 @@ type HostingerSessionPayload = ChatGPTUser & {
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   if (isHostingerRuntime()) {
+    // The member app sends its session as a bearer token. A browser cannot attach one to another site's
+    // request without that site's consent, which this one never gives, so it rides on no visitor's session.
+    const bearer = hostingerBearerToken((await headers()).get("authorization"));
+    if (bearer) return verifyHostingerSessionToken(bearer);
     const cookieStore = await cookies();
     const token = cookieStore.get(HOSTINGER_SESSION_COOKIE)?.value;
     return token ? verifyHostingerSessionToken(token) : null;
@@ -247,11 +259,30 @@ export function isReservedHostingerAdminEmail(email: string): boolean {
   }
 }
 
+/** The token of an `Authorization: Bearer …` header, or null when the header is absent or malformed. */
+export function hostingerBearerToken(header: string | null | undefined): string | null {
+  const match = /^Bearer (\S+)$/i.exec((header ?? "").trim());
+  return match && SESSION_TOKEN_SHAPE.test(match[1]) ? match[1] : null;
+}
+
+/** A browser session, carried in the session cookie. */
 export async function createHostingerSessionToken(user: ChatGPTUser): Promise<string> {
+  return (await issueHostingerSession(user, false)).token;
+}
+
+/** A member app session, carried as a bearer token, and when it ends. */
+export function createAppSessionToken(user: ChatGPTUser): Promise<{ token: string; expiresAt: number }> {
+  return issueHostingerSession(user, true);
+}
+
+async function issueHostingerSession(user: ChatGPTUser, app: boolean) {
   if (user.authMethod !== "hostinger-member" && user.authMethod !== "hostinger-admin") {
     throw new Error("Hostinger sessions require an explicit Hostinger authentication method.");
   }
-  const expiresAt = Date.now() + HOSTINGER_SESSION_SECONDS * 1000;
+  // Staff work in the browser console only; the member app never holds a staff session.
+  if (app && user.authMethod !== "hostinger-member")
+    throw new Error("App sessions are for member accounts only.");
+  const expiresAt = Date.now() + (app ? APP_SESSION_SECONDS : HOSTINGER_SESSION_SECONDS) * 1000;
   const sessionId = await createAuthSession(
     user.userId,
     user.authMethod,
@@ -269,7 +300,7 @@ export async function createHostingerSessionToken(user: ChatGPTUser): Promise<st
   };
   const encodedPayload = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
   const signature = await signHostingerValue(encodedPayload);
-  return `${encodedPayload}.${signature}`;
+  return { token: `${encodedPayload}.${signature}`, expiresAt };
 }
 
 async function verifyHostingerSessionToken(token: string): Promise<ChatGPTUser | null> {

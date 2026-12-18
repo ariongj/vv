@@ -1,5 +1,7 @@
 import {
+  createAppSessionToken,
   createHostingerSessionToken,
+  hostingerBearerToken,
   hostingerSessionCookieName,
   hostingerSessionMaxAge,
   isReservedHostingerAdminEmail,
@@ -70,8 +72,11 @@ export async function POST(request: NextRequest) {
 
   // Signing in, registering and signing out all change the visitor's session,
   // so each must come from this site's own pages. A cross-site form cannot send
-  // JSON, and a cross-site script cannot pass the origin check.
-  if (!sameOriginRequest(request)) {
+  // JSON, and a cross-site script cannot pass the origin check. The member app
+  // is the one other client: it is not a browser, so it carries no session a
+  // page could ride on, and it gets its session back as a token, never a cookie.
+  const app = memberAppRequest(request);
+  if (!app && !sameOriginRequest(request)) {
     return NextResponse.json(
       { error: "Kërkesa nuk u pranua sepse nuk erdhi nga kjo faqe." },
       { status: 403 },
@@ -103,8 +108,13 @@ export async function POST(request: NextRequest) {
         { error: "Kërkesa nuk përmban të dhëna të vlefshme.", code: "invalid_json" },
         { status: 400 },
       );
-    return answer(request, body);
+    return answer(request, body, app);
   }
+  if (app)
+    return NextResponse.json(
+      { error: "Aplikacioni i dërgon të dhënat si JSON.", code: "unsupported_media_type" },
+      { status: 415 },
+    );
   const body = formBody(read.text);
   return browserRedirect(await answer(request, body), body);
 }
@@ -147,7 +157,7 @@ function credentialFieldProblem(email: string, password: string) {
   return null;
 }
 
-async function answer(request: NextRequest, body: AuthBody): Promise<NextResponse> {
+async function answer(request: NextRequest, body: AuthBody, app = false): Promise<NextResponse> {
   const action = body?.action === "register" ? "register" : body?.action === "logout" ? "logout" : "login";
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
@@ -158,12 +168,24 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
   const clientMarker = requestClientMarker(request);
 
   if (action === "logout") {
-    const token = request.cookies.get(hostingerSessionCookieName())?.value;
+    const token = app
+      ? hostingerBearerToken(request.headers.get("authorization"))
+      : request.cookies.get(hostingerSessionCookieName())?.value;
     if (token) await revokeHostingerSessionToken(token);
     const response = NextResponse.json({ redirectTo: returnTo });
-    expireSessionCookies(response);
+    if (!app) expireSessionCookies(response);
     return response;
   }
+
+  // The staff console works in the browser only, where a session lasts a working day.
+  if (app && mode === "admin")
+    return NextResponse.json(
+      {
+        error: "Llogaritë e ekipit hyjnë në konsolën e administratës nga shfletuesi, jo nga aplikacioni.",
+        code: "staff_in_browser",
+      },
+      { status: 403 },
+    );
 
   // The name comes first on both registration forms, so it is answered first. It follows the rule
   // of every person's name in the platform, so the account and the application agree.
@@ -217,6 +239,7 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
           authMethod: "hostinger-member",
         },
         returnTo === "/login" ? "/apliko" : returnTo,
+        app,
       );
     } catch (error) {
       if (error instanceof AccountAuthError) {
@@ -313,10 +336,26 @@ async function answer(request: NextRequest, body: AuthBody): Promise<NextRespons
       authMethod: "hostinger-member",
     },
     returnTo === "/login" ? "/portal" : returnTo,
+    app,
   );
 }
 
-async function sessionResponse(user: ChatGPTUser, redirectTo: string) {
+async function sessionResponse(user: ChatGPTUser, redirectTo: string, app = false) {
+  if (app) {
+    // The app keeps the token in the phone's secure storage; no cookie is set.
+    const session = await createAppSessionToken(user);
+    return NextResponse.json(
+      {
+        token: session.token,
+        expiresAt: session.expiresAt,
+        userId: user.userId,
+        displayName: user.displayName,
+        email: user.email,
+      },
+      // The answer holds a credential: no cache along the way may keep it.
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const token = await createHostingerSessionToken(user);
   const response = NextResponse.json({ redirectTo, userId: user.userId });
   response.cookies.set(hostingerSessionCookieName(), token, {
@@ -358,6 +397,23 @@ function sameOriginRequest(request: NextRequest) {
   } catch {
     return false;
   }
+}
+
+/** The header the member app sends with every request. */
+export const MEMBER_APP_HEADER = "x-anetari-client";
+
+/**
+ * The member app names itself with its own header, which a page of another site
+ * cannot send without this site's consent, never given here. It is not a
+ * browser, so it sends neither Sec-Fetch-Site nor Origin; a request carrying
+ * either comes from a browser and takes the browser's checks instead.
+ */
+function memberAppRequest(request: NextRequest) {
+  return (
+    request.headers.get(MEMBER_APP_HEADER) === "app" &&
+    !request.headers.has("sec-fetch-site") &&
+    !request.headers.has("origin")
+  );
 }
 
 function bodyKind(request: NextRequest): "json" | "form" | null {

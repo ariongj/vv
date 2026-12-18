@@ -65,7 +65,13 @@ test("unknown accounts cost as much to refuse as wrong passwords", async () => {
 
 test("every sign-in action requires a same-origin JSON or form request", async () => {
   const route = await read("app/api/hostinger-auth/route.ts");
-  const guard = route.indexOf("if (!sameOriginRequest(request))");
+  // The member app is the only other client, and only a request no browser can send counts as the app:
+  // it names itself and carries neither Sec-Fetch-Site nor Origin, which every browser adds to a write.
+  const guard = route.indexOf("if (!app && !sameOriginRequest(request))");
+  const appRule = route.slice(route.indexOf("function memberAppRequest"));
+  assert.match(appRule, /request\.headers\.get\(MEMBER_APP_HEADER\) === "app"/);
+  assert.match(appRule, /!request\.headers\.has\("sec-fetch-site"\)/);
+  assert.match(appRule, /!request\.headers\.has\("origin"\)/);
   const contentType = route.indexOf("if (!kind)");
   const bodyRead = route.indexOf("await readLimitedText(request, MAX_BODY_BYTES)");
   assert.ok(
@@ -324,4 +330,31 @@ test("registration says when an address is taken, on purpose, and every try is t
     /Registration does reveal it, deliberately: an address that already has an account gets 409/,
   );
   assert.match(security, /one visitor address can test at most 12 addresses an hour/);
+});
+
+test("the member app signs in with a bearer token that only a member account gets", async () => {
+  const [auth, route] = await Promise.all([
+    read("app/chatgpt-auth.ts"),
+    read("app/api/hostinger-auth/route.ts"),
+  ]);
+  // The token is read only on the Node runtime, before the cookie, and only in the shape the server signs.
+  const runtime = auth.slice(auth.indexOf("export async function getChatGPTUser"));
+  assert.match(
+    runtime,
+    /if \(isHostingerRuntime\(\)\) \{[\s\S]*?hostingerBearerToken\(\(await headers\(\)\)\.get\("authorization"\)\)[\s\S]*?verifyHostingerSessionToken\(bearer\)/,
+  );
+  assert.match(auth, /\/\^Bearer \(\\S\+\)\$\/i/);
+  assert.match(auth, /SESSION_TOKEN_SHAPE = \/\^\[A-Za-z0-9_-\]\{16,4000\}\\\.\[A-Za-z0-9_-\]\{16,200\}\$\//);
+  // App sessions last thirty days, are recorded like browser sessions, and are never issued to staff.
+  assert.match(auth, /APP_SESSION_SECONDS = 60 \* 60 \* 24 \* 30/);
+  assert.match(auth, /if \(app && user\.authMethod !== "hostinger-member"\)\s*throw/);
+  assert.match(route, /if \(app && mode === "admin"\)[\s\S]{0,200}code: "staff_in_browser"/);
+  // The app gets its token in the answer and never a cookie; signing out revokes the token it sent.
+  assert.match(route, /if \(app\) \{[\s\S]{0,400}createAppSessionToken\(user\)/);
+  assert.match(
+    route,
+    /const token = app\s*\? hostingerBearerToken\(request\.headers\.get\("authorization"\)\)/,
+  );
+  assert.match(route, /if \(!app\) expireSessionCookies\(response\)/);
+  assert.match(route, /createAppSessionToken\(user\);[\s\S]{0,400}"Cache-Control": "no-store"/);
 });
