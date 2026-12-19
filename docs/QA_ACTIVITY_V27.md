@@ -9,9 +9,9 @@ User-requested demonstration data, 13 September 2026. Additive to existing QA re
 - 20 ideas and 20 voluntary contribution simulations. No provider is called and no money is received.
 - Eight in-portal QA communications. Recipient counts come from actual notification records. No external email, SMS or push is sent, and consent preferences are untouched.
 
-All new names say Testues / Fiktiv QA, all event and poll titles start [QA], and descriptive text discloses the fiction. No credentials or authentication accounts are seeded. Personal histories are not assigned to existing users.
+All new people have fictional Albanian names drawn from fixed lists without numbers and carry the surname marker Fiktiv QA; databases created before schema version 12 had numbered names, which the version 12 migration renames in place. All event and poll titles start [QA], and descriptive text discloses the fiction. No credentials or authentication accounts are seeded. Personal histories are not assigned to existing users.
 
-`lib/qa-activity.mjs` uses a stable pack ID, insert-only deterministic identifiers and bounded batches. Existing records and edits are preserved. Completion is marked in the audit log only after insertion, with counts refreshed from storage. An interrupted run can resume without duplicates. No schema bump, schema migration or reset is required.
+`lib/qa-activity.mjs` uses a stable pack ID, insert-only deterministic identifiers and bounded batches. Existing records and edits are preserved. Completion is marked in the audit log only after insertion, with counts refreshed from storage. An interrupted run can resume without duplicates. Inserting the pack needs no schema bump or reset; only the later rename of the numbered names runs as part of schema version 12.
 
 The pack is dated, not a rolling activity simulation. It does not fabricate current activity every time a page loads. Existing production/privacy/secret/provider/scale gates remain unchanged. Hostinger still needs the signed-in hosting panel before publication there.
 

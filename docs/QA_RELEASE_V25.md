@@ -48,13 +48,13 @@ Before publication, inspect `QA_ADMIN_ROLE_ASSIGNMENTS` privately. An invalid ex
 
 ## Five-minute tester handout
 
-1. Confirm `/release.json` shows `v25-2026-09-12` on the domain under test; otherwise this release is not deployed there.
-2. Create an individual fictional `@example.com` account at `/login?mode=register` on Hostinger. Use no real political, personal or payment data. Sites uses ChatGPT sign-in instead.
-3. Start enrollment from the landing page. Check carried data, reject a future birth date, go back/forward, and submit only from the final review. A voluntary contribution may remain zero.
-4. Sign in again and verify the saved application. Register for a public event, reload, inspect its details and confirm the saved status. Inactive members should see eligibility guidance for ideas and volunteering.
-5. In Privacy, describe a correction, review it, submit it and retain its reference. An authorized privacy tester should see that description. Another member must not.
-6. Use separately assigned center administrators to check record and CMS isolation. A national role must be labelled national. Never share admin credentials in a public tester group.
-7. Download a receipt and CSV in Chrome and Edge. Open the files, verify expected columns/values and record browser/version, filename and matching audit reference. This outstanding check is required to close QA-08.
+- Confirm `/release.json` shows `v25-2026-09-12` on the domain under test; otherwise this release is not deployed there.
+- Create an individual fictional `@example.com` account at `/login?mode=register` on Hostinger. Use no real political, personal or payment data. Sites uses ChatGPT sign-in instead.
+- Start enrollment from the landing page. Check carried data, reject a future birth date, go back/forward, and submit only from the final review. A voluntary contribution may remain zero.
+- Sign in again and verify the saved application. Register for a public event, reload, inspect its details and confirm the saved status. Inactive members should see eligibility guidance for ideas and volunteering.
+- In Privacy, describe a correction, review it, submit it and retain its reference. An authorized privacy tester should see that description. Another member must not.
+- Use separately assigned center administrators to check record and CMS isolation. A national role must be labelled national. Never share admin credentials in a public tester group.
+- Download a receipt and CSV in Chrome and Edge. Open the files, verify expected columns/values and record browser/version, filename and matching audit reference. This outstanding check is required to close QA-08.
 
 ## Not production clearance
 

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { ApplicationWizard } from "./ApplicationWizard";
-import { requireChatGPTUser } from "../chatgpt-auth";
-import { ensureDemoTables } from "@/lib/demo-db";
-import { ProvisionalMark } from "../components/SiteChrome";
+import { ApplicationStatus, kindForApplicationStatus } from "./ApplicationStatus";
+import { accountRoad } from "./account-state";
+import { chatGPTSignOutPath, isAdminUser, requireChatGPTUser } from "../chatgpt-auth";
+import { AccountStatusPage } from "./AccountStatusPage";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +15,50 @@ export const metadata: Metadata = {
 
 export default async function ApplyPage() {
   const user = await requireChatGPTUser("/apliko");
-  const db = await ensureDemoTables();
-  const existing = await db.prepare(`SELECT a.reference_number FROM demo_application_profiles p
-    JOIN demo_membership_applications a ON a.id = p.application_id WHERE p.auth_user_id = ? LIMIT 1`).bind(user.userId).first<{ reference_number: string }>();
-  const linked = await db.prepare("SELECT member_id FROM demo_member_account_links WHERE user_id = ? AND status = 'active' LIMIT 1").bind(user.userId).first();
-  if (existing || linked) return <main className="receipt-page"><header><ProvisionalMark /><a href="/portal">Portali</a></header><section className="receipt-document"><span className="section-kicker">LLOGARIA JOTE</span><h1>{existing ? "Aplikimi yt është ruajtur." : "Anëtarësia është e lidhur."}</h1><p>Nuk nevojitet aplikim tjetër. Hap portalin për statusin dhe hapat e ardhshëm.</p>{existing && <p>Referenca: <strong>{existing.reference_number}</strong></p>}<a className="button" href="/portal#dashboard">Hap aplikimin ekzistues →</a></section></main>;
-  return <ApplicationWizard session={{ userId: user.userId, displayName: user.displayName, email: user.email }} />;
+
+  // An administrative account belongs in the console. It is told so here, as on
+  // the sign-in page, instead of being handed a membership form.
+  if (isAdminUser(user))
+    return (
+      <AccountStatusPage home={{ href: "/admin", label: "Administrata" }}>
+        <ApplicationStatus
+          kind="staff"
+          signOutHref={chatGPTSignOutPath("/login?mode=login&return_to=%2Fapliko")}
+        />
+      </AccountStatusPage>
+    );
+
+  const road = await accountRoad(user.userId);
+
+  // One road into membership per account: whoever already applied, is already
+  // a member or waits for an activation decision sees where they stand
+  // instead of a form the server would refuse.
+  if (road.application || road.linkedMember || road.pendingActivation)
+    return (
+      <AccountStatusPage home={{ href: "/portal", label: "Portali" }}>
+        {road.application ? (
+          <ApplicationStatus
+            kind={kindForApplicationStatus(road.application.status)}
+            reference={road.application.reference}
+            reason={road.application.reason}
+            decidedAt={road.application.decidedAt}
+          />
+        ) : road.linkedMember ? (
+          <ApplicationStatus kind="linked" reference={road.linkedMember} referenceLabel="Numri i anëtarit" />
+        ) : (
+          <ApplicationStatus
+            kind="activation_pending"
+            reference={road.pendingActivation ?? undefined}
+            referenceLabel="Referenca e kërkesës"
+          />
+        )}
+      </AccountStatusPage>
+    );
+
+  return (
+    <ApplicationWizard
+      session={{ userId: user.userId, displayName: user.displayName, email: user.email }}
+      signOutHref={chatGPTSignOutPath("/login?mode=login&return_to=%2Fapliko")}
+    />
+  );
 }

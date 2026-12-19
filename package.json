@@ -3,26 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22.13.0 <25"
+    "node": ">=22.18.0 <25"
   },
   "packageManager": "pnpm@11.19.0",
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
     "build:hostinger": "node scripts/build-hostinger.mjs",
-    "start": "vinext start",
+    "start": "node hostinger-entry.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:runtime": "node tests/runtime-smoke.mjs",
     "test:hostinger-auth": "node tests/hostinger-auth-runtime.mjs",
     "test:integration": "node scripts/audit-runtime.mjs",
+    "test:worker": "node scripts/audit-worker.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
-    "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",
@@ -41,12 +44,13 @@
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "16.4.0",
-    "react-server-dom-webpack": "19.2.6",
+    "prettier": "3.10.2",
+    "react-server-dom-webpack": "19.2.9",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.59.3",
     "vinext": "1.0.0-beta.2",
-    "vite": "8.0.13",
+    "vite": "8.1.7",
     "wrangler": "4.92.0"
   },
   "type": "module"

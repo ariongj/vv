@@ -41,8 +41,8 @@ These scopes reduce payload size; production authorization must still enforce id
 
 The Sites deployment currently uses D1 for the private fictional concept. Before processing real population-scale data, run the same workload against the intended production region and choose one of two reviewed paths:
 
-1. Keep D1 only if measured latency, write contention, backup/restore, residency, operational tooling, and provider limits meet the approved SLOs.
-2. Move the transactional system of record to managed PostgreSQL, with queue workers, idempotent jobs, object storage for source files, and read models for dashboards.
+- Keep D1 only if measured latency, write contention, backup/restore, residency, operational tooling, and provider limits meet the approved SLOs.
+- Move the transactional system of record to managed PostgreSQL, with queue workers, idempotent jobs, object storage for source files, and read models for dashboards.
 
 Either path requires a managed queue with checkpoint/retry/dead-letter behavior. An HTTP request must never attempt to import hundreds of thousands of rows synchronously.
 
@@ -59,12 +59,12 @@ These are acceptance targets, not achieved measurements:
 
 ## Required load and recovery programme
 
-1. Generate 400,000 synthetic records with no real identity or political data.
-2. Run indexed search, status queue, export authorization, and aggregate-refresh scenarios.
-3. Ramp ballot sessions to the proposed peak with unique synthetic eligibility records.
-4. Inject worker failures, duplicate messages, slow storage, and database contention.
-5. Prove checkpoint resume, idempotency, rollback, backup restore, audit completeness, and secret-ballot separation.
-6. Repeat after every material schema, identity, hosting, or queue change.
+- Generate 400,000 synthetic records with no real identity or political data.
+- Run indexed search, status queue, export authorization, and aggregate-refresh scenarios.
+- Ramp ballot sessions to the proposed peak with unique synthetic eligibility records.
+- Inject worker failures, duplicate messages, slow storage, and database contention.
+- Prove checkpoint resume, idempotency, rollback, backup restore, audit completeness, and secret-ballot separation.
+- Repeat after every material schema, identity, hosting, or queue change.
 
 ## Privacy and safety gates
 

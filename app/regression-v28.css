@@ -1,2 +1,164 @@
-.receipt-page{max-width:960px;margin:auto;padding:24px;min-height:100vh}.receipt-page>header{display:flex;justify-content:space-between;align-items:center;gap:24px;padding-bottom:24px}.receipt-document{background:var(--surface);padding:32px;border:1px solid var(--line);border-radius:16px;max-width:760px;margin:32px auto}.receipt-document h1{font-size:clamp(28px,5vw,44px);line-height:1.15;letter-spacing:-.035em;margin:16px 0 24px}.receipt-document pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.8;padding:20px;background:var(--paper)}.receipt-document p{line-height:1.65;overflow-wrap:anywhere}.receipt-document .text-link{display:inline-block}.receipt-link{min-height:44px;display:inline-flex;align-items:center;font-weight:700;text-decoration:underline}.deadline-overdue{display:block;color:var(--concept-red);font-weight:800}.privacy-deadlines{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.audit-search{display:flex;align-items:end;gap:12px}.audit-search label{flex:1;min-width:0}.audit-list pre{white-space:pre-wrap;overflow-wrap:anywhere}.audit-log .panel-heading{flex-wrap:wrap}.audit-log .panel-heading>div{min-width:0;flex:1}.audit-log .panel-heading p{line-height:1.6;max-width:680px}.audit-log small{line-height:1.6}.history-table article .receipt-link{white-space:nowrap}@media(max-width:540px){.receipt-page{padding:16px}.receipt-page>header{align-items:flex-start;flex-wrap:wrap}.receipt-document{padding:20px;margin:16px 0}.receipt-document pre{padding:14px}.receipt-document .button{width:100%;padding:12px;white-space:normal;text-align:center}.audit-search{align-items:stretch;flex-direction:column}.audit-log .panel-heading>div{flex-basis:100%}}
-.voting-admin.voting-readonly{grid-template-columns:minmax(0,1fr)}.voting-readonly>.poll-builder{min-height:0;padding:24px}.voting-readonly>.poll-builder h2{margin-bottom:10px}.voting-readonly>.poll-builder p{max-width:760px;line-height:1.6}
+.receipt-page {
+  max-width: 960px;
+  min-height: 100vh;
+  margin: auto;
+  padding: 24px;
+}
+.receipt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-bottom: 8px;
+}
+.receipt-bar > a:not(.wordmark) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.receipt-document {
+  display: grid;
+  gap: 24px;
+  max-width: 760px;
+  margin: 24px auto;
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--ink);
+}
+.receipt-document h1 {
+  margin: 8px 0 6px;
+  font-size: clamp(26px, 4.5vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.receipt-head p,
+.receipt-document > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.receipt-amount {
+  font-size: clamp(28px, 4vw, 36px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.receipt-facts {
+  display: grid;
+  margin: 0;
+}
+.receipt-facts div {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.receipt-facts dt {
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.receipt-facts dd {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.receipt-statement {
+  padding: 16px 18px;
+  border-left: 4px solid var(--concept-red);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+.receipt-statement p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.receipt-missing {
+  gap: 12px;
+}
+.receipt-missing .receipt-actions {
+  margin-top: 8px;
+}
+.receipt-document > p.receipt-note {
+  font-size: var(--text-sm);
+}
+.deadline-overdue {
+  display: block;
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+.privacy-deadlines {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.audit-log small {
+  line-height: 1.6;
+}
+@media (max-width: 540px) {
+  .receipt-page {
+    padding: 16px;
+  }
+  .receipt-document {
+    margin: 16px 0;
+  }
+  .receipt-facts div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .receipt-actions > * {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
+/* The contribution document on paper: the document alone, in ink on white. */
+@media print {
+  .receipt-page {
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+  .receipt-bar > a:not(.wordmark),
+  .receipt-actions,
+  .receipt-note {
+    display: none;
+  }
+  .receipt-document {
+    max-width: none;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .receipt-statement {
+    border: 1px solid var(--ink);
+    background: none;
+  }
+}

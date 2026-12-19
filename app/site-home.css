@@ -1,0 +1,282 @@
+/* ==========================================================================
+   Home page (app/page.tsx) only. The page keeps its lp- sections from
+   landing-unique.css; these rules give it the look of the public site: the
+   red bar over every section kicker and the vs- blocks it adds (the links
+   to the pages of all centres, events and notices). Everything is scoped to
+   .landing-page or to a vs-home- class, and colours come from the theme
+   tokens, so the phone dark theme stays legible. The pictures of the page,
+   its hero, the account section, the ways to take part and the flow are in
+   site-visual.css.
+   ========================================================================== */
+
+/* ---------- Section kickers: the red bar of the public site above each ---------- */
+.landing-page :is(.lp-hero-copy, .lp-section) .section-kicker::before {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 6px;
+  margin-bottom: 18px;
+  background: var(--concept-red);
+}
+.landing-page .portal-story .section-kicker::before {
+  background: var(--on-accent);
+}
+.landing-page .lp-section h2 {
+  font-size: clamp(30px, 3.6vw, 48px);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+}
+
+/* ---------- A link to a page of its own: bold, a red rule under it, the arrow moving on hover ---------- */
+.vs-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding-block: 8px;
+  border-bottom: 3px solid var(--concept-red);
+  color: inherit;
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.vs-home-link > span {
+  color: var(--accent-ink);
+  transition: transform 0.2s ease;
+}
+.vs-home-link:hover {
+  color: var(--accent-ink);
+}
+.vs-home-link:hover > span {
+  transform: translateX(4px);
+}
+.lp-dark .vs-home-link > span,
+.lp-dark .vs-home-link:hover {
+  color: var(--accent-on-inverse);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-home-link:hover > span {
+    transform: none;
+  }
+}
+
+/* ---------- Centres: the page of all centres under the test list ---------- */
+/* The link inside the structure text, to the diaspora part of /qendrat, legible on the dark band. */
+.vs-home-diaspora {
+  color: var(--inverse-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.vs-home-diaspora:hover {
+  color: var(--accent-on-inverse);
+}
+.vs-home-finder {
+  display: grid;
+  gap: 24px;
+  justify-items: start;
+  min-width: 0;
+}
+.vs-home-finder > .center-finder {
+  justify-self: stretch;
+}
+
+/* ---------- Notices and events ---------- */
+/* Each notice is one card that answers a click as a whole; only its title is the link, so a screen reader
+   hears the title alone, and the keyboard ring is drawn around the card. */
+.landing-page .lp-announcement-list article {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 4px solid var(--concept-red);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.landing-page .lp-announcement-list h3 {
+  margin: 0;
+}
+.landing-page .lp-announcement-list h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.landing-page .lp-announcement-list h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+.landing-page .lp-announcement-list h3 a:focus-visible {
+  outline: none;
+}
+.landing-page .lp-announcement-list h3 a:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.landing-page .lp-announcement-list article:hover {
+  box-shadow: var(--shadow);
+  transform: translateY(-3px);
+}
+.landing-page .lp-announcement-list article:hover h3 a,
+.landing-page .lp-announcement-list h3 a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vs-home-notice-arrow {
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--accent-ink);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-page .lp-announcement-list article {
+    transition: none;
+  }
+  .landing-page .lp-announcement-list article:hover {
+    transform: none;
+  }
+}
+/* The way to register sits in the grey intro beside the heading; it is the section's action, so it reads in
+   ink like the other links of the page. */
+.landing-page .lp-events .lp-heading p .lp-link {
+  color: var(--ink);
+}
+.landing-page .lp-events .lp-heading p .lp-link:hover {
+  color: var(--accent-ink);
+}
+/* An opened meeting's own registration link leads to that meeting in the portal, as a full touch target. */
+.landing-page .lp-event-detail .lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 44px;
+  color: var(--ink);
+}
+.landing-page .lp-event-detail .lp-link:hover {
+  color: var(--accent-ink);
+}
+/* An empty, loading or failed list of meetings looks like the empty state of the other public pages: a
+   dashed card read from the left, on the list's rule instead of in a box of its own. */
+.landing-page .lp-event-list .empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 16px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px dashed var(--field);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  text-align: left;
+}
+.landing-page .lp-event-list .empty-state p {
+  margin: 0;
+  line-height: 1.6;
+}
+/* Without JavaScript the meetings block points to the page that lists them; its arrow stays on the line. */
+.landing-page .lp-event-list .empty-state .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0;
+}
+/* The date of a meeting is the date block of the public site. */
+.landing-page .lp-event-date {
+  align-content: center;
+  justify-items: center;
+  width: 76px;
+  min-height: 84px;
+  padding: 10px 6px;
+  border-top: 4px solid var(--concept-red);
+  border-radius: var(--radius-md);
+  background: var(--inverse);
+  color: var(--inverse-ink);
+  text-align: center;
+}
+.landing-page .lp-event-date strong {
+  font-size: 32px;
+  font-weight: 850;
+}
+.landing-page .lp-event-date span {
+  color: var(--inverse-ink);
+  line-height: 1.3;
+}
+.landing-page .lp-events {
+  padding-bottom: clamp(20px, 3vw, 32px);
+}
+.vs-home-more {
+  padding-bottom: var(--lp-rhythm);
+  background: var(--surface);
+}
+.vs-home-more-inner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 36px;
+}
+@media (max-width: 620px) {
+  /* The date block runs beside the title and the details button, so no gap opens under a short title. */
+  .landing-page .lp-event-date {
+    grid-row: span 2;
+    width: 64px;
+    min-height: 76px;
+  }
+  .landing-page .lp-event-date strong {
+    font-size: 28px;
+  }
+  .vs-home-more-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 760px) {
+  .landing-page .lp-hero {
+    padding-top: 28px;
+  }
+  .landing-page .lp-hero h1 {
+    max-width: 14ch;
+    margin-bottom: 18px;
+  }
+  .landing-page .lp-hero-actions {
+    margin-top: 24px;
+  }
+}
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  /* --inverse is the page colour here, so the dark bands and the date block keep an edge. */
+  .landing-page .lp-dark {
+    border-block: 1px solid var(--inverse-line);
+  }
+  .landing-page .lp-event-date {
+    border: 1px solid var(--inverse-line);
+    border-top: 4px solid var(--concept-red);
+  }
+}
+
+/* ---------- Print ---------- */
+@media print {
+  .vs-home-ways,
+  .vs-home-more {
+    display: none !important;
+  }
+  /* Printers leave backgrounds out, so the dark bands and the date block print as ink on the paper. */
+  .landing-page :is(.lp-dark, .lp-event-date) {
+    --inverse-ink: var(--ink);
+    --inverse-muted: var(--muted);
+    --inverse-line: var(--line);
+    --accent-on-inverse: var(--accent-ink);
+    background: none;
+    color: var(--ink);
+  }
+  .landing-page .lp-event-date {
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--concept-red);
+  }
+}
