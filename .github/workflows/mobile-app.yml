@@ -44,6 +44,11 @@ on:
         description: "Deployment the app talks to, as an https origin. Empty uses the MOBILE_API_URL variable, or the QA default."
         required: false
         type: string
+      release_apk:
+        description: "Also publish the Android APK as a pre-release on the Releases page. On a public repository anyone can download it."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -85,6 +90,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && (inputs.build == 'android-apk' || inputs.build == 'both')
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Writing is needed only to publish the APK as a release, when that is asked for.
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: mobile-app
@@ -118,6 +126,30 @@ jobs:
           path: mobile-app/android/app/build/outputs/apk/release/*.apk
           retention-days: 14
       - run: echo "The APK is attached to this run as an artifact. Install it on an Android phone for testing." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the APK as a release
+        # A pre-release with the APK as its file, so testers can open one link on the phone. It is marked as a test
+        # build and never as the latest release.
+        if: inputs.release_apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *version: "\([^"]*\)",$/\1/p' app.config.ts | head -n 1)
+          test -n "$version"
+          tag="android-qa-v${version}-${ANDROID_VERSION_CODE}"
+          file="anetari-qa-${version}-${ANDROID_VERSION_CODE}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$file"
+          origin="${EXPO_PUBLIC_API_URL:-the QA deployment set in app.config.ts}"
+          {
+            echo "Test build of the Anëtari QA member app for Android, version ${version} (${ANDROID_VERSION_CODE}), built from ${GITHUB_SHA}."
+            echo
+            echo "- Open the APK on an Android phone and allow installing apps from that source when the phone asks."
+            echo "- It is signed with the build's debug key: fine for test phones, not for Google Play."
+            echo "- It signs in against ${origin}."
+            echo "- Fictional data only. Anëtari is an independent private concept and does not imply endorsement."
+          } > notes.md
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Anëtari QA for Android ${version} (${ANDROID_VERSION_CODE}), test build" --notes-file notes.md
+          echo "Published as a pre-release: $(gh release view "$tag" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
 
   ios:
     needs: check
