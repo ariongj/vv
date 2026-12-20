@@ -1349,6 +1349,79 @@ export async function runDataApiChecks(base) {
       .annualContributionTotalCents,
     200_000,
   );
+  // An application and a portal contribution sent at the same moment share the ceiling: whichever is written
+  // first leaves the other no room, and nothing of a refused application stays behind to block a new one.
+  const together = identity("together");
+  const [pledgedTogether, contributedTogether] = await Promise.all([
+    post(together, application({ contribution: 2000, cadence: "one_time" })),
+    post(together, { action: "simulate_contribution", amount: 2000, cadence: "one_time" }),
+  ]);
+  const pair = `${pledgedTogether.status} ${contributedTogether.status}`;
+  assert.ok(["201 409", "422 201"].includes(pair), `exactly one of the two fits: ${pair}`);
+  const togetherState = await expect(get(together, { scope: "member" }), 200, "total of the pair");
+  assert.equal(togetherState.annualContributionTotalCents, 200_000);
+  if (pledgedTogether.status === 422) {
+    assert.equal(pledgedTogether.data.code, "annual_ceiling");
+    assert.equal(togetherState.annualPledgeCents, 0);
+    await expect(post(together, application()), 201, "an application without a pledge after the refused one");
+  }
+  // Reopening a refused application counts its pledge again, held to what the contributions of its year left.
+  // Only someone other than the refusing reviewer may reopen, so the refusal is handed to another reviewer in
+  // the throwaway database when it can be.
+  if (process.env.VV_DATA_PATH && existsSync(process.env.VV_DATA_PATH)) {
+    const { DatabaseSync } = await import("node:sqlite");
+    const reconsider = async (name, pledge, cadence, contributed, expectedCents, keptEuro) => {
+      const headers = identity(name);
+      const filed = await expect(
+        post(headers, application({ contribution: pledge, cadence })),
+        201,
+        `${name}: application with a pledge`,
+      );
+      const decide = (status, reason) =>
+        post(admin, {
+          action: "review_application",
+          actorRole: "coordinator",
+          applicationId: filed.id,
+          status,
+          reason,
+        });
+      await expect(decide("declined", "Refuzim për kontrollin e kufirit."), 200, `${name}: declined`);
+      await expect(
+        post(headers, { action: "simulate_contribution", amount: contributed, cadence: "one_time" }),
+        201,
+        `${name}: contribution while the application stands declined`,
+      );
+      const database = new DatabaseSync(process.env.VV_DATA_PATH);
+      try {
+        database.exec("PRAGMA busy_timeout = 5000");
+        database
+          .prepare(
+            "UPDATE demo_application_status_history SET actor_user_id = ? WHERE application_id = ? AND to_status = 'declined'",
+          )
+          .run(`another-reviewer-${run}`, filed.id);
+      } finally {
+        database.close();
+      }
+      await expect(decide("under_local_review", "Rishqyrtim pas ankesës."), 200, `${name}: reopened`);
+      const state = await expect(get(headers, { scope: "member" }), 200, `${name}: after reopening`);
+      assert.equal(state.annualPledgeCents, expectedCents, `${name}: pledge held to what was left`);
+      assert.ok(state.annualContributionTotalCents <= 200_000, `${name}: within the ceiling`);
+      const reader = new DatabaseSync(process.env.VV_DATA_PATH, { readOnly: true });
+      try {
+        const kept = reader
+          .prepare(
+            "SELECT json_extract(safe_demo_payload, '$.pledgeBeforeReconsideration') AS euro FROM demo_membership_applications WHERE id = ?",
+          )
+          .get(filed.id);
+        assert.equal(kept.euro, keptEuro, `${name}: the first pledge is kept beside the lowered one`);
+      } finally {
+        reader.close();
+      }
+    };
+    await reconsider("reopened", 2000, "one_time", 1500, 50_000, 2000);
+    await reconsider("reopened-monthly", 150, "monthly", 1000, 99_600, 150);
+    await reconsider("reopened-within", 500, "one_time", 1000, 50_000, null);
+  }
   const txReference = contributions.find((result) => result.status === 201).data.reference;
   assert.match(txReference, new RegExp(`^QA-TX-${REFERENCE_CODE}$`));
 

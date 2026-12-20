@@ -425,6 +425,31 @@ test("the portal and the wizard share one yearly ceiling and one monthly rule", 
   assert.match(apply, /const usage = ceilingUsage\(/);
   assert.match(apply, /if \(yearlyCents\(contribution \* 100, cadence\) > remainingCents\)/);
   assert.match(apply, /field: "contribution",\s*code: "annual_ceiling"/);
+  // A contribution recorded at the same moment cannot slip past that read: the application row checks the
+  // ceiling itself, every other write of the transaction exists only beside it, and nothing written is refused.
+  assert.match(
+    apply,
+    /SELECT \?, \?, 'submitted', \?, \?, \?, \?, \?, \?\s*WHERE \? = 0 OR \? \+ \$\{usage\.sql\} \+ \$\{usage\.pledgeSql\} <= \?/,
+  );
+  const transaction = apply.slice(
+    apply.indexOf("const filed = "),
+    apply.indexOf("filedRows = applicationRow"),
+  );
+  assert.doesNotMatch(transaction, /VALUES \(/, "no write of the transaction stands without the application");
+  assert.equal(transaction.match(/(?:WHERE|AND) \$\{filed\}/g)?.length, 8, "each follow-up write is keyed");
+  assert.match(apply, /if \(!filedRows\) return ceilingRefusal\(await contributedCents\(\)\)/);
+  // Reopening a refused application counts its pledge again, held to what the contributions of its year left.
+  const review = route.slice(
+    route.indexOf('body.action === "review_application"'),
+    route.indexOf('body.action === "review_activation"'),
+  );
+  assert.match(review, /if \(previous\.status === "declined" && previous\.auth_user_id\) \{/);
+  assert.match(review, /'\$\.voluntaryContribution', \$\{room\}/);
+  assert.match(review, /WHERE id = \? AND decision_token = \? AND \$\{room\} < \$\{pledged\}/);
+  assert.match(
+    review,
+    /COALESCE\(json_extract\(safe_demo_payload, '\$\.pledgeBeforeReconsideration'\), \$\{pledged\}\)/,
+  );
   assert.match(route, /THEN amount_cents \* 12 ELSE amount_cents END/);
   assert.match(route, /json_extract\(a\.safe_demo_payload, '\$\.voluntaryContribution'\)/);
   // The refusal is written by the shared rules, not by the handler.

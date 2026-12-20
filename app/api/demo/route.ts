@@ -1894,37 +1894,43 @@ async function performAction(request: Request) {
     const contribution = pledgeAmount(body.contribution) ?? 0;
     // The pledge shares one yearly ceiling with what the account has already
     // contributed in the portal this year, whichever of the two came first.
-    if (contribution > 0) {
-      const usage = ceilingUsage(
-        userId,
-        Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
-        Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1),
-      );
+    const pledgeCents = yearlyCents(contribution * 100, cadence);
+    const usage = ceilingUsage(
+      userId,
+      Date.UTC(new Date(now).getUTCFullYear(), 0, 1),
+      Date.UTC(new Date(now).getUTCFullYear() + 1, 0, 1),
+    );
+    const contributedCents = async () => {
       const contributed = await db
         .prepare(`SELECT ${usage.sql} AS cents`)
         .bind(...usage.bindings)
         .first<{ cents: number }>();
-      const contributedCents = Number(contributed?.cents ?? 0);
-      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - contributedCents);
-      if (yearlyCents(contribution * 100, cadence) > remainingCents) {
-        const used = `Këtë vit ke kontribuar tashmë ${formatEuro(Math.ceil(contributedCents / 100))} në portal nga kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)}`;
-        const largest =
-          cadence === "monthly"
-            ? Math.min(MONTHLY_PLEDGE_MAXIMUM_EUR, Math.floor(remainingCents / 1200))
-            : Math.floor(remainingCents / 100);
-        return NextResponse.json(
-          {
-            error:
-              largest > 0
-                ? `${used}, ndaj kontributi në aplikim mund të jetë më së shumti ${formatEuro(largest)}${cadence === "monthly" ? " në muaj" : ""}.`
-                : `${used}, ndaj zgjidh 0 € si kontribut në aplikim.`,
-            field: "contribution",
-            code: "annual_ceiling",
-            remainingCents,
-          },
-          { status: 422, headers: responseHeaders },
-        );
-      }
+      return Number(contributed?.cents ?? 0);
+    };
+    const ceilingRefusal = (contributed: number) => {
+      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - contributed);
+      const used = `Këtë vit ke kontribuar tashmë ${formatEuro(Math.ceil(contributed / 100))} në portal nga kufiri vjetor QA prej ${formatEuro(ANNUAL_CONTRIBUTION_CEILING_EUR)}`;
+      const largest =
+        cadence === "monthly"
+          ? Math.min(MONTHLY_PLEDGE_MAXIMUM_EUR, Math.floor(remainingCents / 1200))
+          : Math.floor(remainingCents / 100);
+      return NextResponse.json(
+        {
+          error:
+            largest > 0
+              ? `${used}, ndaj kontributi në aplikim mund të jetë më së shumti ${formatEuro(largest)}${cadence === "monthly" ? " në muaj" : ""}.`
+              : `${used}, ndaj zgjidh 0 € si kontribut në aplikim.`,
+          field: "contribution",
+          code: "annual_ceiling",
+          remainingCents,
+        },
+        { status: 422, headers: responseHeaders },
+      );
+    };
+    if (contribution > 0) {
+      const contributed = await contributedCents();
+      const remainingCents = Math.max(0, ANNUAL_CONTRIBUTION_CEILING_EUR * 100 - contributed);
+      if (yearlyCents(contribution * 100, cadence) > remainingCents) return ceilingRefusal(contributed);
     }
     const center = centerForMunicipality(municipality);
     const centerId = String(body.centerId ?? center?.id ?? "");
@@ -1942,12 +1948,18 @@ async function performAction(request: Request) {
       ),
     );
     const maskedPersonalNumber = personalNumber ? `••••${personalNumber.slice(-4).toUpperCase()}` : null;
+    // The application row checks the ceiling itself, as a portal contribution
+    // does, so a contribution recorded at the same moment cannot slip past the
+    // check above. Everything else in the transaction is written only beside it.
+    const filed = "EXISTS (SELECT 1 FROM demo_membership_applications WHERE id = ?)";
+    let filedRows = 0;
     try {
-      await db.batch([
+      const [applicationRow] = await db.batch([
         db
           .prepare(
             `INSERT INTO demo_membership_applications (id, reference_number, status, assigned_center_id, assigned_point_id, safe_demo_payload, submitted_at, created_at, updated_at)
-        VALUES (?, ?, 'submitted', ?, ?, ?, ?, ?, ?)`,
+        SELECT ?, ?, 'submitted', ?, ?, ?, ?, ?, ?
+        WHERE ? = 0 OR ? + ${usage.sql} + ${usage.pledgeSql} <= ?`,
           )
           .bind(
             id,
@@ -1965,12 +1977,17 @@ async function performAction(request: Request) {
             now,
             now,
             now,
+            pledgeCents,
+            pledgeCents,
+            ...usage.bindings,
+            ...usage.bindings,
+            ANNUAL_CONTRIBUTION_CEILING_EUR * 100,
           ),
         db
           .prepare(
             `INSERT INTO demo_application_profiles
         (application_id, auth_user_id, first_name, last_name, birth_date, municipality, address, country, phone, preferred_language, personal_number_masked, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${filed}`,
           )
           .bind(
             id,
@@ -1986,18 +2003,20 @@ async function performAction(request: Request) {
             maskedPersonalNumber,
             now,
             now,
+            id,
           ),
         db
           .prepare(
             `INSERT INTO demo_application_status_history
         (id, application_id, from_status, to_status, public_reason, actor_user_id, created_at)
-        VALUES (?, ?, NULL, 'submitted', 'Aplikimi QA u dorëzua për shqyrtim njerëzor.', ?, ?)`,
+        SELECT ?, ?, NULL, 'submitted', 'Aplikimi QA u dorëzua për shqyrtim njerëzor.', ?, ? WHERE ${filed}`,
           )
-          .bind(safeId("history"), id, userId, now),
+          .bind(safeId("history"), id, userId, now, id),
         db
           .prepare(
             `INSERT INTO demo_member_preferences (user_id, channels_json, mfa_enabled, created_at, updated_at)
-        VALUES (?, ?, 0, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channels_json = excluded.channels_json, updated_at = excluded.updated_at`,
+        SELECT ?, ?, 0, ?, ? WHERE ${filed}
+        ON CONFLICT(user_id) DO UPDATE SET channels_json = excluded.channels_json, updated_at = excluded.updated_at`,
           )
           .bind(
             userId,
@@ -2011,38 +2030,40 @@ async function performAction(request: Request) {
             ),
             now,
             now,
+            id,
           ),
         db
           .prepare(
             `INSERT INTO demo_notifications (id, user_id, notification_type, title, body, created_at, read_at)
-        VALUES (?, ?, 'Anëtarësim', 'Aplikimi u dorëzua', ?, ?, NULL)`,
+        SELECT ?, ?, 'Anëtarësim', 'Aplikimi u dorëzua', ?, ?, NULL WHERE ${filed}`,
           )
           .bind(
             safeId("notification"),
             userId,
             `Referenca ${ref} është në pritje të shqyrtimit njerëzor.`,
             now,
+            id,
           ),
         db
           .prepare(
-            "UPDATE demo_population_counters SET application_total = application_total + 1, application_pending = application_pending + 1, last_event_at = ?, updated_at = ? WHERE id = 'population-national'",
+            `UPDATE demo_population_counters SET application_total = application_total + 1, application_pending = application_pending + 1, last_event_at = ?, updated_at = ? WHERE id = 'population-national' AND ${filed}`,
           )
-          .bind(now, now),
+          .bind(now, now, id),
         ...Object.keys(REQUIRED_CONSENTS).map((purpose) =>
           db
             .prepare(
               `INSERT INTO demo_consent_records
         (id, application_id, purpose, granted, consent_version, text_hash, verification_method, recorded_at)
-        VALUES (?, ?, ?, 1, 'demo-2026.08', ?, 'authenticated-account-checkbox', ?)`,
+        SELECT ?, ?, ?, 1, 'demo-2026.08', ?, 'authenticated-account-checkbox', ? WHERE ${filed}`,
             )
-            .bind(safeId("consent"), id, purpose, String(consentHashes[purpose]), now),
+            .bind(safeId("consent"), id, purpose, String(consentHashes[purpose]), now, id),
         ),
         ...["email", "sms", "phone", "push"].map((channel) =>
           db
             .prepare(
               `INSERT INTO demo_consent_records
         (id, application_id, purpose, granted, consent_version, text_hash, verification_method, recorded_at)
-        VALUES (?, ?, ?, ?, 'demo-2026.08', ?, 'authenticated-account-checkbox', ?)`,
+        SELECT ?, ?, ?, ?, 'demo-2026.08', ?, 'authenticated-account-checkbox', ? WHERE ${filed}`,
             )
             .bind(
               safeId("consent"),
@@ -2051,12 +2072,13 @@ async function performAction(request: Request) {
               optionalChannels.includes(channel) ? 1 : 0,
               String(consentHashes.demo_terms),
               now,
+              id,
             ),
         ),
         db
           .prepare(
             `INSERT INTO demo_audit_logs (id, actor_user_id, action, target_type, target_id, safe_metadata_json, created_at)
-        VALUES (?, ?, 'application.submitted', 'membership_application', ?, ?, ?)`,
+        SELECT ?, ?, 'application.submitted', 'membership_application', ?, ?, ? WHERE ${filed}`,
           )
           .bind(
             safeId("audit"),
@@ -2064,8 +2086,10 @@ async function performAction(request: Request) {
             id,
             JSON.stringify({ reference: ref, centerId, pointId, demoOnly: true }),
             now,
+            id,
           ),
       ]);
+      filedRows = applicationRow.meta.changes ?? 0;
     } catch (error) {
       // Two submissions of the same account at the same moment: the profile's
       // unique owner lets exactly one through, and the other one reports it.
@@ -2073,6 +2097,9 @@ async function performAction(request: Request) {
       if (winner) return alreadyApplied(winner);
       throw error;
     }
+    // A contribution recorded in the portal at the same moment took what the
+    // pledge needed: nothing was written, and the pledge is refused as above.
+    if (!filedRows) return ceilingRefusal(await contributedCents());
     return NextResponse.json(
       { ok: true, demo: true, id, reference: ref, status: "submitted" },
       { status: 201, headers: responseHeaders },
@@ -2935,7 +2962,7 @@ async function performAction(request: Request) {
       : "";
     const previous = await db
       .prepare(
-        `SELECT a.status, a.reference_number, a.assigned_center_id, a.assigned_point_id,
+        `SELECT a.status, a.reference_number, a.assigned_center_id, a.assigned_point_id, a.submitted_at,
       p.auth_user_id, p.first_name, p.last_name, m.membership_number,
       (SELECT lm.membership_number FROM demo_member_account_links l JOIN demo_members lm ON lm.id = l.member_id
         WHERE l.user_id = p.auth_user_id LIMIT 1) AS linked_membership
@@ -2949,6 +2976,7 @@ async function performAction(request: Request) {
         reference_number: string;
         assigned_center_id?: string | null;
         assigned_point_id?: string | null;
+        submitted_at?: number | null;
         auth_user_id?: string | null;
         first_name?: string | null;
         last_name?: string | null;
@@ -3040,6 +3068,38 @@ async function performAction(request: Request) {
           decisionToken,
         ),
     ];
+    if (previous.status === "declined" && previous.auth_user_id) {
+      // A refused application's pledge leaves the yearly ceiling, and the
+      // account may have contributed in the portal since. Reopening counts the
+      // pledge again, so in the same transaction it is lowered to what the
+      // contributions of its year left; the first amount pledged is kept beside it.
+      const year = new Date(previous.submitted_at ?? now).getUTCFullYear();
+      const contributions = ceilingUsage(
+        previous.auth_user_id,
+        Date.UTC(year, 0, 1),
+        Date.UTC(year + 1, 0, 1),
+      );
+      const pledged = "CAST(json_extract(safe_demo_payload, '$.voluntaryContribution') AS INTEGER)";
+      const room = `CAST(MAX(0, ? - ${contributions.sql}) / CASE WHEN json_extract(safe_demo_payload, '$.cadence') = 'monthly' THEN 1200 ELSE 100 END AS INTEGER)`;
+      const ceilingCents = ANNUAL_CONTRIBUTION_CEILING_EUR * 100;
+      statements.push(
+        db
+          .prepare(
+            `UPDATE demo_membership_applications SET safe_demo_payload = json_set(safe_demo_payload,
+        '$.voluntaryContribution', ${room},
+        '$.pledgeBeforeReconsideration', COALESCE(json_extract(safe_demo_payload, '$.pledgeBeforeReconsideration'), ${pledged}))
+        WHERE id = ? AND decision_token = ? AND ${room} < ${pledged}`,
+          )
+          .bind(
+            ceilingCents,
+            ...contributions.bindings,
+            applicationId,
+            decisionToken,
+            ceilingCents,
+            ...contributions.bindings,
+          ),
+      );
+    }
     if (previous.auth_user_id) {
       // The title names the decision; the reason the reviewer wrote is the body.
       const wasMember = previous.status === "approved" || previous.status === "suspended";
