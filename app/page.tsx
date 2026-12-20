@@ -2,6 +2,7 @@ import { SafeLink as Link } from "./components/SafeLink";
 import { PublicFrame } from "./components/SiteChrome";
 import { CenterFinder, PublicInteractiveSections } from "./components/PublicInteractiveSections";
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
+import { MovementProfile } from "./components/site/MovementProfile";
 import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { Art, type ArtName } from "./components/Art";
 import { ShellIcon, type ShellIconName } from "./components/ShellIcon";
@@ -155,7 +156,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
           <aside className="vs-home-concept" aria-label="Çfarë është kjo faqe">
             <p>
               <strong>Koncept demonstrues</strong>: një llogari këtu nuk të bën anëtar. Platformë anëtarësimi
-              për Lëvizjen VETËVENDOSJE!, për testim publik, ku çdo emër dhe regjistër është fiktiv.{" "}
+              për Lëvizjen VETËVENDOSJE!, për testim publik, me regjistra fiktivë të anëtarësisë.{" "}
+              <a href="#rreth-levizjes">Rreth Lëvizjes</a> ·{" "}
               <OfficialLink href={OFFICIAL_LINKS.home} note="hapet në skedë të re">
                 Faqja zyrtare e Lëvizjes
               </OfficialLink>
@@ -179,6 +181,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
         </div>
       </section>
 
+      <MovementProfile />
       <section className="vs-section vs-home-ways" id="menyrat" aria-labelledby="ways-title">
         <div className="vs-inner">
           <SectionHead id="ways-title" kicker="PËRFSHIHU" title="Mënyrat për t'u përfshirë." />

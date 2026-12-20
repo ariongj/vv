@@ -4,6 +4,7 @@
 
 export const OFFICIAL_LINKS = {
   home: "https://vetevendosje.org/",
+  leadership: "https://vetevendosje.org/levizja-vetevendosje-drejt-fuqizimit-te-metejme-organizativ-dhe-procesit-te-zgjedhjeve-te-brendshme/",
   statute: "https://vetevendosje.org/statuti/",
   organigram: "https://vetevendosje.org/organogrami/",
   centres: "https://vetevendosje.org/qendrat-2/",

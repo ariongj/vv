@@ -3,6 +3,7 @@ import { SafeLink as Link } from "../components/SafeLink";
 import { PublicFrame } from "../components/SiteChrome";
 import { getAccountNextStep, getPublicSession } from "../components/publicSession";
 import { JoinBand } from "../components/site/JoinBand";
+import { MovementProfile } from "../components/site/MovementProfile";
 import { OfficialLink } from "../components/site/OfficialLink";
 import { PageHero } from "../components/site/PageHero";
 import { SectionHead } from "../components/site/SectionHead";
@@ -125,6 +126,7 @@ export default async function MovementPage() {
         </p>
       </PageHero>
 
+      <MovementProfile detailed />
       <section id="struktura" className="vs-section" aria-labelledby="struktura-title">
         <div className="vs-inner">
           <SectionHead id="struktura-title" kicker="ORGANIZIMI" title="Pika, Qendra dhe niveli kombëtar." />

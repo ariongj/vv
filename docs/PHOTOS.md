@@ -1,5 +1,9 @@
 # Anëtari photography
 
+The website’s editorial profile uses [Albin Kurti at the European Commission, December 2024](https://commons.wikimedia.org/wiki/File:Albin_Kurti_2024.jpg), © European Union, 2024 / EC, Photo: Xavier Lejeune, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Wikimedia’s resized file is served locally and cropped for layout with CSS. The photograph does not imply endorsement of the demo.
+
+## Illustrative photographs
+
 These photographs are used under the [Unsplash License](https://unsplash.com/license). They illustrate themes only. They do not identify members, claim an endorsement, or document events. No third-party requests are needed in the app or on the website.
 
 Web files in `public/photos` have wide and narrow variants. Native assets in `mobile-app/assets/photos` use the corresponding narrow variant.

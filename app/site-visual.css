@@ -10,6 +10,60 @@
 /* ---------- Frame: an illustration with a red block and a dot grid behind its corners ---------- */
 /* --vs-frame-offset is how far the block and the grid stand out; --vs-frame-block and --vs-frame-dots are
    their colours, set by the band the frame sits on. Both are decoration only. */
+.movement-profile {
+  scroll-margin-top: 6rem;
+  border-block: 1px solid var(--line);
+  background: var(--surface);
+}
+.movement-story {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  gap: clamp(2rem, 6vw, 5.5rem);
+  align-items: center;
+}
+.movement-story figure { margin: 0; min-width: 0; }
+.movement-story img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 4;
+  object-fit: cover;
+  object-position: 86% 40%;
+  border-radius: var(--radius-xl);
+}
+.movement-story figcaption {
+  display: grid;
+  gap: .32rem;
+  margin-top: 1.2rem;
+  border-inline-start: 4px solid var(--concept-red);
+  padding-inline-start: 1rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.movement-story figcaption strong { font-size: 1.35rem; letter-spacing: -.035em; }
+.movement-story figcaption small { color: var(--muted); font-size: .78rem; }
+.movement-story figcaption a, .movement-sources a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.movement-copy { min-width: 0; overflow-wrap: anywhere; }
+.movement-copy h2 {
+  font-size: clamp(1.9rem, 3.7vw, 3.45rem);
+  line-height: 1.06;
+  text-wrap: balance;
+  letter-spacing: -.045em;
+  margin: .65rem 0 1.25rem;
+}
+.movement-copy p { color: var(--muted); line-height: 1.68; margin: 0 0 1.1rem; }
+.movement-copy h3 { margin: 1.4rem 0 .6rem; }
+.movement-sources { display: flex; flex-wrap: wrap; gap: 1rem 1.4rem; font-weight: 700; }
+.movement-sources a { padding: .6rem 0; }
+@media (max-width: 760px) {
+  .movement-story { grid-template-columns: 1fr; gap: 1.65rem; }
+  .movement-story img { aspect-ratio: 3 / 2; }
+}
+
 .vs-frame {
   --vs-frame-offset: 22px;
   --vs-frame-block: var(--concept-red);
