@@ -1,10 +1,8 @@
 /*
- * Illustrations made for this concept. Every picture is a generated flat drawing in the site's
- * colours: no real person, place, event, flag or logo appears in any of them, and none of them
- * records something that happened. They sit beside a heading or a sentence that carries the
- * meaning, so they are decorative and their alt text is empty.
+ * Illustrative photos only, not records of membership or actual events.
+ * Adjacent text carries the meaning; decorative photos have empty alt text.
  *
- * Each picture is served at two widths from public/illustrations: <name>-768.webp for phones and
+ * Each picture is served at two widths from public/photos: <name>-768.webp for phones and
  * narrow columns, <name>.webp (1536 wide) for wide screens. Both are 3:2.
  */
 export const ART_NAMES = [
@@ -24,7 +22,7 @@ export const ART_NAMES = [
 export type ArtName = (typeof ART_NAMES)[number];
 
 export function artSrc(name: ArtName, small = false): string {
-  return small ? `/illustrations/${name}-768.webp` : `/illustrations/${name}.webp`;
+  return small ? `/photos/${name}-768.webp` : `/photos/${name}.webp`;
 }
 
 export function Art({

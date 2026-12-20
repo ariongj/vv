@@ -43,7 +43,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
               image: the static WebP needs no optimizer, as in app/components/Art.tsx. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/illustrations/punetoria-768.webp"
+            src="/photos/punetoria-768.webp"
             alt=""
             width={768}
             height={512}
