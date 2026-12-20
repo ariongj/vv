@@ -14,6 +14,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "PRIVATE_ACCESS/**",
+    // Temporary checkouts of background workers, never project source.
+    ".claude/**",
+    // Vendored static demo bundle: minified third-party code, not project source.
+    "mobile-presentation/**",
+    // The React Native member app has its own lint setup for native code (npm run lint in mobile-app).
+    "mobile-app/**",
     "VV-FULL-PROJECT-*/**",
     "hostinger-entry.cjs",
     "next-env.d.ts",
@@ -53,6 +59,13 @@ const eslintConfig = defineConfig([
     files: ["app/components/SiteChrome.tsx"],
     rules: {
       // This small, static brand mark must remain a normal image in both runtimes.
+      "@next/next/no-img-element": "off",
+    },
+  },
+  {
+    files: ["app/components/Art.tsx"],
+    rules: {
+      // Static WebP illustrations with their own srcset; the image optimizer is not used in either runtime.
       "@next/next/no-img-element": "off",
     },
   },

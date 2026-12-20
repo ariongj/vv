@@ -1,0 +1,13 @@
+{
+  "appId": "org.example.anetari.qa",
+  "appName": "Anëtari QA",
+  "webDir": "www",
+  "appendUserAgent": "AnetariQA-iOS",
+  "server": {
+    "url": "https://mediumseagreen-ferret-808197.hostingersite.com",
+    "allowNavigation": ["mediumseagreen-ferret-808197.hostingersite.com"]
+  },
+  "ios": {
+    "contentInset": "always"
+  }
+}

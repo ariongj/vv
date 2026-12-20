@@ -10,12 +10,12 @@
 
 ## Recovery test
 
-1. Declare a controlled exercise and record owners and scope.
-2. Restore the latest approved backup into an isolated environment.
-3. Verify schema/migration integrity, membership histories, consent versions, financial totals, audit continuity and object references.
-4. Confirm no production communication or payment adapters are active in the exercise.
-5. Run representative application, portal, review, finance and privacy workflows.
-6. Record actual recovery point/time, discrepancies and corrective owners.
-7. Securely remove the isolated environment under the retention policy.
+- Declare a controlled exercise and record owners and scope.
+- Restore the latest approved backup into an isolated environment.
+- Verify schema/migration integrity, membership histories, consent versions, financial totals, audit continuity and object references.
+- Confirm no production communication or payment adapters are active in the exercise.
+- Run representative application, portal, review, finance and privacy workflows.
+- Record actual recovery point/time, discrepancies and corrective owners.
+- Securely remove the isolated environment under the retention policy.
 
 No production launch is approved until a restore test has succeeded and its evidence has been reviewed.

@@ -175,37 +175,37 @@
 </tr></thead><tbody>
 <tr>
 <td>M08</td>
-<td>Hapi 1 &#183; Llogaria</td>
+<td>Llogaria</td>
 <td>Preserve</td>
 <td>Confirm identity; account terms separate from later declarations. Offer a safe account switch that clears local drafts first. Progress describes the form, not membership approval.</td>
 </tr>
 <tr>
 <td>M09</td>
-<td>Hapi 2 &#183; T&#235; dh&#235;nat</td>
+<td>T&#235; dh&#235;nat</td>
 <td>Preserve</td>
 <td>Inline errors beside their field; calendar-valid, non-future birth date. Point must belong to the Centre; changing Centre resets the Point. No geolocation, document scan or real personal number.</td>
 </tr>
 <tr>
 <td>M10</td>
-<td>Hapi 3 &#183; Deklarata</td>
+<td>Deklarata</td>
 <td>Preserve</td>
 <td>Unchecked by default; readable full text; no bundled consent. No celebratory pressure or animation on acceptance. Reopened consent steps require confirmation again.</td>
 </tr>
 <tr>
 <td>M11</td>
-<td>Hapi 4 &#183; Komunikimi</td>
+<td>Komunikimi</td>
 <td>Preserve</td>
 <td>In-portal information plus independent external-channel choices. Email, SMS, phone and push are separate and initially off. External channels are preferences, not delivery integrations.</td>
 </tr>
 <tr>
 <td>M12</td>
-<td>Hapi 5 &#183; Kontributi</td>
+<td>Kontributi</td>
 <td>Preserve</td>
 <td>Zero has equal prominence; never preselect a paid option. No tiers, badges, ranking or paid privileges. No payment is collected in QA; amount validation only.</td>
 </tr>
 <tr>
 <td>M13</td>
-<td>Hapi 6 &#183; Rishikimi</td>
+<td>Rishikimi</td>
 <td>Preserve</td>
 <td>Edit one section without losing other answers. Read back account, applicant, Centre/Point, consents, channels, amount. Final submission is explicit and separate.</td>
 </tr>
@@ -558,7 +558,7 @@
 <li>Deep links and protected destinations re-check access on open (M24): handle revoked, deleted and out-of-scope content.</li>
 </ul>
 <h3 id="the-seven-states-every-screen-must-implement-all-that-apply">The seven states — every screen must implement all that apply</h3>
-<ol>
+<ul>
 <li><strong>Normal</strong> — server-confirmed content.</li>
 <li><strong>Loading</strong> — skeletons; nothing reads as confirmed until the server responds.</li>
 <li><strong>Empty</strong> — genuinely empty, visually distinct from failed-to-load; no badge, no invented rows.</li>
@@ -566,7 +566,7 @@
 <li><strong>Offline</strong> — persistent banner, cached data labelled as cached. <strong>Never queue a vote, a decision or a payment.</strong></li>
 <li><strong>403 / out of scope</strong> — remove stale protected content from the device, not just the button.</li>
 <li><strong>401 session expiry</strong> — preserve destination, do not submit the pending action on return.</li>
-</ol>
+</ul>
 <h3 id="rules-that-are-easy-to-get-wrong">Rules that are easy to get wrong</h3>
 <ul>
 <li>Success is shown <strong>only after server acknowledgement</strong>. On timeout, check for an existing reference before offering a second submission (M14, M30, M39).</li>
@@ -790,12 +790,12 @@
 <p>Accent red #D92831 (dark #FF5C60) is unchanged in both. The redline rules table above describes the original; under the soft direction, section rules are 1 px and card radius is 16 px — every other value holds.</p>
 <h2 id="building-this-as-a-web-presentation">Building this as a web presentation</h2>
 <p>The bundle is static: no build step, no network calls except the Google Fonts link in the soft-styled files.</p>
-<ol>
+<ul>
 <li>Unzip and serve the folder over HTTP (<code>npx serve .</code>, <code>python3 -m http.server</code>, or any static host — Netlify, Vercel, GitHub Pages, S3). Opening the files from <code>file://</code> breaks <code>demo-data.json</code> loading in the admin portal because of browser fetch rules.</li>
 <li><code>index.html</code> redirects to <code>Start.dc.html</code>, the entry page that links every prototype and document.</li>
 <li>Keep the folder structure intact — <code>support.js</code>, <code>_ds/</code>, <code>assets/</code> and <code>demo-data.json</code> are referenced by relative path.</li>
 <li>For an offline copy (email, USB), any of the <code>.dc.html</code> files can be handed over on its own only together with <code>support.js</code>, <code>_ds/</code> and <code>assets/</code>.</li>
-</ol>
+</ul>
 <p>Demo credentials are not needed: role switching is a control inside each prototype.</p>
 <h2 id="files">Files</h2>
 <div class="tablewrap"><table><thead><tr>
@@ -865,14 +865,14 @@
 </tbody></table></div>
 <p>Open either HTML file directly in a browser. In the board, switch device, role and state from the top strip; in v2, pick a journey in the left rail and step through it.</p>
 <h2 id="open-dependencies-before-release">Open dependencies before release</h2>
-<ol>
+<ul>
 <li>Email verification and self-service recovery (M04, M05) — backend not delivered.</li>
 <li>Payment provider confirmation (M39) — current result is a simulation.</li>
 <li>Account deletion policy (M44) — Apple requires an in-app path, Play also an external one; needs security, privacy and legal sign-off.</li>
 <li>MFA, device list and account recovery (M45) — must be functional, not decorative.</li>
 <li><strong>Authorized logo master, usage permission and app-icon composition</strong> — the placeholder in these files blocks release; also final Albanian copy sign-off.</li>
 <li>Dark mode — a complete token and asset pass, not automatic inversion.</li>
-</ol>
+</ul>
 
   </main>
 </div>

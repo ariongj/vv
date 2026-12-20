@@ -35,12 +35,12 @@ Run `pnpm test`, `pnpm run typecheck`, `pnpm run lint`, `pnpm run build:hostinge
 
 ## Tester handout
 
-1. Open `/login?mode=register` on Hostinger and create an individual fictional `@example.com` account. Do not reuse a real password.
-2. Complete `/apliko`. Leave contributions at zero if desired; all choices are voluntary and preserve equal membership rights.
-3. Open `/portal` to check status. A different authorized tester signs in at `/login?mode=admin`, opens Applications, records a reason and approves or requests information.
-4. Sign in again as the applicant and verify the corresponding status, history and notification. Try events and consultation voting only once eligibility is active.
-5. Test organizational scope using separate assigned centres. A centre administrator must not read or publish another centre's CMS content.
-6. Sign out and verify the protected portal requires authentication again. Record the browser/device, exact route, action and visible error for any failed test.
+- Open `/login?mode=register` on Hostinger and create an individual fictional `@example.com` account. Do not reuse a real password.
+- Complete `/apliko`. Leave contributions at zero if desired; all choices are voluntary and preserve equal membership rights.
+- Open `/portal` to check status. A different authorized tester signs in at `/login?mode=admin`, opens Applications, records a reason and approves or requests information.
+- Sign in again as the applicant and verify the corresponding status, history and notification. Try events and consultation voting only once eligibility is active.
+- Test organizational scope using separate assigned centres. A centre administrator must not read or publish another centre's CMS content.
+- Sign out and verify the protected portal requires authentication again. Record the browser/device, exact route, action and visible error for any failed test.
 
 Sites uses ChatGPT identity; Hostinger uses application-owned QA credentials. Staff access details are delivered privately, never in this archive. `/release.json` identifies the deployed version independently of a cached landing page.
 

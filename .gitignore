@@ -49,3 +49,6 @@ yarn-error.log*
 *.zip
 *.tar.gz
 
+
+# temporary checkouts of background workers
+/.claude/worktrees/

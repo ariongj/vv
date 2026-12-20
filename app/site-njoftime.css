@@ -1,0 +1,286 @@
+/* ==========================================================================
+   Public site: the notices (/njoftime) and the page of one notice
+   (/njoftime/[id]). The shared blocks (hero, sections, cards, notes) are in
+   site.css; every rule here starts with vs-njoftime or vs-njoftim. Colours
+   come from the theme tokens only, so the phone dark theme stays legible.
+   ========================================================================== */
+
+/* ---------- The list: a row per notice, the title is its link ---------- */
+.vs-njoftime-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vs-njoftime-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(130px, 176px) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "date title arrow"
+    "date text arrow";
+  gap: 8px clamp(20px, 3vw, 48px);
+  align-items: start;
+  padding: clamp(20px, 2.4vw, 28px) clamp(20px, 2.6vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--vs-card, var(--surface));
+  color: var(--ink);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.vs-njoftime-item:hover {
+  border-color: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateY(-2px);
+}
+.vs-njoftime-date {
+  grid-area: date;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.vs-njoftime-date::before {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 4px;
+  margin: 4px 0 10px;
+  background: var(--concept-red);
+}
+.vs-njoftime-title {
+  grid-area: title;
+  max-width: 36ch;
+  margin: 0;
+  font-size: clamp(21px, 2.1vw, 27px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.vs-njoftime-link {
+  color: inherit;
+  text-decoration: none;
+}
+/* The whole row answers a press on the title link; the focus ring is drawn round the row. */
+.vs-njoftime-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+}
+.vs-njoftime-link:focus-visible {
+  outline: none;
+}
+.vs-njoftime-link:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.vs-njoftime-item:hover .vs-njoftime-link,
+.vs-njoftime-link:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+/* The opening of the notice, kept to two lines; the notice's own page has the rest. */
+.vs-njoftime-excerpt {
+  grid-area: text;
+  display: -webkit-box;
+  max-width: 68ch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.vs-njoftime-arrow {
+  grid-area: arrow;
+  align-self: center;
+  color: var(--accent-ink);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+.vs-njoftime-item:hover .vs-njoftime-arrow {
+  transform: translateX(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-njoftime-item,
+  .vs-njoftime-arrow {
+    transition: none;
+  }
+  .vs-njoftime-item:hover,
+  .vs-njoftime-item:hover .vs-njoftime-arrow {
+    transform: none;
+  }
+}
+/* On a phone the date and the arrow share the top line, and the title and the text take the full width. */
+@media (max-width: 620px) {
+  .vs-njoftime-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "date arrow"
+      "title title"
+      "text text";
+    gap: 10px 16px;
+    padding: 20px;
+  }
+  .vs-njoftime-date {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .vs-njoftime-date::before {
+    flex-shrink: 0;
+    margin: 0;
+  }
+  .vs-njoftime-arrow {
+    font-size: 22px;
+  }
+}
+
+.vs-njoftime-note {
+  margin-top: clamp(24px, 3vw, 36px);
+}
+.vs-page-njoftime .vs-empty + .vs-njoftime-note {
+  margin-top: 16px;
+}
+/* Said under the list only when older notices exist beyond it. */
+.vs-njoftime-more {
+  max-width: 68ch;
+  margin: 16px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* ---------- One notice: the title, the text and what to know about it ---------- */
+/* A notice title may be long, so it is set smaller than the title of a page and given more width. */
+.vs-page-njoftim .vs-hero h1 {
+  max-width: 24ch;
+  font-size: clamp(32px, 4.6vw, 60px);
+  line-height: 1.06;
+}
+.vs-njoftim-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 40px clamp(40px, 6vw, 96px);
+  align-items: start;
+}
+/* The reading column keeps a comfortable line length, and the link back spans the same width. */
+.vs-njoftim-text {
+  min-width: 0;
+  max-width: 760px;
+}
+.vs-njoftim-body {
+  max-width: none;
+  font-size: clamp(17px, 1.3vw, 19px);
+  line-height: 1.75;
+}
+.vs-njoftim-back {
+  margin: clamp(28px, 4vw, 44px) 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+/* The facts sit on the other light tone, and the note inside them on the page colour. */
+.vs-njoftim-aside {
+  --vs-card: var(--surface);
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  padding: clamp(20px, 2.4vw, 28px);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--concept-red);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  color: var(--ink);
+}
+.vs-njoftim-aside h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.vs-njoftim-facts {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+.vs-njoftim-facts > div {
+  display: grid;
+  gap: 2px;
+}
+.vs-njoftim-facts dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.vs-njoftim-facts dd {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+.vs-njoftim-official {
+  margin: 0;
+}
+.vs-njoftim-official .vs-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 900px) {
+  .vs-njoftim-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-njoftim-aside {
+    max-width: 68ch;
+  }
+}
+
+/* ---------- Print: the notice itself, with its date and the sample label ---------- */
+@media print {
+  .vs-njoftime-arrow,
+  .vs-njoftim-back,
+  .vs-njoftim-official,
+  .vs-njoftim-more {
+    display: none !important;
+  }
+  .vs-njoftime-item {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  .vs-page-njoftim .vs-hero h1 {
+    max-width: none;
+    font-size: 26pt;
+  }
+  .vs-njoftim-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .vs-njoftim-text {
+    max-width: none;
+  }
+  .vs-njoftim-body {
+    font-size: 12pt;
+    line-height: 1.6;
+  }
+  .vs-njoftim-aside {
+    max-width: none;
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+    break-inside: avoid;
+  }
+}

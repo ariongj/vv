@@ -1,0 +1,23 @@
+{
+  "name": "anetari-ios",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Native iOS shell for the Anëtari fictional-data QA concept, for TestFlight testing.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "configure": "node scripts/configure.mjs",
+    "sync": "node scripts/configure.mjs && cap sync ios",
+    "open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

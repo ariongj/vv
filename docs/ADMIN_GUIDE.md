@@ -8,12 +8,14 @@ Use the least-privileged available role. The implemented QA roles are coordinato
 
 ## Application review
 
-1. Open **Aplikimet** and confirm the displayed geographical scope.
-2. Review only the data required by the approved procedure.
-3. Never automatically merge a potential duplicate.
-4. Request additional information with a public-facing reason when necessary.
-5. Record a human decision and a documented reason. Restricted notes must not appear to the applicant.
-6. Confirm the status-history and audit entries after the change.
+- Open **Aplikimet** and confirm the displayed geographical scope.
+- Review only the data required by the approved procedure.
+- Never automatically merge a potential duplicate.
+- Request additional information with a public-facing reason when necessary.
+- Record a human decision and a documented reason. Restricted notes must not appear to the applicant.
+- Confirm the status-history and audit entries after the change.
+
+Phone numbers and claimed email addresses are shown to the coordinator role only. Finance, privacy and auditor roles see the same application without them; the server leaves those fields empty rather than hiding them in the page.
 
 Application search is server-side and prefix-based. Use the status filters and reference prefix, then continue with **Faqja tjetër**. Do not request or export an unbounded list to work around pagination.
 
@@ -29,7 +31,7 @@ Application search is server-side and prefix-based. Use the status filters and r
 
 - Current contributions are simulated records, never payments. €5/€12/€20 are voluntary choices; no contribution has the same membership rights.
 - The €2,000 annual QA test ceiling is not a verified legal rule.
-- Finance exports are permission-checked. Settlement, payment webhooks, refunds, source-of-funds verification and real receipts are not implemented; they require providers and approved policy.
+- Finance exports are permission-checked. Each file carries Albanian column headers (`Referenca`, `Shuma (EUR)`, `Lloji`, `Statusi`, `Krijuar (UTC)`) and a descriptive name such as `kontabiliteti`, `raporti-ligjor` or `pajtimet`. Settlement, payment webhooks, refunds, source-of-funds verification and real receipts are not implemented; they require providers and approved policy.
 
 ## Communications
 
@@ -37,26 +39,36 @@ Use only explicit organizational scope and channel consent. In-app campaigns cre
 
 ## Voting and consultations
 
-1. Open **Votime dhe konsultime** with the server-assigned coordinator role.
-2. Write one neutral question and mutually understandable options, including abstention where appropriate.
-3. Creation opens the QA poll and freezes its eligible audience. Later approvals and activations do not add voters. A frozen-list account must still have active membership when casting; reactivation restores only pre-existing eligibility.
-4. A second-person pre-opening approval workflow is not implemented. For `after_audit` results, a different assigned auditor must release results after close. This is not statutory-election certification.
-5. Do not view interim results when the poll rule says results remain hidden.
-6. For a secret ballot, audit participation and administration events without logging the selected option.
-7. Escalate disputes without editing the original ballot records.
+- Open **Votime dhe konsultime** with the server-assigned coordinator role.
+- Write one neutral question and mutually understandable options, including abstention where appropriate.
+- Creation opens the QA poll and freezes its eligible audience. Later approvals and activations do not add voters. A frozen-list account must still have active membership when casting; reactivation restores only pre-existing eligibility.
+- A second-person pre-opening approval workflow is not implemented. For `after_audit` results, a different assigned auditor must release results after close, so the server accepts that rule only when another staff member holds the auditor role for the poll's audience; the Node runtime signs in a single administrator principal, so there polls show their results after close. The voting read for the console reports which rules can be offered in `resultRules`. This is not statutory-election certification.
+- Do not view interim results when the poll rule says results remain hidden.
+- A secret ballot needs at least five eligible members. When fewer than five ballots were cast, neither the console nor the portal shows the count by option; both show only how many ballots were cast, so that a small group cannot work out who chose what.
+- **Mbyll para kohe** ends an open vote immediately. It asks for a written reason of at least ten characters, which the audit log keeps together with the planned closing time. Ballots sent after that moment are refused, and an early close cannot be undone.
+- For a secret ballot, audit participation and administration events without logging the selected option.
+- Escalate disputes without editing the original ballot records.
 
 The demo consultation is not a statutory election and must not be represented as one.
 
 ## CMS publishing
 
-1. Open **Përmbajtja / CMS** and create a named draft, body, language, surface and organizational target. Centre-scoped coordinators cannot publish national or other-centre content.
-2. Review the entry as a draft; its immutable version snapshot and creation event are persisted.
-3. Use **Publiko** only after the appropriate content approval.
-4. Confirm the published version on its intended surface. The public landing displays national public content only; local published content appears only for eligible members of that centre/point. Later drafts remain private.
-5. Confirm that the publication audit event exists.
+- Open **Përmbajtja / CMS** and create a named draft, body, language, surface and organizational target. Centre-scoped coordinators cannot publish national or other-centre content.
+- Review the entry as a draft; its immutable version snapshot and creation event are persisted.
+- Use **Publiko** only after the appropriate content approval.
+- Confirm the published version on its intended surface. The public landing displays national public content only; local published content appears only for eligible members of that centre/point. Later drafts remain private.
+- Confirm that the publication audit event exists.
+- **Tërhiq nga publikimi** removes every published version of an item from its surface at once, for example when a text turns out to be wrong. It asks for a written reason that is kept in the audit log. The text stays in the version history, its state becomes **Tërhequr**, and **Publiko** can bring it back later.
+
+## Events
+
+- Open **Ngjarjet** and use **Ngjarje e re**. A new event is saved as a draft and members do not see it.
+- **Ndrysho draftin** changes a draft in place, including one whose date has passed. Each change is recorded in the audit log.
+- A published event is never changed, because members may already have registered on what it said. Use **Krijo një draft të ri nga kjo ngjarje** for a corrected copy.
+- **Publiko** shows the event at once: public national events reach the public site, all others appear only in the portal of the chosen unit. Invitation-only events are not published until an invitation module exists.
 
 The private concept stores fictional draft bodies and workflow metadata; it is not authorized to publish official content.
 
 ## Privacy and security
 
-Privacy requests have persisted status/deadline tracking. Automated legal holds, erasure fulfilment and secure external exports remain production work. MFA is explicitly configuration-required and must never be reported as active. Logout revokes the Hostinger session and clears browser enrollment drafts. Drafts are isolated by account; registration prefill is discarded when the email changes. Use fictional data only.
+Privacy requests have persisted status/deadline tracking. Automated legal holds, erasure fulfilment and secure external exports remain production work. MFA is explicitly configuration-required and must never be reported as active. A notification a member has read is deleted 180 days after it was read; unread notifications are kept until they are read. Logout revokes the Hostinger session and clears browser enrollment drafts. Drafts are isolated by account; registration prefill is discarded when the email changes. Use fictional data only.

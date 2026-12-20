@@ -1,0 +1,1383 @@
+/* The picture-led staff console: dashboard charts, icon tiles, illustrated empty states. Loads after theme.css.
+   Everything here is scoped to the console shell (.product-shell.admin) or to classes only the console uses,
+   so the portal and the public site keep their own look. */
+
+/* ---------- Tokens ---------- */
+/* Chart colours from the data-visualization palette, validated on the console's surfaces:
+   series blue and draft orange on #ffffff (both above 3:1; every mark also carries its number and a table),
+   and their dark steps on #171e2e. Grey is context only, never a series. */
+.product-shell.admin,
+.admin-dialog {
+  --viz-series: #257de0;
+  --viz-second: #e0601c;
+  --viz-context: #b3bbc9;
+  --viz-axis: #c5ccd9;
+  --info-ink: #1d4fb8;
+  --info-surface: #e8effc;
+  --info-line: #b4c8f0;
+  --icon-tint: color-mix(in srgb, var(--ink) 6%, var(--surface));
+  --row-tint: color-mix(in srgb, var(--paper) 55%, var(--surface));
+  --row-hover: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  .product-shell.admin,
+  .admin-dialog {
+    --viz-series: #338ced;
+    --viz-second: #e76624;
+    --viz-context: #4f5a70;
+    --viz-axis: #474f63;
+    --info-ink: #9cc0ff;
+    --info-surface: #1b2740;
+    --info-line: #34497a;
+    --icon-tint: color-mix(in srgb, var(--ink) 9%, var(--surface));
+    --row-tint: color-mix(in srgb, var(--ink) 3%, var(--surface));
+    --row-hover: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  }
+  .product-shell.admin .art {
+    filter: brightness(0.88) saturate(0.95);
+  }
+}
+
+/* ---------- Status chips: colour, glyph and word ---------- */
+.state-pill {
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  white-space: nowrap;
+}
+.state-pill::before {
+  content: none;
+}
+.state-pill .shell-icon {
+  flex: none;
+  stroke-width: 2.2;
+}
+.state-pill.info {
+  border-color: var(--info-line);
+  background: var(--info-surface);
+  color: var(--info-ink);
+}
+.state-pill.neutral {
+  background: var(--icon-tint);
+}
+
+/* ---------- Buttons with glyphs ---------- */
+.admin-button .shell-icon {
+  flex: none;
+  margin-inline: -2px;
+}
+.admin-button .flip-icon {
+  display: inline-flex;
+  transform: rotate(180deg);
+}
+.product-shell.admin .admin-button.quiet .shell-icon {
+  color: currentColor;
+}
+
+/* An icon-only button of a row: a chevron that turns when the row opens, its verb beside it under the
+   pointer and the keyboard focus. The accessible name is the hidden text inside the button. */
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.icon-button:hover {
+  border-color: var(--field);
+  background: var(--row-hover);
+}
+.row-toggle .shell-icon {
+  transform: rotate(90deg);
+  transition: transform 0.16s ease;
+}
+.row-toggle[aria-expanded="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.row-toggle[aria-expanded="true"] .shell-icon {
+  transform: rotate(-90deg);
+}
+.icon-tip {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  z-index: 4;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--inverse);
+  color: var(--inverse-ink);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.12s ease;
+}
+.icon-button:hover .icon-tip,
+.icon-button:focus-visible .icon-tip {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-toggle .shell-icon,
+  .icon-tip {
+    transition: none;
+  }
+}
+
+/* ---------- Section heads with a glyph ---------- */
+.section-head.with-icon {
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px 12px;
+}
+.section-head.with-icon > div:not(.section-head-actions) {
+  flex: 1;
+  min-width: 0;
+}
+.section-head .section-head-actions {
+  margin-left: auto;
+}
+.section-icon,
+.figure-icon,
+.queue-icon,
+.work-icon,
+.notice-icon,
+.module-state-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 10px;
+  background: var(--icon-tint);
+  color: var(--ink);
+}
+.section-icon {
+  width: 34px;
+  height: 34px;
+}
+.section-head.with-icon p {
+  margin-top: 2px;
+}
+
+/* ---------- Notices, role hints and help ---------- */
+.product-shell.admin .admin-notice.with-icon,
+.admin-dialog .admin-notice.with-icon {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-left-width: 1px;
+  border-radius: var(--radius-lg);
+}
+.admin-notice.with-icon > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.notice-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: var(--info-surface);
+  color: var(--info-ink);
+}
+.admin-notice.warning .notice-icon {
+  background: color-mix(in srgb, var(--warning-ink) 14%, var(--warning-surface));
+  color: var(--warning-ink);
+}
+.role-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.role-hint .shell-icon {
+  flex: none;
+  color: var(--ink);
+}
+.admin-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+}
+.admin-intro > .role-hint,
+.admin-intro > .admin-help {
+  margin: 0;
+}
+.admin-intro > .filter-chips {
+  max-width: 100%;
+}
+.admin-intro > .admin-help:last-child,
+.admin-intro > .admin-help:has(+ .admin-intro-actions) {
+  margin-left: auto;
+}
+.admin-intro > .admin-help + .admin-intro-actions {
+  margin-left: 0;
+}
+.admin-intro > .admin-intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.admin-help {
+  max-width: 100%;
+  margin: 0 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.admin-help[open] {
+  flex: 1 1 100%;
+}
+.admin-help summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+.admin-help summary::-webkit-details-marker {
+  display: none;
+}
+.admin-help summary > .shell-icon {
+  color: var(--info-ink);
+}
+.admin-help-chevron {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--muted);
+  transform: rotate(90deg);
+}
+.admin-help[open] .admin-help-chevron {
+  transform: rotate(-90deg);
+}
+.admin-help-body {
+  padding: 0 14px 12px 36px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.admin-help-body p {
+  margin: 0 0 6px;
+}
+.admin-help-body p:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Stat tiles ---------- */
+.product-shell.admin .figure-row {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+.product-shell.admin .figure {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  column-gap: 12px;
+  row-gap: 2px;
+  align-content: start;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.product-shell.admin .figure > :not(.figure-icon) {
+  grid-column: 2;
+}
+.product-shell.admin .figure:not(:has(> .figure-icon)) > * {
+  grid-column: 1 / -1;
+}
+.figure-icon {
+  grid-row: 1 / span 3;
+  width: 38px;
+  height: 38px;
+}
+.product-shell.admin .figure > strong {
+  font-size: 26px;
+  font-variant-numeric: normal;
+  letter-spacing: -0.02em;
+}
+.product-shell.admin .figure.alert .figure-icon {
+  background: var(--soft-red);
+  color: var(--accent-ink);
+}
+.product-shell.admin button.figure {
+  transition:
+    border-color 0.14s ease,
+    transform 0.14s ease;
+}
+.product-shell.admin button.figure:hover {
+  border-color: var(--field);
+  transform: translateY(-1px);
+}
+/* Seven tiles no longer happen: the totals are fewer than the figures were. */
+.product-shell.admin .figure-row > :nth-child(7):last-child {
+  grid-column: auto;
+}
+
+/* ---------- Tables: tinted rows, a visible opened row, icon actions ---------- */
+.product-shell.admin .data-table-wrap {
+  overflow: clip;
+}
+.product-shell.admin .data-head [role="columnheader"] {
+  font-size: var(--text-xs);
+  letter-spacing: 0.01em;
+}
+.product-shell.admin .data-row.tinted {
+  background: var(--row-tint);
+}
+.product-shell.admin .data-row:hover {
+  background: var(--row-hover);
+}
+.product-shell.admin .data-row.opened {
+  background: var(--row-hover);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.product-shell.admin .detail-row {
+  background: var(--row-hover);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.product-shell.admin .data-row > .actions {
+  align-items: center;
+}
+.product-shell.admin .data-row > .actions .admin-button {
+  min-height: 38px;
+}
+.record-name strong {
+  overflow-wrap: anywhere;
+}
+/* A small picture of the event beside its name. */
+.record-with-art {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.record-with-art .art {
+  flex: none;
+  width: 64px;
+  height: 43px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+.record-with-art .record-name {
+  min-width: 0;
+}
+/* How long a record has waited, beside its date. */
+.age-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.age-chip .shell-icon {
+  flex: none;
+}
+.data-row small.age-chip {
+  display: inline-flex;
+}
+.product-shell .detail-heading:has(> .shell-icon) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail-heading > .shell-icon {
+  flex: none;
+  color: var(--muted);
+}
+.detail-actions .admin-button .shell-icon {
+  flex: none;
+}
+.date-cell {
+  display: grid;
+  justify-items: start;
+}
+.product-shell.admin .table-pagination .admin-button {
+  gap: 6px;
+}
+
+/* ---------- Empty states with a picture ---------- */
+.product-shell.admin .empty-state.with-art {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 20px 24px;
+  border-radius: var(--radius-lg);
+  text-align: left;
+}
+.product-shell.admin .empty-state.with-art .empty-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-lg);
+  object-fit: cover;
+}
+.empty-copy {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+.product-shell.admin .empty-copy strong {
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
+  font-size: var(--text-base);
+  font-weight: 720;
+  line-height: 1.35;
+}
+.product-shell.admin .empty-copy p {
+  max-width: 520px;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.product-shell.admin .empty-copy .admin-button {
+  margin-top: 6px;
+}
+.product-shell.admin .empty-state.with-art.compact {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 12px;
+  padding: 8px 0 4px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+.product-shell.admin .empty-state.with-art.compact .empty-art {
+  max-width: 220px;
+}
+.product-shell.admin .empty-state.with-art.compact .empty-copy {
+  justify-items: center;
+}
+.product-shell.admin .table-toolbar + .table-none.with-art {
+  border-top: 0;
+}
+
+/* ---------- Module states ---------- */
+.product-shell.admin .module-state.failed {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  border-left-width: 1px;
+}
+.module-state-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--soft-red);
+  color: var(--accent-ink);
+}
+
+/* ---------- Console bar ---------- */
+.console-scope .shell-icon {
+  flex: none;
+  color: var(--muted);
+}
+.console-scope > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Dashboard ---------- */
+.admin-dashboard-view {
+  display: grid;
+  gap: 22px;
+}
+.admin-dashboard-view > .figure-row {
+  margin: 0;
+}
+.dash-section > .section-head {
+  margin-bottom: 12px;
+}
+.dash-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 400px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.dash-welcome-text {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  padding: 24px 28px;
+}
+.dash-today {
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.product-shell .dash-welcome h2 {
+  margin: 0;
+  font-size: clamp(20px, 1.8vw, 24px);
+  font-weight: 760;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.dash-role-note {
+  max-width: 620px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.dash-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dash-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 6px 12px 6px 10px;
+  border-radius: var(--radius-full);
+  background: var(--icon-tint);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.dash-chips .shell-icon {
+  flex: none;
+}
+.dash-welcome-art {
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  max-height: 240px;
+  object-fit: cover;
+  object-position: 50% 45%;
+}
+
+.queue-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+.queue-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    transform 0.14s ease;
+}
+.queue-tile:hover {
+  border-color: var(--field);
+  transform: translateY(-1px);
+}
+.queue-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.queue-tile.alert .queue-icon {
+  background: var(--soft-red);
+  color: var(--accent-ink);
+}
+.queue-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.queue-text strong {
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
+  font-size: 28px;
+  font-weight: 760;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.queue-tile.alert .queue-text strong {
+  color: var(--accent-ink);
+}
+.queue-tile.clear .queue-text strong {
+  color: var(--muted);
+}
+.queue-text > span {
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.queue-text small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.queue-tile.clear .queue-text small .shell-icon {
+  flex: none;
+  color: var(--success-ink);
+  stroke-width: 2.2;
+}
+.queue-go {
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  color: var(--muted);
+}
+.queue-tile:hover .queue-go {
+  background: var(--icon-tint);
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-tile,
+  .product-shell.admin button.figure {
+    transition: none;
+  }
+  .queue-tile:hover,
+  .product-shell.admin button.figure:hover {
+    transform: none;
+  }
+}
+
+/* Charts */
+.viz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.viz-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.viz-card figcaption {
+  display: grid;
+  gap: 2px;
+}
+.product-shell .viz-card h3 {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 720;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.viz-card figcaption p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: -4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.viz-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.viz-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.viz-swatch.series,
+.viz-key.series,
+.viz-bar-plot i.series,
+.viz-column-plot i.series {
+  background: var(--viz-series);
+}
+.viz-swatch.second,
+.viz-key.second,
+.viz-column-plot i.second {
+  background: var(--viz-second);
+}
+.viz-swatch.context,
+.viz-bar-plot i.context {
+  background: var(--viz-context);
+}
+.viz-bars {
+  display: grid;
+  gap: 4px;
+}
+.viz-bar-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(96px, 36%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+}
+.viz-bar-row.hovered {
+  background: var(--row-hover);
+}
+.viz-bar-label {
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.viz-bar-plot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-right: 3.2em;
+  border-left: 1px solid var(--viz-axis);
+}
+.viz-bar-plot i {
+  display: block;
+  flex: none;
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+}
+.viz-bar-plot b,
+.viz-column-plot b {
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.viz-tip {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--inverse);
+  color: var(--inverse-muted);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.viz-tip strong {
+  color: var(--inverse-ink);
+  font-size: var(--text-sm);
+}
+.viz-tip > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.viz-key {
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+}
+.viz-bar-row .viz-tip {
+  right: 0;
+  bottom: calc(100% + 2px);
+}
+.viz-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+}
+.viz-column {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 4px;
+  border-radius: var(--radius-sm);
+}
+.viz-column.hovered {
+  background: var(--row-hover);
+}
+.viz-column-plot {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 124px;
+  border-bottom: 1px solid var(--viz-axis);
+}
+.viz-column-plot b {
+  margin-bottom: 2px;
+}
+.viz-column-plot b.zero {
+  color: var(--muted);
+  font-weight: 600;
+}
+.viz-column-plot i {
+  display: block;
+  flex: none;
+  width: 22px;
+}
+.viz-column-plot b + i {
+  border-radius: 4px 4px 0 0;
+}
+.viz-column-label {
+  padding-bottom: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.viz-column .viz-tip {
+  bottom: calc(100% - 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.viz-empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.viz-table summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+.viz-table summary:hover {
+  color: var(--ink);
+}
+.viz-table table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.viz-table th,
+.viz-table td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 500;
+}
+.viz-table thead th {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.viz-table .end {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Work list and recent activity */
+.product-shell.admin .work-list li {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 8px 12px;
+}
+.work-icon {
+  width: 34px;
+  height: 34px;
+}
+.activity-list li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.product-shell.admin .activity-list li {
+  padding: 8px 0 10px;
+  border-top: 0;
+}
+.activity-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--ink);
+}
+.activity-list li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 38px;
+  bottom: -8px;
+  left: 15px;
+  width: 1px;
+  background: var(--line);
+}
+.product-shell.admin .activity-list li:first-child {
+  padding-top: 0;
+}
+.product-shell.admin .activity-list li:first-child::before {
+  top: 30px;
+}
+
+/* ---------- Filters inside an intro row ---------- */
+.admin-intro .filter-chips.standalone {
+  margin: 0;
+}
+
+/* ---------- Audit timeline ---------- */
+.audit-timeline {
+  display: grid;
+  gap: 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.audit-day > h3 {
+  position: sticky;
+  top: var(--shell-topbar);
+  z-index: 2;
+  margin: 0 0 6px;
+  padding: 6px 0;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.audit-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.audit-entry {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+.audit-entry:first-child {
+  border-top: 0;
+}
+.audit-entry-row {
+  display: grid;
+  grid-template-columns: 52px auto minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+}
+.audit-entry:hover > .audit-entry-row,
+.audit-entry.opened > .audit-entry-row {
+  background: var(--row-hover);
+}
+.audit-entry:first-child > .audit-entry-row {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.audit-time {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.audit-kind {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-full);
+  background: var(--icon-tint);
+  color: var(--ink);
+}
+.audit-what {
+  min-width: 0;
+}
+.audit-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.audit-who .shell-icon {
+  flex: none;
+}
+.audit-who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit-entry-detail {
+  display: grid;
+  gap: 12px;
+  padding: 2px 14px 16px 78px;
+  background: var(--row-hover);
+}
+.audit-entry-detail .audit-summary {
+  color: var(--muted);
+}
+.audit-entry:last-child .audit-entry-detail {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.audit-view .module-state {
+  margin-top: 12px;
+}
+
+/* ---------- Structure ---------- */
+.structure-centers .center-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.structure-centers .center-head .section-icon {
+  width: 38px;
+  height: 38px;
+}
+.unit-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.unit-counts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--radius-full);
+  background: var(--icon-tint);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.structure-national .unit-counts li {
+  background: color-mix(in srgb, var(--inverse-ink) 12%, transparent);
+  color: var(--inverse-ink);
+}
+.structure-points li {
+  align-items: center;
+}
+
+/* ---------- Security ---------- */
+.product-shell.admin .security-controls dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.product-shell.admin .security-controls dd {
+  margin-top: 8px;
+}
+.incident-procedures summary {
+  gap: 10px;
+}
+.incident-procedures summary .shell-icon {
+  flex: none;
+  color: var(--accent-ink);
+}
+
+/* ---------- Finance ---------- */
+.export-card .export-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.export-card .export-head .section-icon {
+  margin-top: 2px;
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 1180px) {
+  .audit-entry-row {
+    grid-template-columns: 52px auto minmax(0, 1fr) auto;
+  }
+  .audit-who {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}
+@media (max-width: 760px) {
+  .admin-dashboard-view {
+    gap: 18px;
+  }
+  .dash-welcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dash-welcome-art {
+    order: -1;
+    min-height: 0;
+    height: 132px;
+    object-position: 50% 40%;
+  }
+  .dash-welcome-text {
+    padding: 16px 18px 18px;
+  }
+  .queue-tiles,
+  .viz-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .queue-tile {
+    min-height: 0;
+    padding: 14px;
+  }
+  .product-shell.admin .figure-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .product-shell.admin .figure {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+  .product-shell.admin .figure > *,
+  .product-shell.admin .figure > :not(.figure-icon) {
+    grid-column: 1;
+  }
+  .figure-icon {
+    grid-row: auto;
+    width: 32px;
+    height: 32px;
+    margin-bottom: 6px;
+  }
+  .product-shell.admin .figure > strong {
+    font-size: 22px;
+  }
+  .viz-card {
+    padding: 16px;
+  }
+  .viz-bar-row {
+    grid-template-columns: minmax(84px, 40%) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .viz-column-plot i {
+    width: 18px;
+  }
+  /* A waiting item: its glyph, its name with the state under it, and the way on to its right. */
+  .product-shell.admin .work-list li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .product-shell.admin .work-list li .work-icon {
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+  .product-shell.admin .work-list li .state-pill {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .product-shell.admin .work-list li .admin-button {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: auto;
+    padding: 0 12px;
+  }
+
+  /* Card rows: the name and the row's buttons share the top line, the values follow under it. */
+  .product-shell.admin .data-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+  .product-shell.admin .data-row.tinted,
+  .product-shell.admin .data-row:hover {
+    background: var(--surface);
+  }
+  .product-shell.admin .data-row.opened {
+    box-shadow: none;
+  }
+  .product-shell.admin .detail-row {
+    box-shadow: none;
+    background: var(--surface);
+  }
+  .product-shell.admin .data-row > [role="cell"] {
+    grid-column: 1 / -1;
+  }
+  .product-shell.admin .data-row > .primary {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  .product-shell.admin .data-row > .actions {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+  .product-shell.admin .data-row > .actions .admin-button {
+    flex: none;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .product-shell.admin .data-row > .actions:has(> .admin-button) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
+  .product-shell.admin .data-row:has(> .actions > .admin-button) > .primary {
+    grid-column: 1 / -1;
+  }
+  .product-shell.admin .data-row > .actions:empty {
+    display: none;
+  }
+  .product-shell.admin .data-row:has(> .actions:empty) > .primary {
+    grid-column: 1 / -1;
+  }
+  .icon-button {
+    width: 42px;
+    height: 42px;
+  }
+  .icon-tip {
+    display: none;
+  }
+  .record-with-art .art {
+    width: 56px;
+    height: 37px;
+  }
+  .product-shell.admin .empty-state.with-art {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 14px;
+    padding: 18px 16px 20px;
+    text-align: center;
+  }
+  .product-shell.admin .empty-state.with-art .empty-art {
+    max-width: 240px;
+  }
+  .product-shell.admin .empty-copy {
+    justify-items: center;
+  }
+  .product-shell.admin .empty-copy .admin-button {
+    width: 100%;
+  }
+  .admin-intro > .admin-help {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  /* The chips run to the screen edges and scroll sideways, as they do outside the intro. */
+  .admin-intro > .filter-chips.standalone {
+    flex: 1 1 calc(100% + 32px);
+    max-width: none;
+    margin: 0 -16px;
+  }
+  .admin-intro > .admin-intro-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .admin-intro > .admin-intro-actions .admin-button {
+    flex: 1;
+  }
+  .role-hint {
+    border-radius: var(--radius-lg);
+  }
+  .section-head.with-icon {
+    flex-wrap: wrap;
+  }
+  .section-head.with-icon > div:not(.section-head-actions) {
+    flex: 1 1 0;
+  }
+  .product-shell.admin .section-head.with-icon .section-head-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .audit-entry-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px;
+  }
+  .audit-kind {
+    grid-row: 1 / span 3;
+    align-self: start;
+  }
+  .audit-time {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: var(--text-xs);
+  }
+  .audit-what {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .audit-who {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .audit-entry-row > .icon-button {
+    grid-column: 3;
+    grid-row: 1 / span 3;
+    align-self: center;
+  }
+  .audit-entry-detail {
+    padding: 4px 12px 14px;
+  }
+  .audit-day > h3 {
+    position: static;
+  }
+}
