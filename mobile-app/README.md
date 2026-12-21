@@ -16,7 +16,7 @@ The member portal as a native app, built with React Native and Expo for iPhone a
 
 - Expo SDK 58 with Expo Router; the screens are in `src/app`, the building blocks in `src/ui`, the server client and the session in `src/lib`.
 - It shares the website's pure modules instead of copying them: status words, the calendar grid, the application wizard, account rules, dates and money. `metro.config.js` lists the shared files, and nothing else of the website can be imported. The icons are drawn from the website's icon set by `npm run icons`.
-- It talks to the Node QA deployment, `https://mediumseagreen-ferret-808197.hostingersite.com` by default. Every request names the app with the header `x-anetari-client: app` and carries the session as `Authorization: Bearer`. `SECURITY.md` describes the rules the server applies to it.
+- It talks to the Node QA deployment, `https://portal.itdks.tech` by default. Every request names the app with the header `x-anetari-client: app` and carries the session as `Authorization: Bearer`. `SECURITY.md` describes the rules the server applies to it.
 
 ## Working on it
 
