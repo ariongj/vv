@@ -151,20 +151,16 @@ jobs:
             --title "Anëtari QA for Android ${version} (${ANDROID_VERSION_CODE}), test build" --notes-file notes.md
           echo "Published as a pre-release: $(gh release view "$tag" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
 
-  ios:
-    needs: check
+  # Whether the Apple settings are there is checked on a Linux runner, so a missing one shows within seconds
+  # instead of after the wait for a Mac. Only their presence is checked; no value is printed.
+  apple-settings:
     if: github.event_name == 'workflow_dispatch' && (inputs.build == 'ios-testflight' || inputs.build == 'both')
-    runs-on: macos-26
-    timeout-minutes: 75
-    defaults:
-      run:
-        working-directory: mobile-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
     steps:
-      - uses: actions/checkout@v4
-
       - name: Check the Apple settings
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -183,6 +179,20 @@ jobs:
             echo "::error::IOS_BUNDLE_ID must look like com.example.app; got \"$IOS_BUNDLE_ID\"."
             exit 1
           fi
+
+  ios:
+    needs: [check, apple-settings]
+    if: github.event_name == 'workflow_dispatch' && (inputs.build == 'ios-testflight' || inputs.build == 'both')
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: mobile-app
+    env:
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Check Xcode
         run: |
