@@ -228,7 +228,7 @@ function Tracker({
         ) : member ? (
           <Button
             kind="secondary"
-            label="Karta e anëtarit"
+            label="Kartela e anëtarit"
             icon="idcard"
             onPress={() => router.push("/card")}
           />

@@ -17,10 +17,9 @@ import {
   rsvpState,
   UNDER_WAY_MS,
 } from "@/app/portal/portal-data";
-import { formatNumber } from "@/lib/format";
 
 import { placeOf } from "~/components/EventCard";
-import { CalendarButton, FactLine, PlacesBar } from "~/components/events-parts";
+import { CalendarButton, FactLine, PlacesBar, placesWords } from "~/components/events-parts";
 import { shareEventCalendar } from "~/lib/events-calendar";
 import {
   CANCELLED_CALENDAR_HINT,
@@ -103,7 +102,6 @@ function Heading({ title, children }: { title: string; children?: ReactNode }) {
 /** When, where, who organises it and who may come; places only while they can still be taken. */
 function Facts({ event, places }: { event: MemberEvent; places: boolean }) {
   const organizer = organizerOf(event);
-  const left = placesLeft(event);
   return (
     <Card style={{ gap: space.md }}>
       <FactLine icon="calendar" label="Kur" value={eventWhen(event)} />
@@ -112,15 +110,7 @@ function Facts({ event, places }: { event: MemberEvent; places: boolean }) {
       <FactLine icon="users" label="Kush mund të vijë" value={eventAudience(event)} />
       {places && event.capacity ? (
         <>
-          <FactLine
-            icon="clipboard"
-            label="Vende"
-            value={
-              left === null
-                ? `${formatNumber(event.capacity)} gjithsej`
-                : `${formatNumber(left)} të lira nga ${formatNumber(event.capacity)}`
-            }
-          />
+          <FactLine icon="clipboard" label="Vende" value={placesWords(event)} />
           <PlacesBar event={event} />
         </>
       ) : null}

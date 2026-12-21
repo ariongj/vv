@@ -589,7 +589,7 @@ export function Row({
         </View>
       ) : null}
       <View style={{ flex: 1, gap: 2 }}>
-        <T variant="bodyStrong" lines={2}>
+        <T variant="bodyStrong" lines={3}>
           {title}
         </T>
         {subtitle ? (
@@ -642,7 +642,7 @@ export function Section({
 }) {
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space.md }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
         <View style={{ flex: 1, gap: 2 }}>
           <T variant="heading" accessibilityRole="header">
             {title}
@@ -653,7 +653,12 @@ export function Section({
             </T>
           ) : null}
         </View>
-        {action ? <Button kind="ghost" compact label={action.label} onPress={action.onPress} /> : null}
+        {action ? (
+          // The button's own padding would push its text off the card's edge and the heading off its rhythm.
+          <View style={{ marginRight: -space.md, marginVertical: -space.sm }}>
+            <Button kind="ghost" compact label={action.label} onPress={action.onPress} />
+          </View>
+        ) : null}
       </View>
       {children}
     </View>

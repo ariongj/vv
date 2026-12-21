@@ -181,7 +181,7 @@ export default function Home() {
           <Shortcut icon="heart" label="Vullnetarizmi" onPress={() => router.push("/volunteer")} />
           <Shortcut icon="wallet" label="Kontributet" onPress={() => router.push("/contributions")} />
           {member ? (
-            <Shortcut icon="idcard" label="Karta" onPress={() => router.push("/card")} />
+            <Shortcut icon="idcard" label="Kartela" onPress={() => router.push("/card")} />
           ) : (
             <Shortcut icon="user" label="Profili" onPress={() => router.push("/profile")} />
           )}
@@ -253,7 +253,7 @@ function Glance() {
     {
       icon: "calendar",
       value: going ? String(going) : "—",
-      label: going ? plural(going, "takim i regjistruar", "takime të regjistruara") : "Pa regjistrime",
+      label: going ? plural(going, "takim në plan", "takime në plan") : "Pa takime në plan",
       go: () => router.push("/events"),
     },
     {
@@ -282,7 +282,7 @@ function Glance() {
           <T variant="title" ink="inverse">
             {tile.value}
           </T>
-          <T variant="caption" style={{ color: colors.inverseMuted }} lines={2}>
+          <T variant="caption" style={{ color: colors.inverseMuted }} lines={3}>
             {tile.label}
           </T>
         </Card>

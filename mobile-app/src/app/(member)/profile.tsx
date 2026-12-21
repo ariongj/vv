@@ -111,7 +111,7 @@ function Identity({
         <Button
           kind="secondary"
           icon="idcard"
-          label="Karta e anëtarit"
+          label="Kartela e anëtarit"
           onPress={() => router.push("/card")}
         />
       ) : null}

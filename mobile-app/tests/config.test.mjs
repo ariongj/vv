@@ -82,3 +82,16 @@ test("the app sends its session only as a bearer token and names itself", () => 
     /SecureStore\.setItemAsync\(key, value, \{\s*keychainAccessible: SecureStore\.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,?\s*\}\)/,
   );
 });
+
+test("every screen carries the test-data line, and the card its own", () => {
+  const screens = sourceFiles(join(appRoot, "src", "app")).filter((file) =>
+    /<Screen[\s>]/.test(readFileSync(file, "utf8")),
+  );
+  assert.ok(screens.length >= 10, "the screens are found");
+  for (const file of screens) {
+    const text = readFileSync(file, "utf8");
+    if (file.endsWith("card.tsx"))
+      assert.match(text, /Mjedis testimi[\s\S]*Nuk vlen si dëshmi zyrtare/, file);
+    else assert.match(text, /<QaBanner \/>/, file);
+  }
+});

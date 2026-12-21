@@ -13,6 +13,7 @@ import { NoticeCard } from "~/components/notices-item";
 import { followUpFor } from "~/lib/notices-model";
 import { usePortal } from "~/lib/portal";
 import { Button, Empty, Failed, Loading, Notice, Screen, Segmented } from "~/ui/kit";
+import { QaBanner } from "~/ui/QaBanner";
 import { space } from "~/ui/theme";
 
 type Filter = "all" | "unread";
@@ -85,6 +86,7 @@ export default function NotificationsScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={retry}>
+      <QaBanner />
       {error ? <Notice tone="warning" title="Njoftimet nuk u rifreskuan" body={error.message} /> : null}
 
       {items.length ? (

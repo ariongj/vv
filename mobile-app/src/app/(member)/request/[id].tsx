@@ -17,6 +17,7 @@ import {
   teamMessages,
 } from "~/lib/requests-words";
 import { Badge, Card, Divider, Empty, Fact, Failed, Loading, Notice, Screen, Section, T } from "~/ui/kit";
+import { QaBanner } from "~/ui/QaBanner";
 import { space } from "~/ui/theme";
 
 export default function RequestScreen() {
@@ -49,6 +50,7 @@ export default function RequestScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <Stack.Screen options={{ title: type }} />
+      <QaBanner />
       {error ? <Notice tone="warning" title="Të dhënat nuk u rifreskuan" body={error.message} /> : null}
 
       <Card style={{ gap: space.md }}>

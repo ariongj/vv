@@ -27,6 +27,7 @@ import { closingText } from "~/lib/words";
 import { Art } from "~/ui/Art";
 import { Icon } from "~/ui/Icon";
 import { Badge, Button, Card, Failed, Fact, Loading, Notice, Radio, Screen, T } from "~/ui/kit";
+import { QaBanner } from "~/ui/QaBanner";
 import { radius, space, useTheme } from "~/ui/theme";
 import { ask } from "~/ui/ask";
 
@@ -154,6 +155,7 @@ export default function PollScreen() {
 
   return (
     <Screen ref={scroll} refreshing={refreshing} onRefresh={retry}>
+      <QaBanner />
       {votingError ? (
         <Notice
           tone="warning"
