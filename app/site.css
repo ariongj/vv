@@ -544,6 +544,92 @@
   line-height: 1.5;
 }
 
+/* ---------- Story: a documentary photograph with its credit, and the words written on the wall ---------- */
+.vs-story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: clamp(32px, 6vw, 96px);
+  align-items: center;
+}
+.vs-story figure {
+  margin: 0;
+}
+.vs-story-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--hm-radius);
+  background: var(--paper);
+}
+.vs-story-photo figcaption {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin-top: 16px;
+  color: var(--ink);
+}
+.vs-story-photo figcaption strong {
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.vs-story-photo small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+.vs-story-photo small a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.vs-story-copy h2 {
+  max-width: 22ch;
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(24px, 2.2vw, 32px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.vs-story-wall blockquote {
+  margin: clamp(20px, 2.4vw, 32px) 0 0;
+  color: var(--accent-ink);
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
+  font-size: clamp(40px, 5.6vw, 86px);
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+.vs-story-wall figcaption {
+  max-width: 46ch;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: clamp(17px, 1.3vw, 19px);
+  line-height: 1.55;
+}
+.vs-story-wall time {
+  color: var(--ink);
+  font-weight: 700;
+}
+.vs-story-copy > p {
+  max-width: 54ch;
+  margin: 18px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.vs-story-copy > .text-link {
+  margin-top: 24px;
+}
+@media (max-width: 900px) {
+  .vs-story-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-story-copy {
+    order: -1;
+  }
+}
+
 /* ---------- Doors: links as large lines of type, an arrow at the end of each ---------- */
 .vs-doors {
   display: grid;

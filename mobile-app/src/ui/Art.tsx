@@ -33,7 +33,7 @@ const EVENT_RULES: readonly (readonly [RegExp, ArtName])[] = [
   [/punetori|trajnim|kurs|seminar/, "punetoria"],
   [/mbremje|feste|darke|koktej|shoqeror/, "mbremja"],
   [/pastrim|park|gjelber|mbjell|peme|ambient/, "vullnetaret"],
-  [/kuvend|asamble|konference|zgjedhje|votim/, "kuvendi"],
+  [/kuvend|asamble|konference|zgjedhje|votim|forum|takim i hapur/, "kuvendi"],
   [/vullnetar|stende|terren|shperndarje/, "stenda"],
   [/konsultim|\bide(?:ja|te)?\b|propozim|debat/, "ideja"],
 ];

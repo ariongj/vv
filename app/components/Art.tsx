@@ -1,11 +1,12 @@
 /*
- * Illustrations made for this concept. Every picture is a generated flat drawing in the site's
- * colours: no real person, place, event, flag or logo appears in any of them, and none of them
- * records something that happened. They sit beside a heading or a sentence that carries the
- * meaning, so they are decorative and their alt text is empty.
+ * Photographs that stand beside a heading or a sentence carrying the meaning. They illustrate, they
+ * do not report: none of them shows an event of the movement or a person taking part in one, so they
+ * are decorative and their alt text is empty. The one documentary photograph of the site is in
+ * site/MovementStory.tsx, with its credit.
  *
- * Each picture is served at two widths from public/illustrations: <name>-768.webp for phones and
- * narrow columns, <name>.webp (1536 wide) for wide screens. Both are 3:2.
+ * Each picture is served at two widths from public/photos: <name>-768.webp for phones and narrow
+ * columns, <name>.webp (1536 wide) for wide screens. Both are 3:2. public/illustrations holds a drawing
+ * under every one of these names and at the same sizes; the member app shows the drawings.
  */
 export const ART_NAMES = [
   "takimi",
@@ -24,7 +25,7 @@ export const ART_NAMES = [
 export type ArtName = (typeof ART_NAMES)[number];
 
 export function artSrc(name: ArtName, small = false): string {
-  return small ? `/illustrations/${name}-768.webp` : `/illustrations/${name}.webp`;
+  return small ? `/photos/${name}-768.webp` : `/photos/${name}.webp`;
 }
 
 export function Art({
@@ -70,7 +71,7 @@ const EVENT_RULES: ReadonlyArray<readonly [RegExp, ArtName]> = [
   [/punetori|trajnim|kurs|seminar/, "punetoria"],
   [/mbremje|feste|darke|koktej|shoqeror/, "mbremja"],
   [/pastrim|park|gjelber|mbjell|peme|ambient/, "vullnetaret"],
-  [/kuvend|asamble|konference|zgjedhje|votim/, "kuvendi"],
+  [/kuvend|asamble|konference|zgjedhje|votim|forum|takim i hapur/, "kuvendi"],
   [/vullnetar|stende|terren|shperndarje/, "stenda"],
   [/konsultim|\bide(?:ja|te)?\b|propozim|debat/, "ideja"],
 ];

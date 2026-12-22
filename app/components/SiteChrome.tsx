@@ -183,7 +183,8 @@ export function PublicFooter({ session = null }: { session?: PublicSession | nul
         <span>© 2026 Platforma e Anëtarësimit</span>
         <span>Mjedis publik QA · përmbajtja dhe regjistri organizativ kërkojnë miratim para lansimit.</span>
         <span className="footer-credit">
-          Ilustrimet janë krijuar me AI për këtë koncept dhe nuk paraqesin persona apo ngjarje reale.
+          Fotografia e Albin Kurtit është dokumentare. Fotografitë e tjera janë ilustruese. Ky koncept nuk
+          është faqe zyrtare e Lëvizjes.
         </span>
       </div>
     </footer>

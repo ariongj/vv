@@ -1,12 +1,12 @@
 /* ==========================================================================
-   The picture-led public site: the illustrations of app/components/Art.tsx
+   The picture-led public site: the photographs of app/components/Art.tsx
    beside the words of the wizard, the state pages and the contributions.
    Loads after theme.css, so it sits on top of the page stylesheets. Colours
    come only from the theme tokens; on phones in the dark theme the pictures
    are dimmed a little so they do not glare.
    ========================================================================== */
 
-/* ---------- Frame: an illustration beside the words of a state page, the rules or the sign-in ---------- */
+/* ---------- Frame: a picture beside the words of a state page, the rules or the sign-in ---------- */
 .vs-frame {
   --vs-frame-offset: 0px;
   min-width: 0;
@@ -290,8 +290,8 @@
 }
 
 /* ==========================================================================
-   Dark theme on phones: the drawings are light, so they are dimmed a little
-   and keep an edge against the dark page.
+   Dark theme on phones: some of the photographs are bright, so all are dimmed
+   a little and keep an edge against the dark page.
    ========================================================================== */
 @media (max-width: 760px) and (prefers-color-scheme: dark) {
   :is(.public-page, .login-page, .apply-page) .art {
@@ -311,7 +311,7 @@
   }
 }
 
-/* ---------- Footer: where the illustrations come from, on a line of its own ---------- */
+/* ---------- Footer: what the photographs are, on a line of its own ---------- */
 .public-footer .footer-credit {
   flex-basis: 100%;
 }

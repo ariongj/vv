@@ -4,6 +4,7 @@ import { SafeLink as Link } from "../components/SafeLink";
 import { PublicFrame } from "../components/SiteChrome";
 import { getAccountNextStep, getPublicSession } from "../components/publicSession";
 import { JoinBand } from "../components/site/JoinBand";
+import { MovementStory } from "../components/site/MovementStory";
 import { OfficialLink } from "../components/site/OfficialLink";
 import { PageHero } from "../components/site/PageHero";
 import { PortalScreen } from "../components/site/PortalScreen";
@@ -170,6 +171,8 @@ export default async function MovementPage() {
           </div>
         </div>
       </section>
+
+      <MovementStory whole />
 
       <section id="faqja-zyrtare" className="vs-section vs-band-paper" aria-labelledby="faqja-zyrtare-title">
         <div className="vs-inner">

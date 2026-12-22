@@ -2,7 +2,7 @@
 
 /*
  * Shared pieces. A card's padding is a variable here, so a picture at its top can run to the card's edges. The
- * pictures are flat drawings on a light ground; the phone's dark theme takes some of their light away.
+ * pictures are photographs, some of them bright; the phone's dark theme takes some of their light away.
  */
 .pt-portal .pt-card {
   --pt-pad: clamp(18px, 2.2vw, 28px);

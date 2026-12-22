@@ -12,6 +12,7 @@ import { ShellIcon, type ShellIconName } from "./components/ShellIcon";
 import { isHostingerRuntime } from "./chatgpt-auth";
 import { CARD_FIELDS, addressValue, addressedProblem } from "./login/addressed-problem";
 import { HomeHeroMap } from "./components/site/HomeHeroMap";
+import { MovementStory } from "./components/site/MovementStory";
 import { OfficialLink } from "./components/site/OfficialLink";
 import { PortalScreen, type PortalScreenName } from "./components/site/PortalScreen";
 import { publicContent } from "@/lib/content";
@@ -236,6 +237,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
           </Link>
         </div>
       </div>
+
+      <MovementStory />
 
       <section className="lp-dark centers-section hm-centres" id="qendrat" aria-labelledby="centers-title">
         <div className="hm-centres-picture">
