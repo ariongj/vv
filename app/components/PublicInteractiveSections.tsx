@@ -7,6 +7,8 @@ import { dateParts, formatDateTime, formatNumber } from "@/lib/format";
 import { readJson } from "./accountAccess";
 import { noticeExcerpt, noticePath } from "../njoftime/NoticeList";
 import { portalEventHref } from "../perfshihu/access";
+import { Art, eventArt } from "./Art";
+import { chooseMunicipality } from "./site/chooseMunicipality";
 import type { AccountNextStep } from "./SiteChrome";
 
 type PublishedEvent = {
@@ -87,15 +89,6 @@ export function CenterFinder({
     else listRef.current?.focus();
   }
 
-  function chooseCenter(municipality: string) {
-    // The account card on this page starts with the chosen municipality.
-    const select = document.getElementById("hero-municipality");
-    if (select instanceof HTMLSelectElement) {
-      select.value = municipality;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }
-
   const status = !needle
     ? ""
     : matches.length === 0
@@ -172,8 +165,8 @@ export function CenterFinder({
                       </Link>
                     ) : null
                   ) : (
-                    <a className="lp-link" href="#fillo" onClick={() => chooseCenter(center.municipality)}>
-                      Fillo aplikimin për komunën {center.municipality} <span aria-hidden="true">↑</span>
+                    <a className="lp-link" href="#fillo" onClick={() => chooseMunicipality(center.municipality)}>
+                      Fillo aplikimin për komunën {center.municipality} <span aria-hidden="true">↓</span>
                     </a>
                   )}
                 </div>
@@ -258,12 +251,122 @@ export function PublicInteractiveSections({
 
   return (
     <>
+      <section className="lp-section lp-events" id="ngjarjet" aria-labelledby="events-title">
+        <div className="lp-inner">
+          <div className="lp-heading lp-heading-split">
+            <h2 id="events-title">Takohemi.</h2>
+            <p>
+              {staff
+                ? "Takimet i përgatit dhe i publikon administrata."
+                : "Regjistrimi në takime bëhet nga portali."}{" "}
+              <Link href={eventsHref} className="lp-link">
+                {staff
+                  ? staffEvents
+                    ? "Hap ngjarjet në administratë"
+                    : "Hap administratën"
+                  : signedIn
+                    ? "Hap ngjarjet në portal"
+                    : "Hyr për t’u regjistruar"}{" "}
+                <span aria-hidden="true">→</span>
+              </Link>
+            </p>
+          </div>
+        </div>
+        <div className="lp-event-list" aria-busy={status === "loading"}>
+          {status === "loading" ? (
+            <div className="empty-state" role="status">
+              <strong className="needs-script">Duke ngarkuar takimet e publikuara…</strong>
+              <noscript>
+                <strong>Lista e takimeve ka nevojë për JavaScript.</strong>
+                <p>
+                  {staff
+                    ? staffEvents
+                      ? "Pa të, takimet i gjen në administratë, te Ngjarjet."
+                      : "Pa të, takimet nuk shfaqen këtu. Rolet e tua në administratë nuk e përfshijnë modulin Ngjarjet."
+                    : "Pa të, takimet publike i gjen te faqja Ngjarjet; regjistrimi bëhet në portal."}
+                </p>
+                <Link className="text-link" href="/ngjarjet">
+                  Shiko ngjarjet publike <span aria-hidden="true">→</span>
+                </Link>
+              </noscript>
+            </div>
+          ) : status === "error" ? (
+            <div className="empty-state" role="alert">
+              <strong>{LOAD_FAILED}</strong>
+              <p>Lidhja me serverin nuk u realizua. Pjesa tjetër e faqes funksionon; provo përsëri.</p>
+              <button
+                ref={retryRef}
+                type="button"
+                className="button button-outline"
+                onClick={() => {
+                  setStatus("loading");
+                  setAttempt((current) => current + 1);
+                }}
+              >
+                Provo përsëri
+              </button>
+            </div>
+          ) : events.length ? (
+            events.map((event) => {
+              const parts = dateParts(event.event_date);
+              const open = selectedEvent === event.id;
+              const register = portalEventHref(reader, event.id);
+              return (
+                <article key={event.id}>
+                  <Art
+                    name={eventArt(event.title)}
+                    className="lp-event-art"
+                    sizes="(max-width: 620px) calc(100vw - 40px), (max-width: 1100px) 45vw, 400px"
+                  />
+                  <div className="lp-event-date" aria-hidden="true">
+                    <strong>{parts ? parts.day : "—"}</strong>
+                    <span>{parts ? `${parts.monthShort} ${parts.year}` : ""}</span>
+                  </div>
+                  <div className="lp-event-body">
+                    <h3>{event.title}</h3>
+                    <p>
+                      <time dateTime={new Date(event.event_date).toISOString()}>
+                        {formatDateTime(event.event_date, "weekday")}
+                      </time>{" "}
+                      · {event.location}
+                    </p>
+                    <div id={`${event.id}-detail`} className="lp-event-detail" hidden={!open}>
+                      <p>{event.description || "Organizatori nuk ka shtuar ende përshkrim."}</p>
+                      <p>Vende gjithsej: {formatNumber(event.capacity)}.</p>
+                      {register && (
+                        <Link className="lp-link" href={register}>
+                          {signedIn ? "Regjistrohu në portal" : "Hyr për t’u regjistruar"}
+                          <span className="sr-only">: {event.title}</span> <span aria-hidden="true">→</span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={`${event.id}-detail`}
+                    aria-label={`${open ? "Mbyll detajet" : "Detajet"}: ${event.title}`}
+                    onClick={() => setSelectedEvent(open ? "" : event.id)}
+                  >
+                    {open ? "Mbyll" : "Detajet"}
+                  </button>
+                </article>
+              );
+            })
+          ) : (
+            <div className="empty-state">
+              <strong>Nuk ka takime publike të ardhshme.</strong>
+              <p>Kur administrata ta publikojë një takim, ai shfaqet këtu.</p>
+            </div>
+          )}
+        </div>
+      </section>
+
       {status === "ready" && content.length > 0 && (
         <section className="lp-section lp-announcements" aria-labelledby="announcements-title">
           <div className="lp-inner">
             <div className="lp-heading">
-              <span className="section-kicker">NJOFTIME</span>
-              <h2 id="announcements-title">Njoftime nga ekipi administrues.</h2>
+              <h2 id="announcements-title">Çfarë ka të re.</h2>
             </div>
             {/* The opening of each notice; its title leads to the whole text on the notice's own page. */}
             <div className="lp-announcement-list">
@@ -282,115 +385,6 @@ export function PublicInteractiveSections({
           </div>
         </section>
       )}
-
-      <section className="lp-section lp-events" id="ngjarjet" aria-labelledby="events-title">
-        <div className="lp-inner">
-          <div className="lp-heading lp-heading-split">
-            <div>
-              <span className="section-kicker">KALENDARI I TESTIMIT</span>
-              <h2 id="events-title">Takimet e publikuara.</h2>
-            </div>
-            <p>
-              {staff
-                ? "Takimet i përgatit dhe i publikon administrata."
-                : "Regjistrimi në takime bëhet nga portali."}{" "}
-              <Link href={eventsHref} className="lp-link">
-                {staff
-                  ? staffEvents
-                    ? "Hap ngjarjet në administratë"
-                    : "Hap administratën"
-                  : signedIn
-                    ? "Hap ngjarjet në portal"
-                    : "Hyr për t’u regjistruar"}{" "}
-                <span aria-hidden="true">→</span>
-              </Link>
-            </p>
-          </div>
-          <div className="lp-event-list" aria-busy={status === "loading"}>
-            {status === "loading" ? (
-              <div className="empty-state" role="status">
-                <strong className="needs-script">Duke ngarkuar takimet e publikuara…</strong>
-                <noscript>
-                  <strong>Lista e takimeve ka nevojë për JavaScript.</strong>
-                  <p>
-                    {staff
-                      ? staffEvents
-                        ? "Pa të, takimet i gjen në administratë, te Ngjarjet."
-                        : "Pa të, takimet nuk shfaqen këtu. Rolet e tua në administratë nuk e përfshijnë modulin Ngjarjet."
-                      : "Pa të, takimet publike i gjen te faqja Ngjarjet; regjistrimi bëhet në portal."}
-                  </p>
-                  <Link className="text-link" href="/ngjarjet">
-                    Shiko ngjarjet publike <span aria-hidden="true">→</span>
-                  </Link>
-                </noscript>
-              </div>
-            ) : status === "error" ? (
-              <div className="empty-state" role="alert">
-                <strong>{LOAD_FAILED}</strong>
-                <p>Lidhja me serverin nuk u realizua. Pjesa tjetër e faqes funksionon; provo përsëri.</p>
-                <button
-                  ref={retryRef}
-                  type="button"
-                  className="button button-outline"
-                  onClick={() => {
-                    setStatus("loading");
-                    setAttempt((current) => current + 1);
-                  }}
-                >
-                  Provo përsëri
-                </button>
-              </div>
-            ) : events.length ? (
-              events.map((event) => {
-                const parts = dateParts(event.event_date);
-                const open = selectedEvent === event.id;
-                const register = portalEventHref(reader, event.id);
-                return (
-                  <article key={event.id}>
-                    <div className="lp-event-date" aria-hidden="true">
-                      <strong>{parts ? parts.day : "—"}</strong>
-                      <span>{parts ? `${parts.monthShort} ${parts.year}` : ""}</span>
-                    </div>
-                    <div className="lp-event-body">
-                      <h3>{event.title}</h3>
-                      <p>
-                        <time dateTime={new Date(event.event_date).toISOString()}>
-                          {formatDateTime(event.event_date, "weekday")}
-                        </time>{" "}
-                        · {event.location}
-                      </p>
-                      <div id={`${event.id}-detail`} className="lp-event-detail" hidden={!open}>
-                        <p>{event.description || "Organizatori nuk ka shtuar ende përshkrim."}</p>
-                        <p>Vende gjithsej: {formatNumber(event.capacity)}.</p>
-                        {register && (
-                          <Link className="lp-link" href={register}>
-                            {signedIn ? "Regjistrohu në portal" : "Hyr për t’u regjistruar"}
-                            <span className="sr-only">: {event.title}</span> <span aria-hidden="true">→</span>
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-controls={`${event.id}-detail`}
-                      aria-label={`${open ? "Mbyll detajet" : "Detajet"}: ${event.title}`}
-                      onClick={() => setSelectedEvent(open ? "" : event.id)}
-                    >
-                      {open ? "Mbyll" : "Detajet"}
-                    </button>
-                  </article>
-                );
-              })
-            ) : (
-              <div className="empty-state">
-                <strong>Nuk ka takime publike të ardhshme.</strong>
-                <p>Kur administrata ta publikojë një takim, ai shfaqet këtu.</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
     </>
   );
 }

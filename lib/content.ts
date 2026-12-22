@@ -8,11 +8,12 @@ export const publicContent = {
       { label: "Njoftime", href: "/njoftime" },
       { label: "Përfshihu", href: "/perfshihu" },
     ] as const,
+    // The panels of the home page, each beside the portal's own screen of that moment.
     steps: [
-      ["Hap llogarinë", "Emri, një adresë testimi dhe komuna. Llogaria vetë nuk e dorëzon aplikimin."],
-      ["Plotëso aplikimin", "Qendra, Pika dhe deklaratat. Asgjë nuk dorëzohet pa e rishikuar ti."],
-      ["Shqyrtimi nga Qendra", "Ekipi i Qendrës e shqyrton dhe të përgjigjet në portal."],
-      ["Përdor portalin", "Njoftimet, takimet dhe konsultimet ku ke të drejtë."],
+      ["Apliko nga telefoni.", "Zgjidh Qendrën dhe Pikën. Asgjë nuk dorëzohet pa e rishikuar ti."],
+      ["Merr përgjigje me arsye.", "Ekipi i Qendrës e shqyrton kërkesën dhe të shkruan në portal."],
+      ["Zë vend në takim.", "Regjistrohu në portal dhe shtoje në kalendarin tënd."],
+      ["Voto dhe ruaj kodin.", "Me anëtarësi aktive merr pjesë në konsultime. Kodi vërteton se ke votuar."],
     ],
     capabilities: [
       [
