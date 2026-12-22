@@ -20,6 +20,7 @@ type PublishedEvent = {
   capacity: number;
 };
 type PublishedContent = { id: string; title: string; body: string; version: number };
+export type PublishedItems = { events: PublishedEvent[]; content: PublishedContent[] };
 
 const LOAD_FAILED = "Takimet nuk u ngarkuan.";
 
@@ -165,7 +166,11 @@ export function CenterFinder({
                       </Link>
                     ) : null
                   ) : (
-                    <a className="lp-link" href="#fillo" onClick={() => chooseMunicipality(center.municipality)}>
+                    <a
+                      className="lp-link"
+                      href="#fillo"
+                      onClick={() => chooseMunicipality(center.municipality)}
+                    >
                       Fillo aplikimin për komunën {center.municipality} <span aria-hidden="true">↓</span>
                     </a>
                   )}
@@ -196,10 +201,16 @@ export function CenterFinder({
 
 /** Announcements and meetings the administration has published. */
 export function PublicInteractiveSections({
+  published = null,
   signedIn = false,
   staff = false,
   staffEvents = false,
 }: {
+  /**
+   * What the server read with the page, so the lists stand in the page from the start and nothing below
+   * them moves. Null when that read failed; the browser then asks once more and offers a retry.
+   */
+  published?: PublishedItems | null;
   signedIn?: boolean;
   /** An administrative account, which manages the meetings in the console instead of joining them in the portal. */
   staff?: boolean;
@@ -207,13 +218,15 @@ export function PublicInteractiveSections({
   staffEvents?: boolean;
 }) {
   const [selectedEvent, setSelectedEvent] = useState("");
-  const [events, setEvents] = useState<PublishedEvent[]>([]);
-  const [content, setContent] = useState<PublishedContent[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [events, setEvents] = useState<PublishedEvent[]>(published?.events ?? []);
+  const [content, setContent] = useState<PublishedContent[]>(published?.content ?? []);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(published ? "ready" : "loading");
   const [attempt, setAttempt] = useState(0);
   const retryRef = useRef<HTMLButtonElement>(null);
+  const readWithPage = published !== null;
 
   useEffect(() => {
+    if (readWithPage) return;
     const controller = new AbortController();
     fetch("/api/demo?scope=public", { signal: controller.signal })
       .then(async (response) => {
@@ -229,7 +242,7 @@ export function PublicInteractiveSections({
         if (!controller.signal.aborted) setStatus("error");
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, readWithPage]);
 
   // After a failed retry the button is still there; keep the keyboard on it.
   useEffect(() => {
@@ -343,6 +356,7 @@ export function PublicInteractiveSections({
                   </div>
                   <button
                     type="button"
+                    className="needs-script"
                     aria-expanded={open}
                     aria-controls={`${event.id}-detail`}
                     aria-label={`${open ? "Mbyll detajet" : "Detajet"}: ${event.title}`}

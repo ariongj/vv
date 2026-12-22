@@ -4,9 +4,9 @@ A responsive membership, CRM, CMS, civic participation, and leadership voting we
 
 ## Product areas
 
-- `/` — public home page: onboarding with the account card, centres finder, public events and notices, contributions and FAQ
+- `/` — public home page: a map of the test Centres that lights up and fills in the account card, the portal's own screens, ways to take part, public events and notices read on the server, the centres finder, contributions and FAQ. `/?komuna=<municipality>#fillo` opens the account card with that municipality chosen, if it is on the test list
 - `/levizja` — how the movement is organised according to the published statute (2021 revision, to be confirmed by the movement before official use), how membership works on this platform, and links to the official site
-- `/qendrat` — the test list of Centres and their Points, with the way to apply in each; not the official register
+- `/qendrat` — the test list of Centres and their Points, on a map and as rows, with the way to apply in each; not the official register
 - `/ngjarjet` — upcoming public national events, rendered on the server. Each event's registration link opens that event in the portal at `/portal#ngjarja-<id>`; a visitor passes through sign-in with that address as `return_to` and lands on the event's row, and staff accounts get the console instead of portal links. The same holds on `/perfshihu` and in the events block of the home page
 - `/ngjarjet/kalendari.ics` — the upcoming public national events as a calendar file, or one of them with `?ngjarja=<id>`, without a session
 - `/njoftime` and `/njoftime/[id]` — published public national notices from the CMS, newest first and in the language each was written in, each on a page of its own

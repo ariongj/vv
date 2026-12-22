@@ -4,9 +4,9 @@ import { PublicFrame, type PublicSession } from "../components/SiteChrome";
 import { getAccountNextStep, getPublicSession } from "../components/publicSession";
 import { JoinBand } from "../components/site/JoinBand";
 import { PageHero } from "../components/site/PageHero";
+import { PortalScreen } from "../components/site/PortalScreen";
 import { SectionHead } from "../components/site/SectionHead";
 import { Art, eventArt } from "../components/Art";
-import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { sitePageMetadata } from "../components/site/metadata";
 import { signInPath } from "../login/destination";
 import { portalEventHref, readerOf, type Reader } from "../perfshihu/access";
@@ -126,37 +126,23 @@ const WEEKDAYS = [
 /** The month view beside the list shows the first months that have events; the list holds them all. */
 const MONTHS_IN_VIEW = 3;
 
-/** How registration works, in the order a person meets it. The facts follow the portal's Events. */
-const HOW_IT_WORKS: Array<{ title: string; text: string; icon: ShellIconName }> = [
+/** What to know about registering, in the order a person meets it. The facts follow the portal's Events. */
+const HOW_IT_WORKS: Array<{ title: string; text: string }> = [
   {
-    title: "Hyr me llogarinë tënde",
-    text: "Për takimet publike mjafton llogaria; anëtarësia nuk kërkohet.",
-    icon: "user",
+    title: "Mjafton llogaria",
+    text: "Lidhja e takimit e hap atë në portal. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin.",
   },
   {
-    title: "Regjistrohu te Ngjarjet",
-    text: "Lidhja e takimit e hap atë në portal; aty shtyp “Regjistrohu”. Ekipi që e organizon takimin sheh vetëm sa veta janë regjistruar dhe sa presin.",
-    icon: "enter",
-  },
-  {
-    title: "Ruaje në kalendar",
-    text: "“Shto në kalendar” e ruan në telefon ose kompjuter. Skedari nuk përditësohet vetë.",
-    icon: "calendar",
-  },
-  {
-    title: "Vendet e lira dhe lista e pritjes",
+    title: "Vend ose listë pritjeje",
     text: "Portali tregon sa vende kanë mbetur. Kur plotësohen, hyn në listën e pritjes dhe konfirmohesh vetë kur lirohet një vend.",
-    icon: "users",
   },
   {
-    title: "Njoftimet",
+    title: "E merr vesh në portal",
     text: "Kur konfirmohesh ose takimi anulohet, njoftimi të vjen në portal dhe të çon drejt te takimi.",
-    icon: "bell",
   },
   {
-    title: "Anulimi",
-    text: "Nuk vjen dot? Anuloje në portal; vendi yt i kalon personit të radhës.",
-    icon: "close",
+    title: "Nuk vjen dot?",
+    text: "Anuloje në portal; vendi yt i kalon personit të radhës.",
   },
 ];
 
@@ -170,23 +156,47 @@ export default async function EventsPage() {
   const months = byMonth(events ?? []);
   const near = nearDays();
   const inView = months.slice(0, MONTHS_IN_VIEW);
+  const soonest = months[0]?.events[0] ?? null;
 
   return (
     <PublicFrame session={session} current="/ngjarjet">
+      {/* The page opens with the soonest meeting itself: its date is the title and its picture the ground. */}
       <PageHero
-        kicker="NGJARJET PUBLIKE"
-        title="Ngjarjet e ardhshme."
-        lead="Takimet publike në nivel kombëtar, sipas datës. Për t’u regjistruar mjafton llogaria."
-        art="mbremja"
+        title={
+          soonest ? (
+            <>
+              Takohemi më{" "}
+              <time dateTime={new Date(soonest.event.event_date).toISOString()}>
+                {soonest.parts.day} {soonest.parts.monthName}.
+              </time>
+            </>
+          ) : (
+            "Ngjarjet e ardhshme."
+          )
+        }
+        lead={
+          soonest ? (
+            <>
+              <strong>{soonest.event.title}</strong>
+              <br />
+              {`${soonest.parts.weekdayName.charAt(0).toUpperCase()}${soonest.parts.weekdayName.slice(1)}`},
+              ora {formatTime(soonest.event.event_date)} ·{" "}
+              {soonest.event.location.trim() || "Vendi njoftohet më vonë"}
+            </>
+          ) : (
+            "Takimet publike në nivel kombëtar, sipas datës."
+          )
+        }
+        art={soonest ? eventArt(soonest.event.title) : "mbremja"}
       >
-        {months.length ? (
+        {soonest ? (
           <>
-            <a className="button" href="#kalendari">
-              Shiko kalendarin <span aria-hidden="true">↓</span>
-            </a>
-            <Link className="text-link" href={action.href}>
+            <Link className="button" href={action.eventHref(soonest.event.id)}>
               {action.register} <span aria-hidden="true">→</span>
             </Link>
+            <a className="text-link" href="#kalendari">
+              Ngjarjet e ardhshme <span aria-hidden="true">↓</span>
+            </a>
           </>
         ) : (
           <>
@@ -202,18 +212,13 @@ export default async function EventsPage() {
 
       <section id="kalendari" className="vs-section" aria-labelledby="kalendari-title">
         <div className="vs-inner">
-          <SectionHead id="kalendari-title" kicker="KALENDARI" title="Takimet publike, sipas datës." />
+          <SectionHead id="kalendari-title" title="Ngjarjet e ardhshme.">
+            Takimet publike në nivel kombëtar. Për t’u regjistruar mjafton llogaria.
+          </SectionHead>
 
           {months.length ? (
             <div className="vs-ngjarjet-layout">
               <div className="vs-ngjarjet-agenda">
-                <p className="vs-ngjarjet-tools">
-                  <a className="text-link" href={calendarHref()}>
-                    Shto të gjitha në kalendarin tënd <span aria-hidden="true">↓</span>
-                  </a>
-                  <span className="vs-ngjarjet-hint">Skedar .ics për telefonin ose kompjuterin.</span>
-                </p>
-
                 {months.map((month) => (
                   <div className="vs-ngjarjet-month" key={month.key}>
                     <h3 id={`muaji-${month.key}`}>{month.title}</h3>
@@ -232,54 +237,42 @@ export default async function EventsPage() {
                         return (
                           <li key={event.id} id={anchor} className="vs-ngjarjet-event">
                             <article aria-labelledby={`${anchor}-title`}>
-                              {/* A picture chosen from the title, with the date block laid over its corner. */}
+                              {/* A picture chosen from the title, with the day set large over it. */}
                               <div className="vs-ngjarjet-media">
                                 <Art
                                   name={eventArt(event.title)}
                                   className="vs-ngjarjet-thumb"
-                                  sizes="(max-width: 620px) calc(100vw - 80px), 240px"
+                                  sizes="(max-width: 620px) 100vw, 380px"
                                 />
-                                <time className="vs-date" dateTime={moment} aria-hidden="true">
+                                <time className="vs-ngjarjet-day" dateTime={moment} aria-hidden="true">
                                   <strong>{parts.day}</strong>
                                   <span>{parts.monthShort}</span>
-                                  <small>{parts.year}</small>
                                 </time>
                               </div>
-                              <div className="vs-ngjarjet-head">
+                              <div className="vs-ngjarjet-words">
                                 {soon && <span className="vs-chip vs-chip-red">{soon}</span>}
                                 <h4 id={`${anchor}-title`}>{event.title}</h4>
-                              </div>
-                              <dl className="vs-ngjarjet-facts">
-                                <div>
-                                  <dt>Kur</dt>
-                                  <dd>
-                                    <time dateTime={moment}>
-                                      {formatDate(event.event_date, "weekday")}, ora{" "}
-                                      {formatTime(event.event_date)}
-                                    </time>
-                                  </dd>
+                                <p className="vs-ngjarjet-when">
+                                  <time dateTime={moment}>
+                                    {formatDate(event.event_date, "weekday")}, ora{" "}
+                                    {formatTime(event.event_date)}
+                                  </time>
+                                  <span>{event.location.trim() || "Vendi njoftohet më vonë"}</span>
+                                  <span>{formatNumber(event.capacity)} vende</span>
+                                </p>
+                                <p className="vs-pre-line vs-ngjarjet-text">
+                                  {description || "Organizatori nuk ka shtuar ende përshkrim."}
+                                </p>
+                                <div className="vs-actions vs-ngjarjet-actions">
+                                  <Link className="button" href={action.eventHref(event.id)}>
+                                    {action.register}
+                                    <span className="sr-only">: {event.title}</span>
+                                  </Link>
+                                  <a className="text-link" href={calendarHref(event.id)}>
+                                    Shto në kalendar
+                                    <span className="sr-only">: {event.title}</span>
+                                  </a>
                                 </div>
-                                <div>
-                                  <dt>Ku</dt>
-                                  <dd>{event.location.trim() || "Vendi njoftohet më vonë"}</dd>
-                                </div>
-                                <div>
-                                  <dt>Kapaciteti</dt>
-                                  <dd>{formatNumber(event.capacity)} vende</dd>
-                                </div>
-                              </dl>
-                              <p className="vs-pre-line vs-ngjarjet-text">
-                                {description || "Organizatori nuk ka shtuar ende përshkrim."}
-                              </p>
-                              <div className="vs-actions vs-ngjarjet-actions">
-                                <Link className="button" href={action.eventHref(event.id)}>
-                                  {action.register}
-                                  <span className="sr-only">: {event.title}</span>
-                                </Link>
-                                <a className="text-link" href={calendarHref(event.id)}>
-                                  Shto në kalendar
-                                  <span className="sr-only">: {event.title}</span>
-                                </a>
                               </div>
                             </article>
                           </li>
@@ -289,16 +282,18 @@ export default async function EventsPage() {
                   </div>
                 ))}
 
-                <div className="vs-note vs-ngjarjet-note">
-                  <strong>Takimet e Qendrës tënde janë në portal.</strong>
-                  <p>Anëtarët shohin aty edhe takimet e Qendrës dhe të Pikës së tyre.</p>
-                  <p>Takimet në këtë faqe janë shembuj me të dhëna fiktive, jo ftesa të vërteta.</p>
+                <div className="vs-ngjarjet-tools">
+                  <a className="vs-home-link" href={calendarHref()}>
+                    Shto të gjitha në kalendarin tënd <span aria-hidden="true">↓</span>
+                  </a>
+                  <p>
+                    Skedar .ics për telefonin ose kompjuterin; nuk përditësohet vetë. Takimet këtu janë
+                    shembuj me të dhëna fiktive, jo ftesa të vërteta.
+                  </p>
                 </div>
               </div>
 
-              <aside className="vs-ngjarjet-aside" aria-labelledby="pamja-e-muajit">
-                <h3 id="pamja-e-muajit">Pamja e muajit</h3>
-                <p>Zgjidh një ditë me të kuqe për të shkuar te takimi.</p>
+              <aside className="vs-ngjarjet-aside" aria-label="Pamja e muajit">
                 {inView.map((month) => {
                   const days = new Map<number, DatedEvent[]>();
                   for (const item of month.events)
@@ -388,9 +383,19 @@ export default async function EventsPage() {
 
       <section id="regjistrimi" className="vs-section vs-band-paper" aria-labelledby="regjistrimi-title">
         <div className="vs-inner">
-          <SectionHead id="regjistrimi-title" kicker="REGJISTRIMI" title="Si regjistrohesh në një takim.">
-            Në portal, te Ngjarjet. Pamja Kalendari atje i tregon sipas muajit takimet që sheh llogaria jote.
-          </SectionHead>
+          <div className="hm-panel hm-panel-red vs-ngjarjet-panel">
+            <div className="hm-panel-copy">
+              <h2 id="regjistrimi-title">Zë vend nga telefoni.</h2>
+              <p>
+                Në portal, te Ngjarjet. Pamja Kalendari i tregon sipas muajit, bashkë me takimet e Qendrës dhe
+                të Pikës tënde kur je anëtar.
+              </p>
+            </div>
+            <div className="hm-panel-picture">
+              <Art name="mbremja" sizes="(max-width: 980px) 100vw, 720px" />
+              <PortalScreen name="takimi" />
+            </div>
+          </div>
           {session?.admin && (
             <div className="vs-note vs-ngjarjet-staff">
               <strong>Je kyçur me llogari administrative.</strong>
@@ -400,19 +405,14 @@ export default async function EventsPage() {
               </p>
             </div>
           )}
-          <ul className="vs-grid vs-ngjarjet-steps">
+          <dl className="vs-facts">
             {HOW_IT_WORKS.map((item) => (
-              <li key={item.title}>
-                <div className="vs-card vs-icon-card">
-                  <span className="vs-icon" aria-hidden="true">
-                    <ShellIcon name={item.icon} size={24} />
-                  </span>
-                  <h3>{item.title}</h3>
-                  <p>{item.text}</p>
-                </div>
-              </li>
+              <div key={item.title}>
+                <dt>{item.title}</dt>
+                <dd>{item.text}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </div>
       </section>
 

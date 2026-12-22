@@ -1,6 +1,10 @@
 import { SafeLink as Link } from "./components/SafeLink";
 import { PublicFrame } from "./components/SiteChrome";
-import { CenterFinder, PublicInteractiveSections } from "./components/PublicInteractiveSections";
+import {
+  CenterFinder,
+  PublicInteractiveSections,
+  type PublishedItems,
+} from "./components/PublicInteractiveSections";
 import { HeroEnrollmentForm } from "./components/HeroEnrollmentForm";
 import { getAccountNextStep, getPublicSession } from "./components/publicSession";
 import { Art, type ArtName } from "./components/Art";
@@ -12,6 +16,7 @@ import { OfficialLink } from "./components/site/OfficialLink";
 import { PortalScreen, type PortalScreenName } from "./components/site/PortalScreen";
 import { publicContent } from "@/lib/content";
 import { formatMoney } from "@/lib/format";
+import { publicEvents, publicNotices } from "@/lib/public-site";
 import { OFFICIAL_LINKS, PUBLISHED_STATUTE_PDF } from "@/lib/official-links";
 import type { Metadata } from "next";
 
@@ -84,13 +89,29 @@ const PANELS: ReadonlyArray<{ screen: PortalScreenName; art: ArtName; tone: "lig
 
 type HomeSearch = {
   q?: string | string[];
+  komuna?: string | string[];
   problem?: string | string[];
   field?: string | string[];
   wait?: string | string[];
 };
 
+/** The upcoming events and the notices, or null when they could not be read; the page stands without them. */
+async function readPublished(): Promise<PublishedItems | null> {
+  try {
+    const [events, notices] = await Promise.all([publicEvents(), publicNotices()]);
+    return { events, content: notices.items };
+  } catch {
+    return null;
+  }
+}
+
 export default async function Home({ searchParams }: { searchParams: Promise<HomeSearch> }) {
-  const [session, next, params] = await Promise.all([getPublicSession(), getAccountNextStep(), searchParams]);
+  const [session, next, params, published] = await Promise.all([
+    getPublicSession(),
+    getAccountNextStep(),
+    searchParams,
+    readPublished(),
+  ]);
   // A centre search sent without JavaScript arrives as ?q=; the list is filtered on the server.
   const centerQuery = (typeof params.q === "string" ? params.q : "").slice(0, 80);
   const signedIn = Boolean(session);
@@ -199,6 +220,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
       </section>
 
       <PublicInteractiveSections
+        published={published}
         signedIn={signedIn}
         staff={Boolean(session?.admin)}
         staffEvents={Boolean(session?.adminModules.includes("events"))}
@@ -265,6 +287,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
             next={forward}
             passwordAccounts={passwordAccounts}
             initialProblem={cardProblem}
+            initialMunicipality={typeof params.komuna === "string" ? params.komuna : ""}
           />
         </div>
       </section>

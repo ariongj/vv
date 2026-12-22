@@ -139,7 +139,6 @@ textarea {
 .poll-integrity {
   --focus: var(--focus-ring-inverse);
 }
-.portal-story,
 .toast.error {
   --focus: var(--on-accent);
 }
@@ -151,10 +150,6 @@ textarea {
 }
 .landing-v2 .contribution-section {
   color: var(--inverse-ink);
-}
-.portal-copy > p,
-.portal-copy .section-kicker.light {
-  color: var(--on-accent);
 }
 .toast.error {
   color: var(--on-accent);

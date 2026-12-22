@@ -2,10 +2,9 @@ import type { ReactNode } from "react";
 import { Art, type ArtName } from "../Art";
 
 /**
- * The opening of a public page: its kicker, the page's only h1, a lead paragraph, the actions and, beside
- * them, the page's illustration in a framed block (or, without one, a decorative block of red square, dot
- * grid and stripes). On a phone the illustration becomes a short banner above the copy, so the title, the
- * lead and the first action still fit the first screen.
+ * The first screen of a public page: the page's only h1, a lead, the actions and the page's picture, which
+ * runs off the right edge and fades into the dark ground under the words. `figure` takes the picture's place
+ * with something to use, such as the map of the Centres. On a phone the picture stands above the words.
  */
 export function PageHero({
   kicker,
@@ -14,8 +13,10 @@ export function PageHero({
   children,
   titleId = "page-title",
   art,
+  figure,
 }: {
-  kicker: string;
+  /** A label the page must carry in its first screen, such as "LISTË PROVUESE". */
+  kicker?: string;
   title: ReactNode;
   /** One paragraph of phrasing content: text, links, emphasis. */
   lead?: ReactNode;
@@ -24,31 +25,24 @@ export function PageHero({
   titleId?: string;
   /** The page's illustration. It is the first picture of the page, so it is fetched at once. */
   art?: ArtName;
+  figure?: ReactNode;
 }) {
+  const kind = figure ? "vs-hero vs-hero-figured" : art ? "vs-hero vs-hero-pictured" : "vs-hero";
   return (
-    <section className={art ? "vs-hero vs-hero-pictured" : "vs-hero"} aria-labelledby={titleId}>
+    <section className={kind} aria-labelledby={titleId}>
+      {art && !figure && (
+        <div className="vs-hero-picture">
+          <Art name={art} eager sizes="(max-width: 860px) 100vw, 64vw" />
+        </div>
+      )}
       <div className="vs-inner vs-hero-grid">
         <div className="vs-hero-copy">
-          <span className="section-kicker">{kicker}</span>
+          {kicker && <p className="section-kicker">{kicker}</p>}
           <h1 id={titleId}>{title}</h1>
           {lead && <p className="vs-lead">{lead}</p>}
           {children && <div className="vs-actions">{children}</div>}
         </div>
-        {art ? (
-          <div className="vs-frame vs-hero-picture">
-            <Art
-              name={art}
-              eager
-              sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1200px) 46vw, 560px"
-            />
-          </div>
-        ) : (
-          <div className="vs-hero-art" aria-hidden="true">
-            <span className="vs-art-square" />
-            <span className="vs-art-dots" />
-            <span className="vs-art-stripes" />
-          </div>
-        )}
+        {figure}
       </div>
     </section>
   );

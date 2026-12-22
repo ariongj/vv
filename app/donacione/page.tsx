@@ -43,7 +43,7 @@ export default async function DonationsPage({
         <a className="donation-rules" href="/legal#contributions">
           Lexo rregullat e kontributeve <span aria-hidden="true">→</span>
         </a>
-        <div className="vs-frame vs-frame-left donation-art">
+        <div className="vs-frame donation-art">
           <Art
             name="stenda"
             eager

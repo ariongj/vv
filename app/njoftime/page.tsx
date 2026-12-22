@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Art } from "../components/Art";
 import { SafeLink as Link } from "../components/SafeLink";
 import { PublicFrame, type PublicSession } from "../components/SiteChrome";
 import { getAccountNextStep, getPublicSession } from "../components/publicSession";
@@ -6,7 +7,6 @@ import { JoinBand } from "../components/site/JoinBand";
 import { OfficialLink } from "../components/site/OfficialLink";
 import { PageHero } from "../components/site/PageHero";
 import { SectionHead } from "../components/site/SectionHead";
-import { ShellIcon, type ShellIconName } from "../components/ShellIcon";
 import { sitePageMetadata } from "../components/site/metadata";
 import { signInPath } from "../login/destination";
 import { NoticeList } from "./NoticeList";
@@ -25,27 +25,13 @@ export function generateMetadata(): Metadata {
 }
 
 /** How a notice reaches this page and how it leaves it, worded from what the console does. */
-const PUBLISHING: Array<{ title: string; text: string; icon: ShellIconName }> = [
+const PUBLISHING: Array<{ title: string; text: string }> = [
+  { title: "Drafti nuk del këtu", text: "Deri në publikim nuk shfaqet as në këtë faqe, as në portal." },
   {
-    title: "Drafti nuk del këtu.",
-    text: "Një njoftim i ri rishikohet në konsolë; deri në publikim nuk shfaqet as këtu, as në portal.",
-    icon: "document",
+    title: "Publikimi lë gjurmë",
+    text: "E publikon një koordinator dhe shënohet në regjistrin e auditimit.",
   },
-  {
-    title: "Publikimi lë gjurmë.",
-    text: "E publikon një koordinator dhe shënohet në regjistrin e auditimit. Një draft i ri nuk e prek tekstin publik.",
-    icon: "shield",
-  },
-  {
-    title: "Tërheqja e heq.",
-    text: "Njoftimi i tërhequr del nga kjo listë dhe faqja e tij nuk hapet më.",
-    icon: "close",
-  },
-  {
-    title: "Qendrat njoftojnë në portal.",
-    text: "Njoftimet e një Qendre i lexojnë anëtarët e saj në portal; këtu dalin vetëm ato kombëtare.",
-    icon: "structure",
-  },
+  { title: "Tërheqja e heq", text: "Njoftimi del nga lista dhe faqja e tij nuk hapet më." },
 ];
 
 /**
@@ -82,9 +68,8 @@ export default async function NoticesPage() {
   return (
     <PublicFrame session={session} current="/njoftime" className="vs-page-njoftime">
       <PageHero
-        kicker="NJOFTIME"
-        title="Njoftimet publike."
-        lead="Për të gjithë, më të rejat në krye. Në këtë koncept janë tekste shembull me të dhëna fiktive, jo njoftime të Lëvizjes."
+        title="Çfarë ka të re."
+        lead="Njoftimet publike, për të gjithë. Tekste shembull me të dhëna fiktive, jo njoftime të Lëvizjes."
         art="njoftimet"
       >
         {items.length > 0 && (
@@ -99,9 +84,7 @@ export default async function NoticesPage() {
 
       <section id="njoftimet" className="vs-section" aria-labelledby="njoftimet-title">
         <div className="vs-inner">
-          <SectionHead id="njoftimet-title" kicker="TË PUBLIKUARA" title="Më të rejat në krye.">
-            Data tregon kur u shkrua versioni publik.
-          </SectionHead>
+          <SectionHead id="njoftimet-title" title="Më të rejat në krye." />
 
           {items.length > 0 ? (
             <>
@@ -130,7 +113,6 @@ export default async function NoticesPage() {
           )}
 
           <div className="vs-note vs-njoftime-note">
-            <strong>Lajmet e Lëvizjes janë në faqen e saj.</strong>
             <p>
               Lajmet dhe qëndrimet e Lëvizjes i publikon vetëm faqja zyrtare; kjo platformë nuk kopjon prej
               saj.{" "}
@@ -142,35 +124,38 @@ export default async function NoticesPage() {
         </div>
       </section>
 
-      <section id="si-publikohen" className="vs-section vs-band-paper" aria-labelledby="si-publikohen-title">
+      <section
+        id="si-publikohen"
+        className="vs-section vs-band-paper vs-split"
+        aria-labelledby="si-publikohen-title"
+      >
+        <div className="vs-split-picture">
+          <Art name="aplikimi" sizes="(max-width: 900px) 100vw, 42vw" />
+        </div>
         <div className="vs-inner">
-          <SectionHead id="si-publikohen-title" kicker="SI PUBLIKOHEN" title="Nga drafti te kjo faqe.">
-            Njoftimet i shkruajnë koordinatorët në konsolë, te Përmbajtja.
-          </SectionHead>
-
-          <ul className="vs-grid">
-            {PUBLISHING.map((item) => (
-              <li key={item.title}>
-                <div className="vs-card vs-icon-card">
-                  <span className="vs-icon" aria-hidden="true">
-                    <ShellIcon name={item.icon} size={24} />
-                  </span>
-                  <h3>{item.title}</h3>
-                  <p>{item.text}</p>
+          <div className="vs-split-copy">
+            <h2 id="si-publikohen-title">Të tuat janë në portal.</h2>
+            <p className="vs-intro">
+              Njoftimet e një Qendre i lexojnë anëtarët e saj në portal; këtu dalin vetëm ato kombëtare.
+            </p>
+            <dl className="vs-facts vs-facts-stack">
+              {PUBLISHING.map((item) => (
+                <div key={item.title}>
+                  <dt>{item.title}</dt>
+                  <dd>{item.text}</dd>
                 </div>
-              </li>
-            ))}
-          </ul>
-
-          <div className="vs-actions">
-            <Link className="button button-outline" href={own.href}>
-              {own.label} <span aria-hidden="true">→</span>
-            </Link>
-            {!session?.admin && (
-              <Link className="text-link" href="/perfshihu#ekipi">
-                Për ekipet e Qendrave
+              ))}
+            </dl>
+            <div className="vs-actions">
+              <Link className="button" href={own.href}>
+                {own.label} <span aria-hidden="true">→</span>
               </Link>
-            )}
+              {!session?.admin && (
+                <Link className="text-link" href="/perfshihu#ekipi">
+                  Për ekipet e Qendrave
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </section>

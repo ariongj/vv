@@ -369,7 +369,7 @@ export function HostingerLoginForm({
         <h1>{copy.title}</h1>
         <p>{copy.lead}</p>
       </div>
-      <div className="vs-frame vs-frame-left login-art">
+      <div className="vs-frame login-art">
         <Art name={LOGIN_ART[mode]} sizes="(max-width: 1200px) 44vw, 560px" />
       </div>
       <section className="account-access-card" aria-label="Hyrja dhe krijimi i llogarisë">

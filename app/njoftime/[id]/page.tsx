@@ -133,7 +133,7 @@ export default async function NoticePage({ params }: NoticeAddress) {
       {others.length > 0 && (
         <section className="vs-section vs-band-paper vs-njoftim-more" aria-labelledby="te-tjera-title">
           <div className="vs-inner">
-            <SectionHead id="te-tjera-title" kicker="NJOFTIME TË TJERA" title="Lexo edhe këto." />
+            <SectionHead id="te-tjera-title" title="Lexo edhe këto." />
             <NoticeList notices={others} />
             <div className="vs-actions">
               <Link className="text-link" href="/njoftime">
