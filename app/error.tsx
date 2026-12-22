@@ -39,7 +39,7 @@ export default function PageError({ reset }: { error: Error & { digest?: string 
           </div>
           <div className="vs-frame status-art">
             <Art
-              name="punetoria"
+              name="ideja"
               eager
               sizes="(max-width: 860px) calc(100vw - 50px), (max-width: 1200px) 44vw, 520px"
             />

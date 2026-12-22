@@ -144,7 +144,7 @@ const VIEWS: Record<
     body: "Je kyçur me llogari administrative. Aplikimi, aktivizimi dhe portali janë për anëtarët: për t’i provuar, dil dhe hyr me një llogari anëtari.",
     primary: { href: "/admin", label: "Hap administratën" },
     tone: "info",
-    art: "punetoria",
+    art: "takimi",
   },
 };
 

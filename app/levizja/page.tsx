@@ -220,7 +220,7 @@ export default async function MovementPage() {
               </Link>
             </div>
             <div className="hm-panel-picture">
-              <Art name="punetoria" sizes="(max-width: 980px) 100vw, 720px" />
+              <Art name="aplikimi" sizes="(max-width: 980px) 100vw, 720px" />
               <PortalScreen name="pergjigjja" />
             </div>
           </div>

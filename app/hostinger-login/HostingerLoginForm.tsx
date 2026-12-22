@@ -87,7 +87,7 @@ function formField(field: AddressedProblem["field"]): FieldName | undefined {
 const LOGIN_ART: Record<AccessMode, ArtName> = {
   register: "aplikimi",
   login: "njoftimet",
-  admin: "punetoria",
+  admin: "takimi",
 };
 
 /** What the server is sent as the page to return to: a member never lands on the administration. */

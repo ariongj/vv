@@ -47,7 +47,7 @@ const details: Record<OpportunityId, Opportunity> = {
     duration: "3 orë",
     kind: "Logjistikë",
     icon: "heart",
-    art: "takimi",
+    art: "kuvendi",
   },
   "volunteer-digital": {
     title: "Përgatitje e materialeve publike",
@@ -56,7 +56,7 @@ const details: Record<OpportunityId, Opportunity> = {
     duration: "90 minuta",
     kind: "Digjitale",
     icon: "document",
-    art: "punetoria",
+    art: "takimi",
   },
 };
 const opportunities = VOLUNTEER_OPPORTUNITY_IDS.map((id) => ({ id, ...details[id] }));

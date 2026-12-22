@@ -39,7 +39,7 @@ const CENTRE_WORK: ReadonlyArray<{ href: string; title: string; text: string; ar
     href: "/perfshihu#anetaresohu",
     title: "Shqyrton aplikimet",
     text: "Vendos për çdo aplikim nga komuna, me arsye të shkruar.",
-    art: "punetoria",
+    art: "aplikimi",
   },
   {
     href: "/ngjarjet",
@@ -173,7 +173,7 @@ export default async function CentersPage() {
 
       <section id="mergata" className="vs-section vs-split" aria-labelledby="mergata-title">
         <div className="vs-split-picture">
-          <Art name="aplikimi" sizes="(max-width: 900px) 100vw, 42vw" />
+          <Art name="qendra" sizes="(max-width: 900px) 100vw, 42vw" />
         </div>
         <div className="vs-inner">
           <div className="vs-split-copy">

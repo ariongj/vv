@@ -16,7 +16,6 @@ export const ART_NAMES = [
   "qendra",
   "kuvendi",
   "njoftimet",
-  "punetoria",
   "mbremja",
   "aplikimi",
   "votimi",
@@ -69,7 +68,7 @@ function fold(text: string): string {
  * evening, before the plain volunteer rule. Anything else is shown as a meeting.
  */
 const EVENT_RULES: ReadonlyArray<readonly [RegExp, ArtName]> = [
-  [/punetori|trajnim|kurs|seminar/, "punetoria"],
+  [/punetori|trajnim|kurs|seminar/, "aplikimi"],
   [/mbremje|feste|darke|koktej|shoqeror/, "mbremja"],
   [/pastrim|park|gjelber|mbjell|peme|ambient/, "vullnetaret"],
   [/kuvend|asamble|konference|zgjedhje|votim|forum|takim i hapur/, "kuvendi"],
