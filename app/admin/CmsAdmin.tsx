@@ -301,7 +301,7 @@ export function CmsAdmin({
             rows={rows}
             rowKey={(item) => item.id}
             busy={loading}
-            emptyArt="punetoria"
+            emptyArt="njoftimet"
             detail={(item) =>
               opened === item.id ? (
                 <>

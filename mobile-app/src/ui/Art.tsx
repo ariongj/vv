@@ -14,7 +14,6 @@ const PICTURES = {
   qendra: require("../../assets/photos/qendra.webp"),
   kuvendi: require("../../assets/photos/kuvendi.webp"),
   njoftimet: require("../../assets/photos/njoftimet.webp"),
-  punetoria: require("../../assets/photos/punetoria.webp"),
   mbremja: require("../../assets/photos/mbremja.webp"),
   aplikimi: require("../../assets/photos/aplikimi.webp"),
   votimi: require("../../assets/photos/votimi.webp"),
@@ -30,7 +29,7 @@ function fold(text: string) {
 // The same rules as eventArt in app/components/Art.tsx: events carry no kind, so the
 // picture is chosen from words in the title; the first rule that matches wins.
 const EVENT_RULES: readonly (readonly [RegExp, ArtName])[] = [
-  [/punetori|trajnim|kurs|seminar/, "punetoria"],
+  [/punetori|trajnim|kurs|seminar/, "aplikimi"],
   [/mbremje|feste|darke|koktej|shoqeror/, "mbremja"],
   [/pastrim|park|gjelber|mbjell|peme|ambient/, "vullnetaret"],
   [/kuvend|asamble|konference|zgjedhje|votim|forum|takim i hapur/, "kuvendi"],

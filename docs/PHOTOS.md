@@ -14,7 +14,6 @@ Web files in `public/photos` have wide and narrow variants. Native assets in `mo
 - [qendra](https://unsplash.com/photos/a-view-of-a-city-from-the-top-of-a-building-vOrcU7ODoqU)
 - [kuvendi](https://unsplash.com/photos/empty-auditorium-with-rows-of-red-seats-and-stage-BfqRSrbFHDY)
 - [njoftimet](https://unsplash.com/photos/person-holding-a-red-and-white-megaphone-d465EV52FNw)
-- [punetoria](https://unsplash.com/photos/hand-placing-a-sticky-note-on-a-wall-eF_7yVmkZWQ)
 - [mbremja](https://unsplash.com/photos/outdoor-cafe-with-string-lights-at-dusk-nFRRqDEkzMs)
 - [aplikimi](https://unsplash.com/photos/hand-writing-with-a-fountain-pen-on-paper-rz_0EzMAmis)
 - [votimi](https://unsplash.com/photos/a-person-is-casting-a-vote-into-a-box-T9CXBZLUvic)

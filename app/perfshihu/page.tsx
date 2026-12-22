@@ -330,7 +330,7 @@ export default async function GetInvolvedPage() {
         aria-labelledby="ekipi-title"
         tabIndex={-1}
       >
-        <Split art="punetoria">
+        <Split art="takimi">
           <h2 id="ekipi-title">Konsola e ekipit.</h2>
           <p className="vs-intro">
             Secili rol sheh vetëm modulet e veta, brenda Qendrave të caktuara. Veprimet ruhen në auditim.
@@ -350,7 +350,8 @@ function Split({ art, children }: { art: ArtName; children: ReactNode }) {
   return (
     <>
       <div className="vs-split-picture">
-        <Art name={art} sizes="(max-width: 900px) 100vw, 42vw" />
+        {/* A tall crop: the picture is drawn wider than the half it fills, so the wide file is needed. */}
+        <Art name={art} sizes="(max-width: 900px) 100vw, 85vw" />
       </div>
       <div className="vs-inner">
         <div className="vs-split-copy">{children}</div>

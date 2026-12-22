@@ -161,6 +161,9 @@ test("every picture is served at both widths, and the documentary photograph nev
     assert.ok(app.includes(`${name}: require("../../assets/photos/${name}.webp")`), name);
     assert.ok(existsSync(new URL(`../mobile-app/assets/photos/${name}.webp`, import.meta.url)), name);
   }
+  // The last-resort error page names its picture by hand, so the file has to be there.
+  const lastResort = read("app/global-error.tsx").match(/src="(\/photos\/[^"]+)"/);
+  assert.ok(lastResort && existsSync(new URL(`../public${lastResort[1]}`, import.meta.url)));
   // Author, source and licence of the photograph, in the same figure, and what the other pictures are.
   const story = read("app/components/site/MovementStory.tsx");
   assert.ok(existsSync(new URL("../public/photos/albin-kurti-2024.jpg", import.meta.url)));
