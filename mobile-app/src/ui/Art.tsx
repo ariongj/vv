@@ -1,4 +1,4 @@
-// The website's illustrations (public/illustrations) at phone size. Pictures are
+// The website's photographs (public/photos, sources in docs/PHOTOS.md) at phone size. Pictures are
 // decorative: the words beside them carry the meaning, so screen readers skip them.
 
 import { Image } from "expo-image";
@@ -8,17 +8,17 @@ import { View } from "react-native";
 import { radius, useTheme } from "./theme";
 
 const PICTURES = {
-  takimi: require("../../assets/illustrations/takimi.webp"),
-  vullnetaret: require("../../assets/illustrations/vullnetaret.webp"),
-  stenda: require("../../assets/illustrations/stenda.webp"),
-  qendra: require("../../assets/illustrations/qendra.webp"),
-  kuvendi: require("../../assets/illustrations/kuvendi.webp"),
-  njoftimet: require("../../assets/illustrations/njoftimet.webp"),
-  punetoria: require("../../assets/illustrations/punetoria.webp"),
-  mbremja: require("../../assets/illustrations/mbremja.webp"),
-  aplikimi: require("../../assets/illustrations/aplikimi.webp"),
-  votimi: require("../../assets/illustrations/votimi.webp"),
-  ideja: require("../../assets/illustrations/ideja.webp"),
+  takimi: require("../../assets/photos/takimi.webp"),
+  vullnetaret: require("../../assets/photos/vullnetaret.webp"),
+  stenda: require("../../assets/photos/stenda.webp"),
+  qendra: require("../../assets/photos/qendra.webp"),
+  kuvendi: require("../../assets/photos/kuvendi.webp"),
+  njoftimet: require("../../assets/photos/njoftimet.webp"),
+  punetoria: require("../../assets/photos/punetoria.webp"),
+  mbremja: require("../../assets/photos/mbremja.webp"),
+  aplikimi: require("../../assets/photos/aplikimi.webp"),
+  votimi: require("../../assets/photos/votimi.webp"),
+  ideja: require("../../assets/photos/ideja.webp"),
 } as const;
 
 export type ArtName = keyof typeof PICTURES;

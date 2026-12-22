@@ -153,6 +153,14 @@ test("every picture is served at both widths, and the documentary photograph nev
     for (const name of names)
       for (const file of [`${name}.webp`, `${name}-768.webp`])
         assert.ok(existsSync(new URL(`../public/${folder}/${file}`, import.meta.url)), `${folder}/${file}`);
+  // Every photograph has its source on record, and the member app carries the same set.
+  const sources = read("docs/PHOTOS.md");
+  const app = read("mobile-app/src/ui/Art.tsx");
+  for (const name of names) {
+    assert.match(sources, new RegExp(`^- \\[${name}\\]\\(https://unsplash\\.com/photos/`, "m"), name);
+    assert.ok(app.includes(`${name}: require("../../assets/photos/${name}.webp")`), name);
+    assert.ok(existsSync(new URL(`../mobile-app/assets/photos/${name}.webp`, import.meta.url)), name);
+  }
   // Author, source and licence of the photograph, in the same figure, and what the other pictures are.
   const story = read("app/components/site/MovementStory.tsx");
   assert.ok(existsSync(new URL("../public/photos/albin-kurti-2024.jpg", import.meta.url)));

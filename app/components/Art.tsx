@@ -5,8 +5,9 @@
  * site/MovementStory.tsx, with its credit.
  *
  * Each picture is served at two widths from public/photos: <name>-768.webp for phones and narrow
- * columns, <name>.webp (1536 wide) for wide screens. Both are 3:2. public/illustrations holds a drawing
- * under every one of these names and at the same sizes; the member app shows the drawings.
+ * columns, <name>.webp (1536 wide) for wide screens. Both are 3:2. docs/PHOTOS.md lists where each
+ * comes from and its licence. public/illustrations holds a drawing under every one of these names and at
+ * the same sizes.
  */
 export const ART_NAMES = [
   "takimi",
