@@ -16,6 +16,9 @@ export const OFFICIAL_LINKS = {
   priorities: "https://vetevendosje.org/prioritetet/",
   news: "https://vetevendosje.org/lajme-2/",
   financialReports: "https://vetevendosje.org/raporte-2/",
+  /** The movement's own article on its organisation and internal elections. */
+  internalOrganisation:
+    "https://vetevendosje.org/levizja-vetevendosje-drejt-fuqizimit-te-metejme-organizativ-dhe-procesit-te-zgjedhjeve-te-brendshme/",
 } as const;
 
 export type OfficialLinkName = keyof typeof OFFICIAL_LINKS;

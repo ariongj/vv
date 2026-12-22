@@ -104,7 +104,7 @@ export default function More() {
           {
             key: "card",
             icon: "idcard" as const,
-            title: "Karta e anëtarit",
+            title: "Kartela e anëtarit",
             subtitle: "Kartelë testimi, jo dëshmi zyrtare anëtarësimi.",
             run: () => router.push("/card"),
           },

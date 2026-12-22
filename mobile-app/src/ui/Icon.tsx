@@ -301,6 +301,7 @@ export function Icon({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
+      style={{ flexShrink: 0 }}
     >
       {glyphs[name]}
     </Svg>

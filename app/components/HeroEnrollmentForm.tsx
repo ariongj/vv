@@ -66,6 +66,7 @@ export function HeroEnrollmentForm({
   next = null,
   passwordAccounts = false,
   initialProblem = null,
+  initialMunicipality = "",
 }: {
   session?: PublicSession | null;
   /** Where the signed-in person goes next, worded for where their account stands. */
@@ -73,6 +74,8 @@ export function HeroEnrollmentForm({
   passwordAccounts?: boolean;
   /** The refusal of the card sent without script, which the server returns here with. */
   initialProblem?: AddressedProblem | null;
+  /** The municipality of the Centre whose "Apliko" on /qendrat led here; the person may still change it. */
+  initialMunicipality?: string;
 }) {
   // The field a refusal names is marked as the checks of the card mark it; nothing typed is restored.
   const addressedField = cardField(initialProblem?.field);
@@ -416,7 +419,9 @@ export function HeroEnrollmentForm({
             <select
               {...control}
               name="municipality"
-              defaultValue={emptyValues.municipality}
+              defaultValue={
+                municipalities.includes(initialMunicipality) ? initialMunicipality : emptyValues.municipality
+              }
               onChange={() => clearError("municipality")}
             >
               <option value="">Zgjidh komunën</option>

@@ -5,63 +5,54 @@
    come from the theme tokens only, so the phone dark theme stays legible.
    ========================================================================== */
 
-/* ---------- The list: a row per notice, the title is its link ---------- */
+/* ---------- The list: a headline per notice; on the list page the newest one is the largest ---------- */
 .vs-njoftime-list {
-  display: grid;
-  gap: 12px;
   margin: 0;
   padding: 0;
+  border-bottom: 1px solid var(--field);
   list-style: none;
 }
 .vs-njoftime-item {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(130px, 176px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(130px, 200px) minmax(0, 1fr) auto;
   grid-template-areas:
     "date title arrow"
     "date text arrow";
-  gap: 8px clamp(20px, 3vw, 48px);
+  gap: 12px clamp(20px, 3.4vw, 56px);
   align-items: start;
-  padding: clamp(20px, 2.4vw, 28px) clamp(20px, 2.6vw, 32px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--vs-card, var(--surface));
+  padding-block: clamp(24px, 3vw, 40px);
+  border-top: 1px solid var(--field);
   color: var(--ink);
-  transition:
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-.vs-njoftime-item:hover {
-  border-color: var(--ink);
-  box-shadow: var(--shadow);
-  transform: translateY(-2px);
 }
 .vs-njoftime-date {
   grid-area: date;
+  padding-top: 0.6em;
   color: var(--muted);
-  font-size: var(--text-md);
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
   line-height: 1.4;
-}
-.vs-njoftime-date::before {
-  content: "";
-  display: block;
-  width: 24px;
-  height: 4px;
-  margin: 4px 0 10px;
-  background: var(--concept-red);
 }
 .vs-njoftime-title {
   grid-area: title;
-  max-width: 36ch;
+  max-width: 24ch;
   margin: 0;
-  font-size: clamp(21px, 2.1vw, 27px);
+  font-size: clamp(28px, 3vw, 44px);
   font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.025em;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
   overflow-wrap: break-word;
   text-wrap: balance;
+  transition: color 0.2s ease;
+}
+.vs-page-njoftime .vs-njoftime-item:first-child .vs-njoftime-title {
+  max-width: 17ch;
+  font-size: clamp(38px, 5.4vw, 80px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+}
+.vs-page-njoftime .vs-njoftime-item:first-child .vs-njoftime-excerpt {
+  font-size: clamp(18px, 1.5vw, 21px);
 }
 .vs-njoftime-link {
   color: inherit;
@@ -72,7 +63,6 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-lg);
 }
 .vs-njoftime-link:focus-visible {
   outline: none;
@@ -81,22 +71,19 @@
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-.vs-njoftime-item:hover .vs-njoftime-link,
-.vs-njoftime-link:focus-visible {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
+.vs-njoftime-item:hover .vs-njoftime-title {
+  color: var(--accent-ink);
 }
 /* The opening of the notice, kept to two lines; the notice's own page has the rest. */
 .vs-njoftime-excerpt {
   grid-area: text;
   display: -webkit-box;
-  max-width: 68ch;
+  max-width: 60ch;
   margin: 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: var(--text-base);
-  line-height: 1.6;
+  font-size: 17px;
+  line-height: 1.55;
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -105,20 +92,19 @@
   grid-area: arrow;
   align-self: center;
   color: var(--accent-ink);
-  font-size: 26px;
-  font-weight: 800;
+  font-size: 34px;
+  font-weight: 700;
   line-height: 1;
-  transition: transform 0.2s ease;
+  transition: transform 0.25s ease;
 }
 .vs-njoftime-item:hover .vs-njoftime-arrow {
-  transform: translateX(4px);
+  transform: translateX(6px);
 }
 @media (prefers-reduced-motion: reduce) {
-  .vs-njoftime-item,
+  .vs-njoftime-title,
   .vs-njoftime-arrow {
     transition: none;
   }
-  .vs-njoftime-item:hover,
   .vs-njoftime-item:hover .vs-njoftime-arrow {
     transform: none;
   }
@@ -132,24 +118,18 @@
       "title title"
       "text text";
     gap: 10px 16px;
-    padding: 20px;
   }
   .vs-njoftime-date {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .vs-njoftime-date::before {
-    flex-shrink: 0;
-    margin: 0;
+    padding-top: 0;
   }
   .vs-njoftime-arrow {
-    font-size: 22px;
+    font-size: 24px;
   }
 }
 
 .vs-njoftime-note {
-  margin-top: clamp(24px, 3vw, 36px);
+  margin-top: clamp(20px, 2.6vw, 32px);
+  border-top: 0;
 }
 .vs-page-njoftime .vs-empty + .vs-njoftime-note {
   margin-top: 16px;
@@ -165,9 +145,14 @@
 /* ---------- One notice: the title, the text and what to know about it ---------- */
 /* A notice title may be long, so it is set smaller than the title of a page and given more width. */
 .vs-page-njoftim .vs-hero h1 {
-  max-width: 24ch;
-  font-size: clamp(32px, 4.6vw, 60px);
-  line-height: 1.06;
+  max-width: 18ch;
+  font-size: clamp(38px, 5.8vw, 88px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+}
+.vs-page-njoftim .vs-lead {
+  max-width: 56ch;
+  color: var(--inverse-muted);
 }
 .vs-njoftim-layout {
   display: grid;
@@ -182,25 +167,18 @@
 }
 .vs-njoftim-body {
   max-width: none;
-  font-size: clamp(17px, 1.3vw, 19px);
-  line-height: 1.75;
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.7;
 }
 .vs-njoftim-back {
   margin: clamp(28px, 4vw, 44px) 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-/* The facts sit on the other light tone, and the note inside them on the page colour. */
 .vs-njoftim-aside {
-  --vs-card: var(--surface);
   display: grid;
   gap: 20px;
   min-width: 0;
-  padding: clamp(20px, 2.4vw, 28px);
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--concept-red);
-  border-radius: var(--radius-lg);
-  background: var(--paper);
   color: var(--ink);
 }
 .vs-njoftim-aside h3 {
@@ -220,10 +198,7 @@
 }
 .vs-njoftim-facts dt {
   color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
 }
 .vs-njoftim-facts dd {
   margin: 0;
@@ -277,10 +252,7 @@
   .vs-njoftim-aside {
     max-width: none;
     padding: 12px 0 0;
-    border: 0;
     border-top: 1px solid var(--line);
-    border-radius: 0;
-    background: none;
     break-inside: avoid;
   }
 }

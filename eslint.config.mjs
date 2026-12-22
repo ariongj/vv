@@ -63,9 +63,13 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["app/components/Art.tsx"],
+    files: [
+      "app/components/Art.tsx",
+      "app/components/site/MovementStory.tsx",
+      "app/components/site/PortalScreen.tsx",
+    ],
     rules: {
-      // Static WebP illustrations with their own srcset; the image optimizer is not used in either runtime.
+      // Static WebP pictures at the size they are shown; the image optimizer is not used in either runtime.
       "@next/next/no-img-element": "off",
     },
   },

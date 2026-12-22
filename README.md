@@ -4,9 +4,9 @@ A responsive membership, CRM, CMS, civic participation, and leadership voting we
 
 ## Product areas
 
-- `/` — public home page: onboarding with the account card, centres finder, public events and notices, contributions and FAQ
+- `/` — public home page: a map of the test Centres that lights up and fills in the account card, the portal's own screens, ways to take part, public events and notices read on the server, the centres finder, contributions and FAQ. `/?komuna=<municipality>#fillo` opens the account card with that municipality chosen, if it is on the test list
 - `/levizja` — how the movement is organised according to the published statute (2021 revision, to be confirmed by the movement before official use), how membership works on this platform, and links to the official site
-- `/qendrat` — the test list of Centres and their Points, with the way to apply in each; not the official register
+- `/qendrat` — the test list of Centres and their Points, on a map and as rows, with the way to apply in each; not the official register
 - `/ngjarjet` — upcoming public national events, rendered on the server. Each event's registration link opens that event in the portal at `/portal#ngjarja-<id>`; a visitor passes through sign-in with that address as `return_to` and lands on the event's row, and staff accounts get the console instead of portal links. The same holds on `/perfshihu` and in the events block of the home page
 - `/ngjarjet/kalendari.ics` — the upcoming public national events as a calendar file, or one of them with `?ngjarja=<id>`, without a session
 - `/njoftime` and `/njoftime/[id]` — published public national notices from the CMS, newest first and in the language each was written in, each on a page of its own
@@ -41,8 +41,10 @@ The admin CRM is dimensioned around a 400,000-record engineering target without 
 ## Guardrails
 
 - The landing page uses a local copy of the VV icon verified against the official website, while every public surface remains labelled as a private, non-official concept.
-- The public pages link to the official site for the movement's own content (statute, organigram, governance, programme, news, financial reports) through `lib/official-links.ts`, and invent none of it: no positions, news, statistics or people.
-- The illustrations in `public/illustrations` were generated with AI for this concept, as flat drawings in the site's colours. They show no real person, place, event, flag or logo, and the site footer says so. Replace them with authorized photography before any official use.
+- The public pages link to the official site for the movement's own content (statute, organigram, governance, programme, news, financial reports) through `lib/official-links.ts`, and invent none of it: no positions, news, statistics or people. The one passage about the movement itself, "Rreth Lëvizjes" on `/` and `/levizja`, tells how it began in a few sentences and links to the movement's own article.
+- The website shows the photographs in `public/photos`, the set chosen for the public test address. They illustrate and report nothing, and the site footer says so. Their sources and licences are not recorded in this repository yet: record them, or replace them with authorized photography, before any official use.
+- `public/illustrations` holds a drawing under the same name and at the same sizes as every photograph, generated with AI for this concept: no real person, place, event, flag or logo. The member app shows the drawings; `artSrc` in `app/components/Art.tsx` decides which set the website shows.
+- `public/photos/albin-kurti-2024.jpg` is the only documentary photograph: Albin Kurti at the European Commission on 4 December 2024, © European Union, 2024 / EC, Photo: Xavier Lejeune, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Albin_Kurti_2024.jpg). It is shown unaltered, with this credit beside it. The licence covers the picture; it is no endorsement of this concept, and the written authorization stays a condition for any official use.
 - The public build is a QA environment. Use fictional names, addresses and telephone numbers. An optional identifier must start with `TEST-` or `VV-QA-`; it is masked. QA profiles persist in D1 on Sites or SQLite on Hostinger.
 - The €5, €12, and €20 choices are voluntary contributions. Contribution level never changes membership or voting rights.
 - The demo enforces a €2,000 annual individual QA ceiling and rejects anonymous contributions. This test rule is not a statement of current law; real contribution rules require approval.

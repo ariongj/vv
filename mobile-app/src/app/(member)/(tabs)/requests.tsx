@@ -20,6 +20,7 @@ import {
 } from "~/lib/requests-words";
 import { Icon } from "~/ui/Icon";
 import { Button, Card, Divider, Empty, Failed, Loading, Notice, Row, Screen, Section, T } from "~/ui/kit";
+import { QaBanner } from "~/ui/QaBanner";
 import { space, useTheme } from "~/ui/theme";
 
 export default function Requests() {
@@ -48,6 +49,7 @@ export default function Requests() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+      <QaBanner />
       {error ? <Notice tone="warning" title="Të dhënat nuk u rifreskuan" body={error.message} /> : null}
 
       {waiting ? (

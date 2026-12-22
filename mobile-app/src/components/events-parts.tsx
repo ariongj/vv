@@ -111,7 +111,7 @@ export function EventRow({ event, status, now }: { event: MemberEvent; status: s
       <T variant="bodyStrong" lines={3}>
         {event.title}
       </T>
-      <T variant="small" ink="muted" lines={2}>
+      <T variant="small" ink="muted" lines={4}>
         {placeLine(event)}
       </T>
     </RowFrame>
@@ -135,7 +135,7 @@ export function CancelledRow({ event }: { event: CancelledEvent }) {
       <T variant="bodyStrong" lines={3}>
         {event.title}
       </T>
-      <T variant="small" ink="muted" lines={2}>
+      <T variant="small" ink="muted" lines={4}>
         {placeLine(event)}
       </T>
       {reason ? (
@@ -206,7 +206,7 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
       <TextInput
         value={value}
         onChangeText={onChange}
-        placeholder="Kërko titull, vend ose organizator"
+        placeholder="Titull, vend ose organizator"
         placeholderTextColor={colors.muted}
         selectionColor={colors.accent}
         accessibilityLabel="Kërko ngjarje sipas titullit, vendit ose organizatorit"
@@ -216,7 +216,7 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
         autoComplete="off"
         returnKeyType="search"
         maxFontSizeMultiplier={1.4}
-        style={[typeScale.body, { flex: 1, color: colors.ink, paddingVertical: 10 }]}
+        style={[typeScale.body, { flex: 1, minWidth: 0, color: colors.ink, paddingVertical: 10 }]}
       />
       {value ? (
         <Pressable
@@ -233,25 +233,25 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
   );
 }
 
-/** How full a meeting is, as a bar and the places still free; only where the server counts them. */
+/** The places of a meeting in words: those still free, or all of them where the server does not count. */
+export function placesWords(event: Pick<MemberEvent, "capacity" | "going_count">) {
+  const left = placesLeft(event);
+  if (!event.capacity) return "";
+  if (left === null) return `${formatNumber(event.capacity)} gjithsej`;
+  if (left === 0) return "Asnjë vend i lirë";
+  return `${formatNumber(left)} ${plural(left, "i lirë", "të lira")} nga ${formatNumber(event.capacity)}`;
+}
+
+/** How full a meeting is, as a bar under its places; only where the server counts them. */
 export function PlacesBar({ event }: { event: Pick<MemberEvent, "capacity" | "going_count"> }) {
   const left = placesLeft(event);
   if (left === null || !event.capacity) return null;
-  const label =
-    left === 0
-      ? "Asnjë vend i lirë"
-      : `${formatNumber(left)} ${plural(left, "vend i lirë", "vende të lira")} nga ${formatNumber(event.capacity)}`;
   return (
-    <View style={{ gap: 6 }}>
-      <Bar
-        value={(event.capacity - left) / event.capacity}
-        tone={left === 0 ? "warning" : "accent"}
-        label={label}
-      />
-      <T variant="small" ink={left === 0 ? "warning" : "muted"}>
-        {label}
-      </T>
-    </View>
+    <Bar
+      value={(event.capacity - left) / event.capacity}
+      tone={left === 0 ? "warning" : "accent"}
+      label={`Vende: ${placesWords(event)}`}
+    />
   );
 }
 

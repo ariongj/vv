@@ -151,8 +151,53 @@ jobs:
             --title "Anëtari QA for Android ${version} (${ANDROID_VERSION_CODE}), test build" --notes-file notes.md
           echo "Published as a pre-release: $(gh release view "$tag" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
 
+  # Whether the Apple settings are there is checked on a Linux runner, so a missing one shows within seconds
+  # instead of after the wait for a Mac. Only their presence is checked; no value is printed.
+  apple-settings:
+    if: github.event_name == 'workflow_dispatch' && (inputs.build == 'ios-testflight' || inputs.build == 'both')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+    steps:
+      - name: Check the Apple settings
+        env:
+          HAS_APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' }}
+          HAS_APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+          HAS_APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 != '' }}
+          KEY_IS_WHOLE: ${{ contains(secrets.APP_STORE_CONNECT_KEY_P8, 'BEGIN PRIVATE KEY') && contains(secrets.APP_STORE_CONNECT_KEY_P8, 'END PRIVATE KEY') }}
+          SAVED_AS_VARIABLE: ${{ vars.APP_STORE_CONNECT_KEY_ID != '' || vars.APP_STORE_CONNECT_ISSUER_ID != '' || vars.APP_STORE_CONNECT_KEY_P8 != '' }}
+          SAVED_WITH_SHORT_NAME: ${{ secrets.ASC_KEY_ID != '' || secrets.ASC_ISSUER_ID != '' || secrets.ASC_KEY_P8 != '' }}
+        run: |
+          where="under Settings, Secrets and variables, Actions. See mobile-app/README.md."
+          problem=""
+          for name in APPLE_TEAM_ID IOS_BUNDLE_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Missing variable $name. Add it $where"; problem=yes; fi
+          done
+          for name in APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_P8; do
+            has="HAS_$name"
+            if [ "${!has}" != "true" ]; then echo "::error::Missing repository secret $name. Add it $where"; problem=yes; fi
+          done
+          if [ "$SAVED_AS_VARIABLE" = "true" ]; then
+            echo "::error::An App Store Connect value is saved as a variable, which is not protected. Delete it there and add it as a secret."
+            problem=yes
+          fi
+          if [ -n "$problem" ] && [ "$SAVED_WITH_SHORT_NAME" = "true" ]; then
+            echo "::error::A secret is saved under a name that starts with ASC_. Its name must start with APP_STORE_CONNECT_."
+          fi
+          if [ "$HAS_APP_STORE_CONNECT_KEY_P8" = "true" ] && [ "$KEY_IS_WHOLE" != "true" ]; then
+            echo "::error::APP_STORE_CONNECT_KEY_P8 must hold the whole .p8 file, with its BEGIN and END lines."
+            problem=yes
+          fi
+          if [ -n "$IOS_BUNDLE_ID" ] && ! printf '%s' "$IOS_BUNDLE_ID" | grep -Eq '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'; then
+            echo "::error::IOS_BUNDLE_ID must look like com.example.app; got \"$IOS_BUNDLE_ID\"."
+            problem=yes
+          fi
+          if [ -n "$problem" ]; then exit 1; fi
+
   ios:
-    needs: check
+    needs: [check, apple-settings]
     if: github.event_name == 'workflow_dispatch' && (inputs.build == 'ios-testflight' || inputs.build == 'both')
     runs-on: macos-26
     timeout-minutes: 75
@@ -164,25 +209,6 @@ jobs:
       IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check the Apple settings
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
-        run: |
-          missing=""
-          for name in APPLE_TEAM_ID IOS_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
-            if [ -z "${!name}" ]; then missing="$missing $name"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing:$missing. Add them under Settings, Secrets and variables, Actions. See mobile-app/README.md."
-            exit 1
-          fi
-          if ! printf '%s' "$IOS_BUNDLE_ID" | grep -Eq '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'; then
-            echo "::error::IOS_BUNDLE_ID must look like com.example.app; got \"$IOS_BUNDLE_ID\"."
-            exit 1
-          fi
 
       - name: Check Xcode
         run: |

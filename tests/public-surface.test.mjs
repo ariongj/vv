@@ -46,8 +46,14 @@ const SITE_BLOCKS = [
   "app/components/PublicMobileNavigation.tsx",
   "app/components/site/PageHero.tsx",
   "app/components/site/SectionHead.tsx",
+  "app/components/site/MovementStory.tsx",
   "app/components/site/OfficialLink.tsx",
   "app/components/site/JoinBand.tsx",
+  "app/components/site/CountryMap.tsx",
+  "app/components/site/HomeHeroMap.tsx",
+  "app/components/site/CentreMap.tsx",
+  "app/components/site/PortalScreen.tsx",
+  "app/levizja/LevelLight.tsx",
   "app/components/site/metadata.ts",
 ];
 /** What single pages keep beside them: list rows, event addresses, the calendar file and the reader's access. */
@@ -61,6 +67,7 @@ const PAGE_HELPERS = [
 ];
 const SITE_STYLES = [
   "app/site.css",
+  "app/site-map.css",
   "app/site-home.css",
   "app/site-levizja.css",
   "app/site-qendrat.css",
@@ -132,6 +139,33 @@ test("the public pages show no counting labels and the landing page tells the st
   // What the site is and that its data is fictional is said in the first screen.
   assert.match(home, /KONCEPT DEMONSTRUES · TË DHËNA FIKTIVE/);
   assert.match(home, /nuk të bën anëtar/);
+});
+
+test("every picture is served at both widths, and the documentary photograph never stands without its credit", () => {
+  const art = read("app/components/Art.tsx");
+  const names = [...art.match(/ART_NAMES = \[([\s\S]*?)\] as const/)[1].matchAll(/"([a-z]+)"/g)].map(
+    (name) => name[1],
+  );
+  assert.ok(names.length > 0);
+  // The website shows the photographs; the drawings stay under the same names, so either set can be shown.
+  assert.match(art, /`\/photos\/\$\{name\}-768\.webp` : `\/photos\/\$\{name\}\.webp`/);
+  for (const folder of ["photos", "illustrations"])
+    for (const name of names)
+      for (const file of [`${name}.webp`, `${name}-768.webp`])
+        assert.ok(existsSync(new URL(`../public/${folder}/${file}`, import.meta.url)), `${folder}/${file}`);
+  // Author, source and licence of the photograph, in the same figure, and what the other pictures are.
+  const story = read("app/components/site/MovementStory.tsx");
+  assert.ok(existsSync(new URL("../public/photos/albin-kurti-2024.jpg", import.meta.url)));
+  const figure = story.match(/<figure className="vs-story-photo">[\s\S]*?<\/figure>/)[0];
+  assert.match(figure, /albin-kurti-2024\.jpg/);
+  assert.match(figure, /alt="Albin Kurti gjatë një takimi/);
+  assert.match(figure, /© European Union, 2024 \/ EC, Photo: Xavier Lejeune/);
+  assert.match(figure, /href=\{PHOTO_SOURCE\}/);
+  assert.match(figure, /href=\{PHOTO_LICENCE\}/);
+  assert.match(story, /PHOTO_LICENCE = "https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"/);
+  const chrome = read("app/components/SiteChrome.tsx").replace(/\s+/g, " ");
+  assert.match(chrome, /Fotografia e Albin Kurtit është dokumentare\. Fotografitë e tjera janë ilustruese\./);
+  assert.match(chrome, /Ky koncept nuk është faqe zyrtare e Lëvizjes\./);
 });
 
 test("every page of the public site is in the sitemap, and robots keeps none of them out", () => {
@@ -379,7 +413,11 @@ test("the landing account card reads its fields when it is sent", () => {
   // What the browser restores after "back" is what is on screen, so that is what is read and saved.
   assert.match(card, /new FormData\(event\.currentTarget\)/);
   assert.doesNotMatch(card, /value=\{values?\./);
-  assert.match(card, /defaultValue=\{emptyValues\.municipality\}/);
+  // It starts empty, or with the municipality of the Centre whose "Apliko" on /qendrat led here.
+  assert.match(
+    card,
+    /defaultValue=\{\s*municipalities\.includes\(initialMunicipality\) \? initialMunicipality : emptyValues\.municipality\s*\}/,
+  );
   assert.match(card, /DEMO_CENTERS\.map\(\(center\) => center\.municipality\)/);
   // Where the app keeps password accounts the card creates the account; elsewhere it hands over to sign-in.
   assert.match(card, /requestAccount\(\{\s*action: "register",\s*mode: "member"/);
@@ -589,7 +627,15 @@ test("the landing page works before its script runs and without it", () => {
   assert.match(finder, /action="\/#kerko-qendren"/);
   assert.match(finder, /useState\(initialQuery\)/);
   assert.match(read("app/page.tsx"), /initialQuery=\{centerQuery\}/);
-  // The events list says what to do without script instead of loading forever.
+  // The server reads the meetings and notices with the page, so they show without script and nothing below
+  // them moves once a link such as /#fillo has scrolled there. A failed read leaves the page standing.
+  assert.match(
+    read("app/page.tsx"),
+    /async function readPublished\(\)[^{]*\{\s*try \{[\s\S]*?publicEvents\(\), publicNotices\(\)[\s\S]*?\} catch \{\s*return null;/,
+  );
+  assert.match(finder, /published \? "ready" : "loading"/);
+  assert.match(finder, /if \(readWithPage\) return;/);
+  // When that read failed, the events list says what to do without script instead of loading forever.
   assert.match(finder, /className="needs-script">Duke ngarkuar takimet/);
   assert.match(finder, /<noscript>[\s\S]*?Lista e takimeve ka nevojë për JavaScript\./);
 });
@@ -630,7 +676,7 @@ test("an administrative account is led to the console, never into the member por
   assert.match(sections, /staffEvents\s*\? "Hap ngjarjet në administratë"\s*: "Hap administratën"/);
   assert.match(
     compact(read("app/page.tsx")),
-    /<PublicInteractiveSectionssignedIn=\{signedIn\}staff=\{Boolean\(session\?\.admin\)\}staffEvents=\{Boolean\(session\?\.adminModules\.includes\("events"\)\)\}\/>/,
+    /<PublicInteractiveSectionspublished=\{published\}signedIn=\{signedIn\}staff=\{Boolean\(session\?\.admin\)\}staffEvents=\{Boolean\(session\?\.adminModules\.includes\("events"\)\)\}\/>/,
   );
   // The donation page's way "with an account" leads a staff account to Finance when its roles open it,
   // otherwise to the console's front page, and the guest preview offers no switch.

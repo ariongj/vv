@@ -402,10 +402,7 @@
   text-wrap: balance;
 }
 .lp-heading > p,
-.lp-heading-split > p,
-.lp-structure-copy > p,
-.portal-copy > p,
-.lp-contribution-copy > p {
+.lp-heading-split > p {
   max-width: 56ch;
   margin: 16px 0 0;
   font-size: 17px;
@@ -434,55 +431,8 @@
   background: var(--inverse);
   color: var(--inverse-ink);
 }
-.lp-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 28px;
-  margin-top: 28px;
-}
-:is(.lp-dark, .portal-story) .text-link {
+.lp-dark .text-link {
   border-bottom-color: currentColor;
-}
-
-/* Hero */
-.lp-hero {
-  padding-block: clamp(32px, 5vw, 72px) var(--lp-rhythm);
-}
-.lp-hero-copy {
-  min-width: 0;
-}
-.lp-hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(360px, 460px);
-  gap: 40px clamp(32px, 6vw, 88px);
-  align-items: start;
-}
-.lp-hero h1 {
-  max-width: 13ch;
-  margin: 0 0 20px;
-  font-size: clamp(38px, 5vw, 68px);
-  font-weight: 850;
-  line-height: 1.03;
-  letter-spacing: -0.045em;
-  text-wrap: balance;
-}
-.lp-lead {
-  max-width: 50ch;
-  margin: 0;
-  font-size: clamp(17px, 1.5vw, 20px);
-  line-height: 1.6;
-}
-.lp-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 28px;
-  margin-top: 28px;
-}
-/* The start button only helps while the account card sits below the copy. */
-.lp-hero-start {
-  display: none;
 }
 /* Account card: registration on the landing page, or the way forward for someone signed in. */
 .account-card {
@@ -661,89 +611,7 @@
   cursor: pointer;
 }
 
-/* How it works: order is shown by position along one line. */
-.lp-process {
-  background: var(--surface);
-}
-.lp-steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: clamp(32px, 4vw, 52px) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.lp-steps li {
-  position: relative;
-  padding: 26px 24px 0 0;
-  border-top: 2px solid var(--line);
-}
-.lp-steps li::before {
-  content: "";
-  position: absolute;
-  top: -7px;
-  left: 0;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--concept-red);
-  box-shadow: 0 0 0 4px var(--surface);
-}
-.lp-steps h3 {
-  margin: 0 0 8px;
-  font-size: 19px;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-}
-.lp-steps p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.6;
-}
-
 /* Structure and the test list of Qendra */
-.lp-structure-copy > p,
-.lp-contribution-copy > p {
-  color: var(--inverse-muted);
-}
-.lp-levels {
-  display: grid;
-  margin: 28px 0 0 5px;
-  border-left: 2px solid var(--inverse-line);
-}
-.lp-levels > div {
-  position: relative;
-  padding: 0 0 18px 24px;
-}
-.lp-levels > div:last-child {
-  padding-bottom: 0;
-}
-.lp-levels > div::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  left: -7px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--accent-on-inverse);
-  box-shadow: 0 0 0 4px var(--inverse);
-}
-.lp-levels dt {
-  font-family: var(--font-heading), Manrope, Arial, sans-serif;
-  font-size: 17px;
-  font-weight: 800;
-}
-.lp-levels dd {
-  margin: 2px 0 0;
-  color: var(--inverse-muted);
-  font-size: var(--text-md);
-}
-.lp-structure-copy > .lp-source {
-  margin-top: 24px;
-  font-size: var(--text-sm);
-  line-height: 1.65;
-}
 .lp-source a {
   color: var(--inverse-ink);
   text-decoration: underline;
@@ -889,83 +757,6 @@
   text-underline-offset: 4px;
 }
 
-/* Portal: what the account is for after the application */
-.portal-story {
-  background: var(--concept-red);
-  color: var(--on-accent);
-}
-.portal-story .lp-split {
-  align-items: center;
-}
-.lp-capabilities {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
-  margin: 28px 0;
-  padding: 0;
-  border-top: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
-  list-style: none;
-}
-.lp-capabilities li {
-  padding: 14px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-.lp-preview {
-  margin: 0;
-  padding: 22px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-overlay);
-}
-.lp-preview figcaption {
-  margin-bottom: 16px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-.lp-preview small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.lp-preview strong {
-  font-family: var(--font-heading), Manrope, Arial, sans-serif;
-  font-size: 18px;
-  line-height: 1.3;
-}
-.lp-preview span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-.lp-preview-place {
-  display: grid;
-  gap: 4px;
-  padding: 16px;
-  border-left: 4px solid var(--concept-red);
-  background: var(--paper);
-}
-.lp-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: 14px;
-  border: 1px solid var(--line);
-  background: var(--line);
-}
-.lp-preview-grid > div {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  padding: 16px;
-  background: var(--surface);
-}
-
 /* Announcements and meetings */
 .lp-announcements,
 .lp-events {
@@ -1063,37 +854,6 @@
   margin-top: 16px;
 }
 
-/* Contribution: amounts are a plain list, not controls. */
-.lp-amounts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--inverse-line);
-  list-style: none;
-}
-.lp-amounts li {
-  display: grid;
-  gap: 4px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--inverse-line);
-}
-.lp-amounts strong {
-  font-family: var(--font-heading), Manrope, Arial, sans-serif;
-  font-size: 30px;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-}
-.lp-amounts li:last-child strong {
-  font-size: 22px;
-  line-height: 1.6;
-}
-.lp-amounts span {
-  color: var(--inverse-muted);
-  font-size: var(--text-sm);
-}
-
 /* Questions */
 .lp-faq .lp-split {
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
@@ -1153,28 +913,8 @@
   line-height: 1.7;
 }
 
-/* Closing call */
-.lp-final {
-  padding-block: clamp(40px, 6vw, 72px);
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-.lp-final .lp-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px 40px;
-}
-.lp-final h2 {
-  max-width: none;
-}
-
 /* On a laptop screen the whole account card, its button included, fits beside the copy without scrolling. */
 @media (min-width: 1041px) and (max-height: 960px) {
-  .lp-hero {
-    padding-top: 24px;
-  }
   .account-card {
     gap: 12px;
   }
@@ -1187,7 +927,6 @@
 }
 
 @media (max-width: 1040px) {
-  .lp-hero-grid,
   .lp-split,
   .lp-faq .lp-split,
   .lp-heading-split {
@@ -1199,48 +938,11 @@
   .lp-heading-split > p {
     margin-top: 0;
   }
-  .lp-hero h1 {
-    max-width: 16ch;
-  }
-  .lp-hero-start {
-    display: inline-flex;
-  }
-  .account-card,
-  .lp-preview {
+  .account-card {
     max-width: 560px;
-  }
-  .lp-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 32px;
-  }
-}
-@media (max-width: 760px) {
-  /* The illustration repeats what the list above it already says. */
-  .lp-preview {
-    display: none;
   }
 }
 @media (max-width: 620px) {
-  .lp-hero-actions .button {
-    width: 100%;
-  }
-  .lp-steps {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 0;
-    margin-left: 5px;
-  }
-  .lp-steps li {
-    padding: 0 0 26px 24px;
-    border-top: 0;
-    border-left: 2px solid var(--line);
-  }
-  .lp-steps li:last-child {
-    padding-bottom: 0;
-  }
-  .lp-steps li::before {
-    top: 5px;
-    left: -7px;
-  }
   .lp-event-list article {
     grid-template-columns: 64px minmax(0, 1fr);
     column-gap: 16px;
@@ -1252,15 +954,9 @@
   .lp-event-date strong {
     font-size: 30px;
   }
-  .lp-final .button {
-    width: 100%;
-  }
 }
 @media (max-width: 420px) {
   .account-card-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lp-capabilities {
     grid-template-columns: minmax(0, 1fr);
   }
 }

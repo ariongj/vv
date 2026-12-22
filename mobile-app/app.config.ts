@@ -3,7 +3,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 // The member app of the fictional-data QA deployment. The staff console stays in
 // the browser; this app signs members in with an app session of its own.
 
-const DEFAULT_API_URL = "https://mediumseagreen-ferret-808197.hostingersite.com";
+const DEFAULT_API_URL = "https://portal.itdks.tech";
 const LOGO_RED = "#d71920";
 
 function apiUrl() {

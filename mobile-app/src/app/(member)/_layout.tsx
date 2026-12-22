@@ -32,7 +32,7 @@ export default function MemberLayout() {
         <Stack.Screen name="volunteer" options={{ title: "Vullnetarizmi" }} />
         <Stack.Screen name="contributions" options={{ title: "Kontributet" }} />
         <Stack.Screen name="profile" options={{ title: "Profili dhe privatësia" }} />
-        <Stack.Screen name="card" options={{ title: "Karta e anëtarit", presentation: "modal" }} />
+        <Stack.Screen name="card" options={{ title: "Kartela e anëtarit", presentation: "modal" }} />
         <Stack.Screen name="application" options={{ title: "Aplikimi yt" }} />
         <Stack.Screen
           name="apply"

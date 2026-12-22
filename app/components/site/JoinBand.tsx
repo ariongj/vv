@@ -1,25 +1,40 @@
+import { Art, type ArtName } from "../Art";
 import { SafeLink as Link } from "../SafeLink";
 import type { AccountNextStep, PublicSession } from "../SiteChrome";
 
 /**
  * The closing band of every public page: the way forward, worded for where the account stands. A visitor
  * is led to the account card on the home page; a signed-in person to the next step of their account
- * (getAccountNextStep), a staff account to the administration.
+ * (getAccountNextStep), a staff account to the administration. `art` keeps the picture apart from the
+ * one the page opened with.
  */
-export function JoinBand({ session, next }: { session: PublicSession | null; next: AccountNextStep | null }) {
+export function JoinBand({
+  session,
+  next,
+  art = "kuvendi",
+}: {
+  session: PublicSession | null;
+  next: AccountNextStep | null;
+  art?: ArtName;
+}) {
   const forward = session ? next : null;
   return (
-    <section className="vs-section vs-band-red vs-join" aria-labelledby="join-title">
+    <section
+      className={
+        forward ? "vs-section vs-band-red vs-join vs-join-account" : "vs-section vs-band-red vs-join"
+      }
+      aria-labelledby="join-title"
+    >
+      <div className="vs-join-picture">
+        <Art name={art} sizes="(max-width: 860px) 100vw, 56vw" />
+      </div>
       <div className="vs-inner vs-join-inner">
-        <div>
-          <span className="section-kicker">{forward ? "LLOGARIA JOTE" : "PËRFSHIHU"}</span>
-          <h2 id="join-title">{forward ? forward.title : "Aplikimi fillon me një llogari."}</h2>
-          <p>
-            {forward
-              ? forward.body
-              : "Krijo llogarinë dhe plotëso aplikimin. Llogaria vetë nuk të bën anëtar: aplikimin e shqyrton Qendra e komunës tënde dhe përgjigjen e gjen në portal."}
-          </p>
-        </div>
+        <h2 id="join-title">{forward ? forward.title : "Fillo me një llogari."}</h2>
+        <p>
+          {forward
+            ? forward.body
+            : "Llogaria vetë nuk të bën anëtar: aplikimin e shqyrton Qendra e komunës tënde dhe përgjigjen e gjen në portal."}
+        </p>
         <div className="vs-actions">
           {forward ? (
             <>

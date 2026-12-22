@@ -28,6 +28,7 @@ import {
 } from "~/lib/requests-words";
 import { Icon } from "~/ui/Icon";
 import { Button, Card, Check, Fact, Field, Loading, Notice, Radio, Screen, Section, T } from "~/ui/kit";
+import { QaBanner } from "~/ui/QaBanner";
 import { radius, space, useTheme } from "~/ui/theme";
 import { ask } from "~/ui/ask";
 
@@ -129,6 +130,7 @@ export default function NewRequest() {
 
   return (
     <Screen keyboard>
+      <QaBanner />
       <Section title="Lloji i kërkesës">
         <View accessibilityRole="radiogroup" accessibilityLabel="Lloji i kërkesës" style={{ gap: space.sm }}>
           {offered.map((action) => (
@@ -272,6 +274,7 @@ function Sent({ saved }: { saved: Saved }) {
     : `Përgjigjja pritet brenda ${PRIVACY_ANSWER_DAYS} ditësh.`;
   return (
     <Screen>
+      <QaBanner />
       <Card style={{ alignItems: "center", gap: space.md, paddingVertical: space.xl }}>
         <View
           style={{

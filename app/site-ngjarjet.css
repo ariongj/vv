@@ -1,24 +1,10 @@
 /* ==========================================================================
    /ngjarjet: the calendar of public events. The list of events by month,
-   each with its date block, facts, description and actions, and from 1100px
-   a month view beside it whose highlighted days lead to the events. The
-   shared blocks (hero, bands, cards, chips, notes, the date block) are in
-   site.css; colours come only from the theme tokens.
+   each with its picture, its day set large, the words and the actions, and
+   from 1100px a month view beside it whose highlighted days lead to the
+   events. The shared blocks are in site.css, the phone and its panel in
+   site-home.css; colours come only from the theme tokens.
    ========================================================================== */
-
-/* ---------- The whole calendar as a file ---------- */
-.vs-ngjarjet-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 18px;
-  margin: 0 0 clamp(20px, 3vw, 32px);
-}
-.vs-ngjarjet-hint {
-  color: var(--muted);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
 
 /* ---------- Layout: the list, and on wide screens the month view beside it ---------- */
 .vs-ngjarjet-layout {
@@ -36,196 +22,163 @@
 }
 @media (min-width: 1100px) {
   .vs-ngjarjet-layout {
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: clamp(40px, 4vw, 64px);
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: clamp(40px, 5vw, 80px);
   }
   .vs-ngjarjet-aside {
     display: grid;
-    gap: 22px;
-    padding: 24px 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--vs-card);
+    gap: 28px;
   }
 }
-.vs-ngjarjet-aside h3 {
-  margin: 0;
-  padding-inline: 2px;
-  font-size: 20px;
-  letter-spacing: -0.02em;
+/* It stays in view while the list passes, where both of its months fit under the header. */
+@media (min-width: 1100px) and (min-height: 800px) {
+  .vs-ngjarjet-aside {
+    position: sticky;
+    top: calc(var(--hm-header) + 20px);
+  }
 }
 .vs-ngjarjet-aside > p {
   margin: 0;
-  padding-inline: 2px;
   color: var(--muted);
   font-size: var(--text-md);
   line-height: 1.5;
 }
 
-/* ---------- Month: a heading with a rule, then its events ---------- */
+/* ---------- Month: its name, then its events ---------- */
 .vs-ngjarjet-month + .vs-ngjarjet-month {
-  margin-top: clamp(32px, 4vw, 48px);
+  margin-top: clamp(48px, 6vw, 88px);
 }
 .vs-ngjarjet-month h3 {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0 0 16px;
-  color: var(--accent-ink);
-  font-size: var(--text-md);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.vs-ngjarjet-month h3::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
+  margin: 0 0 22px;
+  color: var(--muted);
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 .vs-ngjarjet-list {
   display: grid;
-  gap: 16px;
+  gap: clamp(36px, 4.4vw, 60px);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* ---------- Event: its picture with the date block over the corner, the title, facts, description and actions ---------- */
+/* ---------- Event: the picture with its day large on it, then the words ---------- */
 .vs-ngjarjet-event article {
   display: grid;
-  grid-template-columns: clamp(180px, 24vw, 240px) minmax(0, 1fr);
-  gap: 14px clamp(18px, 2.4vw, 28px);
-  padding: clamp(16px, 2vw, 22px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--vs-card);
-  color: var(--ink);
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr);
+  gap: 22px clamp(22px, 2.8vw, 40px);
+  align-items: center;
 }
-.vs-ngjarjet-event article > * {
-  grid-column: 2;
-  min-width: 0;
-}
-/* As specific as the rule above, so the picture keeps the first column beside the rest. */
-.vs-ngjarjet-event article > .vs-ngjarjet-media {
+.vs-ngjarjet-media {
   position: relative;
-  grid-row: 1 / span 4;
-  grid-column: 1;
-  align-self: start;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--hm-radius);
 }
 .vs-ngjarjet-thumb {
-  border-radius: var(--radius-md);
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  object-fit: cover;
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.vs-ngjarjet-media > .vs-date {
+.vs-ngjarjet-event article:hover .vs-ngjarjet-thumb {
+  transform: scale(1.04);
+}
+.vs-ngjarjet-day {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  width: 64px;
-  min-height: 72px;
-  box-shadow: var(--shadow);
-}
-.vs-ngjarjet-media > .vs-date strong {
-  font-size: 28px;
-}
-/* The event a link led to stands out. */
-.vs-ngjarjet-event:target article {
-  border-color: var(--concept-red);
-  box-shadow: 0 0 0 1px var(--concept-red);
-}
-.vs-ngjarjet-head {
-  display: grid;
-  justify-items: start;
-  align-content: center;
-  gap: 8px;
-}
-.vs-ngjarjet-head h4 {
-  margin: 0;
-  font-size: clamp(21px, 2vw, 28px);
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 18px 22px;
+  background: linear-gradient(to top, rgba(12, 17, 30, 0.88), rgba(12, 17, 30, 0.45) 34%, transparent 66%);
+  color: #ffffff;
+  font-family: var(--font-heading), Manrope, Arial, sans-serif;
   font-weight: 800;
-  line-height: 1.15;
+}
+.vs-ngjarjet-day strong {
+  font-size: clamp(76px, 8vw, 118px);
+  font-weight: 800;
+  line-height: 0.76;
+  letter-spacing: -0.07em;
+}
+.vs-ngjarjet-day span {
+  font-size: clamp(22px, 2vw, 30px);
+  line-height: 1;
   letter-spacing: -0.03em;
+}
+.vs-ngjarjet-words {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.vs-ngjarjet-words h4 {
+  margin: 0;
+  font-size: clamp(27px, 2.7vw, 40px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
   overflow-wrap: break-word;
   text-wrap: balance;
 }
-.vs-ngjarjet-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 32px;
+.vs-ngjarjet-when {
+  display: grid;
+  gap: 2px;
   margin: 0;
-}
-.vs-ngjarjet-facts > div {
-  min-width: 0;
-}
-.vs-ngjarjet-facts dt {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.vs-ngjarjet-facts dd {
-  margin: 2px 0 0;
-  font-size: var(--text-base);
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.45;
-  overflow-wrap: break-word;
 }
 .vs-ngjarjet-text {
-  margin: 0;
   color: var(--muted);
   font-size: var(--text-base);
-  line-height: 1.65;
+  line-height: 1.6;
+}
+.vs-ngjarjet-words p {
+  margin: 0;
 }
 .vs-ngjarjet-actions {
   gap: 8px 24px;
-  margin-top: 4px;
+  margin-top: 6px;
 }
-/* On a phone the picture runs across the top of the card in a short crop, the date block over its lower
-   corner, and the rest takes the full width under it. */
+/* The event a link led to stands out. */
+.vs-ngjarjet-event:target .vs-ngjarjet-media {
+  outline: 4px solid var(--concept-red);
+  outline-offset: 4px;
+}
 @media (max-width: 620px) {
   .vs-ngjarjet-event article {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 16px;
-  }
-  .vs-ngjarjet-event article > * {
-    grid-column: 1;
-  }
-  .vs-ngjarjet-event article > .vs-ngjarjet-media {
-    grid-row: auto;
-    grid-column: 1;
   }
   .vs-ngjarjet-thumb {
-    aspect-ratio: 2 / 1;
-    object-position: 50% 40%;
-  }
-  .vs-ngjarjet-media > .vs-date {
-    top: auto;
-    bottom: 10px;
-  }
-  /* The time takes its own line; the place and the capacity share the next one. */
-  .vs-ngjarjet-facts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px 20px;
-  }
-  .vs-ngjarjet-facts > div:first-child {
-    grid-column: 1 / -1;
-  }
-  .vs-ngjarjet-actions {
-    margin-top: 0;
+    aspect-ratio: 3 / 2;
   }
 }
 
-/* ---------- How registration works: wider cards than the shared grid, so the rows stay even ---------- */
-.vs-ngjarjet-steps {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+/* ---------- The whole calendar as a file, under the list ---------- */
+.vs-ngjarjet-tools {
+  margin-top: clamp(40px, 5vw, 64px);
+}
+.vs-ngjarjet-tools p {
+  max-width: 60ch;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.55;
 }
 
-/* ---------- Notes beside the list ---------- */
-.vs-ngjarjet-note {
-  margin-top: clamp(28px, 4vw, 40px);
+/* ---------- Registering: the portal's own screen on a panel, then what to know ---------- */
+.vs-ngjarjet-panel.hm-panel {
+  position: relative;
+  top: auto;
+  height: auto;
+  min-height: min(600px, 80vh);
+  box-shadow: none;
 }
 .vs-ngjarjet-staff {
-  margin-bottom: 24px;
+  margin-top: 32px;
 }
 
 /* ---------- Month view: a calendar table whose event days are links ---------- */
@@ -282,9 +235,19 @@
   color: var(--on-accent);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .vs-ngjarjet-thumb {
+    transition: none;
+  }
+  .vs-ngjarjet-event article:hover .vs-ngjarjet-thumb {
+    transform: none;
+  }
+}
+
 /* ---------- Print: the list alone ---------- */
 @media print {
   .vs-ngjarjet-tools,
+  .vs-ngjarjet-panel,
   .vs-ngjarjet-aside {
     display: none !important;
   }

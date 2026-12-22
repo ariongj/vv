@@ -16,6 +16,7 @@ import "./header-donations.css";
 import "./donations.css";
 // The public site: its shared building blocks, then one stylesheet per page.
 import "./site.css";
+import "./site-map.css";
 import "./site-home.css";
 import "./site-levizja.css";
 import "./site-qendrat.css";
