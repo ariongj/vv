@@ -199,25 +199,35 @@ jobs:
   ios:
     needs: [check, apple-settings]
     if: github.event_name == 'workflow_dispatch' && (inputs.build == 'ios-testflight' || inputs.build == 'both')
-    runs-on: macos-26
-    timeout-minutes: 75
+    # GitHub's image with Xcode 27. The version is named here, so a build never changes its iOS SDK by surprise.
+    runs-on: xcode-27
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: mobile-app
     env:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      XCODE_VERSION: "27.3"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check Xcode
+      - name: Select Xcode
         run: |
-          xcodebuild -version
-          major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')"
-          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
-            echo "::error::App Store Connect needs Xcode 26 or later; this runner selected Xcode $major."
+          xcode="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::This runner has no Xcode $XCODE_VERSION. Set XCODE_VERSION to one of: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
             exit 1
           fi
+          sudo xcode-select --switch "$xcode"
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK $sdk"
+          # Xcode refuses to build while the simulator of its own iOS version is missing, and the image can lag behind.
+          if ! xcrun simctl list runtimes | grep -q "iOS $sdk "; then
+            xcodebuild -downloadPlatform iOS || echo "::warning::iOS $sdk could not be added; continuing with what is installed."
+          fi
+          xcrun simctl list runtimes | grep iOS
 
       - uses: actions/setup-node@v4
         with:
@@ -232,6 +242,27 @@ jobs:
 
       - name: Create the Xcode project
         run: npx expo prebuild --platform ios --clean
+
+      - name: Open the app on an iPhone simulator
+        # Before anything is uploaded: a build that closes at launch, or stays blank, stops here.
+        run: |
+          workspace="$(ls -d ios/*.xcworkspace | head -n 1)"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild build -quiet \
+            -workspace "$workspace" \
+            -scheme "$scheme" \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/simulator" \
+            ARCHS=arm64
+          bash scripts/ios-launch-check.sh "$(ls -d "$RUNNER_TEMP"/simulator/Build/Products/Release-iphonesimulator/*.app | head -n 1)" "$RUNNER_TEMP/launch"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-launch
+          path: ${{ runner.temp }}/launch
+          if-no-files-found: ignore
 
       - name: Write the App Store Connect key
         env:
