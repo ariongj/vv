@@ -38,6 +38,7 @@ on:
         options:
           - checks-only
           - android-apk
+          - ios-check
           - ios-testflight
           - both
       api_url:
@@ -198,7 +199,10 @@ jobs:
 
   ios:
     needs: [check, apple-settings]
-    if: github.event_name == 'workflow_dispatch' && (inputs.build == 'ios-testflight' || inputs.build == 'both')
+    # ios-check needs no Apple settings: it builds the app and opens it, and uploads nothing.
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && needs.check.result == 'success' &&
+      (inputs.build == 'ios-check' || needs.apple-settings.result == 'success')
     # GitHub's image with Xcode 27. The version is named here, so a build never changes its iOS SDK by surprise.
     runs-on: xcode-27
     timeout-minutes: 90
@@ -265,6 +269,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Write the App Store Connect key
+        if: inputs.build != 'ios-check'
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
@@ -292,6 +297,7 @@ jobs:
             CODE_SIGN_IDENTITY=""
 
       - name: Sign for distribution and upload to App Store Connect
+        if: inputs.build != 'ios-check'
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
