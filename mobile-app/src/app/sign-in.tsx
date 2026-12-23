@@ -19,6 +19,8 @@ import { space } from "~/ui/theme";
 export default function SignIn() {
   const { session, signIn } = useSession();
   const insets = useSafeAreaInsets();
+  // iOS adds the height of the status bar to the scroll view itself; Android leaves it to the screen.
+  const top = Platform.OS === "ios" ? 0 : insets.top;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,7 @@ export default function SignIn() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Screen keyboard contentStyle={{ paddingTop: insets.top + space.lg }}>
+      <Screen keyboard contentStyle={{ paddingTop: top + space.lg }}>
         <QaBanner />
         <Art name="qendra" aspectRatio={16 / 10} />
         <View style={{ gap: space.sm }}>

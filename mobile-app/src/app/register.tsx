@@ -21,6 +21,8 @@ export default function Register() {
   const { register } = useSession();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  // iOS adds the height of the status bar to the scroll view itself; Android leaves it to the screen.
+  const top = Platform.OS === "ios" ? 0 : insets.top;
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "" });
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export default function Register() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Screen keyboard contentStyle={{ paddingTop: insets.top + space.md }}>
+      <Screen keyboard contentStyle={{ paddingTop: top + space.md }}>
         <View style={{ alignItems: "flex-start" }}>
           <Button kind="ghost" compact icon="undo" label="Kthehu te kyçja" onPress={() => router.back()} />
         </View>

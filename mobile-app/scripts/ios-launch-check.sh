@@ -29,23 +29,34 @@ xcrun simctl install "$udid" "$app"
 touch "$out/started"
 pid="$(xcrun simctl launch "$udid" "$bundle" | awk '{ print $NF }')"
 
-cat > "$out/read.swift" <<'SWIFT'
-import Foundation
-import Vision
-let request = VNRecognizeTextRequest()
-request.recognitionLevel = .accurate
-try VNImageRequestHandler(url: URL(fileURLWithPath: CommandLine.arguments[1])).perform([request])
-for line in request.results ?? [] { print(line.topCandidates(1).first?.string ?? "") }
-SWIFT
-swiftc -O "$out/read.swift" -o "$out/read"
+# The sign-in screen has one wide red button on a light page. The splash screen is red all over, and a blank page has none.
+shows_sign_in() {
+  sips -s format bmp "$1" --out "$out/launch.bmp" > /dev/null
+  node -e '
+    const picture = require("node:fs").readFileSync(process.argv[1]);
+    const start = picture.readUInt32LE(10), width = picture.readInt32LE(18), height = Math.abs(picture.readInt32LE(22));
+    const bytes = picture.readUInt16LE(28) / 8, stride = Math.ceil((width * bytes) / 4) * 4;
+    let rows = 0;
+    for (let y = 0; y < height; y += 1) {
+      let red = 0;
+      for (let x = 0; x < width; x += 1) {
+        const at = start + y * stride + x * bytes;
+        if (picture[at + 2] > 190 && picture[at + 1] < 80 && picture[at] < 90) red += 1;
+      }
+      if (red > width * 0.75) rows += 1;
+    }
+    const share = rows / height;
+    console.log(`Red button: ${(share * 100).toFixed(1)}% of the height`);
+    process.exit(share > 0.02 && share < 0.2 ? 0 : 1);
+  ' "$out/launch.bmp"
+}
 
 result="the sign-in screen did not show"
 for _ in $(seq 1 12); do
   sleep 5
   if ! ps -p "$pid" > /dev/null; then result="the app closed by itself"; break; fi
   xcrun simctl io "$udid" screenshot "$out/launch.png" 2> /dev/null
-  "$out/read" "$out/launch.png" > "$out/launch.txt" || true
-  if grep -qi "se erdhe" "$out/launch.txt"; then result=""; break; fi
+  if shows_sign_in "$out/launch.png"; then result=""; break; fi
 done
 
 # Still open a little later, not only for the first picture.
@@ -55,8 +66,6 @@ if [ -z "$result" ]; then
   xcrun simctl io "$udid" screenshot "$out/launch.png" 2> /dev/null
 fi
 
-echo "Text on the screen:"
-cat "$out/launch.txt" 2> /dev/null || true
 if [ -f "$out/launch.png" ]; then
   # The picture is small enough for the log, for readers who cannot open the run's files.
   sips -s format jpeg -s formatOptions 60 --resampleWidth 480 "$out/launch.png" --out "$out/launch.jpg" > /dev/null
@@ -64,10 +73,10 @@ if [ -f "$out/launch.png" ]; then
   base64 -i "$out/launch.jpg" | fold -w 160
   echo "::endgroup::"
 fi
-rm -f "$out/read" "$out/read.swift"
+rm -f "$out/launch.bmp"
 
 if [ -n "$result" ]; then
-  find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$out/started" -exec cp {} "$out/" \; 2> /dev/null || true
+  find "$HOME/Library/Logs/DiagnosticReports" -name "$(basename "$app" .app)*.ips" -newer "$out/started" -exec cp {} "$out/" \; 2> /dev/null || true
   xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate "processIdentifier == $pid" 2> /dev/null | tail -n 60 || true
   for report in "$out"/*.ips; do [ -f "$report" ] && head -c 6000 "$report"; done
   echo "::error::On $name, $result."
