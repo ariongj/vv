@@ -25,7 +25,7 @@ export function QaBanner() {
       }}
     >
       <Icon name="shield" size={14} color={colors.warningInk} strokeWidth={2} />
-      <T variant="caption" ink="warning">
+      <T variant="caption" ink="warning" style={{ flexShrink: 1 }}>
         Mjedis QA · Pa të dhëna reale
       </T>
     </View>

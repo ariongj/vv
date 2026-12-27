@@ -5,7 +5,7 @@
 
 import { router } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { type ColorValue, Pressable, View } from "react-native";
+import { type ColorValue, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { isActiveStatus } from "@/app/portal/portal-data";
@@ -83,7 +83,12 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: "Kreu", headerTitle: "Portali yt", tabBarIcon: tabIcon("home") }}
+        options={{
+          title: "Kreu",
+          headerTitle: "Portali yt",
+          headerShown: Platform.OS !== "ios",
+          tabBarIcon: tabIcon("home"),
+        }}
       />
       <Tabs.Screen
         name="events"

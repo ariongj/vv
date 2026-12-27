@@ -2,7 +2,7 @@
 // meeting, and the ways into the rest of the app.
 
 import { router } from "expo-router";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import {
   applicationState,
@@ -14,6 +14,7 @@ import {
 import { formatDate, formatTime, relativeDay } from "@/lib/format";
 
 import { EventCard, placeOf } from "~/components/EventCard";
+import { Highlight, HomeBar, Overview } from "~/components/home-ios";
 import { isOpenPoll } from "~/lib/attention";
 import { usePortal } from "~/lib/portal";
 import { useAccount } from "~/lib/session";
@@ -23,6 +24,8 @@ import { Icon, type IconName } from "~/ui/Icon";
 import { Badge, Button, Card, Divider, Failed, Loading, Notice, Row, Screen, Section, T } from "~/ui/kit";
 import { QaBanner } from "~/ui/QaBanner";
 import { radius, space, useTheme } from "~/ui/theme";
+
+const ios = Platform.OS === "ios";
 
 type Task = {
   key: string;
@@ -34,6 +37,20 @@ type Task = {
 };
 
 export default function Home() {
+  const { data } = usePortal();
+  return (
+    <>
+      {ios ? (
+        <HomeBar unread={data.notifications.filter((item) => !item.read_at).length}>
+          <QaBanner />
+        </HomeBar>
+      ) : null}
+      <Summary />
+    </>
+  );
+}
+
+function Summary() {
   const account = useAccount();
   const { data, voting, votingError, loading, error, refresh, refreshing, now } = usePortal();
   if (loading) return <Loading />;
@@ -42,6 +59,7 @@ export default function Home() {
 
   const member = data.hasActiveMembership || isActiveStatus(data.account?.status);
   const firstName = data.account?.first_name || account.displayName.split(" ")[0] || "";
+  const today = formatDate(now, "weekday");
   const statusOf = (eventId: string) => data.rsvps.find((item) => item.event_id === eventId)?.status;
 
   const unread = data.notifications.filter((item) => !item.read_at);
@@ -55,11 +73,14 @@ export default function Home() {
     .sort((a, b) => a.event_date - b.event_date);
   const mine = upcoming.filter((event) => statusOf(event.id) === "going");
   const next = mine[0] ?? upcoming[0];
-  const soon = mine.filter((event) => ["sot", "nesër"].includes(relativeDay(event.event_date, now)));
+  const featured = ios && member ? next : undefined;
+  const soon = mine.filter(
+    (event) => event !== featured && ["sot", "nesër"].includes(relativeDay(event.event_date, now)),
+  );
   const waitlisted = upcoming.filter((event) => statusOf(event.id) === "waitlist");
 
   const tasks: Task[] = [
-    ...(data.account?.status === "additional_information_requested"
+    ...(data.account?.status === "additional_information_requested" && (!ios || member)
       ? [
           {
             key: "answer",
@@ -98,82 +119,123 @@ export default function Home() {
           },
         ]
       : []),
-    ...waitlisted.map((event) => ({
-      key: `wait-${event.id}`,
-      icon: "clock" as const,
-      title: `Në listën e pritjes: ${event.title}`,
-      meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
-      run: () => router.push({ pathname: "/event/[id]", params: { id: event.id } }),
-    })),
+    ...waitlisted
+      .filter((event) => event !== featured)
+      .map((event) => ({
+        key: `wait-${event.id}`,
+        icon: "clock" as const,
+        title: `Në listën e pritjes: ${event.title}`,
+        meta: "Nëse lirohet një vend, regjistrimi konfirmohet vetë dhe merr njoftim.",
+        run: () => router.push({ pathname: "/event/[id]", params: { id: event.id } }),
+      })),
   ];
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <View style={{ gap: space.sm }}>
-        <QaBanner />
-        <T variant="display">{firstName ? `${greeting(now)}, ${firstName}` : greeting(now)}</T>
-        <T ink="muted">{formatDate(now, "weekday")}</T>
+        {!ios ? <QaBanner /> : null}
+        <T variant="display">
+          {firstName ? `${greeting(now)}, ${firstName}` : greeting(now)}
+          {ios ? "!" : ""}
+        </T>
+        <T variant={ios ? "small" : "body"} ink="muted">
+          {ios ? today.charAt(0).toUpperCase() + today.slice(1) : today}
+        </T>
       </View>
 
       {error ? <Notice tone="warning" title="Të dhënat nuk u rifreskuan" body={error.message} /> : null}
 
-      {member ? <Glance /> : <ApplicationCard />}
-
-      <Section title="Kërkon vëmendjen tënde">
-        {votingError && member && !voting ? (
-          <Notice
-            tone="warning"
-            title="Votimet nuk u kontrolluan"
-            body="Nuk dimë ende nëse ke votime të hapura."
-            action={{ label: "Provo përsëri", onPress: () => void refresh() }}
+      {member && ios ? (
+        <>
+          <Highlight event={featured} rsvp={featured && statusOf(featured.id)} now={now} />
+          <Overview
+            tiles={[
+              {
+                icon: "ballot",
+                count: votingError || !voting ? null : openPolls.length,
+                label: "Për votim",
+                go: () => router.push("/voting"),
+              },
+              {
+                icon: "calendar",
+                count: mine.length,
+                label: "Në plan",
+                go: () => router.push({ pathname: "/events", params: { view: "calendar" } }),
+              },
+              {
+                icon: "bell",
+                count: unread.length,
+                label: "Pa lexuar",
+                go: () => router.push("/notifications"),
+              },
+            ]}
           />
-        ) : null}
-        {tasks.length ? (
-          <Card padded={false}>
-            {tasks.map((task, index) => (
-              <View key={task.key} style={{ paddingHorizontal: space.lg }}>
-                {index ? <Divider /> : null}
-                <Row
-                  icon={task.icon}
-                  title={task.title}
-                  subtitle={task.meta}
-                  tone={task.tone}
-                  onPress={task.run}
-                />
-              </View>
-            ))}
-          </Card>
-        ) : (
-          <Notice
-            tone="success"
-            title="Asgjë nuk pret veprim nga ti"
-            body={
-              member
-                ? "Nuk ke votime të hapura dhe i ke lexuar të gjitha njoftimet."
-                : "Vendimi për aplikimin dhe çdo mesazh i ri shfaqen këtu."
-            }
-          />
-        )}
-      </Section>
+        </>
+      ) : member ? (
+        <Glance />
+      ) : (
+        <ApplicationCard />
+      )}
 
-      <Section
-        title={mine.length ? "Takimi yt i radhës" : "Takimi i ardhshëm"}
-        action={{
-          label: "Kalendari",
-          onPress: () => router.push({ pathname: "/events", params: { view: "calendar" } }),
-        }}
-      >
-        {next ? (
-          <EventCard event={next} rsvp={statusOf(next.id)} now={now} />
-        ) : (
-          <Card style={{ alignItems: "flex-start" }}>
-            <T variant="bodyStrong">Nuk ka takime të planifikuara</T>
-            <T variant="small" ink="muted">
-              Kur Qendra jote publikon një takim, e gjen këtu dhe në kalendar.
-            </T>
-          </Card>
-        )}
-      </Section>
+      {!ios || tasks.length || (member && votingError) ? (
+        <Section title={ios ? "Për ty" : "Kërkon vëmendjen tënde"}>
+          {votingError && member && (ios || !voting) ? (
+            <Notice
+              tone="warning"
+              title="Votimet nuk u kontrolluan"
+              body="Nuk dimë ende nëse ke votime të hapura."
+              action={{ label: "Provo përsëri", onPress: () => void refresh() }}
+            />
+          ) : null}
+          {tasks.length ? (
+            <Card padded={false}>
+              {tasks.map((task, index) => (
+                <View key={task.key} style={{ paddingHorizontal: space.lg }}>
+                  {index ? <Divider /> : null}
+                  <Row
+                    icon={task.icon}
+                    title={task.title}
+                    subtitle={task.meta}
+                    tone={task.tone}
+                    onPress={task.run}
+                  />
+                </View>
+              ))}
+            </Card>
+          ) : ios ? null : (
+            <Notice
+              tone="success"
+              title="Asgjë nuk pret veprim nga ti"
+              body={
+                member
+                  ? "Nuk ke votime të hapura dhe i ke lexuar të gjitha njoftimet."
+                  : "Vendimi për aplikimin dhe çdo mesazh i ri shfaqen këtu."
+              }
+            />
+          )}
+        </Section>
+      ) : null}
+
+      {!featured ? (
+        <Section
+          title={mine.length ? "Takimi yt i radhës" : "Takimi i ardhshëm"}
+          action={{
+            label: "Kalendari",
+            onPress: () => router.push({ pathname: "/events", params: { view: "calendar" } }),
+          }}
+        >
+          {next ? (
+            <EventCard event={next} rsvp={statusOf(next.id)} now={now} />
+          ) : (
+            <Card style={{ alignItems: "flex-start" }}>
+              <T variant="bodyStrong">Nuk ka takime të planifikuara</T>
+              <T variant="small" ink="muted">
+                Kur Qendra jote publikon një takim, e gjen këtu dhe në kalendar.
+              </T>
+            </Card>
+          )}
+        </Section>
+      ) : null}
 
       <Section title="Më shumë në portal">
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
